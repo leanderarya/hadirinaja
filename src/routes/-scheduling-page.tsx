@@ -26,14 +26,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -195,7 +187,10 @@ export function SchedulingPage({
 } = {}) {
   const location = useLocation()
   const navigate = useNavigate()
-  const configSearch = configurationSearch(location.search)
+  const configSearch = useMemo(
+    () => configurationSearch(location.search),
+    [location.search]
+  )
   const currentHash = useLocation({
     select: (location) => location.hash.replace(/^#/, ""),
   })
@@ -340,6 +335,38 @@ export function SchedulingPage({
   useEffect(() => {
     const update = (hash = window.location.hash) => {
       const section = configuration ?? getSchedulingSection(hash)
+      const settingsRoute = {
+        shift: "/settings/shift-templates",
+        kebijakan: "/settings/attendance-policy",
+        kalender: "/settings/outlet-calendar",
+      }[section]
+      if (!configuration && settingsRoute && hash) {
+        const redirect = () =>
+          void navigate({
+            to: settingsRoute,
+            search: {
+              ...configSearch,
+              date: configSearch.date ?? operationalSearch.week,
+            },
+            replace: true,
+          })
+        if (activeTabRef.current === "kebijakan" && section !== "kebijakan") {
+          const leave = new CustomEvent("hadirinaja:leave-policy", {
+            cancelable: true,
+            detail: redirect,
+          })
+          if (!window.dispatchEvent(leave)) {
+            window.history.replaceState(
+              window.history.state,
+              "",
+              `${window.location.pathname}${window.location.search}#kebijakan`
+            )
+            return
+          }
+        }
+        redirect()
+        return
+      }
       const apply = () => {
         activeTabRef.current = section
         setActiveTab(section)
@@ -370,7 +397,13 @@ export function SchedulingPage({
     const onHashChange = () => update()
     window.addEventListener("hashchange", onHashChange)
     return () => window.removeEventListener("hashchange", onHashChange)
-  }, [currentHash, configuration])
+  }, [
+    currentHash,
+    configuration,
+    navigate,
+    configSearch,
+    operationalSearch.week,
+  ])
 
   const [ruleEmployeeId, setRuleEmployeeId] = useState("")
   const [ruleWeekday, setRuleWeekday] = useState("1")
@@ -872,8 +905,7 @@ export function SchedulingPage({
       .finally(() => window.location.assign("/login"))
   }
 
-  // ponytail: Keep operational state mounted across #shift; its configuration UI shares no mutation handlers.
-  if (currentHash === "shift")
+  if (!configuration && currentHash === "shift")
     return <ShiftTemplatesExperience onContextChange={receiveShiftContext} />
 
   if (loading && !context) {
@@ -1238,36 +1270,6 @@ export function SchedulingPage({
             className="flex min-w-0 flex-col gap-[14px] wrap-anywhere p-4 md:gap-4 md:p-6"
             data-r2c-screen="scheduling"
           >
-            {!configuration && settingsContext && navigationContext ? (
-              <Button
-                className={
-                  activeTab === "kebijakan" ? "w-full bg-surface" : "w-fit"
-                }
-                variant="ghost"
-                render={<a href="/settings" />}
-              >
-                ← Kembali ke Pengaturan
-              </Button>
-            ) : null}
-            {!configuration && settingsContext && activeTab !== "jadwal" ? (
-              <Breadcrumb className="hidden md:block">
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <BreadcrumbLink href="/settings">Pengaturan</BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>
-                      {activeTab === "shift"
-                        ? "Template shift"
-                        : activeTab === "kebijakan"
-                          ? "Kebijakan presensi"
-                          : "Kalender Outlet"}
-                    </BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            ) : null}
             {activeTab !== "kebijakan" ? (
               <>
                 {!configuration ? (
