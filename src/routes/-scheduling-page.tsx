@@ -1563,6 +1563,7 @@ export function SchedulingPage({
                           }
                           weekStart={weekStart}
                           templates={context.shift_templates}
+                          isOwner={isOwner}
                           onBusyChange={setPlannerBusy}
                           onPublished={() => {
                             void loadPageData(context, outletId, weekStart)

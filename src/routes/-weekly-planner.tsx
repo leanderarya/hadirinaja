@@ -43,6 +43,28 @@ import {
 
 type Command = { path: string; method: string; body: unknown; key: string }
 type Modal = "staffing" | "entry" | "copy" | "publish" | null
+type CopyPreview = {
+  available: boolean
+  can_copy: boolean
+  source_week_start: string
+  source_revision_id: number | null
+  candidate_entries: PlannerEntry[]
+  conflicts: Array<{ code: string; message: string }>
+  staffing_report?: StaffingReport
+}
+type SaveCandidate = {
+  expected_version: number
+  expected_published_revision_id: number
+  entries: PlannerEntry[]
+  staffing: Staffing
+}
+type SaveReview = {
+  valid: boolean
+  version: number
+  published_revision_id: number
+  staffing_report: StaffingReport
+  warnings_acknowledgement: string
+}
 function message(error: unknown) {
   if (error instanceof ApiError && error.errors)
     return Object.values(error.errors).flat().join(" ")
@@ -54,6 +76,7 @@ export function WeeklyPlanner({
   outletName,
   weekStart,
   templates,
+  isOwner = false,
   onBusyChange,
   onPublished,
 }: {
@@ -61,6 +84,7 @@ export function WeeklyPlanner({
   outletName: string
   weekStart: string
   templates: ShiftTemplate[]
+  isOwner?: boolean
   onBusyChange: (busy: boolean) => void
   onPublished: () => void
 }) {
@@ -71,8 +95,10 @@ export function WeeklyPlanner({
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [stale, setStale] = useState(false)
+  const [writeBlocked, setWriteBlocked] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const [modal, setModal] = useState<Modal>(null)
+  const [editingPublished, setEditingPublished] = useState(false)
   const [reason, setReason] = useState("")
   const [configuration, setConfiguration] = useState<Staffing>({
     morning: 0,
@@ -83,7 +109,11 @@ export function WeeklyPlanner({
   const [employeeId, setEmployeeId] = useState("")
   const [date, setDate] = useState(weekStart)
   const [assignment, setAssignment] = useState("rest")
-  const [sourceWeek, setSourceWeek] = useState("")
+  const [copyPreview, setCopyPreview] = useState<CopyPreview | null>(null)
+  const [directReview, setDirectReview] = useState<{
+    candidate: SaveCandidate
+    result: SaveReview
+  } | null>(null)
   const [preview, setPreview] = useState<{
     version: number
     staffing_report: StaffingReport
@@ -102,6 +132,8 @@ export function WeeklyPlanner({
     if (alive.current) {
       setData(next)
       setPreview(null)
+      setDirectReview(null)
+      setCopyPreview(null)
       setAcknowledged(false)
       setStale(false)
     }
@@ -127,7 +159,34 @@ export function WeeklyPlanner({
   const entries = current?.entries ?? []
   const staffing = current?.staffing
   const plannerSettings = data?.planner_settings
-  const disabled = loading || busy || stale || uncertain
+  const disabled = loading || busy || stale || uncertain || writeBlocked
+  const publishedOnly = Boolean(data?.published && !data.draft)
+  const canSavePublished = Boolean(
+    publishedOnly &&
+      isOwner &&
+      data?.outlet.weekly_planner_start_on &&
+      data.outlet.weekly_planner_start_on <= weekStart
+  )
+  const directEdit =
+    editingPublished && (modal === "entry" || modal === "staffing")
+  const editBaseChanged = directEdit && !canSavePublished
+  const directReady = Boolean(
+    directReview?.result.valid &&
+      (!directReview.result.staffing_report.deficits.length || acknowledged)
+  )
+  const report = directEdit
+    ? directReview?.result.staffing_report
+    : preview?.staffing_report
+  const employeeNames = Object.fromEntries(
+    (data?.employees ?? []).map((employee) => [employee.id, employee.name])
+  )
+  const currentPublishedEntry =
+    directEdit && modal === "entry"
+      ? data?.published?.entries.find(
+          (entry) =>
+            entry.employee_id === Number(employeeId) && entry.work_date === date
+        )
+      : undefined
   const shiftLabels = Object.fromEntries(
     templates.flatMap((template) =>
       template.versions.map((version) => [
@@ -141,6 +200,11 @@ export function WeeklyPlanner({
     setModal(null)
     guard.clear()
     setReason("")
+    clearReview()
+    setCopyPreview(null)
+  }
+  function clearReview() {
+    setDirectReview(null)
     setAcknowledged(false)
   }
   function open(next: Modal) {
@@ -149,6 +213,9 @@ export function WeeklyPlanner({
     setReason("")
     setAcknowledged(false)
     setConfiguration(staffing ?? { morning: 0, middle: 0, evening: 0 })
+    setEditingPublished(
+      canSavePublished && (next === "entry" || next === "staffing")
+    )
     setModal(next)
   }
   async function send(command: Command) {
@@ -168,9 +235,12 @@ export function WeeklyPlanner({
       setUncertain(false)
       close()
       setNotice("Perubahan roster tersimpan.")
-      await refresh()
-      if (alive.current && command.path.endsWith("/publish"))
+      if (
+        command.path.endsWith("/publish") ||
+        command.path.endsWith("/save-changes")
+      )
         callbacks.current.onPublished()
+      await refresh()
     } catch (caught) {
       if (!alive.current) return
       setError(message(caught))
@@ -182,9 +252,14 @@ export function WeeklyPlanner({
       ) {
         pending.current = null
         setUncertain(false)
+        if ([403, 404].includes(caught.status)) setWriteBlocked(true)
+        if (caught.status === 422 && command.path.endsWith("/save-changes"))
+          clearReview()
         if (caught.status === 409) {
           setStale(true)
           setPreview(null)
+          setDirectReview(null)
+          setCopyPreview(null)
           setAcknowledged(false)
         }
       } else if (pending.current) {
@@ -196,7 +271,19 @@ export function WeeklyPlanner({
     }
   }
   function save(nextEntries: PlannerEntry[], nextStaffing: Staffing) {
-    if (!data) return
+    if (!data || editBaseChanged) return
+    if (publishedOnly) {
+      if (directEdit && data.published) {
+        const candidate = {
+          expected_version: data.version,
+          expected_published_revision_id: data.published.revision_id,
+          entries: nextEntries,
+          staffing: nextStaffing,
+        }
+        void reviewPublished(candidate)
+      }
+      return
+    }
     void send({
       path: `${base}/draft`,
       method: "PUT",
@@ -208,6 +295,63 @@ export function WeeklyPlanner({
         reason,
       },
     })
+  }
+  async function reviewPublished(candidate: SaveCandidate) {
+    if (actionLock.current) return
+    actionLock.current = true
+    setBusy(true)
+    setError("")
+    clearReview()
+    try {
+      const result = await apiRequest<SaveReview>(
+        `${base}/save-changes/review`,
+        {
+          method: "POST",
+          body: candidate,
+        }
+      )
+      if (!alive.current) return
+      if (
+        result.version !== candidate.expected_version ||
+        result.published_revision_id !==
+          candidate.expected_published_revision_id
+      ) {
+        setStale(true)
+        setError("Muat jadwal terbaru sebelum meninjau perubahan lagi.")
+        return
+      }
+      setDirectReview({ candidate, result })
+    } catch (caught) {
+      if (!alive.current) return
+      setError(message(caught))
+      if (caught instanceof ApiError) {
+        if (caught.status === 409) setStale(true)
+        if ([403, 404].includes(caught.status)) setWriteBlocked(true)
+      }
+    } finally {
+      actionLock.current = false
+      if (alive.current) setBusy(false)
+    }
+  }
+  async function loadCopyPreview() {
+    if (actionLock.current) return
+    actionLock.current = true
+    setBusy(true)
+    setError("")
+    setCopyPreview(null)
+    try {
+      const next = await apiRequest<CopyPreview>(`${base}/copy-preview`)
+      if (alive.current) setCopyPreview(next)
+    } catch (caught) {
+      if (alive.current) {
+        setError(message(caught))
+        if (caught instanceof ApiError && [403, 404].includes(caught.status))
+          setWriteBlocked(true)
+      }
+    } finally {
+      actionLock.current = false
+      if (alive.current) setBusy(false)
+    }
   }
   async function checkPublication() {
     if (!data?.draft || actionLock.current) return
@@ -298,20 +442,21 @@ export function WeeklyPlanner({
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              disabled={disabled}
+              disabled={disabled || (publishedOnly && !canSavePublished)}
               onClick={() => open("staffing")}
             >
               {staffing ? "Konfigurasi shift" : "Siapkan shift staffing"}
             </Button>
             <Button
               variant="outline"
-              disabled={disabled || !data.published_weeks.length}
+              className="min-h-11"
+              disabled={disabled || Boolean(current)}
               onClick={() => {
-                setSourceWeek(data.published_weeks[0]?.week_start ?? "")
                 open("copy")
+                void loadCopyPreview()
               }}
             >
-              Salin minggu published
+              Salin minggu lalu
             </Button>
             <Button
               disabled={disabled || !data.draft || !staffing}
@@ -393,7 +538,7 @@ export function WeeklyPlanner({
         report={data.staffing_report}
         shiftLabels={shiftLabels}
         plannerSettings={plannerSettings}
-        disabled={disabled || !staffing}
+        disabled={disabled || !staffing || (publishedOnly && !canSavePublished)}
         onEdit={(day, entry) => {
           setDate(day)
           setEditingExisting(Boolean(entry))
@@ -421,7 +566,7 @@ export function WeeklyPlanner({
               {modal === "staffing"
                 ? "Pemetaan shift staffing"
                 : modal === "copy"
-                  ? "Salin minggu published"
+                  ? "Pratinjau salinan minggu lalu"
                   : modal === "publish"
                     ? "Tinjau publikasi"
                     : "Atur penugasan"}
@@ -437,13 +582,34 @@ export function WeeklyPlanner({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
+          {editBaseChanged ? (
+            <Alert variant="destructive">
+              <AlertTitle>Jadwal ini tidak dapat langsung diubah</AlertTitle>
+              <AlertDescription>
+                Tutup editor dan periksa status jadwal terbaru.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {stale ? (
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                close()
-                void refresh().catch((caught) => setError(message(caught)))
+              disabled={busy}
+              onClick={async () => {
+                if (!directEdit) close()
+                setBusy(true)
+                try {
+                  await refresh()
+                  setError("")
+                  if (directEdit)
+                    setNotice(
+                      "Jadwal terbaru dimuat. Tinjau penugasan lagi sebelum menyimpan."
+                    )
+                } catch (caught) {
+                  setError(message(caught))
+                } finally {
+                  if (alive.current) setBusy(false)
+                }
               }}
             >
               Muat versi terbaru
@@ -460,7 +626,27 @@ export function WeeklyPlanner({
           <form
             onSubmit={(event) => {
               event.preventDefault()
-              if (disabled || reason.trim().length < 3) return
+              if (disabled || editBaseChanged || reason.trim().length < 3)
+                return
+              if (directEdit && directReview?.result.valid) {
+                if (!directReady) return
+                void send({
+                  path: `${base}/save-changes`,
+                  method: "POST",
+                  key: crypto.randomUUID(),
+                  body: {
+                    ...directReview.candidate,
+                    reason: reason.trim(),
+                    ...(acknowledged
+                      ? {
+                          warnings_acknowledgement:
+                            directReview.result.warnings_acknowledgement,
+                        }
+                      : {}),
+                  },
+                })
+                return
+              }
               if (modal === "staffing") save(entries, configuration)
               if (modal === "entry" && staffing && employeeId)
                 save(
@@ -479,19 +665,18 @@ export function WeeklyPlanner({
                   staffing
                 )
               if (modal === "copy") {
-                const source = data.published_weeks.find(
-                  (item) => item.week_start === sourceWeek
+                if (
+                  copyPreview?.can_copy &&
+                  copyPreview.source_revision_id !== null
                 )
-                if (source)
                   void send({
                     path: `${base}/copy`,
                     method: "POST",
                     key: crypto.randomUUID(),
                     body: {
                       expected_version: data.version,
-                      source_week_start: sourceWeek,
-                      source_revision_id: source.published_revision_id,
-                      ...(staffing ? { staffing } : {}),
+                      source_week_start: copyPreview.source_week_start,
+                      source_revision_id: copyPreview.source_revision_id,
                       reason,
                     },
                   })
@@ -531,6 +716,7 @@ export function WeeklyPlanner({
                         disabled={disabled}
                         value={configuration[role] || ""}
                         onChange={(event) => {
+                          clearReview()
                           setConfiguration((current) => ({
                             ...current,
                             [role]: Number(event.target.value),
@@ -576,6 +762,7 @@ export function WeeklyPlanner({
                       value={employeeId}
                       disabled={disabled || editingExisting}
                       onChange={(event) => {
+                        clearReview()
                         setEmployeeId(event.target.value)
                         guard.mark()
                       }}
@@ -593,6 +780,19 @@ export function WeeklyPlanner({
                       ))}
                     </NativeSelect>
                   </Field>
+                  {directEdit && employeeId ? (
+                    <p className="text-caption">
+                      Jadwal terbit saat ini:{" "}
+                      {currentPublishedEntry?.status === "work"
+                        ? (shiftLabels[
+                            currentPublishedEntry.shift_template_version_id ?? 0
+                          ] ??
+                          `Versi shift #${currentPublishedEntry.shift_template_version_id}`)
+                        : currentPublishedEntry?.status === "rest"
+                          ? "Istirahat"
+                          : "Tidak dijadwalkan"}
+                    </p>
+                  ) : null}
                   <Field>
                     <FieldLabel htmlFor="planner-assignment">
                       Penugasan
@@ -602,6 +802,7 @@ export function WeeklyPlanner({
                       value={assignment}
                       disabled={disabled}
                       onChange={(event) => {
+                        clearReview()
                         setAssignment(event.target.value)
                         guard.mark()
                       }}
@@ -652,47 +853,118 @@ export function WeeklyPlanner({
               ) : null}
               {modal === "copy" ? (
                 <>
-                  <Field>
-                    <FieldLabel htmlFor="planner-source">
-                      Minggu sumber
-                    </FieldLabel>
-                    <NativeSelect
-                      id="planner-source"
-                      value={sourceWeek}
-                      disabled={disabled}
-                      required
-                      onChange={(event) => {
-                        setSourceWeek(event.target.value)
-                        guard.mark()
-                      }}
+                  {busy && !copyPreview ? (
+                    <p role="status">Memuat pratinjau…</p>
+                  ) : null}
+                  {!busy && !copyPreview && !stale && !uncertain ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11"
+                      onClick={() => void loadCopyPreview()}
                     >
-                      {data.published_weeks.map((source) => (
-                        <NativeSelectOption
-                          key={source.week_start}
-                          value={source.week_start}
+                      Muat ulang pratinjau
+                    </Button>
+                  ) : null}
+                  {copyPreview ? (
+                    <>
+                      <p className="text-body">
+                        Minggu sumber:{" "}
+                        {plannerDateLabel(copyPreview.source_week_start)}.{" "}
+                        {copyPreview.available
+                          ? "Salinan hanya disimpan sebagai draf setelah Anda mengonfirmasi."
+                          : "Belum ada jadwal terbit untuk minggu sumber. Tutup pratinjau untuk mulai dari jadwal kosong."}
+                      </p>
+                      {copyPreview.available ? (
+                        copyPreview.candidate_entries.length ? (
+                          <ul
+                            aria-label="Penugasan yang akan disalin"
+                            className="flex max-h-48 flex-col gap-1 overflow-y-auto text-caption"
+                          >
+                            {copyPreview.candidate_entries.map((entry) => (
+                              <li
+                                key={`${entry.employee_id}-${entry.work_date}`}
+                                className="break-words"
+                              >
+                                {plannerDateLabel(entry.work_date)} ·{" "}
+                                {employeeNames[entry.employee_id] ??
+                                  `Karyawan #${entry.employee_id}`}{" "}
+                                ·{" "}
+                                {entry.status === "work"
+                                  ? (shiftLabels[
+                                      entry.shift_template_version_id ?? 0
+                                    ] ??
+                                    `Versi shift #${entry.shift_template_version_id}`)
+                                  : entry.status === "rest"
+                                    ? "Istirahat"
+                                    : "Tidak dijadwalkan"}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-body">
+                            Tidak ada penugasan untuk disalin.
+                          </p>
+                        )
+                      ) : null}
+                      {copyPreview.conflicts.some(
+                        (item) =>
+                          ![
+                            "staffing_deficit",
+                            "prior_published_revision_unavailable",
+                          ].includes(item.code)
+                      ) ? (
+                        <Alert variant="destructive">
+                          <AlertTitle>Salinan belum dapat disimpan</AlertTitle>
+                          <AlertDescription>
+                            {Array.from(
+                              new Set(
+                                copyPreview.conflicts
+                                  .filter(
+                                    (item) => item.code !== "staffing_deficit"
+                                  )
+                                  .map((item) => item.message)
+                              )
+                            ).join(" ")}
+                          </AlertDescription>
+                        </Alert>
+                      ) : null}
+                      {copyPreview.staffing_report?.deficits.length ? (
+                        <ul
+                          aria-label="Kekurangan staf"
+                          className="flex max-h-36 flex-col gap-1 overflow-y-auto text-caption"
                         >
-                          {source.week_start} · revisi #
-                          {source.published_revision_id}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                  <p className="text-body">
-                    Salinan menggantikan isi draf minggu ini. Published tetap
-                    tersimpan. Semua penugasan diperiksa kembali; karyawan tidak
-                    ditambahkan otomatis.
-                  </p>
+                          {copyPreview.staffing_report.deficits.map((item) => (
+                            <li key={`${item.work_date}-${item.role}`}>
+                              {plannerDateLabel(item.work_date)} ·{" "}
+                              {staffingLabels[item.role]}: kurang {item.missing}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </>
+                  ) : null}
                 </>
               ) : null}
-              {modal === "publish" && preview ? (
+              {(modal === "publish" || directEdit) && report ? (
                 <>
                   <p className="text-body">
-                    Validasi penugasan lolos untuk versi {preview.version}.
+                    {directEdit
+                      ? "Setelah disimpan, perubahan langsung menggantikan jadwal terbit."
+                      : `Validasi penugasan lolos untuk versi ${preview?.version}.`}
                   </p>
-                  {preview.staffing_report.deficits.length ? (
+                  {directEdit && !directReview?.result.valid ? (
+                    <Alert variant="destructive">
+                      <AlertTitle>Perubahan belum dapat disimpan</AlertTitle>
+                      <AlertDescription>
+                        {report.conflicts.join(" ") ||
+                          "Periksa pemetaan shift sebelum meninjau lagi."}
+                      </AlertDescription>
+                    </Alert>
+                  ) : report.deficits.length ? (
                     <>
                       <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-caption">
-                        {preview.staffing_report.deficits.map((item) => (
+                        {report.deficits.map((item) => (
                           <li key={`${item.work_date}-${item.role}`}>
                             {plannerDateLabel(item.work_date)} ·{" "}
                             {staffingLabels[item.role]}: {item.assigned}/
@@ -710,8 +982,9 @@ export function WeeklyPlanner({
                           }
                         />
                         <FieldLabel htmlFor="planner-ack">
-                          Saya memahami kekurangan staf pada daftar ini dan
-                          tetap memublikasikan.
+                          {directEdit
+                            ? "Saya memahami kekurangan staf dan tetap menyimpan perubahan."
+                            : "Saya memahami kekurangan staf pada daftar ini dan tetap memublikasikan."}
                         </FieldLabel>
                       </Field>
                     </>
@@ -722,30 +995,35 @@ export function WeeklyPlanner({
                   )}
                 </>
               ) : null}
-              <Field>
-                <FieldLabel htmlFor="planner-reason">
-                  Alasan perubahan
-                </FieldLabel>
-                <Input
-                  id="planner-reason"
-                  required
-                  minLength={3}
-                  maxLength={1000}
-                  value={reason}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    setReason(event.target.value)
-                    guard.mark()
-                  }}
-                />
-              </Field>
+              {modal !== "copy" || copyPreview?.can_copy ? (
+                <Field>
+                  <FieldLabel htmlFor="planner-reason">
+                    Alasan perubahan
+                  </FieldLabel>
+                  <Input
+                    id="planner-reason"
+                    required
+                    minLength={3}
+                    maxLength={1000}
+                    value={reason}
+                    disabled={disabled}
+                    onChange={(event) => {
+                      setReason(event.target.value)
+                      guard.mark()
+                    }}
+                  />
+                </Field>
+              ) : null}
             </FieldGroup>
             <DialogFooter className="mt-4 flex-wrap">
               {modal === "entry" && editingExisting && staffing ? (
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={disabled || reason.trim().length < 3}
+                  className="min-h-11"
+                  disabled={
+                    disabled || editBaseChanged || reason.trim().length < 3
+                  }
                   onClick={() =>
                     save(
                       entries.filter(
@@ -757,12 +1035,13 @@ export function WeeklyPlanner({
                     )
                   }
                 >
-                  Hapus dari draf
+                  {directEdit ? "Tinjau penghapusan" : "Hapus dari draf"}
                 </Button>
               ) : null}
               <Button
                 type="button"
                 variant="outline"
+                className="min-h-11"
                 disabled={busy || uncertain}
                 onClick={() => guard.attempt(close)}
               >
@@ -770,9 +1049,18 @@ export function WeeklyPlanner({
               </Button>
               <Button
                 type="submit"
+                className="min-h-11"
                 disabled={
                   disabled ||
+                  editBaseChanged ||
                   reason.trim().length < 3 ||
+                  (publishedOnly &&
+                    (modal === "entry" || modal === "staffing") &&
+                    !canSavePublished) ||
+                  (modal === "copy" && !copyPreview?.can_copy) ||
+                  (directEdit &&
+                    Boolean(directReview?.result.valid) &&
+                    !directReady) ||
                   (modal === "publish" &&
                     (!preview ||
                       preview.version !== data.version ||
@@ -782,9 +1070,15 @@ export function WeeklyPlanner({
               >
                 {busy
                   ? "Memproses…"
-                  : modal === "publish"
-                    ? "Publikasikan roster"
-                    : "Simpan draf"}
+                  : directEdit
+                    ? directReview?.result.valid
+                      ? "Simpan perubahan"
+                      : "Tinjau perubahan"
+                    : modal === "copy"
+                      ? "Simpan salinan sebagai draf"
+                      : modal === "publish"
+                        ? "Publikasikan roster"
+                        : "Simpan draf"}
               </Button>
             </DialogFooter>
           </form>

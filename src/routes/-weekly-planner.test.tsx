@@ -136,7 +136,7 @@ function week(id = 1, plannerSettings?: PlannerSettings): PlannerWeek {
     ...(plannerSettings ? { planner_settings: plannerSettings } : {}),
   }
 }
-function planner(outletId = 1) {
+function planner(outletId = 1, isOwner = false, onPublished = vi.fn()) {
   return (
     <WeeklyPlanner
       key={outletId}
@@ -144,8 +144,9 @@ function planner(outletId = 1) {
       outletName={`Outlet QA ${outletId}`}
       weekStart="2026-11-09"
       templates={templates}
+      isOwner={isOwner}
       onBusyChange={vi.fn()}
-      onPublished={vi.fn()}
+      onPublished={onPublished}
     />
   )
 }
@@ -343,18 +344,41 @@ describe("Supervisor weekly planner", () => {
       staffing_report: undefined,
       published_weeks: [{ week_start: "2026-11-02", published_revision_id: 7 }],
     }
-    apiRequest.mockResolvedValue(empty)
+    apiRequest.mockImplementation(async (path: string) =>
+      path.endsWith("/copy-preview")
+        ? {
+            available: true,
+            can_copy: true,
+            source_week_start: "2026-11-02",
+            source_revision_id: 7,
+            candidate_entries: [
+              { employee_id: 1, work_date: "2026-11-09", status: "rest" },
+            ],
+            conflicts: [],
+          }
+        : empty
+    )
     render(planner())
     const copy = (await screen.findByRole("button", {
-      name: "Salin minggu published",
+      name: "Salin minggu lalu",
     })) as HTMLButtonElement
     expect(copy.disabled).toBe(false)
     fireEvent.click(copy)
     const dialog = await screen.findByRole("dialog")
+    expect(
+      await within(dialog).findByText(/Employee QA · Istirahat/)
+    ).toBeTruthy()
+    expect(apiRequest.mock.calls.some(([path]) => path.endsWith("/copy"))).toBe(
+      false
+    )
     fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
       target: { value: "Copy QA week" },
     })
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Simpan salinan sebagai draf",
+      })
+    )
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(
         expect.stringContaining("/copy"),
@@ -368,6 +392,37 @@ describe("Supervisor weekly planner", () => {
         })
       )
     )
+  })
+
+  it("never falls back to an older published week when the preceding week is unavailable", async () => {
+    apiRequest.mockImplementation(async (path: string) =>
+      path.endsWith("/copy-preview")
+        ? {
+            available: false,
+            can_copy: false,
+            source_week_start: "2026-11-02",
+            source_revision_id: null,
+            candidate_entries: [],
+            conflicts: [],
+          }
+        : {
+            ...week(),
+            draft: null,
+            published_weeks: [
+              { week_start: "2026-10-26", published_revision_id: 7 },
+            ],
+          }
+    )
+    render(planner())
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Salin minggu lalu" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      await within(dialog).findByText(/Belum ada jadwal terbit/)
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
+    expect(apiRequest).toHaveBeenCalledTimes(2)
   })
 
   it("does not offer a middle shift for a weekend assignment", async () => {
@@ -423,6 +478,178 @@ describe("Supervisor weekly planner", () => {
           body: expect.objectContaining({ entries: [] }),
         })
       )
+    )
+  })
+})
+
+describe("Owner direct save", () => {
+  function publishedWeek(): PlannerWeek {
+    const data = week()
+    return {
+      ...data,
+      published: data.draft,
+      draft: null,
+      outlet: { ...data.outlet, weekly_planner_start_on: data.week_start },
+    }
+  }
+
+  async function openPublishedEditor() {
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Tambah penugasan 2026-11-09",
+      })
+    )
+    const dialog = within(await screen.findByRole("dialog"))
+    fireEvent.change(dialog.getByLabelText(/Karyawan/), {
+      target: { value: "1" },
+    })
+    fireEvent.change(dialog.getByLabelText("Alasan perubahan"), {
+      target: { value: "Ganti penugasan" },
+    })
+    fireEvent.click(dialog.getByRole("button", { name: "Tinjau perubahan" }))
+    return dialog
+  }
+
+  it.each([
+    { isOwner: false, cutover: "2026-11-09" },
+    { isOwner: true, cutover: null },
+    { isOwner: true, cutover: "2026-11-16" },
+  ])("keeps published edits locked without Owner access and an effective cutover ($isOwner, $cutover)", async ({
+    isOwner,
+    cutover,
+  }) => {
+    const data = publishedWeek()
+    apiRequest.mockResolvedValue({
+      ...data,
+      outlet: { ...data.outlet, weekly_planner_start_on: cutover },
+    })
+    render(planner(1, isOwner))
+    expect(
+      (
+        await screen.findByRole<HTMLButtonElement>("button", {
+          name: "Tambah penugasan 2026-11-09",
+        })
+      ).disabled
+    ).toBe(true)
+    expect(apiRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it("reviews without writes, requires the acknowledgement, and retries only the same atomic save", async () => {
+    const base = publishedWeek()
+    const token = "b".repeat(64)
+    const onPublished = vi.fn()
+    let attempts = 0
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path.endsWith("/review")) {
+        return {
+          valid: true,
+          version: 1,
+          published_revision_id: 1,
+          staffing_report: report,
+          warnings_acknowledgement: token,
+        }
+      }
+      if (path.endsWith("/save-changes") && ++attempts === 1)
+        throw new Error("Koneksi terputus")
+      return base
+    })
+    render(planner(1, true, onPublished))
+    const dialog = await openPublishedEditor()
+    const save = await dialog.findByRole<HTMLButtonElement>("button", {
+      name: "Simpan perubahan",
+    })
+    expect(save.disabled).toBe(true)
+    expect(attempts).toBe(0)
+    fireEvent.click(dialog.getByRole("checkbox"))
+    fireEvent.click(save)
+    fireEvent.click(
+      await dialog.findByRole("button", {
+        name: "Periksa hasil dengan kunci yang sama",
+      })
+    )
+    await waitFor(() => expect(onPublished).toHaveBeenCalledOnce())
+    expect(
+      apiRequest.mock.calls.some(([path]) => /\/(draft|publish)$/.test(path))
+    ).toBe(false)
+    const saves = apiRequest.mock.calls.filter(([path]) =>
+      path.endsWith("/save-changes")
+    )
+    expect(saves).toHaveLength(2)
+    expect(saves[0][1]).toEqual(saves[1][1])
+    expect(saves[0][1].body).toEqual({
+      expected_version: 1,
+      expected_published_revision_id: 1,
+      entries: [
+        {
+          employee_id: 1,
+          work_date: "2026-11-09",
+          status: "rest",
+          shift_template_version_id: null,
+        },
+      ],
+      staffing: base.published?.staffing,
+      reason: "Ganti penugasan",
+      warnings_acknowledgement: token,
+    })
+  })
+
+  it("retains the editor input on conflict and requires a fresh review", async () => {
+    let latest = publishedWeek()
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path.endsWith("/review")) {
+        return {
+          valid: true,
+          version: latest.version,
+          published_revision_id: latest.published?.revision_id,
+          staffing_report: report,
+          warnings_acknowledgement: String(latest.version).repeat(64),
+        }
+      }
+      if (path.endsWith("/save-changes")) {
+        if (!latest.published) throw new Error("Missing published fixture")
+        latest = {
+          ...latest,
+          version: 2,
+          published: { ...latest.published, revision_id: 2 },
+        }
+        throw new ApiFailure("Revisi dasar berubah", 409)
+      }
+      return latest
+    })
+    render(planner(1, true))
+    const dialog = await openPublishedEditor()
+    await dialog.findByRole("button", { name: "Simpan perubahan" })
+    fireEvent.click(dialog.getByRole("checkbox"))
+    fireEvent.click(dialog.getByRole("button", { name: "Simpan perubahan" }))
+    fireEvent.click(
+      await dialog.findByRole("button", { name: "Muat versi terbaru" })
+    )
+    await waitFor(() =>
+      expect(
+        dialog.getByRole<HTMLButtonElement>("button", {
+          name: "Tinjau perubahan",
+        }).disabled
+      ).toBe(false)
+    )
+    expect(
+      dialog.getByLabelText<HTMLInputElement>("Alasan perubahan").value
+    ).toBe("Ganti penugasan")
+    fireEvent.click(dialog.getByRole("button", { name: "Tinjau perubahan" }))
+    expect(
+      (
+        await dialog.findByRole<HTMLButtonElement>("button", {
+          name: "Simpan perubahan",
+        })
+      ).disabled
+    ).toBe(true)
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/save-changes\/review$/),
+      expect.objectContaining({
+        body: expect.objectContaining({
+          expected_version: 2,
+          expected_published_revision_id: 2,
+        }),
+      })
     )
   })
 })
