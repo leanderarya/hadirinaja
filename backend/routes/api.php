@@ -115,7 +115,10 @@ Route::prefix('/v1/management')
             ->controller(WeeklyPlannerController::class)->group(function (): void {
                 Route::get('/', 'show');
                 Route::put('/draft', 'save');
+                Route::get('/copy-preview', 'previewCopy');
                 Route::post('/copy', 'copy');
+                Route::post('/save-changes/review', 'reviewSaveChanges');
+                Route::post('/save-changes', 'saveChanges');
                 Route::post('/validate', 'validate');
                 Route::post('/publish', 'publish');
             });

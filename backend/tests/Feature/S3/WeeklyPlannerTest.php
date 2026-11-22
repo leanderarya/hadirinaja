@@ -159,6 +159,196 @@ class WeeklyPlannerTest extends TestCase
         $this->assertDatabaseCount('scheduling_operations', 4);
     }
 
+    public function test_copy_preview_is_read_only_and_remaps_only_the_immediately_prior_published_week(): void
+    {
+        [, $owner, $outlet, $employee, , $entries] = $this->setupRoster();
+        $this->saveDraft($owner, $outlet, $entries);
+        $published = $this->publishDraft($owner, $outlet);
+        $before = [
+            'weeks' => DB::table('schedule_weeks')->count(),
+            'revisions' => DB::table('schedule_revisions')->count(),
+            'entries' => DB::table('schedule_entries')->count(),
+            'operations' => DB::table('scheduling_operations')->count(),
+            'events' => DB::table('scheduling_change_events')->count(),
+        ];
+
+        $preview = app(WeeklyPlannerService::class)->previewCopy($owner, $outlet->id, '2026-11-16');
+
+        $this->assertTrue($preview['available']);
+        $this->assertSame('2026-11-09', $preview['source_week_start']);
+        $this->assertSame($published['published']['revision_id'], $preview['source_revision_id']);
+        $this->assertSame([['employee_id' => $employee->id, 'work_date' => '2026-11-16', 'status' => 'rest', 'shift_template_version_id' => null]], $preview['candidate_entries']);
+        $this->assertSame($before, [
+            'weeks' => DB::table('schedule_weeks')->count(),
+            'revisions' => DB::table('schedule_revisions')->count(),
+            'entries' => DB::table('schedule_entries')->count(),
+            'operations' => DB::table('scheduling_operations')->count(),
+            'events' => DB::table('scheduling_change_events')->count(),
+        ]);
+    }
+
+    public function test_copy_preview_does_not_fall_back_to_an_older_published_week(): void
+    {
+        [, $owner, $outlet, , , $entries] = $this->setupRoster();
+        $this->saveDraft($owner, $outlet, $entries);
+        $this->publishDraft($owner, $outlet);
+
+        $preview = app(WeeklyPlannerService::class)->previewCopy($owner, $outlet->id, '2026-11-23');
+
+        $this->assertFalse($preview['available']);
+        $this->assertSame('2026-11-16', $preview['source_week_start']);
+        $this->assertSame('prior_published_revision_unavailable', $preview['conflicts'][0]['code']);
+        $this->assertSame(1, DB::table('schedule_revisions')->count());
+    }
+
+    public function test_owner_save_changes_atomically_replaces_published_revision_and_retries_idempotently(): void
+    {
+        [, $owner, $outlet, $employee, $shift, $entries] = $this->setupRoster();
+        [$employeeUser, $employeeMembership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($owner, $employeeMembership, $employee);
+        $this->saveDraft($owner, $outlet, $entries);
+        $published = $this->publishDraft($owner, $outlet);
+        $candidate = [[
+            'employee_id' => $employee->id, 'work_date' => '2026-11-09',
+            'status' => 'work', 'shift_template_version_id' => $shift->id,
+        ]];
+        $request = [
+            'expected_version' => 2,
+            'expected_published_revision_id' => $published['published']['revision_id'],
+            'entries' => $candidate, 'reason' => 'Update future assignment',
+        ];
+        $url = "/api/v1/management/scheduling/planner/outlets/{$outlet->id}/weeks/2026-11-09";
+        $this->withCredentials()->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/']);
+        $this->actingAs($owner->user)->withSession(['active_membership_id' => $owner->id]);
+        $review = $this->postJson($url.'/save-changes/review', $request)->assertOk()->assertJsonPath('valid', true)->json();
+        $payload = [...$request, 'warnings_acknowledgement' => $review['warnings_acknowledgement']];
+        $this->withHeader('Idempotency-Key', 'save-change-once');
+        $beforeRevisionCount = DB::table('schedule_revisions')->count();
+        $saved = $this->postJson($url.'/save-changes', $payload)->assertOk()->json();
+
+        $this->postJson($url.'/save-changes', $payload)->assertOk()->assertExactJson($saved);
+        $this->assertSame($beforeRevisionCount + 1, DB::table('schedule_revisions')->count());
+        $this->assertNull($saved['draft']);
+        $this->assertNotSame($published['published']['revision_id'], $saved['published']['revision_id']);
+        $event = DB::table('scheduling_change_events')->where('action', 'published_changes_saved')->first();
+        $auditValues = json_decode($event->new_values, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame((int) $owner->user_id, (int) $event->actor_user_id);
+        $this->assertSame('Update future assignment', $event->reason);
+        $this->assertSame($published['published']['revision_id'], $auditValues['previous_revision_id']);
+        $this->assertSame($saved['published']['revision_id'], $auditValues['revision_id']);
+        $resolved = app(EffectiveScheduleResolver::class)->resolve($owner->tenant_id, $employee->id, '2026-11-09', $outlet->id);
+        $this->assertSame('scheduled', $resolved->status);
+        $this->assertSame($saved['published']['revision_id'], $resolved->provenance['published_revision_id']);
+        $this->actingAs($employeeUser)->withSession(['active_membership_id' => $employeeMembership->id])
+            ->getJson('/api/v1/management/scheduling/me/week?week_start=2026-11-09')
+            ->assertOk()->assertJsonPath('days.0.provenance.published_revision_id', $saved['published']['revision_id']);
+    }
+
+    public function test_save_changes_refuses_unrelated_draft_and_rolls_back_bad_acknowledgement(): void
+    {
+        [, $owner, $outlet, $employee, $shift, $entries] = $this->setupRoster();
+        $this->saveDraft($owner, $outlet, $entries);
+        $published = $this->publishDraft($owner, $outlet);
+        $candidate = [[
+            'employee_id' => $employee->id, 'work_date' => '2026-11-09',
+            'status' => 'work', 'shift_template_version_id' => $shift->id,
+        ]];
+        $request = [
+            'expected_version' => 2, 'expected_published_revision_id' => $published['published']['revision_id'],
+            'entries' => $candidate, 'reason' => 'Update future assignment',
+        ];
+        $review = app(WeeklyPlannerService::class)->reviewSaveChanges($owner, $outlet->id, '2026-11-09', $request);
+        $revisionCount = DB::table('schedule_revisions')->count();
+        try {
+            app(WeeklyPlannerService::class)->saveChanges($owner, $outlet->id, '2026-11-09', [
+                ...$request, 'warnings_acknowledgement' => str_repeat('0', 64),
+            ], 'bad-ack');
+            self::fail('Invalid acknowledgement must fail.');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getStatusCode());
+            self::assertSame($revisionCount, DB::table('schedule_revisions')->count());
+            self::assertSame($published['published']['revision_id'], DB::table('schedule_weeks')->value('published_revision_id'));
+        }
+
+        $this->saveDraft($owner, $outlet, $entries, 2, 'independent-draft');
+        try {
+            app(WeeklyPlannerService::class)->saveChanges($owner, $outlet->id, '2026-11-09', [
+                ...$request, 'expected_version' => 3, 'warnings_acknowledgement' => $review['warnings_acknowledgement'],
+            ], 'draft-conflict');
+            self::fail('Existing draft must not be overwritten.');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getStatusCode());
+            self::assertSame(1, DB::table('schedule_revisions')->whereNull('published_at')->count());
+        }
+    }
+
+    public function test_save_changes_rejects_started_week_and_stale_version(): void
+    {
+        [, $owner, $outlet, $employee, $shift, $entries] = $this->setupRoster();
+        $entries = [[
+            'employee_id' => $employee->id, 'work_date' => '2026-11-09',
+            'status' => 'work', 'shift_template_version_id' => $shift->id,
+        ]];
+        $this->saveDraft($owner, $outlet, $entries);
+        $published = $this->publishDraft($owner, $outlet);
+        $request = [
+            'expected_version' => 2, 'expected_published_revision_id' => $published['published']['revision_id'],
+            'entries' => [['employee_id' => $employee->id, 'work_date' => '2026-11-09', 'status' => 'rest']],
+            'reason' => 'Attempt to change started assignment',
+        ];
+        try {
+            app(WeeklyPlannerService::class)->saveChanges($owner, $outlet->id, '2026-11-09', [
+                ...$request, 'expected_version' => 99,
+            ], 'stale-version');
+            self::fail('Stale version must fail.');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getStatusCode());
+        }
+        try {
+            app(WeeklyPlannerService::class)->saveChanges($owner, $outlet->id, '2026-11-09', [
+                ...$request, 'expected_published_revision_id' => 999,
+            ], 'stale-base');
+            self::fail('Stale published base must fail.');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getStatusCode());
+        }
+        $review = app(WeeklyPlannerService::class)->reviewSaveChanges($owner, $outlet->id, '2026-11-09', $request);
+        $this->travelTo(CarbonImmutable::parse('2026-11-09T09:00:00+07:00'));
+        try {
+            app(WeeklyPlannerService::class)->saveChanges($owner, $outlet->id, '2026-11-09', [
+                ...$request, 'warnings_acknowledgement' => $review['warnings_acknowledgement'],
+            ], 'started-change');
+            self::fail('A started assignment must not be changed.');
+        } catch (HttpException $error) {
+            self::assertSame(409, $error->getStatusCode());
+            self::assertSame($published['published']['revision_id'], DB::table('schedule_weeks')->value('published_revision_id'));
+        }
+    }
+
+    public function test_save_changes_review_is_owner_only_and_outlet_scoped(): void
+    {
+        [, $owner, $outlet] = $this->setupRoster();
+        [, $supervisor] = $this->membershipFor($owner, TenantRole::Supervisor);
+        $request = [
+            'expected_version' => 1, 'expected_published_revision_id' => 1,
+            'entries' => [], 'reason' => 'Review candidate',
+        ];
+        try {
+            app(WeeklyPlannerService::class)->reviewSaveChanges($supervisor, $outlet->id, '2026-11-09', $request);
+            self::fail('Supervisor cannot review Owner direct-save candidate.');
+        } catch (AuthorizationException) {
+            self::assertTrue(true);
+        }
+
+        [, , $foreignOwner] = $this->tenantWithOwner('Foreign review');
+        try {
+            app(WeeklyPlannerService::class)->reviewSaveChanges($foreignOwner, $outlet->id, '2026-11-09', $request);
+            self::fail('Foreign tenant must not read this Outlet.');
+        } catch (HttpException $error) {
+            self::assertSame(404, $error->getStatusCode());
+        }
+    }
+
     public function test_stale_version_and_reused_key_with_different_payload_are_rejected(): void
     {
         [, $owner, $outlet, , , $entries] = $this->setupRoster();
@@ -209,16 +399,24 @@ class WeeklyPlannerTest extends TestCase
         $url = '/api/v1/management/scheduling/planner/outlets/'.$outlet->id.'/weeks/2026-11-09';
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs($user)->withSession(['active_membership_id' => $owner->id]);
+        $this->getJson($url.'/copy-preview')->assertOk()
+            ->assertJsonPath('available', false)
+            ->assertJsonPath('conflicts.0.code', 'prior_published_revision_unavailable');
         $this->withHeader('Idempotency-Key', 'api-draft')->putJson($url.'/draft', ['expected_version' => 0, 'entries' => $entries, 'reason' => 'API draft'])->assertOk()->assertJsonPath('version', 1);
         $this->getJson($url)->assertOk()->assertJsonCount(1, 'draft.entries');
         [$employeeUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
         app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
         Auth::forgetGuards();
         $this->actingAs($employeeUser)->withSession(['active_membership_id' => $membership->id])->getJson($url)->assertForbidden();
+        $this->getJson($url.'/copy-preview')->assertForbidden();
+        $this->postJson($url.'/save-changes/review', [
+            'expected_version' => 1, 'expected_published_revision_id' => 1, 'entries' => $entries,
+        ])->assertForbidden();
         $this->getJson('/api/v1/management/scheduling/me/week?week_start=2026-11-09')->assertOk()->assertJsonPath('days.0.status', 'scheduled');
         [$foreign, , $foreignOwner] = $this->tenantWithOwner('Foreign');
         Auth::forgetGuards();
         $this->actingAs($foreign)->withSession(['active_membership_id' => $foreignOwner->id])->getJson($url)->assertNotFound();
+        $this->getJson($url.'/copy-preview')->assertNotFound();
     }
 
     public function test_published_roster_drives_attendance_and_existing_session_snapshot_survives_republication(): void
