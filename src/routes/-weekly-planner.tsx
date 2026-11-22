@@ -423,6 +423,15 @@ export function WeeklyPlanner({
             {data.draft ? ` · Draf #${data.draft.revision_id}` : ""}
             {` · Versi ${data.version}`}
           </p>
+          {!staffing ? (
+            <p
+              className="text-caption text-muted-foreground"
+              id="planner-staffing-required"
+            >
+              Konfigurasi shift minggu ini belum ada. Siapkan dulu untuk bisa
+              mengatur roster.
+            </p>
+          ) : null}
           {!data.outlet.weekly_planner_start_on ||
           data.outlet.weekly_planner_start_on > weekStart ? (
             <p className="text-caption text-muted-foreground">
@@ -527,7 +536,7 @@ export function WeeklyPlanner({
         report={data.staffing_report}
         shiftLabels={shiftLabels}
         plannerSettings={plannerSettings}
-        disabled={disabled || !staffing || (publishedOnly && !canSavePublished)}
+        disabled={disabled || (publishedOnly && !canSavePublished)}
         onEdit={(day, entry) => {
           setDate(day)
           setDayEntries(entries.filter((item) => item.work_date === day))
@@ -744,273 +753,301 @@ export function WeeklyPlanner({
               ) : null}
               {modal === "entry" ? (
                 <>
-                  <section
-                    aria-label={`Target shift ${date}`}
-                    className="flex flex-col gap-2"
-                  >
-                    <h3 className="text-label">Target shift</h3>
-                    {Object.entries(dayReport?.targets ?? {}).map(
-                      ([role, target]) => {
-                        const assigned = dayEntries.filter(
-                          (entry) =>
-                            entry.status === "work" &&
-                            entry.shift_template_version_id ===
-                              staffing?.[role as keyof Staffing]
-                        ).length
-                        return (
-                          <div
-                            key={role}
-                            className="flex min-h-11 items-center justify-between gap-2"
-                          >
-                            <span>
-                              {staffingLabels[role as keyof Staffing]}{" "}
-                              {assigned}/{target}
-                            </span>
-                            {assigned < Number(target) ? (
+                  {!staffing ? (
+                    <div className="flex min-w-0 flex-col gap-3">
+                      <p className="text-body" id="planner-entry-blocked">
+                        Konfigurasi shift minggu ini belum ada, jadi penugasan
+                        belum bisa dibuat. Siapkan pemetaan Pagi, Tengah, dan
+                        Sore lebih dulu.
+                      </p>
+                      <Button
+                        type="button"
+                        className="min-h-11"
+                        onClick={() => open("staffing")}
+                      >
+                        Siapkan shift staffing
+                      </Button>
+                    </div>
+                  ) : null}
+                  {staffing ? (
+                    <>
+                      <section
+                        aria-label={`Target shift ${date}`}
+                        className="flex flex-col gap-2"
+                      >
+                        <h3 className="text-label">Target shift</h3>
+                        {Object.entries(dayReport?.targets ?? {}).map(
+                          ([role, target]) => {
+                            const assigned = dayEntries.filter(
+                              (entry) =>
+                                entry.status === "work" &&
+                                entry.shift_template_version_id ===
+                                  staffing?.[role as keyof Staffing]
+                            ).length
+                            return (
+                              <div
+                                key={role}
+                                className="flex min-h-11 items-center justify-between gap-2"
+                              >
+                                <span>
+                                  {staffingLabels[role as keyof Staffing]}{" "}
+                                  {assigned}/{target}
+                                </span>
+                                {assigned < Number(target) ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="min-h-11"
+                                    onClick={() => {
+                                      setEmployeeId("")
+                                      setAssignment(
+                                        String(
+                                          staffing?.[role as keyof Staffing] ??
+                                            ""
+                                        )
+                                      )
+                                    }}
+                                  >
+                                    Tambah
+                                  </Button>
+                                ) : null}
+                              </div>
+                            )
+                          }
+                        )}
+                      </section>
+                      <section
+                        aria-label={`Roster ${date}`}
+                        className="flex flex-col gap-2"
+                      >
+                        <h3 className="text-label">Roster hari ini</h3>
+                        {dayEntries.map((entry) => {
+                          const name =
+                            employeeNames[entry.employee_id] ??
+                            `Karyawan #${entry.employee_id}`
+                          return (
+                            <div
+                              key={entry.employee_id}
+                              className="flex flex-col gap-2 rounded-md border p-2"
+                            >
+                              <span className="text-label">{name}</span>
+                              <NativeSelect
+                                aria-label={`Shift ${name}`}
+                                value={String(
+                                  entry.shift_template_version_id ??
+                                    entry.status
+                                )}
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  setDayEntries((current) =>
+                                    replacePlannerEntry(current, {
+                                      ...entry,
+                                      status:
+                                        value === "rest" ||
+                                        value === "unscheduled"
+                                          ? value
+                                          : "work",
+                                      shift_template_version_id:
+                                        value === "rest" ||
+                                        value === "unscheduled"
+                                          ? null
+                                          : Number(value),
+                                    })
+                                  )
+                                  clearReview()
+                                  guard.mark()
+                                }}
+                              >
+                                <NativeSelectOption value="rest">
+                                  Istirahat
+                                </NativeSelectOption>
+                                <NativeSelectOption value="unscheduled">
+                                  Tidak dijadwalkan
+                                </NativeSelectOption>
+                                {plannerVisibleRoles(
+                                  date,
+                                  plannerSettings
+                                ).flatMap((role) =>
+                                  staffingOptions(
+                                    templates,
+                                    role,
+                                    date,
+                                    plannerSettings,
+                                    role === "evening" &&
+                                      isPlannerWeekend(date, plannerSettings)
+                                  ).map((version) => (
+                                    <NativeSelectOption
+                                      key={version.id}
+                                      value={version.id}
+                                    >
+                                      {version.name} · v{version.revision}
+                                    </NativeSelectOption>
+                                  ))
+                                )}
+                              </NativeSelect>
                               <Button
                                 type="button"
                                 variant="outline"
                                 className="min-h-11"
                                 onClick={() => {
-                                  setEmployeeId("")
-                                  setAssignment(
-                                    String(
-                                      staffing?.[role as keyof Staffing] ?? ""
+                                  setDayEntries((current) =>
+                                    current.filter(
+                                      (item) =>
+                                        item.employee_id !== entry.employee_id
                                     )
                                   )
+                                  clearReview()
+                                  guard.mark()
                                 }}
                               >
-                                Tambah
+                                Hapus {name}
                               </Button>
-                            ) : null}
-                          </div>
-                        )
-                      }
-                    )}
-                  </section>
-                  <section
-                    aria-label={`Roster ${date}`}
-                    className="flex flex-col gap-2"
-                  >
-                    <h3 className="text-label">Roster hari ini</h3>
-                    {dayEntries.map((entry) => {
-                      const name =
-                        employeeNames[entry.employee_id] ??
-                        `Karyawan #${entry.employee_id}`
-                      return (
-                        <div
-                          key={entry.employee_id}
-                          className="flex flex-col gap-2 rounded-md border p-2"
+                            </div>
+                          )
+                        })}
+                      </section>
+                      <Field>
+                        <FieldLabel htmlFor="planner-employee">
+                          Tambah karyawan · {plannerDateLabel(date)}
+                        </FieldLabel>
+                        <NativeSelect
+                          id="planner-employee"
+                          value={employeeId}
+                          disabled={disabled}
+                          onChange={(event) => {
+                            clearReview()
+                            setEmployeeId(event.target.value)
+                            guard.mark()
+                          }}
                         >
-                          <span className="text-label">{name}</span>
-                          <NativeSelect
-                            aria-label={`Shift ${name}`}
-                            value={String(
-                              entry.shift_template_version_id ?? entry.status
-                            )}
-                            onChange={(event) => {
-                              const value = event.target.value
-                              setDayEntries((current) =>
-                                replacePlannerEntry(current, {
-                                  ...entry,
-                                  status:
-                                    value === "rest" || value === "unscheduled"
-                                      ? value
-                                      : "work",
-                                  shift_template_version_id:
-                                    value === "rest" || value === "unscheduled"
-                                      ? null
-                                      : Number(value),
-                                })
+                          <NativeSelectOption value="">
+                            Pilih karyawan
+                          </NativeSelectOption>
+                          {data.employees.map((employee) => (
+                            <NativeSelectOption
+                              key={employee.id}
+                              value={employee.id}
+                            >
+                              {employee.name}
+                              {dayEntries.some(
+                                (entry) => entry.employee_id === employee.id
                               )
-                              clearReview()
-                              guard.mark()
-                            }}
-                          >
-                            <NativeSelectOption value="rest">
-                              Istirahat
+                                ? " · sudah dijadwalkan"
+                                : ""}
                             </NativeSelectOption>
-                            <NativeSelectOption value="unscheduled">
-                              Tidak dijadwalkan
-                            </NativeSelectOption>
-                            {plannerVisibleRoles(date, plannerSettings).flatMap(
-                              (role) =>
-                                staffingOptions(
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={
+                          disabled ||
+                          !employeeId ||
+                          !assignment ||
+                          dayEntries.some(
+                            (entry) => entry.employee_id === Number(employeeId)
+                          )
+                        }
+                        onClick={() => {
+                          if (!employeeId || !assignment) return
+                          setDayEntries((current) =>
+                            replacePlannerEntry(current, {
+                              employee_id: Number(employeeId),
+                              work_date: date,
+                              status:
+                                assignment === "rest" ||
+                                assignment === "unscheduled"
+                                  ? assignment
+                                  : "work",
+                              shift_template_version_id:
+                                assignment === "rest" ||
+                                assignment === "unscheduled"
+                                  ? null
+                                  : Number(assignment),
+                            })
+                          )
+                          setEmployeeId("")
+                          clearReview()
+                          guard.mark()
+                        }}
+                      >
+                        Tambah karyawan ke roster
+                      </Button>
+                      {directEdit && employeeId ? (
+                        <p className="text-caption">
+                          Jadwal terbit saat ini:{" "}
+                          {currentPublishedEntry?.status === "work"
+                            ? (shiftLabels[
+                                currentPublishedEntry.shift_template_version_id ??
+                                  0
+                              ] ??
+                              `Versi shift #${currentPublishedEntry.shift_template_version_id}`)
+                            : currentPublishedEntry?.status === "rest"
+                              ? "Istirahat"
+                              : "Tidak dijadwalkan"}
+                        </p>
+                      ) : null}
+                      <Field>
+                        <FieldLabel htmlFor="planner-assignment">
+                          Penugasan
+                        </FieldLabel>
+                        <NativeSelect
+                          id="planner-assignment"
+                          value={assignment}
+                          disabled={disabled}
+                          onChange={(event) => {
+                            clearReview()
+                            setAssignment(event.target.value)
+                            guard.mark()
+                          }}
+                        >
+                          <NativeSelectOption value="rest">
+                            Istirahat
+                          </NativeSelectOption>
+                          <NativeSelectOption value="unscheduled">
+                            Tidak dijadwalkan
+                          </NativeSelectOption>
+                          {plannerVisibleRoles(date, plannerSettings).flatMap(
+                            (role) => {
+                              if (
+                                plannerSettings?.custom &&
+                                isPlannerWeekend(date, plannerSettings)
+                              ) {
+                                return staffingOptions(
                                   templates,
                                   role,
                                   date,
                                   plannerSettings,
-                                  role === "evening" &&
-                                    isPlannerWeekend(date, plannerSettings)
+                                  role === "evening"
                                 ).map((version) => (
                                   <NativeSelectOption
-                                    key={version.id}
                                     value={version.id}
+                                    key={version.id}
                                   >
                                     {version.name} · v{version.revision}
                                   </NativeSelectOption>
                                 ))
-                            )}
-                          </NativeSelect>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="min-h-11"
-                            onClick={() => {
-                              setDayEntries((current) =>
-                                current.filter(
-                                  (item) =>
-                                    item.employee_id !== entry.employee_id
-                                )
+                              }
+                              return (
+                                <NativeSelectOption
+                                  key={role}
+                                  value={staffing?.[role] ?? ""}
+                                >
+                                  {staffingLabels[role]} ·{" "}
+                                  {plannerShiftTimes(
+                                    role,
+                                    plannerSettings
+                                  ).join("–")}
+                                </NativeSelectOption>
                               )
-                              clearReview()
-                              guard.mark()
-                            }}
-                          >
-                            Hapus {name}
-                          </Button>
-                        </div>
-                      )
-                    })}
-                  </section>
-                  <Field>
-                    <FieldLabel htmlFor="planner-employee">
-                      Tambah karyawan · {plannerDateLabel(date)}
-                    </FieldLabel>
-                    <NativeSelect
-                      id="planner-employee"
-                      value={employeeId}
-                      disabled={disabled}
-                      onChange={(event) => {
-                        clearReview()
-                        setEmployeeId(event.target.value)
-                        guard.mark()
-                      }}
-                    >
-                      <NativeSelectOption value="">
-                        Pilih karyawan
-                      </NativeSelectOption>
-                      {data.employees.map((employee) => (
-                        <NativeSelectOption
-                          key={employee.id}
-                          value={employee.id}
-                        >
-                          {employee.name}
-                          {dayEntries.some(
-                            (entry) => entry.employee_id === employee.id
-                          )
-                            ? " · sudah dijadwalkan"
-                            : ""}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11"
-                    disabled={
-                      disabled ||
-                      !employeeId ||
-                      !assignment ||
-                      dayEntries.some(
-                        (entry) => entry.employee_id === Number(employeeId)
-                      )
-                    }
-                    onClick={() => {
-                      if (!employeeId || !assignment) return
-                      setDayEntries((current) =>
-                        replacePlannerEntry(current, {
-                          employee_id: Number(employeeId),
-                          work_date: date,
-                          status:
-                            assignment === "rest" ||
-                            assignment === "unscheduled"
-                              ? assignment
-                              : "work",
-                          shift_template_version_id:
-                            assignment === "rest" ||
-                            assignment === "unscheduled"
-                              ? null
-                              : Number(assignment),
-                        })
-                      )
-                      setEmployeeId("")
-                      clearReview()
-                      guard.mark()
-                    }}
-                  >
-                    Tambah karyawan ke roster
-                  </Button>
-                  {directEdit && employeeId ? (
-                    <p className="text-caption">
-                      Jadwal terbit saat ini:{" "}
-                      {currentPublishedEntry?.status === "work"
-                        ? (shiftLabels[
-                            currentPublishedEntry.shift_template_version_id ?? 0
-                          ] ??
-                          `Versi shift #${currentPublishedEntry.shift_template_version_id}`)
-                        : currentPublishedEntry?.status === "rest"
-                          ? "Istirahat"
-                          : "Tidak dijadwalkan"}
-                    </p>
+                            }
+                          )}
+                        </NativeSelect>
+                      </Field>
+                    </>
                   ) : null}
-                  <Field>
-                    <FieldLabel htmlFor="planner-assignment">
-                      Penugasan
-                    </FieldLabel>
-                    <NativeSelect
-                      id="planner-assignment"
-                      value={assignment}
-                      disabled={disabled}
-                      onChange={(event) => {
-                        clearReview()
-                        setAssignment(event.target.value)
-                        guard.mark()
-                      }}
-                    >
-                      <NativeSelectOption value="rest">
-                        Istirahat
-                      </NativeSelectOption>
-                      <NativeSelectOption value="unscheduled">
-                        Tidak dijadwalkan
-                      </NativeSelectOption>
-                      {plannerVisibleRoles(date, plannerSettings).flatMap(
-                        (role) => {
-                          if (
-                            plannerSettings?.custom &&
-                            isPlannerWeekend(date, plannerSettings)
-                          ) {
-                            return staffingOptions(
-                              templates,
-                              role,
-                              date,
-                              plannerSettings,
-                              role === "evening"
-                            ).map((version) => (
-                              <NativeSelectOption
-                                value={version.id}
-                                key={version.id}
-                              >
-                                {version.name} · v{version.revision}
-                              </NativeSelectOption>
-                            ))
-                          }
-                          return (
-                            <NativeSelectOption
-                              key={role}
-                              value={staffing?.[role] ?? ""}
-                            >
-                              {staffingLabels[role]} ·{" "}
-                              {plannerShiftTimes(role, plannerSettings).join(
-                                "–"
-                              )}
-                            </NativeSelectOption>
-                          )
-                        }
-                      )}
-                    </NativeSelect>
-                  </Field>
                 </>
               ) : null}
               {modal === "copy" ? (
@@ -1158,23 +1195,25 @@ export function WeeklyPlanner({
                 </>
               ) : null}
               {modal !== "copy" || copyPreview?.can_copy ? (
-                <Field>
-                  <FieldLabel htmlFor="planner-reason">
-                    Alasan perubahan
-                  </FieldLabel>
-                  <Input
-                    id="planner-reason"
-                    required
-                    minLength={3}
-                    maxLength={1000}
-                    value={reason}
-                    disabled={disabled}
-                    onChange={(event) => {
-                      setReason(event.target.value)
-                      guard.mark()
-                    }}
-                  />
-                </Field>
+                modal === "entry" && !staffing ? null : (
+                  <Field>
+                    <FieldLabel htmlFor="planner-reason">
+                      Alasan perubahan
+                    </FieldLabel>
+                    <Input
+                      id="planner-reason"
+                      required
+                      minLength={3}
+                      maxLength={1000}
+                      value={reason}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        setReason(event.target.value)
+                        guard.mark()
+                      }}
+                    />
+                  </Field>
+                )
               ) : null}
             </FieldGroup>
             <DialogFooter className="mt-4 flex-wrap">
@@ -1209,39 +1248,41 @@ export function WeeklyPlanner({
               >
                 Batal
               </Button>
-              <Button
-                type="submit"
-                className="min-h-11"
-                disabled={
-                  disabled ||
-                  editBaseChanged ||
-                  reason.trim().length < 3 ||
-                  (publishedOnly &&
-                    (modal === "entry" || modal === "staffing") &&
-                    !canSavePublished) ||
-                  (modal === "copy" && !copyPreview?.can_copy) ||
-                  (directEdit &&
-                    Boolean(directReview?.result.valid) &&
-                    !directReady) ||
-                  (modal === "publish" &&
-                    (!preview ||
-                      preview.version !== data.version ||
-                      (preview.staffing_report.deficits.length > 0 &&
-                        !acknowledged)))
-                }
-              >
-                {busy
-                  ? "Memproses…"
-                  : directEdit
-                    ? directReview?.result.valid
-                      ? "Simpan perubahan"
-                      : "Tinjau perubahan"
-                    : modal === "copy"
-                      ? "Simpan salinan sebagai draf"
-                      : modal === "publish"
-                        ? "Publikasikan roster"
-                        : "Simpan draf"}
-              </Button>
+              {modal === "entry" && !staffing ? null : (
+                <Button
+                  type="submit"
+                  className="min-h-11"
+                  disabled={
+                    disabled ||
+                    editBaseChanged ||
+                    reason.trim().length < 3 ||
+                    (publishedOnly &&
+                      (modal === "entry" || modal === "staffing") &&
+                      !canSavePublished) ||
+                    (modal === "copy" && !copyPreview?.can_copy) ||
+                    (directEdit &&
+                      Boolean(directReview?.result.valid) &&
+                      !directReady) ||
+                    (modal === "publish" &&
+                      (!preview ||
+                        preview.version !== data.version ||
+                        (preview.staffing_report.deficits.length > 0 &&
+                          !acknowledged)))
+                  }
+                >
+                  {busy
+                    ? "Memproses…"
+                    : directEdit
+                      ? directReview?.result.valid
+                        ? "Simpan perubahan"
+                        : "Tinjau perubahan"
+                      : modal === "copy"
+                        ? "Simpan salinan sebagai draf"
+                        : modal === "publish"
+                          ? "Publikasikan roster"
+                          : "Simpan draf"}
+                </Button>
+              )}
             </DialogFooter>
           </form>
           {uncertain ? (
