@@ -216,7 +216,7 @@ describe("Supervisor weekly planner", () => {
     ).toHaveLength(3)
     fireEvent.click(
       await screen.findByRole("button", {
-        name: `Tambah penugasan ${date}`,
+        name: `Atur roster ${date}`,
       })
     )
     const dialog = await screen.findByRole("dialog")
@@ -240,7 +240,7 @@ describe("Supervisor weekly planner", () => {
     ).toHaveLength(2)
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Tambah penugasan 2026-11-14",
+        name: "Atur roster 2026-11-14",
       })
     )
     const dialog = await screen.findByRole("dialog")
@@ -312,12 +312,15 @@ describe("Supervisor weekly planner", () => {
     )
     render(planner())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Tambah penugasan 2026-11-09" })
+      await screen.findByRole("button", { name: "Atur roster 2026-11-09" })
     )
     const dialog = await screen.findByRole("dialog")
-    fireEvent.change(within(dialog).getByLabelText(/Karyawan/), {
+    fireEvent.change(within(dialog).getByLabelText(/Tambah karyawan/), {
       target: { value: "1" },
     })
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Tambah karyawan ke roster" })
+    )
     fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
       target: { value: "Rest QA" },
     })
@@ -433,7 +436,7 @@ describe("Supervisor weekly planner", () => {
   it("does not offer a middle shift for a weekend assignment", async () => {
     render(planner())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Tambah penugasan 2026-11-14" })
+      await screen.findByRole("button", { name: "Atur roster 2026-11-14" })
     )
     const dialog = await screen.findByRole("dialog")
     const assignment = within(dialog).getByLabelText(
@@ -457,6 +460,7 @@ describe("Supervisor weekly planner", () => {
           status: "work",
           shift_template_version_id: 1,
         },
+        { employee_id: 2, work_date: "2026-11-10", status: "rest" },
       ]
     apiRequest.mockResolvedValue(data)
     render(planner())
@@ -466,24 +470,105 @@ describe("Supervisor weekly planner", () => {
       })
     )
     const dialog = await screen.findByRole("dialog")
-    expect(
-      (within(dialog).getByLabelText(/Karyawan/) as HTMLSelectElement).disabled
-    ).toBe(true)
+    expect(within(dialog).getByText("Karyawan #1")).toBeTruthy()
     fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
       target: { value: "Assignment expired QA" },
     })
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Hapus dari draf" })
+      within(dialog).getByRole("button", { name: "Hapus Karyawan #1" })
     )
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(
         expect.stringContaining("/draft"),
         expect.objectContaining({
           method: "PUT",
-          body: expect.objectContaining({ entries: [] }),
+          body: expect.objectContaining({
+            entries: [
+              { employee_id: 2, work_date: "2026-11-10", status: "rest" },
+            ],
+          }),
         })
       )
     )
+  })
+
+  it("adds two employees in one day panel and confirms one atomic draft", async () => {
+    const data = week()
+    data.employees = [
+      { id: 1, name: "Employee One" },
+      { id: 2, name: "Employee Two" },
+    ]
+    data.staffing_report = {
+      ...report,
+      days: [
+        {
+          work_date: "2026-11-09",
+          targets: { morning: 1, middle: 1, evening: 1 },
+          counts: { morning: 0, middle: 0, evening: 0 },
+        },
+      ],
+    }
+    apiRequest.mockResolvedValue(data)
+    render(planner())
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Atur roster 2026-11-09" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      apiRequest.mock.calls.filter(([, options]) => options?.method)
+    ).toHaveLength(0)
+    const picker = within(dialog).getByLabelText(
+      /Tambah karyawan/
+    ) as HTMLSelectElement
+    for (const employeeId of ["1", "2"]) {
+      fireEvent.change(picker, { target: { value: employeeId } })
+      fireEvent.click(
+        within(dialog).getByRole("button", {
+          name: "Tambah karyawan ke roster",
+        })
+      )
+    }
+    expect(within(dialog).getByText("Employee One")).toBeTruthy()
+    expect(within(dialog).getByText("Employee Two")).toBeTruthy()
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Dua karyawan untuk kebutuhan harian" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
+    await waitFor(() =>
+      expect(
+        apiRequest.mock.calls.filter(([, options]) => options?.method === "PUT")
+      ).toHaveLength(1)
+    )
+    const saveCall = apiRequest.mock.calls.find(
+      ([, options]) => options?.method === "PUT"
+    )
+    expect(saveCall).toBeDefined()
+    const request = saveCall?.[1]
+    expect(request).toBeDefined()
+    if (!request) throw new Error("Draft save was not recorded")
+    expect(request.body).toEqual(
+      expect.objectContaining({
+        entries: [
+          {
+            employee_id: 1,
+            work_date: "2026-11-09",
+            status: "rest",
+            shift_template_version_id: null,
+          },
+          {
+            employee_id: 2,
+            work_date: "2026-11-09",
+            status: "rest",
+            shift_template_version_id: null,
+          },
+        ],
+        reason: "Dua karyawan untuk kebutuhan harian",
+      })
+    )
+    expect(
+      Object.keys(request.body).filter((key) => key === "reason")
+    ).toHaveLength(1)
   })
 })
 
@@ -501,13 +586,16 @@ describe("Owner direct save", () => {
   async function openPublishedEditor() {
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Tambah penugasan 2026-11-09",
+        name: "Atur roster 2026-11-09",
       })
     )
     const dialog = within(await screen.findByRole("dialog"))
-    fireEvent.change(dialog.getByLabelText(/Karyawan/), {
+    fireEvent.change(dialog.getByLabelText(/Tambah karyawan/), {
       target: { value: "1" },
     })
+    fireEvent.click(
+      dialog.getByRole("button", { name: "Tambah karyawan ke roster" })
+    )
     fireEvent.change(dialog.getByLabelText("Alasan perubahan"), {
       target: { value: "Ganti penugasan" },
     })
@@ -532,7 +620,7 @@ describe("Owner direct save", () => {
     expect(
       (
         await screen.findByRole<HTMLButtonElement>("button", {
-          name: "Tambah penugasan 2026-11-09",
+          name: "Atur roster 2026-11-09",
         })
       ).disabled
     ).toBe(true)

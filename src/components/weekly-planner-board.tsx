@@ -120,7 +120,8 @@ export function WeeklyPlannerBoard({
                 </ul>
               ) : (
                 <p className="text-caption text-muted-foreground">
-                  Belum ada penugasan.
+                  Belum ada orang yang dijadwalkan. Tambahkan karyawan untuk
+                  memenuhi target shift.
                 </p>
               )}
             </CardContent>
@@ -130,9 +131,9 @@ export function WeeklyPlannerBoard({
                 className="w-full"
                 disabled={disabled || !onEdit || !employees.length}
                 onClick={() => onEdit?.(date)}
-                aria-label={`Tambah penugasan ${date}`}
+                aria-label={`Atur roster ${date}`}
               >
-                Tambah penugasan
+                Atur roster hari ini
               </Button>
             </CardFooter>
           </Card>
