@@ -26,11 +26,32 @@ describe("approved management navigation", () => {
     ])
   })
 
-  it("keeps the Owner settings entry and Supervisor menu unchanged", () => {
-    const shiftHref = (role: string) => getManagementNavigation([role]).find(item => item.id === "settings")?.children?.find(item => item.id === "shift")?.href
-    expect(shiftHref("owner")).toBe("/settings/shift-templates")
-    expect(shiftHref("supervisor")).toBe("/scheduling#shift")
-    expect(getManagementNavigation(["supervisor"]).map(item => item.label)).toEqual([
+  it("routes every configuration child to its dedicated settings page", () => {
+    const destinations = {
+      shift: "/settings/shift-templates",
+      kebijakan: "/settings/attendance-policy",
+      kalender: "/settings/outlet-calendar",
+    }
+    const ownerSettings = getManagementNavigation(["owner"]).find(
+      (item) => item.id === "settings"
+    )
+    const supervisorSettings = getManagementNavigation(["supervisor"]).find(
+      (item) => item.id === "settings"
+    )
+    for (const [id, href] of Object.entries(destinations))
+      expect(
+        ownerSettings?.children?.find((item) => item.id === id)?.href
+      ).toBe(href)
+    expect(
+      supervisorSettings?.children?.find((item) => item.id === "shift")
+    ).toBeUndefined()
+    for (const id of ["kebijakan", "kalender"])
+      expect(
+        supervisorSettings?.children?.find((item) => item.id === id)?.href
+      ).toBe(destinations[id as "kebijakan" | "kalender"])
+    expect(
+      getManagementNavigation(["supervisor"]).map((item) => item.label)
+    ).toEqual([
       "Ringkasan",
       "Tim",
       "Jadwal",
@@ -45,7 +66,6 @@ describe("approved management navigation", () => {
       (item) => item.id === "settings"
     )
     expect(settings?.children?.map((item) => item.id)).toEqual([
-      "shift",
       "kebijakan",
       "kalender",
     ])

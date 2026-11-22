@@ -58,6 +58,7 @@ const context = {
   shift_templates: [],
 }
 let employee = false
+let owner = false
 let delayed: Promise<unknown> | undefined
 let serverTime = "2026-11-11T12:00:00Z"
 let duplicateToday = false
@@ -165,6 +166,7 @@ function selected() {
 beforeEach(() => {
   vi.clearAllMocks()
   employee = false
+  owner = false
   delayed = undefined
   serverTime = "2026-11-11T12:00:00Z"
   duplicateToday = false
@@ -174,7 +176,7 @@ beforeEach(() => {
     if (path === "/auth/me")
       return {
         active_membership: {
-          roles: [employee ? "employee" : "supervisor"],
+          roles: [employee ? "employee" : owner ? "owner" : "supervisor"],
           tenant: { name: "Organisasi QA" },
         },
       }
@@ -189,7 +191,18 @@ beforeEach(() => {
               read_personal_schedule: true,
             },
           }
-        : context
+        : owner
+          ? {
+              ...context,
+              roles: ["owner"],
+              capabilities: {
+                ...context.capabilities,
+                manage_templates: true,
+                manage_policies: true,
+                manage_calendars: true,
+              },
+            }
+          : context
     if (path === "/attendance/me")
       return {
         server_time: serverTime,
@@ -241,6 +254,33 @@ it("restores the same URL on direct navigation and a fresh mount (refresh)", asy
   mount(href)
   await ready(2)
   expect(selected()).toBe("2")
+})
+it("shows dedicated configuration links to Owner and reachable read-only links to Supervisor", async () => {
+  owner = true
+  mount()
+  await ready(2)
+  const ownerLinks = screen.getAllByRole("link", {
+    name: /^(Template shift|Kebijakan presensi|Kalender Outlet)$/,
+  })
+  expect(ownerLinks.map((link) => link.getAttribute("href"))).toEqual([
+    "/settings/shift-templates",
+    "/settings/attendance-policy",
+    "/settings/outlet-calendar",
+  ])
+  expect(screen.queryByRole("button", { name: "Lihat konfigurasi" })).toBeNull()
+  cleanup()
+
+  owner = false
+  mount()
+  await ready(2)
+  const supervisorLinks = screen.getAllByRole("link", {
+    name: /^(Kebijakan presensi|Kalender Outlet)$/,
+  })
+  expect(supervisorLinks.map((link) => link.getAttribute("href"))).toEqual([
+    "/settings/attendance-policy",
+    "/settings/outlet-calendar",
+  ])
+  expect(screen.queryByRole("link", { name: "Template shift" })).toBeNull()
 })
 it("pushes outlet/week changes and restores both on back/forward", async () => {
   const { router, history } = mount()

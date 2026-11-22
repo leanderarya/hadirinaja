@@ -104,19 +104,20 @@ const supervisorDestinations: readonly ManagementNavigationItem[] = [
       {
         id: "shift",
         label: "Template shift",
-        href: "/scheduling#shift",
+        href: "/settings/shift-templates",
         icon: Layers,
+        ownerOnly: true,
       },
       {
         id: "kebijakan",
         label: "Kebijakan presensi",
-        href: "/scheduling#kebijakan",
+        href: "/settings/attendance-policy",
         icon: Shield,
       },
       {
         id: "kalender",
         label: "Kalender Outlet",
-        href: "/scheduling#kalender",
+        href: "/settings/outlet-calendar",
         icon: CalendarDays,
       },
       {
@@ -178,13 +179,13 @@ const ownerDestinations: readonly ManagementNavigationItem[] = [
       {
         id: "kebijakan",
         label: "Kebijakan presensi",
-        href: "/scheduling#kebijakan",
+        href: "/settings/attendance-policy",
         icon: Shield,
       },
       {
         id: "kalender",
         label: "Kalender Outlet",
-        href: "/scheduling#kalender",
+        href: "/settings/outlet-calendar",
         icon: CalendarDays,
       },
       {
@@ -204,7 +205,13 @@ export function getManagementNavigation(roles: readonly string[]) {
   const destinations = owner ? ownerDestinations : supervisorDestinations
   return destinations.map((item) => ({
     ...item,
-    children: item.children?.filter((child) => !child.ownerOnly || owner).map((child) => child.id === "shift" && owner ? { ...child, href: "/settings/shift-templates" } : child),
+    children: item.children
+      ?.filter((child) => !child.ownerOnly || owner)
+      .map((child) =>
+        child.id === "shift" && owner
+          ? { ...child, href: "/settings/shift-templates" }
+          : child
+      ),
   }))
 }
 

@@ -1,11 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router"
 import { id } from "date-fns/locale"
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Settings2,
-} from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { EmployeeShell } from "@/components/employee-shell"
 import {
@@ -334,7 +329,6 @@ export function SchedulingPage({
   }, [activeTab])
   const [operation, setOperation] = useState("planner")
   const [plannerBusy, setPlannerBusy] = useState(false)
-  const [configurationOpen, setConfigurationOpen] = useState(false)
   const [scheduleEditor, setScheduleEditor] = useState<
     "rule" | "exception" | null
   >(null)
@@ -1311,9 +1305,9 @@ export function SchedulingPage({
                   >
                     {context.roles.includes("owner")
                       ? activeTab === "jadwal"
-                        ? "Kelola jadwal organisasi aktif. Template shift, kebijakan presensi, dan kalender tersedia di Pengaturan."
+                        ? "Kelola jadwal organisasi aktif."
                         : "Perubahan disimpan sebagai versi baru. Penugasan mingguan dan jadwal lama tetap mengikuti versi yang dipilih."
-                      : "Jadwal hanya menampilkan Outlet yang dapat Anda akses. Izin untuk mengubah konfigurasi tersedia di Pengaturan."}
+                      : "Jadwal hanya menampilkan Outlet yang dapat Anda akses."}
                   </ContextAlert>
                 ) : null}
 
@@ -1330,11 +1324,16 @@ export function SchedulingPage({
                   </Alert>
                 ) : null}
 
-                <div
-                  className={
-                    configuration === "kalender"
-                      ? "rounded-[16px] border border-border bg-surface p-3"
+                <section
+                  aria-label={
+                    !configuration
+                      ? "Pilihan jadwal dan konfigurasi"
                       : undefined
+                  }
+                  className={
+                    !configuration
+                      ? "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
+                      : "flex min-w-0 flex-col gap-3"
                   }
                 >
                   <FieldGroup
@@ -1451,48 +1450,85 @@ export function SchedulingPage({
                       </Field>
                     ) : null}
                   </FieldGroup>
-                </div>
-                {!configuration ? (
-                  <details className="min-w-0">
-                    <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
-                      Filter unit bisnis
-                    </summary>
-                    <div className="max-w-sm pt-2">
-                      <LabeledControl
-                        label="Unit bisnis"
-                        helper="Pilihan Outlet mengikuti unit bisnis."
-                        control={
-                          <NativeSelect
-                            id="business-unit-filter"
-                            disabled={plannerBusy}
-                            value={businessUnitId}
-                            onChange={(event) => {
-                              const value = event.target.value
-                              calendarDraft.attempt(() => {
-                                const outlet = context.outlets.find(
-                                  (item) =>
-                                    !value ||
-                                    String(item.business_unit_id) === value
-                                )
-                                setBusinessUnitId(value)
-                                setOutletId(outlet ? String(outlet.id) : "")
-                              })
-                            }}
-                          >
-                            <NativeSelectOption value="">
-                              Semua unit bisnis
-                            </NativeSelectOption>
-                            {context.business_units.map((unit) => (
-                              <NativeSelectOption key={unit.id} value={unit.id}>
-                                {unit.name}
+                  {!configuration ? (
+                    <details className="min-w-0">
+                      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
+                        Filter unit bisnis
+                      </summary>
+                      <div className="max-w-sm pt-2">
+                        <LabeledControl
+                          label="Unit bisnis"
+                          helper="Pilihan Outlet mengikuti unit bisnis."
+                          control={
+                            <NativeSelect
+                              id="business-unit-filter"
+                              disabled={plannerBusy}
+                              value={businessUnitId}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                calendarDraft.attempt(() => {
+                                  const outlet = context.outlets.find(
+                                    (item) =>
+                                      !value ||
+                                      String(item.business_unit_id) === value
+                                  )
+                                  setBusinessUnitId(value)
+                                  setOutletId(outlet ? String(outlet.id) : "")
+                                })
+                              }}
+                            >
+                              <NativeSelectOption value="">
+                                Semua unit bisnis
                               </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                        }
-                      />
+                              {context.business_units.map((unit) => (
+                                <NativeSelectOption
+                                  key={unit.id}
+                                  value={unit.id}
+                                >
+                                  {unit.name}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          }
+                        />
+                      </div>
+                    </details>
+                  ) : null}
+                  {!configuration && canManage ? (
+                    <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+                      <p className="text-body">
+                        {isOwner
+                          ? "Atur template shift, kebijakan presensi, dan hari operasional Outlet."
+                          : "Lihat kebijakan presensi dan kalender Outlet yang tersedia untuk Outlet yang dapat Anda akses."}
+                      </p>
+                      <nav
+                        aria-label="Pengaturan jadwal"
+                        className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3"
+                      >
+                        {isOwner ? (
+                          <a
+                            className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            href="/settings/shift-templates"
+                          >
+                            Template shift
+                          </a>
+                        ) : null}
+                        <a
+                          className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                          href="/settings/attendance-policy"
+                        >
+                          Kebijakan presensi
+                        </a>
+                        <a
+                          className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                          href="/settings/outlet-calendar"
+                        >
+                          Kalender Outlet
+                        </a>
+                      </nav>
                     </div>
-                  </details>
-                ) : null}
+                  ) : null}
+                </section>
               </>
             ) : null}
             {canManage ? (
@@ -2276,45 +2312,6 @@ export function SchedulingPage({
                     </Dialog>
                   </fieldset>
                 </TabsContent>
-                {!configuration && activeTab !== "kebijakan" ? (
-                  <section className="flex min-w-0 flex-wrap items-center gap-3 rounded-[16px] bg-brand-50 p-4">
-                    <p className="min-w-0 flex-1 text-body [font-size:13px] text-muted-foreground">
-                      Konfigurasi ada di Pengaturan
-                      <br />
-                      {isOwner
-                        ? "Template shift, kebijakan presensi dan kalender Outlet."
-                        : "Supervisor dapat melihat konfigurasi sesuai izin, tetapi tidak dapat mengubah template shift, kebijakan presensi, atau kalender Outlet."}
-                    </p>
-                    <Button
-                      variant="outline"
-                      className="text-[13px]"
-                      aria-expanded={
-                        configurationOpen || activeTab !== "jadwal"
-                      }
-                      aria-controls="scheduling-configuration-navigation"
-                      onClick={() => setConfigurationOpen((open) => !open)}
-                    >
-                      <Settings2 aria-hidden="true" data-icon="inline-start" />
-                      Lihat konfigurasi
-                    </Button>
-                    {configurationOpen || activeTab !== "jadwal" ? (
-                      <TabsList
-                        id="scheduling-configuration-navigation"
-                        aria-label="Konfigurasi dan jadwal"
-                        className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
-                      >
-                        <TabsTrigger value="jadwal">
-                          Kembali ke Jadwal
-                        </TabsTrigger>
-                        <TabsTrigger value="shift">Template shift</TabsTrigger>
-                        <TabsTrigger value="kebijakan">Kebijakan</TabsTrigger>
-                        <TabsTrigger value="kalender">
-                          Kalender Outlet
-                        </TabsTrigger>
-                      </TabsList>
-                    ) : null}
-                  </section>
-                ) : null}
               </Tabs>
             ) : (
               <PersonalSchedule
