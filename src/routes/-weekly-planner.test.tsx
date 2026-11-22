@@ -276,7 +276,56 @@ describe("Supervisor weekly planner", () => {
       within(dialog)
         .getByLabelText("Pagi · 08:00–16:00")
         .getAttribute("aria-describedby")
-    ).toBeNull()
+    ).toBe("planner-morning-error")
+    expect(
+      within(dialog).getByText("Pilih versi shift untuk Pagi.")
+    ).toBeTruthy()
+  })
+
+  it("blocks incomplete staffing mappings with inline Indonesian validation", async () => {
+    const partialWeek = week(1, fridayWeekendSettings, "2026-11-23")
+    if (partialWeek.draft) partialWeek.draft.staffing = null
+    apiRequest.mockResolvedValue(partialWeek)
+    render(planner(1, false, vi.fn(), "2026-11-23"))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Siapkan shift staffing" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const save = within(dialog).getByRole("button", {
+      name: "Simpan draf",
+    }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    expect(save.getAttribute("aria-describedby")).toBe(
+      "planner-staffing-incomplete"
+    )
+    expect(
+      within(dialog).getByText("Lengkapi Pagi dan Sore sebelum menyimpan.")
+    ).toBeTruthy()
+    const form = within(dialog)
+      .getByRole("button", { name: "Simpan draf" })
+      .closest("form")
+    if (!form) throw new Error("Staffing form not found")
+    fireEvent.submit(form)
+    expect(
+      within(dialog).getByText("Pilih versi shift untuk Pagi.")
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText("Pilih versi shift untuk Sore.")
+    ).toBeTruthy()
+    expect(
+      within(dialog)
+        .getByLabelText("Pagi · 08:00–16:00")
+        .getAttribute("aria-invalid")
+    ).toBe("true")
+    expect(
+      within(dialog)
+        .getByLabelText("Tengah · 11:00–18:00")
+        .getAttribute("aria-invalid")
+    ).toBe("false")
+    expect(document.activeElement).toBe(
+      within(dialog).getByLabelText("Pagi · 08:00–16:00")
+    )
+    expect(apiRequest).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the fully mapped staffing dialog unchanged", async () => {
@@ -319,6 +368,16 @@ describe("Supervisor weekly planner", () => {
     expect(
       within(dialog).getByText(/Jika versi yang sesuai belum tersedia/)
     ).toBeTruthy()
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Penyesuaian staffing" },
+    })
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Simpan draf",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(false)
   })
 
   it("requires acknowledging the server warning checksum and never activates cutover", async () => {

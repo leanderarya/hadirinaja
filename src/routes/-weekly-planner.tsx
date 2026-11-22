@@ -196,6 +196,13 @@ export function WeeklyPlanner({
             : `Template shift paling awal baru berlaku ${formatDate(earliestMatching ?? earliestEffective ?? weekStart)}.`
     return { role, start, end, available, reason }
   })
+  const missingStaffingRows = staffingRows.filter(
+    ({ role, available }) => available.length > 0 && !configuration[role]
+  )
+  const staffingMappingIncomplete = missingStaffingRows.length > 0
+  const staffingSubmitDescription = staffingMappingIncomplete
+    ? `Lengkapi ${missingStaffingRows.map(({ role }) => staffingLabels[role]).join(" dan ")} sebelum menyimpan.`
+    : ""
   const allStaffingRowsEmpty = staffingRows.every(
     (row) => row.available.length === 0
   )
@@ -719,6 +726,12 @@ export function WeeklyPlanner({
           <form
             onSubmit={(event) => {
               event.preventDefault()
+              if (modal === "staffing" && staffingMappingIncomplete) {
+                document
+                  .getElementById(`planner-${missingStaffingRows[0].role}`)
+                  ?.focus()
+                return
+              }
               if (disabled || editBaseChanged || reason.trim().length < 3)
                 return
               if (directEdit && directReview?.result.valid) {
@@ -809,10 +822,19 @@ export function WeeklyPlanner({
                         </FieldLabel>
                         <NativeSelect
                           id={`planner-${role}`}
-                          aria-describedby={
-                            reason ? `planner-${role}-reason` : undefined
+                          aria-invalid={
+                            available.length > 0 && !configuration[role]
                           }
-                          required
+                          aria-describedby={
+                            [
+                              reason ? `planner-${role}-reason` : "",
+                              available.length > 0 && !configuration[role]
+                                ? `planner-${role}-error`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ") || undefined
+                          }
                           disabled={disabled}
                           value={configuration[role] || ""}
                           onChange={(event) => {
@@ -842,6 +864,14 @@ export function WeeklyPlanner({
                             className="text-caption text-muted-foreground"
                           >
                             {reason}
+                          </p>
+                        ) : null}
+                        {available.length > 0 && !configuration[role] ? (
+                          <p
+                            id={`planner-${role}-error`}
+                            className="text-caption text-destructive"
+                          >
+                            Pilih versi shift untuk {staffingLabels[role]}.
                           </p>
                         ) : null}
                       </Field>
@@ -1357,6 +1387,7 @@ export function WeeklyPlanner({
                   className="min-h-11"
                   disabled={
                     disabled ||
+                    (modal === "staffing" && staffingMappingIncomplete) ||
                     editBaseChanged ||
                     reason.trim().length < 3 ||
                     (publishedOnly &&
@@ -1372,6 +1403,11 @@ export function WeeklyPlanner({
                         (preview.staffing_report.deficits.length > 0 &&
                           !acknowledged)))
                   }
+                  aria-describedby={
+                    modal === "staffing" && staffingMappingIncomplete
+                      ? "planner-staffing-incomplete"
+                      : undefined
+                  }
                 >
                   {busy
                     ? "Memproses…"
@@ -1386,6 +1422,14 @@ export function WeeklyPlanner({
                           : "Simpan draf"}
                 </Button>
               )}
+              {modal === "staffing" && staffingMappingIncomplete ? (
+                <p
+                  id="planner-staffing-incomplete"
+                  className="text-caption text-muted-foreground"
+                >
+                  {staffingSubmitDescription}
+                </p>
+              ) : null}
             </DialogFooter>
           </form>
           {uncertain ? (
