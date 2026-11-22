@@ -181,6 +181,11 @@ describe("Supervisor weekly planner", () => {
     const publish = within(dialog).getByRole("button", {
       name: "Publikasikan roster",
     }) as HTMLButtonElement
+    expect(
+      within(dialog).getByRole("checkbox", {
+        name: /Saya memahami 1 kebutuhan shift yang belum terpenuhi pada minggu .* dan tetap memublikasikan roster\./,
+      })
+    ).toBeTruthy()
     expect(publish.disabled).toBe(true)
     fireEvent.click(within(dialog).getByRole("checkbox"))
     expect(publish.disabled).toBe(false)
@@ -558,6 +563,11 @@ describe("Owner direct save", () => {
     const save = await dialog.findByRole<HTMLButtonElement>("button", {
       name: "Simpan perubahan",
     })
+    expect(
+      dialog.getByRole("checkbox", {
+        name: /Saya memahami 1 kebutuhan shift yang belum terpenuhi pada minggu .* dan tetap menyimpan perubahan\./,
+      })
+    ).toBeTruthy()
     expect(save.disabled).toBe(true)
     expect(attempts).toBe(0)
     fireEvent.click(dialog.getByRole("checkbox"))

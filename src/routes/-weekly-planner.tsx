@@ -559,8 +559,64 @@ export function WeeklyPlanner({
       >
         <DialogContent
           className="max-h-[85dvh] overflow-y-auto"
-          showCloseButton={!busy && !uncertain}
+          showCloseButton={false}
+          onKeyDown={(event) => {
+            if (event.key !== "Tab") return
+            const dialog = event.currentTarget
+            const controls = Array.from(
+              dialog.querySelectorAll<HTMLElement>(
+                'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'
+              )
+            )
+            const scrollableLists = Array.from(
+              dialog.querySelectorAll<HTMLElement>("ul[aria-label]")
+            ).filter(
+              (element) =>
+                element.scrollHeight > element.clientHeight &&
+                ["auto", "scroll"].includes(getComputedStyle(element).overflowY)
+            )
+            const focusable = [...new Set([...controls, ...scrollableLists])]
+              .filter(
+                (element) =>
+                  element.getAttribute("aria-hidden") !== "true" &&
+                  element.getClientRects().length > 0
+              )
+              .sort((first, second) =>
+                first.compareDocumentPosition(second) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+                  ? -1
+                  : 1
+              )
+            const first = focusable[0]
+            const last = focusable.at(-1)
+            const active = document.activeElement
+            if (
+              event.shiftKey &&
+              (active === first || active === dialog) &&
+              last
+            ) {
+              event.preventDefault()
+              last.focus()
+            } else if (
+              !event.shiftKey &&
+              (active === last || active === dialog) &&
+              first
+            ) {
+              event.preventDefault()
+              first.focus()
+            }
+          }}
         >
+          {!busy && !uncertain ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="absolute top-4 right-4 min-h-11 min-w-11"
+              onClick={() => guard.attempt(close)}
+            >
+              Tutup
+            </Button>
+          ) : null}
           <DialogHeader>
             <DialogTitle>
               {modal === "staffing"
@@ -983,8 +1039,8 @@ export function WeeklyPlanner({
                         />
                         <FieldLabel htmlFor="planner-ack">
                           {directEdit
-                            ? "Saya memahami kekurangan staf dan tetap menyimpan perubahan."
-                            : "Saya memahami kekurangan staf pada daftar ini dan tetap memublikasikan."}
+                            ? `Saya memahami ${report.deficits.length} kebutuhan shift yang belum terpenuhi pada minggu ${plannerDateLabel(weekStart)} dan tetap menyimpan perubahan.`
+                            : `Saya memahami ${report.deficits.length} kebutuhan shift yang belum terpenuhi pada minggu ${plannerDateLabel(weekStart)} dan tetap memublikasikan roster.`}
                         </FieldLabel>
                       </Field>
                     </>
