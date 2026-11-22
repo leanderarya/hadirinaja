@@ -246,8 +246,13 @@ final class WeeklyPlannerService
         return $this->mutate($actor, $outletId, $start, $data, $key, 'copy', function ($outlet, $week) use ($actor, $outletId, $start, $data, $key): array {
             $this->version($week, (int) $data['expected_version']);
             $this->monday($data['source_week_start']);
-            abort_unless($data['source_week_start'] < $start, 422, 'Pilih minggu published sebelum minggu tujuan.');
-            $source = $this->weekQuery($actor->tenant_id, $outletId, $data['source_week_start'])->first();
+            $expectedSourceStart = CarbonImmutable::parse($start)->subWeek()->toDateString();
+            abort_unless(
+                $data['source_week_start'] === $expectedSourceStart,
+                409,
+                'Minggu sumber harus minggu sebelumnya: '.$expectedSourceStart.'.',
+            );
+            $source = $this->weekQuery($actor->tenant_id, $outletId, $expectedSourceStart)->lockForUpdate()->first();
             abort_unless($source && $source->published_revision_id === (int) $data['source_revision_id'], 409, 'Revisi sumber berubah atau tidak tersedia.');
             $sourceData = $this->result($source)['published'];
             $entries = array_map(function ($entry) use ($start, $data): array {

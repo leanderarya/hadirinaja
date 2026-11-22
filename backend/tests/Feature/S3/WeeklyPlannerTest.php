@@ -683,6 +683,31 @@ class WeeklyPlannerTest extends TestCase
         }
     }
 
+    public function test_copy_rejects_a_published_week_older_than_the_immediate_predecessor(): void
+    {
+        [, $owner, $outlet, , , $entries] = $this->setupRoster();
+        $this->saveDraft($owner, $outlet, $entries);
+        $published = $this->publishDraft($owner, $outlet, activate: false);
+        $revisionsBefore = DB::table('schedule_revisions')->count();
+        $operationsBefore = DB::table('scheduling_operations')->count();
+
+        try {
+            app(WeeklyPlannerService::class)->copy($owner, $outlet->id, '2026-11-23', [
+                'expected_version' => 0,
+                'source_week_start' => '2026-11-09',
+                'source_revision_id' => $published['published']['revision_id'],
+                'reason' => 'Reject an older published week',
+            ], 'older-copy-source');
+            $this->fail('Copy must reject a source older than the immediately preceding week.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+            $this->assertStringContainsString('2026-11-16', $error->getMessage());
+            $this->assertSame($revisionsBefore, DB::table('schedule_revisions')->count());
+            $this->assertSame($operationsBefore, DB::table('scheduling_operations')->count());
+            $this->assertDatabaseCount('schedule_weeks', 1);
+        }
+    }
+
     public function test_complete_staffing_can_publish_without_understaffing_acknowledgement(): void
     {
         [, $owner, $outlet, $employee] = $this->setupRoster();
