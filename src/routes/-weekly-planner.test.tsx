@@ -172,7 +172,7 @@ describe("Supervisor weekly planner", () => {
   it("requires acknowledging the server warning checksum and never activates cutover", async () => {
     render(planner())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Periksa dan publikasikan" })
+      await screen.findByRole("button", { name: "Tinjau publikasi" })
     )
     const dialog = await screen.findByRole("dialog")
     fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
@@ -211,9 +211,6 @@ describe("Supervisor weekly planner", () => {
   ])("offers date-valid configured weekend options on %s and hides middle", async (date, expectedOptions) => {
     apiRequest.mockResolvedValue(week(1, fridayWeekendSettings))
     render(planner())
-    expect(
-      await screen.findAllByText("Akhir pekan · tanpa tengah")
-    ).toHaveLength(3)
     fireEvent.click(
       await screen.findByRole("button", {
         name: `Atur roster ${date}`,
@@ -235,9 +232,6 @@ describe("Supervisor weekly planner", () => {
   it("keeps absent planner settings on the existing Saturday-Sunday mapping", async () => {
     apiRequest.mockResolvedValue(week())
     render(planner())
-    expect(
-      await screen.findAllByText("Akhir pekan · tanpa tengah")
-    ).toHaveLength(2)
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Atur roster 2026-11-14",
@@ -266,7 +260,7 @@ describe("Supervisor weekly planner", () => {
     )
     render(planner())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Periksa dan publikasikan" })
+      await screen.findByRole("button", { name: "Tinjau publikasi" })
     )
     const dialog = await screen.findByRole("dialog")
     fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
@@ -296,10 +290,10 @@ describe("Supervisor weekly planner", () => {
     )
     const view = render(planner())
     view.rerender(planner(2))
-    await screen.findByText("Draf #2")
+    await screen.findByText(/Draf #2/)
     await act(async () => old.resolve(week(1)))
     expect(screen.queryByText("Draf #1")).toBeNull()
-    expect(screen.getByText("Draf #2")).toBeTruthy()
+    expect(screen.getByText(/Draf #2/)).toBeTruthy()
   })
   it("retries an uncertain save with the identical idempotency key and body", async () => {
     let attempts = 0

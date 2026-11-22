@@ -9,7 +9,6 @@ import {
 } from "@/components/management-sidebar"
 import { ContextAlert, LabeledControl } from "@/components/r2c/components"
 import {
-  OperationalSummary,
   ScheduleMatrix,
   WorkWeekControl,
 } from "@/components/r2c/operational-blocks"
@@ -1157,62 +1156,6 @@ export function SchedulingPage({
     )
   }
 
-  const exceptionDays = weekRows.flatMap((employee) =>
-    employee.days
-      .filter((day) => day.provenance.exception_id)
-      .map((day) => ({ employee, day }))
-  )
-  const assignmentSummary = (
-    <OperationalSummary
-      title="Penugasan shift"
-      action="Kelola penugasan"
-      onAction={() => {
-        scheduleTrigger.current =
-          document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : null
-        setScheduleEditor("rule")
-      }}
-    >
-      <p>{weekRows.length} karyawan pada minggu terpilih.</p>
-      <p>
-        Pola berulang memiliki tanggal berlaku dan alasan. Versi shift dan
-        sumber per hari dapat diperiksa melalui matriks.
-      </p>
-    </OperationalSummary>
-  )
-  const exceptionSummary = (
-    <OperationalSummary
-      title="Pengecualian tanggal"
-      action="Lihat pengecualian"
-      onAction={() => {
-        scheduleTrigger.current =
-          document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : null
-        setScheduleEditor("exception")
-      }}
-    >
-      <p>
-        {exceptionDays.length
-          ? exceptionDays
-              .map(
-                ({ employee, day }) =>
-                  `${employee.name} · ${formatWorkDate(day.work_date)}`
-              )
-              .join("; ")
-          : "Belum ada pengecualian pada minggu ini."}
-      </p>
-      <p>Berlaku satu hari; sumber asli tetap dapat ditelusuri.</p>
-    </OperationalSummary>
-  )
-  const operationalSummaries = (
-    <div className="grid gap-4 md:grid-cols-2">
-      {assignmentSummary}
-      {exceptionSummary}
-    </div>
-  )
-
   const navigationContext = {
     tenantName: context.tenant.name,
     roles: context.roles,
@@ -1363,13 +1306,15 @@ export function SchedulingPage({
                         />
                       </Field>
                     ) : activeTab === "jadwal" || activeTab === "kalender" ? (
-                      <WorkWeekControl
-                        weekStart={weekStart}
-                        onChange={(value) =>
-                          calendarDraft.attempt(() => changeWeek(value))
-                        }
-                        disabled={busy || loading || plannerBusy}
-                      />
+                      <div className="[&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]]:max-w-full">
+                        <WorkWeekControl
+                          weekStart={weekStart}
+                          onChange={(value) =>
+                            calendarDraft.attempt(() => changeWeek(value))
+                          }
+                          disabled={busy || loading || plannerBusy}
+                        />
+                      </div>
                     ) : null}
                     {configuration === "kalender" ? (
                       <Field>
@@ -1400,7 +1345,6 @@ export function SchedulingPage({
                     ) : (
                       <LabeledControl
                         label="Outlet"
-                        helper="Pilih dari Outlet yang dapat Anda akses."
                         control={
                           <NativeSelect
                             id="outlet-filter"
@@ -1460,7 +1404,6 @@ export function SchedulingPage({
                       <div className="max-w-sm pt-2">
                         <LabeledControl
                           label="Unit bisnis"
-                          helper="Pilihan Outlet mengikuti unit bisnis."
                           control={
                             <NativeSelect
                               id="business-unit-filter"
@@ -1498,40 +1441,70 @@ export function SchedulingPage({
                   ) : null}
                   {!configuration && canManage ? (
                     <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
-                      <p className="text-body">
-                        {isOwner
-                          ? "Atur template shift, kebijakan presensi, dan hari operasional Outlet."
-                          : "Lihat kebijakan presensi dan kalender Outlet yang tersedia untuk Outlet yang dapat Anda akses."}
-                      </p>
                       <nav
                         aria-label="Pengaturan jadwal"
                         className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3"
                       >
                         {isOwner ? (
-                          <a
-                            className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            href="/settings/shift-templates"
+                          <Button
+                            className="min-h-11 min-w-0 max-w-full !whitespace-normal"
+                            render={<a href="/settings/shift-templates" />}
+                            variant="outline"
                           >
                             Template shift
-                          </a>
+                          </Button>
                         ) : null}
-                        <a
-                          className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          href="/settings/attendance-policy"
+                        <Button
+                          className="min-h-11 min-w-0 max-w-full !whitespace-normal"
+                          render={<a href="/settings/attendance-policy" />}
+                          variant="outline"
                         >
                           Kebijakan presensi
-                        </a>
-                        <a
-                          className="flex min-h-11 min-w-0 items-center rounded-md px-3 text-label text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          href="/settings/outlet-calendar"
+                        </Button>
+                        <Button
+                          className="min-h-11 min-w-0 max-w-full !whitespace-normal"
+                          render={<a href="/settings/outlet-calendar" />}
+                          variant="outline"
                         >
                           Kalender Outlet
-                        </a>
+                        </Button>
                       </nav>
                     </div>
                   ) : null}
                 </section>
               </>
+            ) : null}
+            {canManage ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  className="min-h-11"
+                  disabled={plannerBusy}
+                  onClick={() => {
+                    scheduleTrigger.current =
+                      document.activeElement instanceof HTMLElement
+                        ? document.activeElement
+                        : null
+                    setScheduleEditor("rule")
+                  }}
+                  variant="outline"
+                >
+                  Kelola penugasan
+                </Button>
+                <Button
+                  className="min-h-11"
+                  disabled={plannerBusy}
+                  onClick={() => {
+                    scheduleTrigger.current =
+                      document.activeElement instanceof HTMLElement
+                        ? document.activeElement
+                        : null
+                    setScheduleEditor("exception")
+                  }}
+                  variant="outline"
+                >
+                  Lihat pengecualian
+                </Button>
+              </div>
             ) : null}
             {canManage ? (
               <Tabs
@@ -1577,16 +1550,10 @@ export function SchedulingPage({
                       className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
                     >
                       <TabsTrigger disabled={plannerBusy} value="planner">
-                        Planner mingguan
+                        Atur roster
                       </TabsTrigger>
                       <TabsTrigger disabled={plannerBusy} value="mingguan">
                         Jadwal berlaku
-                      </TabsTrigger>
-                      <TabsTrigger disabled={plannerBusy} value="penugasan">
-                        Penugasan shift
-                      </TabsTrigger>
-                      <TabsTrigger disabled={plannerBusy} value="pengecualian">
-                        Pengecualian
                       </TabsTrigger>
                     </TabsList>
                     <TabsContent value="planner" className="min-w-0 pt-4">
@@ -1663,13 +1630,6 @@ export function SchedulingPage({
                         Jam lokal Outlet · * pengecualian satu tanggal · catatan
                         dan riwayat tidak ditimpa
                       </p>
-                      {operationalSummaries}
-                    </TabsContent>
-                    <TabsContent value="penugasan" className="pt-4">
-                      {assignmentSummary}
-                    </TabsContent>
-                    <TabsContent value="pengecualian" className="pt-4">
-                      {exceptionSummary}
                     </TabsContent>
                   </Tabs>
                 </TabsContent>

@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -421,31 +414,26 @@ export function WeeklyPlanner({
       <Card>
         <CardHeader>
           <CardTitle>Planner mingguan</CardTitle>
-          <CardDescription>
-            {outletName} · {plannerDateLabel(weekStart)} sampai Minggu · edit
-            penugasan saat diperlukan.
-          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="outline">
-              Draf {data.draft ? `#${data.draft.revision_id}` : "belum ada"}
-            </Badge>
-            <Badge variant="secondary">
-              Published{" "}
-              {data.published ? `#${data.published.revision_id}` : "belum ada"}
-            </Badge>
-            <Badge variant="outline">Versi {data.version}</Badge>
-          </div>
           <p className="text-caption text-muted-foreground">
-            {data.outlet.weekly_planner_start_on
-              ? `Roster berlaku mulai ${data.outlet.weekly_planner_start_on}.`
-              : "Publikasi menyiapkan roster. Aktivasi sebagai sumber absensi adalah langkah Owner terpisah dan tidak dilakukan di sini."}{" "}
-            Draf tidak mengubah jadwal karyawan atau absensi.
+            {data.published
+              ? `Published #${data.published.revision_id}`
+              : "Belum diterbitkan"}
+            {data.draft ? ` · Draf #${data.draft.revision_id}` : ""}
+            {` · Versi ${data.version}`}
           </p>
+          {!data.outlet.weekly_planner_start_on ||
+          data.outlet.weekly_planner_start_on > weekStart ? (
+            <p className="text-caption text-muted-foreground">
+              Roster belum berlaku untuk minggu ini. Aktivasi sumber absensi
+              memerlukan langkah Owner terpisah.
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
+              className="min-h-11"
               disabled={disabled || (publishedOnly && !canSavePublished)}
               onClick={() => open("staffing")}
             >
@@ -463,16 +451,13 @@ export function WeeklyPlanner({
               Salin minggu lalu
             </Button>
             <Button
+              className="min-h-11"
               disabled={disabled || !data.draft || !staffing}
               onClick={() => void checkPublication()}
             >
-              Periksa dan publikasikan
+              Tinjau publikasi
             </Button>
           </div>
-          <p className="text-caption">
-            Hari kerja: 1 pagi, 1 tengah, 1 sore. Akhir pekan: 2 pagi, 2 sore,
-            tanpa tengah.
-          </p>
         </CardContent>
       </Card>
       {error ? (

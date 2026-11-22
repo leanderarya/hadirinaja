@@ -1,7 +1,7 @@
 import { ChevronDown, ClipboardList } from "lucide-react"
-import { useEffect, useId, useRef, type ReactNode } from "react"
-import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
+import { type ReactNode, useEffect, useId, useRef } from "react"
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -143,7 +143,6 @@ export function WorkWeekControl({
           </div>
         </div>
       </details>
-      <FieldDescription>Jam lokal mengikuti Outlet.</FieldDescription>
     </Field>
   )
 }
