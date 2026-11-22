@@ -153,6 +153,67 @@ export function WeeklyPlanner({
   const entries = current?.entries ?? []
   const staffing = current?.staffing
   const plannerSettings = data?.planner_settings
+  const staffingRows = staffingRoles.map((role) => {
+    const [start, end] = plannerShiftTimes(role, plannerSettings)
+    const versions = templates.flatMap((template) =>
+      template.versions.map((version) => ({ ...version, name: template.name }))
+    )
+    const matchingHours = versions.filter(
+      (version) =>
+        version.start_time.slice(0, 5) === start &&
+        version.end_time.slice(0, 5) === end
+    )
+    const available = staffingOptions(
+      templates,
+      role,
+      weekStart,
+      plannerSettings
+    )
+    const earliestMatching = matchingHours
+      .map((version) => version.effective_from)
+      .sort()[0]
+    const earliestUsableMatching = matchingHours
+      .filter((version) => !version.crosses_midnight)
+      .map((version) => version.effective_from)
+      .sort()[0]
+    const earliestEffective = versions
+      .map((version) => version.effective_from)
+      .sort()[0]
+    const formatDate = (value: string) =>
+      new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${value}T12:00:00Z`))
+    const reason =
+      available.length > 0
+        ? ""
+        : !matchingHours.length
+          ? `Belum ada template ${start}–${end}.`
+          : earliestUsableMatching && earliestUsableMatching > weekStart
+            ? `Template ${start}–${end} baru berlaku ${formatDate(earliestUsableMatching)}, sedangkan minggu ini mulai ${formatDate(weekStart)}.`
+            : `Template shift paling awal baru berlaku ${formatDate(earliestMatching ?? earliestEffective ?? weekStart)}.`
+    return { role, start, end, available, reason }
+  })
+  const allStaffingRowsEmpty = staffingRows.every(
+    (row) => row.available.length === 0
+  )
+  const earliestTemplateDate = templates
+    .flatMap((template) =>
+      template.versions.map((version) => version.effective_from)
+    )
+    .sort()[0]
+  const formatPlannerDate = (value: string) =>
+    new Intl.DateTimeFormat("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${value}T12:00:00Z`))
+  const staffingUnavailableMessage = earliestTemplateDate
+    ? `Pemetaan shift untuk minggu ${formatPlannerDate(weekStart)} belum bisa disiapkan. Template shift paling awal baru berlaku ${formatPlannerDate(earliestTemplateDate)}.`
+    : `Pemetaan shift untuk minggu ${formatPlannerDate(weekStart)} belum bisa disiapkan karena belum ada versi Template shift.`
   const disabled = loading || busy || stale || uncertain || writeBlocked
   const publishedOnly = Boolean(data?.published && !data.draft)
   const canSavePublished = Boolean(
@@ -443,11 +504,34 @@ export function WeeklyPlanner({
             <Button
               variant="outline"
               className="min-h-11"
-              disabled={disabled || (publishedOnly && !canSavePublished)}
+              disabled={
+                disabled ||
+                (publishedOnly && !canSavePublished) ||
+                allStaffingRowsEmpty
+              }
+              aria-describedby={
+                allStaffingRowsEmpty
+                  ? "planner-staffing-unavailable"
+                  : undefined
+              }
               onClick={() => open("staffing")}
             >
               {staffing ? "Konfigurasi shift" : "Siapkan shift staffing"}
             </Button>
+            {allStaffingRowsEmpty ? (
+              <p
+                id="planner-staffing-unavailable"
+                className="text-caption text-muted-foreground self-center"
+              >
+                {staffingUnavailableMessage}{" "}
+                <a
+                  className="underline underline-offset-4"
+                  href="/settings/shift-templates"
+                >
+                  Buka Template shift
+                </a>
+              </p>
+            ) : null}
             <Button
               variant="outline"
               className="min-h-11"
@@ -704,48 +788,67 @@ export function WeeklyPlanner({
             }}
           >
             <FieldGroup>
+              {modal === "staffing" && allStaffingRowsEmpty ? (
+                <Alert>
+                  <AlertTitle>Pemetaan belum tersedia</AlertTitle>
+                  <AlertDescription>
+                    Minggu {formatPlannerDate(weekStart)} belum dapat dipetakan.
+                    {earliestTemplateDate
+                      ? ` Template shift paling awal baru berlaku ${formatPlannerDate(earliestTemplateDate)}. `
+                      : " Belum ada versi Template shift. "}
+                    <a href="/settings/shift-templates">Buka Template shift</a>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               {modal === "staffing"
-                ? staffingRoles.map((role) => (
-                    <Field key={role}>
-                      <FieldLabel htmlFor={`planner-${role}`}>
-                        {staffingLabels[role]} ·{" "}
-                        {plannerShiftTimes(role, plannerSettings).join("–")}
-                      </FieldLabel>
-                      <NativeSelect
-                        id={`planner-${role}`}
-                        required
-                        disabled={disabled}
-                        value={configuration[role] || ""}
-                        onChange={(event) => {
-                          clearReview()
-                          setConfiguration((current) => ({
-                            ...current,
-                            [role]: Number(event.target.value),
-                          }))
-                          guard.mark()
-                        }}
-                      >
-                        <NativeSelectOption value="">
-                          Pilih versi shift
-                        </NativeSelectOption>
-                        {staffingOptions(
-                          templates,
-                          role,
-                          weekStart,
-                          plannerSettings
-                        ).map((version) => (
-                          <NativeSelectOption
-                            value={version.id}
-                            key={version.id}
-                          >
-                            {version.name} · v{version.revision}
+                ? staffingRows.map(
+                    ({ role, start, end, available, reason }) => (
+                      <Field key={role}>
+                        <FieldLabel htmlFor={`planner-${role}`}>
+                          {staffingLabels[role]} · {[start, end].join("–")}
+                        </FieldLabel>
+                        <NativeSelect
+                          id={`planner-${role}`}
+                          aria-describedby={
+                            reason ? `planner-${role}-reason` : undefined
+                          }
+                          required
+                          disabled={disabled}
+                          value={configuration[role] || ""}
+                          onChange={(event) => {
+                            clearReview()
+                            setConfiguration((current) => ({
+                              ...current,
+                              [role]: Number(event.target.value),
+                            }))
+                            guard.mark()
+                          }}
+                        >
+                          <NativeSelectOption value="">
+                            Pilih versi shift
                           </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                  ))
+                          {available.map((version) => (
+                            <NativeSelectOption
+                              value={version.id}
+                              key={version.id}
+                            >
+                              {version.name} · v{version.revision}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        {reason ? (
+                          <p
+                            id={`planner-${role}-reason`}
+                            className="text-caption text-muted-foreground"
+                          >
+                            {reason}
+                          </p>
+                        ) : null}
+                      </Field>
+                    )
+                  )
                 : null}
-              {modal === "staffing" ? (
+              {modal === "staffing" && !allStaffingRowsEmpty ? (
                 <p className="text-caption">
                   Jika versi yang sesuai belum tersedia, Owner perlu
                   menyiapkannya melalui Template shift.

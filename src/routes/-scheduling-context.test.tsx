@@ -55,7 +55,50 @@ const context = {
   })),
   business_units: [1, 2].map((id) => ({ id, name: `Unit ${id}` })),
   employees: [],
-  shift_templates: [],
+  shift_templates: [
+    {
+      id: 1,
+      name: "Pagi QA",
+      versions: [
+        {
+          id: 1,
+          revision: 1,
+          start_time: "08:00:00",
+          end_time: "16:00:00",
+          effective_from: "2026-11-01",
+          crosses_midnight: false,
+        },
+      ],
+    },
+    {
+      id: 2,
+      name: "Tengah QA",
+      versions: [
+        {
+          id: 2,
+          revision: 1,
+          start_time: "11:00:00",
+          end_time: "19:00:00",
+          effective_from: "2026-11-01",
+          crosses_midnight: false,
+        },
+      ],
+    },
+    {
+      id: 3,
+      name: "Sore QA",
+      versions: [
+        {
+          id: 3,
+          revision: 1,
+          start_time: "16:00:00",
+          end_time: "22:00:00",
+          effective_from: "2026-11-01",
+          crosses_midnight: false,
+        },
+      ],
+    },
+  ],
 }
 let employee = false
 let owner = false
@@ -74,6 +117,16 @@ function roster(id: number, week: string) {
     staffing_report: { enabled: false, days: [], deficits: [], conflicts: [] },
     employees: [],
     published_weeks: [],
+    planner_settings: {
+      weekend_starts_on: 6,
+      weekday_shifts: {
+        morning: ["08:00:00", "16:00:00"],
+        middle: ["11:00:00", "19:00:00"],
+        evening: ["16:00:00", "22:00:00"],
+      },
+      weekend_evening: ["16:00:00", "22:00:00"],
+      custom: false,
+    },
   }
 }
 function personalWeek(week: string) {

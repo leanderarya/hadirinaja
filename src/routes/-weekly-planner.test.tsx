@@ -118,10 +118,14 @@ const fridayWeekendSettings: PlannerSettings = {
   weekend_evening: ["16:00:00", "23:00:00"],
   custom: true,
 }
-function week(id = 1, plannerSettings?: PlannerSettings): PlannerWeek {
+function week(
+  id = 1,
+  plannerSettings?: PlannerSettings,
+  weekStart = "2026-11-09"
+): PlannerWeek {
   return {
     version: 1,
-    week_start: "2026-11-09",
+    week_start: weekStart,
     draft: {
       revision_id: id,
       entries: [],
@@ -136,14 +140,20 @@ function week(id = 1, plannerSettings?: PlannerSettings): PlannerWeek {
     ...(plannerSettings ? { planner_settings: plannerSettings } : {}),
   }
 }
-function planner(outletId = 1, isOwner = false, onPublished = vi.fn()) {
+function planner(
+  outletId = 1,
+  isOwner = false,
+  onPublished = vi.fn(),
+  weekStart = "2026-11-09",
+  shiftTemplates = templates
+) {
   return (
     <WeeklyPlanner
       key={outletId}
       outletId={outletId}
       outletName={`Outlet QA ${outletId}`}
-      weekStart="2026-11-09"
-      templates={templates}
+      weekStart={weekStart}
+      templates={shiftTemplates}
       isOwner={isOwner}
       onBusyChange={vi.fn()}
       onPublished={onPublished}
@@ -169,6 +179,148 @@ beforeEach(() => {
 })
 
 describe("Supervisor weekly planner", () => {
+  it("explains all empty rows and disables setup until a template is effective", async () => {
+    const emptyWeekSettings: PlannerSettings = {
+      ...fridayWeekendSettings,
+      weekday_shifts: {
+        morning: ["08:00", "16:00"],
+        middle: ["11:00", "19:00"],
+        evening: ["16:00", "22:00"],
+      },
+      weekend_evening: ["16:00", "22:00"],
+    }
+    const upcomingTemplates = templates.map((template) => ({
+      ...template,
+      versions: template.versions.map((version) => ({
+        ...version,
+        effective_from: "2026-11-22",
+      })),
+    }))
+    const emptyWeek = week(1, emptyWeekSettings, "2026-11-16")
+    if (emptyWeek.draft) emptyWeek.draft.staffing = null
+    apiRequest.mockResolvedValue(emptyWeek)
+    render(planner(1, false, vi.fn(), "2026-11-16", upcomingTemplates))
+    const setup = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Siapkan shift staffing",
+    })
+    expect(setup.disabled).toBe(true)
+    expect(setup.getAttribute("aria-describedby")).toBe(
+      "planner-staffing-unavailable"
+    )
+    expect(screen.getByText(/minggu 16 Nov 2026.*22 Nov 2026/)).toBeTruthy()
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Atur roster 2026-11-16" })
+    )
+    const entryDialog = await screen.findByRole("dialog")
+    fireEvent.click(
+      within(entryDialog).getByRole("button", {
+        name: "Siapkan shift staffing",
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByRole("alert").textContent).toContain(
+      "Template shift paling awal baru berlaku 22 Nov 2026"
+    )
+    expect(
+      within(dialog)
+        .getByRole("link", { name: "Buka Template shift" })
+        .getAttribute("href")
+    ).toBe("/settings/shift-templates")
+    expect(
+      within(dialog).getByText(
+        "Template 08:00–16:00 baru berlaku 22 Nov 2026, sedangkan minggu ini mulai 16 Nov 2026."
+      )
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText("Belum ada template 11:00–19:00.")
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(
+        "Template 16:00–22:00 baru berlaku 22 Nov 2026, sedangkan minggu ini mulai 16 Nov 2026."
+      )
+    ).toBeTruthy()
+    for (const id of ["morning", "middle", "evening"])
+      expect(
+        within(dialog)
+          .getByLabelText(
+            new RegExp(
+              `^${id === "morning" ? "Pagi" : id === "middle" ? "Tengah" : "Sore"}`
+            )
+          )
+          .getAttribute("aria-describedby")
+      ).toBe(`planner-${id}-reason`)
+  })
+
+  it("explains only the mismatched row when some shift options are available", async () => {
+    const partialWeek = week(1, fridayWeekendSettings, "2026-11-23")
+    if (partialWeek.draft) partialWeek.draft.staffing = null
+    apiRequest.mockResolvedValue(partialWeek)
+    render(planner(1, false, vi.fn(), "2026-11-23"))
+    const setup = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Siapkan shift staffing",
+    })
+    expect(setup.disabled).toBe(false)
+    fireEvent.click(setup)
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).queryByRole("alert")).toBeNull()
+    expect(
+      within(dialog).getByText("Belum ada template 11:00–18:00.")
+    ).toBeTruthy()
+    expect(within(dialog).queryByText(/Template .* baru berlaku/)).toBeNull()
+    expect(
+      within(dialog)
+        .getByLabelText("Tengah · 11:00–18:00")
+        .getAttribute("aria-describedby")
+    ).toBe("planner-middle-reason")
+    expect(
+      within(dialog)
+        .getByLabelText("Pagi · 08:00–16:00")
+        .getAttribute("aria-describedby")
+    ).toBeNull()
+  })
+
+  it("keeps the fully mapped staffing dialog unchanged", async () => {
+    const fullSettings: PlannerSettings = {
+      ...fridayWeekendSettings,
+      weekday_shifts: {
+        morning: ["08:00", "16:00"],
+        middle: ["11:00", "18:00"],
+        evening: ["16:00", "22:00"],
+      },
+    }
+    const fullTemplates = [
+      ...templates,
+      {
+        id: 3,
+        name: "Tengah QA",
+        versions: [
+          {
+            id: 6,
+            revision: 1,
+            start_time: "11:00:00",
+            end_time: "18:00:00",
+            effective_from: "2026-11-02",
+            crosses_midnight: false,
+          },
+        ],
+      },
+    ]
+    apiRequest.mockResolvedValue(week(1, fullSettings, "2026-11-30"))
+    render(planner(1, false, vi.fn(), "2026-11-30", fullTemplates))
+    const setup = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Konfigurasi shift",
+    })
+    expect(setup.disabled).toBe(false)
+    fireEvent.click(setup)
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).queryByRole("alert")).toBeNull()
+    expect(within(dialog).queryByText(/Belum ada template/)).toBeNull()
+    expect(within(dialog).queryByText(/baru berlaku/)).toBeNull()
+    expect(
+      within(dialog).getByText(/Jika versi yang sesuai belum tersedia/)
+    ).toBeTruthy()
+  })
+
   it("requires acknowledging the server warning checksum and never activates cutover", async () => {
     render(planner())
     fireEvent.click(
