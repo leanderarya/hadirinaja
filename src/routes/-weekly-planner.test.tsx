@@ -272,14 +272,16 @@ describe("Supervisor weekly planner", () => {
         .getByLabelText("Tengah · 11:00–18:00")
         .getAttribute("aria-describedby")
     ).toBe("planner-middle-reason")
-    expect(
-      within(dialog)
-        .getByLabelText("Pagi · 08:00–16:00")
-        .getAttribute("aria-describedby")
-    ).toBe("planner-morning-error")
-    expect(
-      within(dialog).getByText("Pilih versi shift untuk Pagi.")
-    ).toBeTruthy()
+    expect(within(dialog).queryByText(/Pilih versi shift untuk/)).toBeNull()
+    expect(dialog.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0)
+    for (const role of ["morning", "evening"])
+      expect(
+        within(dialog)
+          .getByLabelText(
+            role === "morning" ? "Pagi · 08:00–16:00" : "Sore · 16:00–22:00"
+          )
+          .getAttribute("aria-invalid")
+      ).toBeNull()
   })
 
   it("blocks incomplete staffing mappings with inline Indonesian validation", async () => {
@@ -294,13 +296,14 @@ describe("Supervisor weekly planner", () => {
     const save = within(dialog).getByRole("button", {
       name: "Simpan draf",
     }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
+    expect(save.disabled).toBe(false)
     expect(save.getAttribute("aria-describedby")).toBe(
       "planner-staffing-incomplete"
     )
     expect(
       within(dialog).getByText("Lengkapi Pagi dan Sore sebelum menyimpan.")
     ).toBeTruthy()
+    expect(within(dialog).queryByText(/Pilih versi shift untuk/)).toBeNull()
     const form = within(dialog)
       .getByRole("button", { name: "Simpan draf" })
       .closest("form")
@@ -317,15 +320,48 @@ describe("Supervisor weekly planner", () => {
         .getByLabelText("Pagi · 08:00–16:00")
         .getAttribute("aria-invalid")
     ).toBe("true")
+    expect(dialog.querySelectorAll('[aria-invalid="true"]')).toHaveLength(2)
     expect(
       within(dialog)
         .getByLabelText("Tengah · 11:00–18:00")
         .getAttribute("aria-invalid")
-    ).toBe("false")
+    ).toBeNull()
     expect(document.activeElement).toBe(
       within(dialog).getByLabelText("Pagi · 08:00–16:00")
     )
     expect(apiRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it("saves a complete staffing mapping with exactly one write", async () => {
+    const partialWeek = week(1, fridayWeekendSettings, "2026-11-23")
+    if (partialWeek.draft) partialWeek.draft.staffing = null
+    apiRequest.mockResolvedValue(partialWeek)
+    render(planner(1, false, vi.fn(), "2026-11-23"))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Siapkan shift staffing" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Pagi · 08:00–16:00"), {
+      target: { value: "1" },
+    })
+    fireEvent.change(within(dialog).getByLabelText("Sore · 16:00–22:00"), {
+      target: { value: "4" },
+    })
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Penyesuaian staffing" },
+    })
+    expect(within(dialog).queryByText(/Pilih versi shift untuk/)).toBeNull()
+    expect(
+      within(dialog)
+        .getByLabelText("Tengah · 11:00–18:00")
+        .getAttribute("aria-invalid")
+    ).toBeNull()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
+    await waitFor(() =>
+      expect(
+        apiRequest.mock.calls.filter(([, options]) => options?.method).length
+      ).toBe(1)
+    )
   })
 
   it("keeps the fully mapped staffing dialog unchanged", async () => {

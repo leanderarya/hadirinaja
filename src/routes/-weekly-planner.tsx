@@ -98,6 +98,10 @@ export function WeeklyPlanner({
     middle: 0,
     evening: 0,
   })
+  const [touchedStaffingRows, setTouchedStaffingRows] = useState<
+    Set<(typeof staffingRoles)[number]>
+  >(() => new Set())
+  const [staffingSubmitAttempted, setStaffingSubmitAttempted] = useState(false)
   const [editingExisting, setEditingExisting] = useState(false)
   const [employeeId, setEmployeeId] = useState("")
   const [date, setDate] = useState(weekStart)
@@ -278,6 +282,8 @@ export function WeeklyPlanner({
     setReason("")
     setAcknowledged(false)
     setConfiguration(staffing ?? { morning: 0, middle: 0, evening: 0 })
+    setTouchedStaffingRows(new Set())
+    setStaffingSubmitAttempted(false)
     setEditingPublished(
       canSavePublished && (next === "entry" || next === "staffing")
     )
@@ -727,6 +733,7 @@ export function WeeklyPlanner({
             onSubmit={(event) => {
               event.preventDefault()
               if (modal === "staffing" && staffingMappingIncomplete) {
+                setStaffingSubmitAttempted(true)
                 document
                   .getElementById(`planner-${missingStaffingRows[0].role}`)
                   ?.focus()
@@ -823,12 +830,20 @@ export function WeeklyPlanner({
                         <NativeSelect
                           id={`planner-${role}`}
                           aria-invalid={
-                            available.length > 0 && !configuration[role]
+                            available.length > 0 &&
+                            !configuration[role] &&
+                            (staffingSubmitAttempted ||
+                              touchedStaffingRows.has(role))
+                              ? "true"
+                              : undefined
                           }
                           aria-describedby={
                             [
                               reason ? `planner-${role}-reason` : "",
-                              available.length > 0 && !configuration[role]
+                              available.length > 0 &&
+                              !configuration[role] &&
+                              (staffingSubmitAttempted ||
+                                touchedStaffingRows.has(role))
                                 ? `planner-${role}-error`
                                 : "",
                             ]
@@ -838,6 +853,9 @@ export function WeeklyPlanner({
                           disabled={disabled}
                           value={configuration[role] || ""}
                           onChange={(event) => {
+                            setTouchedStaffingRows((current) =>
+                              new Set(current).add(role)
+                            )
                             clearReview()
                             setConfiguration((current) => ({
                               ...current,
@@ -866,7 +884,10 @@ export function WeeklyPlanner({
                             {reason}
                           </p>
                         ) : null}
-                        {available.length > 0 && !configuration[role] ? (
+                        {available.length > 0 &&
+                        !configuration[role] &&
+                        (staffingSubmitAttempted ||
+                          touchedStaffingRows.has(role)) ? (
                           <p
                             id={`planner-${role}-error`}
                             className="text-caption text-destructive"
@@ -1335,7 +1356,9 @@ export function WeeklyPlanner({
                     </FieldLabel>
                     <Input
                       id="planner-reason"
-                      required
+                      required={
+                        modal !== "staffing" || !staffingMappingIncomplete
+                      }
                       minLength={3}
                       maxLength={1000}
                       value={reason}
@@ -1387,9 +1410,8 @@ export function WeeklyPlanner({
                   className="min-h-11"
                   disabled={
                     disabled ||
-                    (modal === "staffing" && staffingMappingIncomplete) ||
                     editBaseChanged ||
-                    reason.trim().length < 3 ||
+                    (modal !== "staffing" && reason.trim().length < 3) ||
                     (publishedOnly &&
                       (modal === "entry" || modal === "staffing") &&
                       !canSavePublished) ||
