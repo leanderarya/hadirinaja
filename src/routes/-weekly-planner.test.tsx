@@ -211,6 +211,9 @@ describe("Supervisor weekly planner", () => {
   ])("offers date-valid configured weekend options on %s and hides middle", async (date, expectedOptions) => {
     apiRequest.mockResolvedValue(week(1, fridayWeekendSettings))
     render(planner())
+    expect(
+      await screen.findAllByText("Akhir pekan · tanpa tengah")
+    ).toHaveLength(3)
     fireEvent.click(
       await screen.findByRole("button", {
         name: `Atur roster ${date}`,
@@ -232,6 +235,9 @@ describe("Supervisor weekly planner", () => {
   it("keeps absent planner settings on the existing Saturday-Sunday mapping", async () => {
     apiRequest.mockResolvedValue(week())
     render(planner())
+    expect(
+      await screen.findAllByText("Akhir pekan · tanpa tengah")
+    ).toHaveLength(2)
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Atur roster 2026-11-14",
