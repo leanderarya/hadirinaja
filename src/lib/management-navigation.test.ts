@@ -6,9 +6,31 @@ import {
 } from "@/lib/management-navigation"
 
 describe("approved management navigation", () => {
-  it("keeps the six destinations and maps Team to the real roster", () => {
+  it("keeps the six Owner destinations in the approved order", () => {
     const menu = getManagementNavigation(["owner"])
     expect(menu.map((item) => item.label)).toEqual([
+      "Ringkasan",
+      "Jadwal",
+      "Presensi",
+      "Karyawan",
+      "Outlet",
+      "Pengaturan",
+    ])
+    expect(menu.map((item) => item.href)).toEqual([
+      "/reports",
+      "/scheduling",
+      "/reports/attendance",
+      "/workspace#people-devices",
+      "/settings/organization",
+      "/settings",
+    ])
+  })
+
+  it("keeps the Owner settings entry and Supervisor menu unchanged", () => {
+    const shiftHref = (role: string) => getManagementNavigation([role]).find(item => item.id === "settings")?.children?.find(item => item.id === "shift")?.href
+    expect(shiftHref("owner")).toBe("/settings/shift-templates")
+    expect(shiftHref("supervisor")).toBe("/scheduling#shift")
+    expect(getManagementNavigation(["supervisor"]).map(item => item.label)).toEqual([
       "Ringkasan",
       "Tim",
       "Jadwal",
@@ -16,20 +38,6 @@ describe("approved management navigation", () => {
       "Laporan",
       "Pengaturan",
     ])
-    expect(menu.find((item) => item.id === "team")?.href).toBe(
-      "/workspace#people-devices"
-    )
-    expect(
-      menu
-        .find((item) => item.id === "reporting")
-        ?.children?.map((item) => item.href)
-    ).toEqual(["/reports/attendance", "/reports/audit"])
-  })
-
-  it("keeps shift Settings Owner-only while preserving the Supervisor operational entry", () => {
-    const shiftHref = (role: string) => getManagementNavigation([role]).find(item => item.id === "settings")?.children?.find(item => item.id === "shift")?.href
-    expect(shiftHref("owner")).toBe("/settings/shift-templates")
-    expect(shiftHref("supervisor")).toBe("/scheduling#shift")
   })
 
   it("excludes Owner-only settings for Supervisor without hiding readable configuration", () => {
@@ -72,6 +80,39 @@ describe("approved management navigation", () => {
     expect(getActiveManagementDestination("access")).toBe("settings")
   })
 
+  it("selects one Owner destination for nested pages and workspace anchors", () => {
+    expect(getActiveManagementDestination("reports", "", ["owner"])).toBe(
+      "overview"
+    )
+    expect(
+      getActiveManagementDestination("attendance-report", "", ["owner"])
+    ).toBe("attendance")
+    expect(getActiveManagementDestination("audit", "", ["owner"])).toBe(
+      "attendance"
+    )
+    expect(getActiveManagementDestination("approvals", "", ["owner"])).toBe(
+      "attendance"
+    )
+    expect(getActiveManagementDestination("workspace", "", ["owner"])).toBe(
+      "employees"
+    )
+    expect(
+      getActiveManagementDestination("workspace", "#people-devices", ["owner"])
+    ).toBe("employees")
+    expect(
+      getActiveManagementDestination("workspace", "#organization", ["owner"])
+    ).toBe("outlet")
+    expect(
+      getActiveManagementDestination("workspace", "#kiosk-devices", ["owner"])
+    ).toBe("settings")
+    expect(getActiveManagementDestination("outlet", "", ["owner"])).toBe(
+      "outlet"
+    )
+    expect(
+      getActiveManagementDestination("scheduling", "#kebijakan", ["owner"])
+    ).toBe("settings")
+  })
+
   it("deep-links existing scheduling tabs without inventing routes", () => {
     expect(getSchedulingSection("#kalender")).toBe("kalender")
     expect(getSchedulingSection("#unknown")).toBe("jadwal")
@@ -83,12 +124,14 @@ describe("approved management navigation", () => {
 })
 
 describe("B1 landing", () => {
-  it("links manager roles to the Settings landing", () => {
+  it("links managers to their existing role-specific landing", () => {
     for (const role of ["owner", "supervisor"])
       expect(
         getManagementNavigation([role]).find((item) => item.id === "settings")
           ?.href
       ).toBe("/settings")
-    expect(getActiveManagementDestination("settings")).toBe("settings")
+    expect(getActiveManagementDestination("settings", "", ["owner"])).toBe(
+      "settings"
+    )
   })
 })

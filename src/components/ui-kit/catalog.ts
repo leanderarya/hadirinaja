@@ -228,7 +228,7 @@ export const catalogCategories: CatalogCategory[] = [
       },
       {
         id: "owner-mobile-navigation",
-        label: "Owner Mobile Navigation",
+        label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
       },
       {

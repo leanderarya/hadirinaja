@@ -22,10 +22,12 @@ describe("getAuthenticatedEntryPath", () => {
     expect(path).toBe("/select-tenant")
   })
 
-  it.each([
-    "owner",
-    "supervisor",
-  ] as const)("sends %s memberships to the management workspace", (role) => {
+  it("sends Owner memberships to the existing summary", () => {
+    expect(getAuthenticatedEntryPath(membership(["owner"]))).toBe("/reports")
+  })
+
+  it("sends Supervisor memberships to the management workspace", () => {
+    const role = "supervisor" as const
     expect(getAuthenticatedEntryPath(membership([role]))).toBe("/workspace")
   })
 
@@ -39,6 +41,12 @@ describe("getAuthenticatedEntryPath", () => {
     expect(
       getAuthenticatedEntryPath(membership(["employee", "supervisor"]))
     ).toBe("/workspace")
+  })
+
+  it("prioritizes Owner landing for memberships with multiple roles", () => {
+    expect(
+      getAuthenticatedEntryPath(membership(["employee", "owner"]))
+    ).toBe("/reports")
   })
 })
 

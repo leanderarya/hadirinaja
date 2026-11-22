@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router"
 import { Dialog } from "@base-ui/react/dialog"
+import { Link } from "@tanstack/react-router"
 import {
   ArrowLeft,
   CalendarCheck,
@@ -26,7 +26,15 @@ import {
 } from "@/lib/management-navigation"
 import { cn } from "@/lib/utils"
 
-export type OwnerMobilePage = "overview" | "team" | "schedule" | "requests"
+export type OwnerMobilePage =
+  | "overview"
+  | "team"
+  | "schedule"
+  | "requests"
+  | "attendance"
+  | "employees"
+  | "outlet"
+  | "settings"
 const navLink =
   "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-[11px] px-3 text-body text-muted-foreground hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_svg]:size-[18px] [&_svg]:shrink-0"
 
@@ -121,11 +129,17 @@ function NavigationLinks({
   )
   const { busy, error, logout } = useLogout()
   const items = getManagementNavigation(context.roles)
-  const groups = [
-    { label: "Pantau", items: items.slice(0, 1) },
-    { label: "Operasional", items: items.slice(1, 4) },
-    { label: "Data dan sistem", items: items.slice(4) },
-  ]
+  const groups = context.roles.includes("owner")
+    ? [
+        { label: "Pantau", items: items.slice(0, 1) },
+        { label: "Operasional", items: items.slice(1, 4) },
+        { label: "Organisasi dan sistem", items: items.slice(4) },
+      ]
+    : [
+        { label: "Pantau", items: items.slice(0, 1) },
+        { label: "Operasional", items: items.slice(1, 4) },
+        { label: "Data dan sistem", items: items.slice(4) },
+      ]
   useEffect(() => {
     if (initialSection) setExpanded(initialSection)
     else if (activeDestination === "reporting") setExpanded(activeDestination)
@@ -278,9 +292,11 @@ function NavigationLinks({
 
 export function OwnerMobileNavigation({
   active,
+  roles = ["owner"],
   preview = false,
 }: {
   active: OwnerMobilePage | null
+  roles?: readonly string[]
   preview?: boolean
 }) {
   return (
@@ -295,8 +311,8 @@ export function OwnerMobileNavigation({
           : "fixed inset-x-0 bottom-0 z-40 h-[calc(80px+env(safe-area-inset-bottom))] pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
       )}
     >
-      {getManagementNavigation(["owner"])
-        .slice(0, 4)
+      {getManagementNavigation(roles)
+        .slice(0, roles.includes("owner") ? 6 : 4)
         .map((item) => {
           const Icon = item.icon
           const selected = active === item.id
@@ -319,7 +335,7 @@ export function OwnerMobileNavigation({
               </span>
               <span
                 className={cn(
-                  "text-caption text-[11px] font-normal text-muted-foreground",
+                  "break-words text-center text-caption text-[11px] font-normal leading-tight text-muted-foreground",
                   selected && "font-semibold text-brand-700"
                 )}
               >
@@ -438,7 +454,7 @@ export function ManagementSidebar({
     return () => window.removeEventListener("hashchange", update)
   }, [])
   if (!context || !getManagementNavigation(context.roles).length) return null
-  const active = getActiveManagementDestination(activePage, hash)
+  const active = getActiveManagementDestination(activePage, hash, context.roles)
   const body = (onNavigate?: () => void) => (
     <NavigationLinks
       activePage={activePage}
@@ -550,11 +566,8 @@ export function ManagementSidebar({
         </Dialog.Portal>
       </Dialog.Root>
       <OwnerMobileNavigation
-        active={
-          ["overview", "team", "schedule", "requests"].includes(active)
-            ? (active as OwnerMobilePage)
-            : null
-        }
+        active={active as OwnerMobilePage}
+        roles={context.roles}
       />
     </>
   )

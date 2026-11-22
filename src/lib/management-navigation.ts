@@ -8,12 +8,12 @@ import {
   History,
   Layers,
   LayoutDashboard,
+  type LucideIcon,
   Monitor,
   Settings2,
   Shield,
   ShieldCheck,
   Users,
-  type LucideIcon,
 } from "lucide-react"
 
 export type ManagementPage =
@@ -25,12 +25,16 @@ export type ManagementPage =
   | "attendance-report"
   | "audit"
   | "settings"
+  | "outlet"
 export type ManagementDestination =
   | "overview"
   | "team"
   | "schedule"
   | "requests"
   | "reporting"
+  | "attendance"
+  | "employees"
+  | "outlet"
   | "settings"
 
 export interface ManagementNavigationContext {
@@ -48,7 +52,7 @@ export interface ManagementNavigationItem {
   children?: readonly ManagementNavigationItem[]
 }
 
-const destinations: readonly ManagementNavigationItem[] = [
+const supervisorDestinations: readonly ManagementNavigationItem[] = [
   {
     id: "overview",
     label: "Ringkasan",
@@ -126,9 +130,78 @@ const destinations: readonly ManagementNavigationItem[] = [
   },
 ]
 
+const ownerDestinations: readonly ManagementNavigationItem[] = [
+  {
+    id: "overview",
+    label: "Ringkasan",
+    href: "/reports",
+    icon: LayoutDashboard,
+  },
+  { id: "schedule", label: "Jadwal", href: "/scheduling", icon: Calendar },
+  {
+    id: "attendance",
+    label: "Presensi",
+    href: "/reports/attendance",
+    icon: ClipboardCheck,
+  },
+  {
+    id: "employees",
+    label: "Karyawan",
+    href: "/workspace#people-devices",
+    icon: Users,
+  },
+  {
+    id: "outlet",
+    label: "Outlet",
+    href: "/settings/organization",
+    icon: Building2,
+  },
+  {
+    id: "settings",
+    label: "Pengaturan",
+    href: "/settings",
+    icon: Settings2,
+    children: [
+      {
+        id: "access",
+        label: "Akses pengguna",
+        href: "/access",
+        icon: ShieldCheck,
+        ownerOnly: true,
+      },
+      {
+        id: "shift",
+        label: "Template shift",
+        href: "/settings/shift-templates",
+        icon: Layers,
+      },
+      {
+        id: "kebijakan",
+        label: "Kebijakan presensi",
+        href: "/scheduling#kebijakan",
+        icon: Shield,
+      },
+      {
+        id: "kalender",
+        label: "Kalender Outlet",
+        href: "/scheduling#kalender",
+        icon: CalendarDays,
+      },
+      {
+        id: "kiosk-devices",
+        label: "Kiosk dan perangkat",
+        href: "/workspace#kiosk-devices",
+        icon: Monitor,
+        ownerOnly: true,
+      },
+    ],
+  },
+]
+
 export function getManagementNavigation(roles: readonly string[]) {
   const owner = roles.includes("owner")
   if (!owner && !roles.includes("supervisor")) return []
+  const destinations = owner ? ownerDestinations : supervisorDestinations
   return destinations.map((item) => ({
     ...item,
     children: item.children?.filter((child) => !child.ownerOnly || owner).map((child) => child.id === "shift" && owner ? { ...child, href: "/settings/shift-templates" } : child),
@@ -144,8 +217,23 @@ export function getSchedulingSection(hash: string) {
 
 export function getActiveManagementDestination(
   page: ManagementPage,
-  hash = ""
+  hash = "",
+  roles: readonly string[] = []
 ): ManagementDestination {
+  if (roles.includes("owner")) {
+    if (page === "settings" || page === "access") return "settings"
+    if (page === "outlet") return "outlet"
+    if (page === "workspace")
+      return hash === "#organization"
+        ? "outlet"
+        : hash === "#kiosk-devices"
+          ? "settings"
+          : "employees"
+    if (page === "scheduling")
+      return getSchedulingSection(hash) === "jadwal" ? "schedule" : "settings"
+    if (page === "reports") return "overview"
+    return "attendance"
+  }
   if (page === "settings" || page === "access") return "settings"
   if (page === "workspace")
     return ["#organization", "#kiosk-devices"].includes(hash)

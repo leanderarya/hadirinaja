@@ -54,10 +54,10 @@ export function NavigationSection() {
       <UiKitSection
         id="owner-mobile-navigation"
         importPath="@/components/management-sidebar"
-        title="Owner Mobile Navigation"
+        title="Owner Mobile Navigation · Six destinations"
       >
         <div className="owner-mobile-navigation-demo w-full max-w-sm overflow-hidden rounded-xl border bg-background">
-          <OwnerMobileNavigation active="team" preview />
+          <OwnerMobileNavigation active="employees" preview />
         </div>
       </UiKitSection>
 

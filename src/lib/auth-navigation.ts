@@ -2,6 +2,7 @@ import { ApiError, type TenantMembership } from "@/lib/api"
 
 export type AuthenticatedEntryPath =
   | "/select-tenant"
+  | "/reports"
   | "/workspace"
   | "/attendance"
 
@@ -12,10 +13,9 @@ export function getAuthenticatedEntryPath(
 ): AuthenticatedEntryPath {
   if (!membership) return "/select-tenant"
 
-  if (
-    membership.roles.includes("owner") ||
-    membership.roles.includes("supervisor")
-  ) {
+  if (membership.roles.includes("owner")) return "/reports"
+
+  if (membership.roles.includes("supervisor")) {
     return "/workspace"
   }
 

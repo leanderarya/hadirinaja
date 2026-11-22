@@ -242,7 +242,7 @@ export function OrganizationExperience() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       {context ? (
-        <ManagementSidebar activePage="settings" context={context} />
+        <ManagementSidebar activePage="outlet" context={context} />
       ) : null}
       <div
         className="min-h-svh min-w-0 flex-1 bg-canvas [overflow-wrap:anywhere]"
