@@ -179,6 +179,16 @@ beforeEach(() => {
 })
 
 describe("Supervisor weekly planner", () => {
+  it("shows a compact neutral staffing deficit status with its count and week", async () => {
+    render(planner())
+    const status = await screen.findByText(
+      "Minggu 9 Nov 2026 memiliki 1 kebutuhan shift yang belum terpenuhi."
+    )
+    expect(status.id).toBe("planner-staffing-deficits-status")
+    expect(status.getAttribute("role")).toBeNull()
+    expect(status.closest('[role="alert"]')).toBeNull()
+  })
+
   it("explains all empty rows and disables setup until a template is effective", async () => {
     const emptyWeekSettings: PlannerSettings = {
       ...fridayWeekendSettings,

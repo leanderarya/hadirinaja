@@ -615,16 +615,11 @@ export function WeeklyPlanner({
         </Alert>
       ) : null}
       {data.staffing_report?.deficits.length ? (
-        <Alert>
-          <AlertTitle>
-            {data.staffing_report.deficits.length} kebutuhan shift belum
-            terpenuhi
-          </AlertTitle>
-          <AlertDescription>
-            Kekurangan staf tidak menghalangi publikasi setelah ditinjau dan
-            diakui. Penugasan tidak valid tetap ditolak.
-          </AlertDescription>
-        </Alert>
+        <p id="planner-staffing-deficits-status" className="text-body">
+          Minggu {formatPlannerDate(weekStart)} memiliki{" "}
+          {data.staffing_report.deficits.length} kebutuhan shift yang belum
+          terpenuhi.
+        </p>
       ) : null}
       <WeeklyPlannerBoard
         weekStart={weekStart}
