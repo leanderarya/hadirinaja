@@ -12,9 +12,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const apiRequest = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/api", () => ({
   apiRequest,
-  ApiError: class extends Error {},
+  ApiError: class ApiErrorMock extends Error {
+    status: number
+    constructor(message: string, status: number) {
+      super(message)
+      this.status = status
+    }
+  },
 }))
 
+import { ApiError as MockApiError } from "@/lib/api"
 import { OutletDayAssignment } from "./outlet-day-assignment"
 
 const pattern = {
@@ -224,5 +231,82 @@ describe("OutletDayAssignment", () => {
       ([, options]) => options?.method === "POST"
     )
     expect(post?.[1].body.warnings_checksum).toBeNull()
+  })
+  it("reuses the same idempotency keys when retrying after a transport failure", async () => {
+    let publishAttempts = 0
+    apiRequest.mockImplementation(
+      (_path: string, options?: { method?: string }) => {
+        if (options?.method === "PUT") return Promise.resolve(saveResponse)
+        if (options?.method === "POST") {
+          publishAttempts += 1
+          if (publishAttempts === 1)
+            return Promise.reject(new Error("network down"))
+          return Promise.resolve({})
+        }
+        return Promise.resolve(initialWeek)
+      }
+    )
+    render(
+      <OutletDayAssignment
+        outletId={1}
+        week={initialWeek as never}
+        shifts={pattern.shifts}
+        weekStart="2026-11-23"
+      />
+    )
+    await screen.findByText(/Pagi · 08:00/)
+    const saveButton = screen.getByRole("button", { name: "Simpan jadwal" })
+    fireEvent.click(saveButton)
+    await waitFor(() =>
+      expect(screen.getByText(/Hasil simpan belum pasti/)).toBeTruthy()
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await waitFor(() => expect(publishAttempts).toBe(2))
+    const draftKeys = apiRequest.mock.calls
+      .filter(([, options]) => options?.method === "PUT")
+      .map(([, options]) => options?.headers?.["Idempotency-Key"])
+    const publishKeys = apiRequest.mock.calls
+      .filter(([, options]) => options?.method === "POST")
+      .map(([, options]) => options?.headers?.["Idempotency-Key"])
+    expect(draftKeys.length).toBe(2)
+    expect(draftKeys[0]).toBe(draftKeys[1])
+    expect(publishKeys[0]).toBe(publishKeys[1])
+  })
+
+  it("uses a fresh idempotency key after a definitive rejection", async () => {
+    let draftAttempts = 0
+    apiRequest.mockImplementation(
+      (_path: string, options?: { method?: string }) => {
+        if (options?.method === "PUT") {
+          draftAttempts += 1
+          if (draftAttempts === 1)
+            return Promise.reject(
+              new MockApiError("Jadwal ditolak server.", 422)
+            )
+          return Promise.resolve(saveResponse)
+        }
+        if (options?.method === "POST") return Promise.resolve({})
+        return Promise.resolve(initialWeek)
+      }
+    )
+    render(
+      <OutletDayAssignment
+        outletId={1}
+        week={initialWeek as never}
+        shifts={pattern.shifts}
+        weekStart="2026-11-23"
+      />
+    )
+    await screen.findByText(/Pagi · 08:00/)
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await waitFor(() =>
+      expect(screen.getByText(/Jadwal ditolak server\./)).toBeTruthy()
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await waitFor(() => expect(draftAttempts).toBe(2))
+    const draftKeys = apiRequest.mock.calls
+      .filter(([, options]) => options?.method === "PUT")
+      .map(([, options]) => options?.headers?.["Idempotency-Key"])
+    expect(draftKeys[0]).not.toBe(draftKeys[1])
   })
 })

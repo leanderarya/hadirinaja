@@ -74,6 +74,7 @@ export function OutletDayAssignment({
   const [status, setStatus] = useState("")
   const [saving, setSaving] = useState(false)
   const lock = useRef(false)
+  const attempt = useRef<{ draft: string; publish: string } | null>(null)
   const base = `/management/scheduling/planner/outlets/${outletId}/weeks/${weekStart}`
   useEffect(() => {
     setAssignments(
@@ -115,11 +116,16 @@ export function OutletDayAssignment({
             shift_template_version_id: null,
           }
     })
+    const keys = attempt.current ?? {
+      draft: crypto.randomUUID(),
+      publish: crypto.randomUUID(),
+    }
+    attempt.current = keys
     try {
       const staffing = week.draft?.staffing ?? week.published?.staffing ?? null
       const saved = await apiRequest<SavedWeek>(`${base}/draft`, {
         method: "PUT",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": keys.draft },
         body: {
           expected_version: week.version,
           reason,
@@ -132,7 +138,7 @@ export function OutletDayAssignment({
       })
       await apiRequest(`${base}/publish`, {
         method: "POST",
-        headers: { "Idempotency-Key": crypto.randomUUID() },
+        headers: { "Idempotency-Key": keys.publish },
         body: {
           expected_version: saved.version,
           expected_published_revision_id: saved.published?.revision_id ?? null,
@@ -142,6 +148,7 @@ export function OutletDayAssignment({
           reason,
         },
       })
+      attempt.current = null
       const label = new Intl.DateTimeFormat("id-ID", {
         day: "numeric",
         month: "short",
@@ -151,7 +158,13 @@ export function OutletDayAssignment({
       setStatus(`Jadwal ${label} tersimpan dan langsung berlaku.`)
       onSaved?.()
     } catch (caught) {
-      setError(errorMessage(caught))
+      const uncertain = !(caught instanceof ApiError) || caught.status >= 500
+      setError(
+        uncertain
+          ? "Hasil simpan belum pasti. Muat ulang halaman dan periksa jadwal sebelum mencoba lagi."
+          : errorMessage(caught)
+      )
+      if (!uncertain) attempt.current = null
     } finally {
       lock.current = false
       setSaving(false)
