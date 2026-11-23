@@ -32,6 +32,9 @@ final class PlannerStaffingService
 
     public function normalize(int $tenantId, array $configuration, array $settings): array
     {
+        if (($settings['outlet_shifts'] ?? []) !== []) {
+            return $configuration;
+        }
         Validator::make($configuration, [
             'morning' => ['required', 'integer', 'min:1'],
             'middle' => ['required', 'integer', 'min:1'],
@@ -51,6 +54,9 @@ final class PlannerStaffingService
 
     public function report(?array $configuration, array $entries, string $weekStart, int $version, ?int $revisionId, int $tenantId, array $settings): array
     {
+        if (($settings['outlet_shifts'] ?? []) !== []) {
+            return $this->outletReport($configuration, $entries, $weekStart, $version, $revisionId, $settings);
+        }
         if ($configuration === null) {
             return ['enabled' => false, 'days' => [], 'deficits' => [], 'conflicts' => [], 'checksum' => null];
         }
@@ -105,5 +111,44 @@ final class PlannerStaffingService
         $digest = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
 
         return ['enabled' => true, 'days' => $days, 'deficits' => $deficits, 'conflicts' => array_values(array_unique($conflicts)), 'checksum' => $digest];
+    }
+
+    private function outletReport(?array $configuration, array $entries, string $weekStart, int $version, ?int $revisionId, array $settings): array
+    {
+        $days = $deficits = $conflicts = [];
+        for ($offset = 0; $offset < 7; $offset++) {
+            $date = CarbonImmutable::parse($weekStart)->addDays($offset)->toDateString();
+            $weekday = CarbonImmutable::parse($date)->isoWeekday();
+            $applicable = $settings['outlet_shifts'][$weekday] ?? [];
+            $targets = $counts = [];
+            foreach ($applicable as $shift) {
+                $key = 'shift_'.$shift['version_id'];
+                $targets[$key] = $shift['target'] === null ? null : (int) $shift['target'];
+                $counts[$key] = 0;
+            }
+            foreach ($entries as $entry) {
+                if ($entry['work_date'] !== $date || $entry['status'] !== 'work') {
+                    continue;
+                }
+                $key = 'shift_'.(int) $entry['shift_template_version_id'];
+                if (! array_key_exists($key, $counts)) {
+                    continue;
+                }
+                $counts[$key]++;
+            }
+            foreach ($applicable as $shift) {
+                $key = 'shift_'.$shift['version_id'];
+                if ($shift['target'] !== null && $counts[$key] < (int) $shift['target']) {
+                    $deficits[] = ['work_date' => $date, 'shift_id' => (int) $shift['version_id'], 'role' => $key,
+                        'name' => $shift['name'], 'required' => (int) $shift['target'], 'assigned' => $counts[$key],
+                        'missing' => (int) $shift['target'] - $counts[$key]];
+                }
+            }
+            $days[] = ['work_date' => $date, 'targets' => $targets, 'counts' => $counts];
+        }
+        usort($entries, fn ($a, $b) => [$a['work_date'], $a['employee_id']] <=> [$b['work_date'], $b['employee_id']]);
+        $digest = hash('sha256', json_encode([$version, $revisionId, $configuration, $entries, $deficits, $settings['outlet_shifts']], JSON_THROW_ON_ERROR));
+
+        return ['enabled' => true, 'days' => $days, 'deficits' => $deficits, 'conflicts' => [], 'checksum' => $digest];
     }
 }
