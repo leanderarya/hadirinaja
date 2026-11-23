@@ -57,7 +57,7 @@ final class WeeklyPlannerService
         $data = Validator::make($data, [
             'expected_version' => ['required', 'integer', 'min:0'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'staffing' => ['sometimes', 'array:morning,middle,evening'],
+            'staffing' => ['sometimes', 'array'],
             'entries' => ['present', 'array', 'max:3500'],
             'entries.*' => ['required', 'array:employee_id,work_date,status,shift_template_version_id'],
             'entries.*.employee_id' => ['required', 'integer', 'min:1'],
@@ -240,7 +240,7 @@ final class WeeklyPlannerService
             'source_revision_id' => ['required', 'integer', 'min:1'],
             'expected_version' => ['required', 'integer', 'min:0'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'staffing' => ['sometimes', 'array:morning,middle,evening'],
+            'staffing' => ['sometimes', 'array'],
         ])->validate();
 
         return $this->mutate($actor, $outletId, $start, $data, $key, 'copy', function ($outlet, $week) use ($actor, $outletId, $start, $data, $key): array {
@@ -470,7 +470,7 @@ final class WeeklyPlannerService
         $rules = [
             'expected_version' => ['required', 'integer', 'min:1'],
             'expected_published_revision_id' => ['required', 'integer', 'min:1'],
-            'staffing' => ['sometimes', 'array:morning,middle,evening'],
+            'staffing' => ['sometimes', 'array'],
             'entries' => ['present', 'array', 'max:3500'],
             'entries.*' => ['required', 'array:employee_id,work_date,status,shift_template_version_id'],
             'entries.*.employee_id' => ['required', 'integer', 'min:1'],
@@ -736,7 +736,7 @@ final class WeeklyPlannerService
             }
         }
         $staffing = $this->staffingReport($week);
-        if (! $staffing['enabled']) {
+        if (! $staffing['enabled'] && ($settings['outlet_shifts'] ?? []) === []) {
             throw ValidationException::withMessages(['staffing' => 'Konfigurasikan shift pagi, tengah, dan sore sebelum publikasi.']);
         }
         if ($staffing['conflicts'] !== []) {
