@@ -176,11 +176,11 @@ export function R2cSection() {
       </div>
     ),
     "r2c-metric": (
-      <div className="max-w-[350px]">
+      <div className="max-w-[350px]" data-r2c-screen="kit-demo">
         <OperationalMetric
           label="Tingkat kehadiran"
-          value="85%"
-          context="34 dari 40 hari kerja tercatat"
+          value="Belum ada data"
+          context="Data sumber belum tersedia."
         />
       </div>
     ),
@@ -263,7 +263,7 @@ export function R2cSection() {
       </div>
     ),
     "r2c-roster-row": (
-      <>
+      <div data-r2c-screen="kit-demo">
         <div role="table" aria-label="Roster collection">
           <div role="rowgroup">
             <EmployeeRosterRow record={record} layout="collection" />
@@ -286,7 +286,7 @@ export function R2cSection() {
             <EmployeeRosterRow record={record} />
           </TableBody>
         </Table>
-      </>
+      </div>
     ),
     "r2c-roster-card": (
       <div className="max-w-[350px]">
@@ -294,7 +294,7 @@ export function R2cSection() {
       </div>
     ),
     "r2c-queue": (
-      <div className="max-w-[440px]">
+      <div className="max-w-[440px]" data-r2c-screen="kit-demo">
         <ApprovalQueueItem
           subject="Naya Pratiwi"
           requestType="Koreksi kehadiran"
@@ -323,7 +323,10 @@ export function R2cSection() {
       </div>
     ),
     "r2c-settings": (
-      <div className="max-w-lg overflow-hidden rounded-[16px] border border-border">
+      <div
+        className="max-w-lg overflow-hidden rounded-[16px] border border-border"
+        data-r2c-screen="kit-demo"
+      >
         <SettingsSection
           icon={<ShieldCheck size={20} />}
           title="Kebijakan presensi"
@@ -349,26 +352,30 @@ export function R2cSection() {
       </Button>
     ),
     "r2c-table-head": (
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead data-pen-origin="Oqwrx">Karyawan</TableHead>
-          </TableRow>
-        </TableHeader>
-      </Table>
+      <div data-r2c-screen="kit-demo">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead data-pen-origin="Oqwrx">Karyawan</TableHead>
+            </TableRow>
+          </TableHeader>
+        </Table>
+      </div>
     ),
     "r2c-table-cell": (
-      <Table>
-        <TableBody>
-          <TableRow>
-            <TableCell data-pen-origin="L4oSG9">
-              Naya Pratiwi
-              <br />
-              EMP-008
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
+      <div data-r2c-screen="kit-demo">
+        <Table>
+          <TableBody>
+            <TableRow>
+              <TableCell data-pen-origin="L4oSG9">
+                Naya Pratiwi
+                <br />
+                EMP-008
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
     ),
     "r2c-projection": (
       <AttendanceProjection

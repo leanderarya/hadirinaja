@@ -1714,3 +1714,96 @@ label:has(input:disabled) {
 .hadirin-notification .swal2-close { min-width: 44px; min-height: 44px; }
 .hadirin-notification-confirm:hover, .hadirin-notification-cancel:hover { filter: brightness(.96); }
 .hadirin-notification-confirm:active, .hadirin-notification-cancel:active { filter: brightness(.9); }
+
+/* Dashboard 3's measured surface values are applied only inside real management routes. */
+[data-r2c-screen="approvals"],
+[data-r2c-screen="organization"],
+[data-r2c-screen="team"],
+[data-r2c-screen="scheduling"] {
+  gap: 24px;
+  padding: 16px;
+}
+[data-r2c-screen="settings"] .b1-settings,
+[data-r2c-screen="access"] .b2-access,
+[data-r2c-screen="attendance-report"] .owner-report-page,
+[data-r2c-screen="audit-report"] .owner-audit-layout {
+  gap: 24px;
+  padding: 16px;
+}
+@media (min-width: 768px) {
+  [data-r2c-screen="approvals"],
+  [data-r2c-screen="organization"],
+  [data-r2c-screen="team"],
+  [data-r2c-screen="scheduling"],
+  [data-r2c-screen="settings"] .b1-settings,
+  [data-r2c-screen="access"] .b2-access,
+  [data-r2c-screen="attendance-report"] .owner-report-page,
+  [data-r2c-screen="audit-report"] .owner-audit-layout {
+    padding: 24px;
+  }
+}
+[data-r2c-screen] [data-slot="card"] {
+  --card-spacing: 16px;
+  border-radius: var(--radius-card);
+  @apply shadow-sm;
+}
+[data-dashboard3-management-shell] {
+  border-color: var(--border);
+  background: var(--background);
+}
+[data-dashboard3-management-shell]:not(header) {
+  background: var(--surface);
+}
+[data-dashboard3-management-shell][data-r2c-sidebar] {
+  box-shadow: none;
+}
+[data-r2c-screen] [data-slot="card-title"] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+[data-r2c-screen] [data-slot="card-description"] {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+[data-r2c-screen] [data-slot="table-head"],
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) [data-slot="table-head"] {
+  height: 2.75rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-r2c-screen] [data-slot="table-cell"],
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) [data-slot="table-cell"] {
+  height: 76px;
+  font-size: 14px;
+}
+[data-r2c-screen] [data-dashboard3-list-row] {
+  min-height: 76px;
+  border-bottom: 1px solid var(--border);
+}
+[data-r2c-screen] [data-dashboard3-panel] {
+  border-radius: var(--radius-card);
+  @apply shadow-sm;
+}
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="context-menu-sub-content"],
+  [data-slot="hover-card-content"],
+  [data-slot="menubar-content"],
+  [data-slot="menubar-sub-content"],
+  [data-slot="navigation-menu-content"]
+) {
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px -1px rgb(0 0 0 / 0.05);
+}

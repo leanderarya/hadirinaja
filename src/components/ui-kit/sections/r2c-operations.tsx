@@ -77,24 +77,28 @@ export function R2cOperationsSection() {
         title="R2C · Weekly schedule matrix"
         importPath="@/components/r2c/operational-blocks"
       >
-        <ScheduleMatrix
-          days={days.map((day) => day.work_date)}
-          employees={[{ id: 3, name: "Arif Rahman", days }]}
-          onSelect={() => setOpen(true)}
-        />
+        <div data-r2c-screen="kit-demo">
+          <ScheduleMatrix
+            days={days.map((day) => day.work_date)}
+            employees={[{ id: 3, name: "Arif Rahman", days }]}
+            onSelect={() => setOpen(true)}
+          />
+        </div>
       </UiKitSection>
       <UiKitSection
         id="r2c-operation-summary"
         title="R2C · Read-first operational summary"
         importPath="@/components/r2c/operational-blocks"
       >
-        <OperationalSummary
-          title="Penugasan shift"
-          action="Kelola penugasan"
-          onAction={() => setOpen(true)}
-        >
-          Pola mingguan mengikuti tanggal berlaku dan alasan perubahan.
-        </OperationalSummary>
+        <div data-r2c-screen="kit-demo">
+          <OperationalSummary
+            title="Penugasan shift"
+            action="Kelola penugasan"
+            onAction={() => setOpen(true)}
+          >
+            Pola mingguan mengikuti tanggal berlaku dan alasan perubahan.
+          </OperationalSummary>
+        </div>
       </UiKitSection>
       <ContextDrawer
         open={open}

@@ -249,7 +249,10 @@ export function OrganizationExperience() {
         data-organization-page
       >
         <ManagementTopbar context={context} />
-        <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6 lg:p-8">
+        <main
+          className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6 lg:p-8"
+          data-r2c-screen="organization"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Button
               variant="ghost"

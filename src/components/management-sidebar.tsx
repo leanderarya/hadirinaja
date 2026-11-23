@@ -302,6 +302,7 @@ export function OwnerMobileNavigation({
   return (
     <nav
       aria-label="Shortcut manajemen"
+      data-dashboard3-management-shell
       data-pen-origin="F93YV"
       data-r2c-owner-dock={!preview || undefined}
       className={cn(
@@ -367,7 +368,8 @@ export function ManagementTopbar({
   return (
     <header
       data-pen-origin="wJiZF"
-      className="r2c-management-topbar sticky top-0 z-30 flex h-16 min-w-0 shrink-0 flex-nowrap items-center gap-2 border-b border-border bg-surface px-3 md:h-[72px] md:gap-4 md:px-6"
+      data-dashboard3-management-shell
+      className="r2c-management-topbar sticky top-0 z-30 flex h-14 min-w-0 shrink-0 flex-nowrap items-center gap-2 border-b border-border bg-surface px-3 md:h-[60px] md:gap-4 md:px-6"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Button
@@ -466,7 +468,7 @@ export function ManagementSidebar({
       onNavigate={onNavigate}
     />
   )
-  if (preview) return <aside className="w-[248px] bg-surface">{body()}</aside>
+  if (preview) return <aside data-dashboard3-management-shell className="w-[248px] bg-surface">{body()}</aside>
   return (
     <>
       <div
@@ -475,6 +477,7 @@ export function ManagementSidebar({
       />
       <aside
         data-r2c-sidebar
+        data-dashboard3-management-shell
         data-pen-origin="KPrbP"
         className="fixed inset-y-0 start-0 z-40 hidden w-[248px] overflow-y-auto border-e border-border bg-surface xl:block"
       >

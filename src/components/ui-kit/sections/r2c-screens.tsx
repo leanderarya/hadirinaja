@@ -104,25 +104,29 @@ export function R2cScreensSection() {
         title="R2C · Operational follow-up"
         importPath="@/components/r2c/screen-blocks"
       >
-        <FollowupCard
-          items={[
-            {
-              title: "Tinjauan presensi",
-              description: "3 kasus menunggu pemeriksaan",
-              href: "/approvals",
-              action: "Buka Persetujuan",
-            },
-          ]}
-        />
+        <div data-r2c-screen="kit-demo">
+          <FollowupCard
+            items={[
+              {
+                title: "Tinjauan presensi",
+                description: "Contoh komponen dengan konten demo.",
+                href: "/approvals",
+                action: "Buka Persetujuan",
+              },
+            ]}
+          />
+        </div>
       </UiKitSection>
       <UiKitSection
         id="r2c-context-drawer"
         title="R2C · Context drawer"
         importPath="@/components/r2c/screen-blocks"
       >
-        <Button variant="outline" onClick={() => setOpen(true)}>
-          Buka profil sintetis
-        </Button>
+        <div data-r2c-screen="kit-demo">
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            Buka profil sintetis
+          </Button>
+        </div>
         <ContextDrawer
           open={open}
           onOpenChange={setOpen}

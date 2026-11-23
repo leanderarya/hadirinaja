@@ -44,11 +44,11 @@ export function PageHeading({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {!minimal ? <p
           className={cn(
-            "hidden text-caption text-primary md:block",
-            compact && "[--type-caption-size:11px]"
+            "hidden text-base font-semibold leading-6 text-muted-foreground md:block",
+            compact && "text-sm"
           )}
         >
-          {role.toUpperCase()} / {title.toUpperCase()}
+          {role} · {title}
         </p> : null}
         <h1 className="text-title md:[--type-title-leading:1.2]">
           {mobileTitle ? (
@@ -60,7 +60,7 @@ export function PageHeading({
             title
           )}
         </h1>
-        {!minimal ? <p className="hidden text-body text-muted-foreground md:block">
+        {!minimal ? <p className="hidden text-sm leading-5 text-muted-foreground md:block">
           {description}
         </p> : null}
       </div>
@@ -366,25 +366,26 @@ export interface FollowupItem {
 
 export function FollowupCard({ items }: { items: FollowupItem[] }) {
   return (
-    <Card className="gap-4 p-6">
+    <Card className="gap-6 p-6 shadow-sm">
       <CardHeader className="p-0">
         <CardTitle
           role="heading"
           aria-level={2}
-          className="text-subtitle [font-size:20px]"
+          className="text-base font-semibold leading-6"
         >
           Perlu perhatian
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 p-0">
+      <CardContent className="flex flex-col gap-0 p-0">
         {items.map((item) => (
           <div
             key={item.title}
-            className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border py-3 md:flex-nowrap"
+            data-dashboard3-list-row
+            className="flex min-h-[76px] min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border py-3 md:flex-nowrap"
           >
             <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <p className="text-label [font-size:15px]">{item.title}</p>
-              <p className="text-body text-[13px] text-muted-foreground">
+              <p className="text-base font-semibold leading-6">{item.title}</p>
+              <p className="text-sm leading-5 text-muted-foreground">
                 {item.description}
               </p>
             </div>

@@ -163,10 +163,10 @@ export function OperationalMetric({
   context: string
 }) {
   return (
-    <Card data-pen-origin="lTQMf" className="gap-2 p-5">
-      <p className="text-body text-muted-foreground">{label}</p>
-      <p className="text-display">{value}</p>
-      <p className="text-caption">{context}</p>
+    <Card data-pen-origin="lTQMf" className="gap-6 p-6 shadow-sm">
+      <p className="text-base font-semibold leading-6">{label}</p>
+      <p className="text-2xl font-bold leading-8 tracking-[-0.6px]">{value}</p>
+      <p className="text-sm leading-5 text-muted-foreground">{context}</p>
     </Card>
   )
 }
@@ -317,15 +317,19 @@ export function EmployeeRosterRow({
 }) {
   const cells = [
     <div key="identity" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-label text-[15px]">{record.name}</p>
-      <p className="text-caption">{record.employeeId}</p>
+      <p className="break-words text-base font-semibold leading-6">{record.name}</p>
+      <p className="text-sm leading-5 text-muted-foreground">{record.employeeId}</p>
     </div>,
     <div key="placement" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-body">{record.placement}</p>
+      <p className="break-words text-sm leading-5">{record.placement}</p>
       {record.effectiveFrom ? (
-        <p className="text-caption">Berlaku {record.effectiveFrom}</p>
+        <p className="text-sm leading-5 text-muted-foreground">
+          Berlaku {record.effectiveFrom}
+        </p>
       ) : record.placementContext ? (
-        <p className="text-caption">{record.placementContext}</p>
+        <p className="text-sm leading-5 text-muted-foreground">
+          {record.placementContext}
+        </p>
       ) : null}
     </div>,
     <div key="account" className="flex min-w-0 flex-col items-start gap-1">
@@ -342,6 +346,7 @@ export function EmployeeRosterRow({
     return (
       <div
         role="row"
+        data-dashboard3-list-row
         data-pen-origin="QLaDT"
         className="flex min-h-32 items-center gap-4 border-b border-border bg-surface p-4 last:border-b-0"
       >
@@ -363,9 +368,9 @@ export function EmployeeRosterRow({
       </div>
     )
   return (
-    <TableRow data-pen-origin="QLaDT">
+    <TableRow data-dashboard3-list-row data-pen-origin="QLaDT">
       {cells.map((cell) => (
-        <TableCell key={cell.key} className="h-32 whitespace-normal p-4">
+        <TableCell key={cell.key} className="whitespace-normal p-4">
           {cell}
         </TableCell>
       ))}
@@ -430,13 +435,13 @@ export function ApprovalQueueItem({
       onClick={onSelect}
       disabled={disabled}
       className={cn(
-        "flex w-full flex-col items-start gap-[7px] rounded-[16px] border bg-surface p-4 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        "flex w-full flex-col items-start gap-2 rounded-[var(--radius-card)] border bg-surface p-4 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         selected ? "border-primary" : "border-border"
       )}
     >
-      <span className="max-w-full text-label text-base wrap-anywhere">{subject}</span>
-      <span className="max-w-full text-body wrap-anywhere">{requestType}</span>
-      <span className="max-w-full text-caption wrap-anywhere">{context}</span>
+      <span className="max-w-full text-base font-semibold leading-6 wrap-anywhere">{subject}</span>
+      <span className="max-w-full text-sm leading-5 wrap-anywhere">{requestType}</span>
+      <span className="max-w-full text-sm leading-5 text-muted-foreground wrap-anywhere">{context}</span>
       <StatusBadge tone={tone}>{status}</StatusBadge>
     </button>
   )
@@ -531,12 +536,12 @@ export function SettingsSection({
       to={target.pathname as never}
       search={Object.fromEntries(target.searchParams) as never}
       hash={target.hash.slice(1) || undefined}
-      className="flex min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex min-h-[76px] min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
     >
       {icon ? <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span> : null}
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <p className="text-label text-[15px]">{title}</p>
-        <p className="text-body text-[13px] text-muted-foreground">{summary}</p>
+        <p className="text-base font-semibold leading-6">{title}</p>
+        <p className="text-sm leading-5 text-muted-foreground">{summary}</p>
       </div>
       {readOnly ? <StatusBadge tone="neutral">Hanya lihat</StatusBadge> : null}
       <ChevronRight

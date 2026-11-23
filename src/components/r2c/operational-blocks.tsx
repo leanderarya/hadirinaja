@@ -271,9 +271,9 @@ export function OperationalSummary({
   onAction: () => void
 }) {
   return (
-    <section className="flex min-w-0 flex-col items-start gap-3 rounded-[16px] border border-border bg-surface p-4">
-      <h2 className="text-subtitle [font-size:17px]">{title}</h2>
-      <div className="text-body [font-size:13px] text-muted-foreground">
+    <section data-dashboard3-panel className="flex min-w-0 flex-col items-start gap-6 rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-sm">
+      <h2 className="text-base font-semibold leading-6">{title}</h2>
+      <div className="text-sm leading-5 text-muted-foreground">
         {children}
       </div>
       <Button variant="outline" className="text-[13px]" onClick={onAction}>

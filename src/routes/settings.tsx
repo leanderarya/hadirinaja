@@ -152,7 +152,7 @@ function SettingsPage() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="settings" context={context} />
-      <main className="min-w-0 flex-1 bg-canvas">
+      <main className="min-w-0 flex-1 bg-canvas" data-r2c-screen="settings">
         <ManagementTopbar context={context} />
         <div className="b1-settings flex flex-col gap-6 p-4 md:p-6">
           <PageHeading

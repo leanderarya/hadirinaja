@@ -417,7 +417,7 @@ function AccessManagementPage() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="access" context={navigationContext} />
-      <main className="owner-access-page min-h-svh min-w-0 flex-1 bg-canvas">
+      <main className="owner-access-page min-h-svh min-w-0 flex-1 bg-canvas" data-r2c-screen="access">
         <ManagementTopbar context={navigationContext} />
       <div className="b2-access flex w-full flex-col gap-6 p-4 md:p-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
