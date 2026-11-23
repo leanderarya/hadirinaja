@@ -118,26 +118,6 @@ function BackofficeJadwal() {
     if (ready) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [ready, state])
 
-  useEffect(() => {
-    if (dialogOpen || !patternDialogOpener.current) return
-    const opener = patternDialogOpener.current
-    window.requestAnimationFrame(() => {
-      if (opener.isConnected) opener.focus()
-      if (patternDialogOpener.current === opener)
-        patternDialogOpener.current = null
-    })
-  }, [dialogOpen])
-
-  useEffect(() => {
-    if (weeklyDialogOpen || !weeklyDialogOpener.current) return
-    const opener = weeklyDialogOpener.current
-    window.requestAnimationFrame(() => {
-      if (opener.isConnected) opener.focus()
-      if (weeklyDialogOpener.current === opener)
-        weeklyDialogOpener.current = null
-    })
-  }, [weeklyDialogOpen])
-
   const ids = shiftIds(state, outlet)
   const dateShiftIds = shiftIdsForDate(state, outlet, date)
   const selectedShift = state.patterns[outlet]?.shifts.find(
@@ -704,7 +684,13 @@ function BackofficeJadwal() {
       </p>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent
+          finalFocus={() => {
+            const opener = patternDialogOpener.current
+            patternDialogOpener.current = null
+            return opener?.isConnected ? opener : undefined
+          }}
+        >
           <form className="flex flex-col gap-4" onSubmit={savePattern}>
             <DialogHeader>
               <DialogTitle>
@@ -811,7 +797,13 @@ function BackofficeJadwal() {
       </Dialog>
 
       <Dialog open={weeklyDialogOpen} onOpenChange={setWeeklyDialogOpen}>
-        <DialogContent>
+        <DialogContent
+          finalFocus={() => {
+            const opener = weeklyDialogOpener.current
+            weeklyDialogOpener.current = null
+            return opener?.isConnected ? opener : undefined
+          }}
+        >
           <form className="flex flex-col gap-4" onSubmit={saveWeeklyPattern}>
             <DialogHeader>
               <DialogTitle>Atur pola mingguan</DialogTitle>

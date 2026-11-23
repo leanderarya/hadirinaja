@@ -108,6 +108,11 @@ describe("development backoffice jadwal route", () => {
     await waitFor(() => expect(document.activeElement).toBe(weeklyEdit))
     fireEvent.click(weeklyEdit)
     dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(weeklyEdit))
+    fireEvent.click(weeklyEdit)
+    dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Sore · 14:00–22:00")
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
