@@ -198,9 +198,14 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
     validateSearch: schedulingSearch,
     component: SchedulingPage,
   })
+  const policyRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/settings/attendance-policy",
+    component: () => null,
+  })
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createRouter({
-    routeTree: root.addChildren([route]),
+    routeTree: root.addChildren([route, policyRoute]),
     history,
     defaultPendingMinMs: 0,
   })
@@ -317,8 +322,8 @@ it("shows dedicated configuration links to Owner and reachable read-only links t
   })
   expect(ownerLinks.map((link) => link.getAttribute("href"))).toEqual([
     "/settings/shift-templates",
-    "/settings/attendance-policy",
-    "/settings/outlet-calendar",
+    "/settings/attendance-policy?outletId=2&scope=outlet&date=2026-11-09&days=7",
+    "/settings/outlet-calendar?outletId=2&scope=outlet&date=2026-11-09&days=7",
   ])
   expect(screen.queryByRole("button", { name: "Lihat konfigurasi" })).toBeNull()
   cleanup()
@@ -330,10 +335,29 @@ it("shows dedicated configuration links to Owner and reachable read-only links t
     name: /^(Kebijakan presensi|Kalender Outlet)$/,
   })
   expect(supervisorLinks.map((link) => link.getAttribute("href"))).toEqual([
-    "/settings/attendance-policy",
-    "/settings/outlet-calendar",
+    "/settings/attendance-policy?outletId=2&scope=outlet&date=2026-11-09&days=7",
+    "/settings/outlet-calendar?outletId=2&scope=outlet&date=2026-11-09&days=7",
   ])
   expect(screen.queryByRole("link", { name: "Template shift" })).toBeNull()
+})
+it("uses client-side navigation to policy and keeps the selected outlet and week", async () => {
+  owner = true
+  const { router, history } = mount()
+  await ready(2)
+  fireEvent.click(screen.getByRole("link", { name: "Kebijakan presensi" }))
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/settings/attendance-policy")
+  )
+  expect(router.state.location.search).toMatchObject({
+    outletId: 2,
+    date: "2026-11-09",
+  })
+  await act(() => history.back())
+  await waitFor(() => expect(router.state.location.pathname).toBe("/scheduling"))
+  expect(router.state.location.search).toMatchObject({
+    outletId: 2,
+    week: "2026-11-09",
+  })
 })
 it("pushes outlet/week changes and restores both on back/forward", async () => {
   const { router, history } = mount()

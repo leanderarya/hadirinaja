@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { id } from "date-fns/locale"
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -1448,7 +1448,17 @@ export function SchedulingPage({
                         {isOwner ? (
                           <Button
                             className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                            render={<a href="/settings/shift-templates" />}
+                            render={
+                              <Link
+                                to="/settings/shift-templates"
+                                search={{
+                                  templateId: undefined,
+                                  versionId: undefined,
+                                  q: undefined,
+                                  from: undefined,
+                                }}
+                              />
+                            }
                             variant="outline"
                           >
                             Template shift
@@ -1456,14 +1466,38 @@ export function SchedulingPage({
                         ) : null}
                         <Button
                           className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                          render={<a href="/settings/attendance-policy" />}
+                          render={
+                            <Link
+                              to="/settings/attendance-policy"
+                              search={{
+                                outletId: Number(outletId) || undefined,
+                                deviceId: undefined,
+                                scope: "outlet",
+                                date: operationalSearch.week,
+                                days: 7,
+                                from: undefined,
+                              }}
+                            />
+                          }
                           variant="outline"
                         >
                           Kebijakan presensi
                         </Button>
                         <Button
                           className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                          render={<a href="/settings/outlet-calendar" />}
+                          render={
+                            <Link
+                              to="/settings/outlet-calendar"
+                              search={{
+                                outletId: Number(outletId) || undefined,
+                                deviceId: undefined,
+                                scope: "outlet",
+                                date: operationalSearch.week,
+                                days: 7,
+                                from: undefined,
+                              }}
+                            />
+                          }
                           variant="outline"
                         >
                           Kalender Outlet

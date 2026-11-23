@@ -29,23 +29,9 @@ export const Route = createFileRoute("/settings")({ component: SettingsPage })
 
 const categories = [
   {
-    title: "Organisasi",
-    summary:
-      "Unit bisnis dan Outlet. Kelola struktur organisasi; profil karyawan tetap di Tim.",
-    href: "/settings/organization",
-    icon: Building2,
-  },
-  {
-    title: "Akses pengguna",
-    summary:
-      "Akun, undangan, dan akses Outlet Supervisor. Akun pengguna terpisah dari profil karyawan.",
-    href: "/access",
-    icon: ShieldCheck,
-  },
-  {
     title: "Template shift",
     summary:
-      "Template dan revisi bertanggal berlaku. Penugasan mingguan tetap di Jadwal.",
+      "Template menyediakan versi jam untuk dipilih di Jadwal. Jam wajib mengikuti profil jadwal organisasi.",
     href: "/settings/shift-templates",
     icon: Layers,
   },
@@ -62,6 +48,20 @@ const categories = [
       "Zona waktu, hari operasional dan pengecualian buka/tutup. Libur referensi tidak menutup Outlet otomatis.",
     href: "/settings/outlet-calendar",
     icon: CalendarDays,
+  },
+  {
+    title: "Organisasi",
+    summary:
+      "Unit bisnis dan Outlet. Kelola struktur organisasi; profil karyawan tetap di Tim.",
+    href: "/settings/organization",
+    icon: Building2,
+  },
+  {
+    title: "Akses pengguna",
+    summary:
+      "Akun, undangan, dan akses Outlet Supervisor. Akun pengguna terpisah dari profil karyawan.",
+    href: "/access",
+    icon: ShieldCheck,
   },
   {
     title: "Perangkat kiosk",
@@ -136,13 +136,17 @@ function SettingsPage() {
   const entries = owner
     ? categories
     : categories
-        .slice(3, 5)
-        .map((entry, index) => ({
+        .filter((entry) =>
+          [
+            "/settings/attendance-policy",
+            "/settings/outlet-calendar",
+          ].includes(entry.href)
+        )
+        .map((entry) => ({
           ...entry,
-          summary:
-            index === 0
-              ? "Hanya lihat · Nilai yang berlaku di Outlet yang dapat Anda akses."
-              : "Hanya lihat · Zona waktu dan hari buka/tutup di Outlet yang dapat Anda akses.",
+          summary: entry.href.endsWith("attendance-policy")
+            ? "Hanya lihat · Nilai yang berlaku di Outlet yang dapat Anda akses."
+            : "Hanya lihat · Zona waktu dan hari buka/tutup di Outlet yang dapat Anda akses.",
         }))
   const noScope = !owner && organization?.outlets.length === 0
   return (

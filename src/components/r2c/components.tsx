@@ -1,5 +1,6 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Link } from "@tanstack/react-router"
 import {
   ArrowUpRight,
   Check,
@@ -523,10 +524,13 @@ export function SettingsSection({
   icon?: ReactNode
   readOnly?: boolean
 }) {
+  const target = new URL(href, "https://hadirinaja.invalid")
   return (
-    <a
+    <Link
       data-pen-origin="WnmUr"
-      href={href}
+      to={target.pathname as never}
+      search={Object.fromEntries(target.searchParams) as never}
+      hash={target.hash.slice(1) || undefined}
       className="flex min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
     >
       {icon ? <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span> : null}
@@ -540,7 +544,7 @@ export function SettingsSection({
         aria-hidden="true"
         className="shrink-0 text-muted-foreground"
       />
-    </a>
+    </Link>
   )
 }
 
