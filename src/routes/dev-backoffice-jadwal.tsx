@@ -399,16 +399,10 @@ function BackofficeJadwal() {
           className="flex flex-col gap-4"
           aria-labelledby="pattern-title"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 id="pattern-title" className="text-subtitle">
-                Shift outlet
-              </h2>
-              <p className="text-caption text-muted-foreground">
-                Atur nama dan jam shift sekali, lalu tentukan hari berjalannya.
-                Jadwal tersimpan tetap memakai snapshot masing-masing.
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="pattern-title" className="text-subtitle">
+              Shift outlet
+            </h2>
             <Button className="min-h-11" onClick={() => openPatternEditor()}>
               Tambah shift
             </Button>
@@ -485,11 +479,14 @@ function BackofficeJadwal() {
                     </p>
                   </div>
                   <Button
-                    className="min-h-11"
+                    aria-label={`Ubah pola shift ${groupLabel(group.weekdays)}`}
+                    className="min-h-11 min-w-11"
                     variant="outline"
+                    size="icon"
+                    title={`Ubah pola shift ${groupLabel(group.weekdays)}`}
                     onClick={() => openWeeklyEditor(group)}
                   >
-                    Ubah {groupLabel(group.weekdays)}
+                    <HugeiconsIcon aria-hidden="true" icon={Edit01Icon} />
                   </Button>
                 </li>
               ))}

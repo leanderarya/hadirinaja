@@ -52,6 +52,7 @@ describe("development backoffice jadwal route", () => {
   it("lets Owner edit definitions and both recurring groups without date fields", async () => {
     render(<BackofficeJadwal />)
     expect(screen.queryByLabelText("Tanggal kerja")).toBeNull()
+    expect(screen.queryByText(/Atur nama dan jam shift sekali/)).toBeNull()
     expect(
       screen.queryByLabelText(/tanggal efektif|mulai berlaku|sampai/i)
     ).toBeNull()
@@ -84,7 +85,14 @@ describe("development backoffice jadwal route", () => {
       ].shifts.find((shift: { id: string }) => shift.id === "tengah").start
     ).toBe("11:00")
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Senin–Kamis" }))
+    const weeklyEdit = screen.getByRole("button", {
+      name: "Ubah pola shift Senin–Kamis",
+    })
+    expect(weeklyEdit.getAttribute("title")).toBe("Ubah pola shift Senin–Kamis")
+    expect(weeklyEdit.className).toContain("min-w-11")
+    weeklyEdit.focus()
+    expect(document.activeElement).toBe(weeklyEdit)
+    fireEvent.click(weeklyEdit)
     let dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Sore · 14:00–22:00")
     fireEvent.click(
@@ -92,7 +100,11 @@ describe("development backoffice jadwal route", () => {
     )
     await screen.findByText("Pagi, Tengah")
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ubah pola shift Jumat–Minggu",
+      })
+    )
     dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Tengah · 11:00–18:00")
     fireEvent.click(
@@ -125,7 +137,11 @@ describe("development backoffice jadwal route", () => {
 
   it("keeps a saved Friday Tengah snapshot visible after Owner excludes it", async () => {
     render(<BackofficeJadwal />)
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Senin–Kamis" }))
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ubah pola shift Senin–Kamis",
+      })
+    )
     let dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Sore · 14:00–22:00")
     fireEvent.click(
@@ -133,7 +149,11 @@ describe("development backoffice jadwal route", () => {
     )
     await screen.findByText("Pagi, Tengah")
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ubah pola shift Jumat–Minggu",
+      })
+    )
     dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Tengah · 11:00–18:00")
     fireEvent.click(
@@ -160,7 +180,11 @@ describe("development backoffice jadwal route", () => {
     await screen.findByText("1 karyawan dijadwalkan")
 
     fireEvent.click(screen.getByRole("button", { name: "Owner" }))
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ubah pola shift Jumat–Minggu",
+      })
+    )
     dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Sabtu")
     clickCheckbox(dialog, "Minggu")
