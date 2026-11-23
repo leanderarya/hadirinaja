@@ -180,11 +180,8 @@ function BackofficeJadwal() {
     setMessage("")
   }
 
-  function openPatternEditor(shift?: Shift) {
-    patternDialogOpener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
+  function openPatternEditor(opener: HTMLElement, shift?: Shift) {
+    patternDialogOpener.current = opener
     setEditingShift(shift ?? null)
     setRemovingShift(false)
     setPatternName(shift?.name ?? "")
@@ -194,11 +191,11 @@ function BackofficeJadwal() {
     setDialogOpen(true)
   }
 
-  function openWeeklyEditor(group: { weekdays: number[]; shiftIds: string[] }) {
-    weeklyDialogOpener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
+  function openWeeklyEditor(
+    group: { weekdays: number[]; shiftIds: string[] },
+    opener: HTMLElement
+  ) {
+    weeklyDialogOpener.current = opener
     setGroupDays(group.weekdays)
     setGroupShiftIds(group.shiftIds)
     setWeeklyDialogOpen(true)
@@ -413,7 +410,10 @@ function BackofficeJadwal() {
             <h2 id="pattern-title" className="text-subtitle">
               Shift outlet
             </h2>
-            <Button className="min-h-11" onClick={() => openPatternEditor()}>
+            <Button
+              className="min-h-11"
+              onClick={(event) => openPatternEditor(event.currentTarget)}
+            >
               Tambah shift
             </Button>
           </div>
@@ -440,7 +440,9 @@ function BackofficeJadwal() {
                       variant="outline"
                       size="icon"
                       title={`Ubah shift ${shift.name}`}
-                      onClick={() => openPatternEditor(shift)}
+                      onClick={(event) =>
+                        openPatternEditor(event.currentTarget, shift)
+                      }
                     >
                       <HugeiconsIcon aria-hidden="true" icon={Edit01Icon} />
                     </Button>
@@ -494,7 +496,9 @@ function BackofficeJadwal() {
                     variant="outline"
                     size="icon"
                     title={`Ubah pola shift ${groupLabel(group.weekdays)}`}
-                    onClick={() => openWeeklyEditor(group)}
+                    onClick={(event) =>
+                      openWeeklyEditor(group, event.currentTarget)
+                    }
                   >
                     <HugeiconsIcon aria-hidden="true" icon={Edit01Icon} />
                   </Button>
