@@ -70,6 +70,11 @@ class OutletShiftPatternTest extends TestCase
         ])->assertOk()->assertJsonPath('shifts.0.name', 'Tengah');
         $this->getJson("$base/outlets/{$outlet->id}/shift-pattern")->assertOk()->assertJsonCount(1, 'shifts');
         $this->getJson("$base/shifts")->assertOk()->assertJsonCount(0, 'shift_templates');
+        $this->putJson("$base/outlets/{$outlet->id}/shift-pattern", [
+            'reason' => 'Remove every outlet shift',
+            'shifts' => [],
+        ])->assertOk()->assertJsonCount(0, 'shifts');
+        $this->getJson("$base/outlets/{$outlet->id}/shift-pattern")->assertOk()->assertJsonCount(0, 'shifts');
         [$supervisorUser, $supervisor] = $this->membershipFor($owner, TenantRole::Supervisor);
         app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisor, $outlet);
         Auth::forgetGuards();

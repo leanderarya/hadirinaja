@@ -29,7 +29,7 @@ final class OutletShiftPatternController extends Controller
         $this->authorization->requireOwner($this->activeMembership($request));
         $validated = $request->validate([
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'shifts' => ['required', 'array', 'max:20'],
+            'shifts' => ['present', 'array', 'max:20'],
             'shifts.*' => ['required', 'array:name,start_time,end_time,crosses_midnight,target,weekdays'],
             'shifts.*.name' => ['required', 'string', 'min:1', 'max:120'],
             'shifts.*.start_time' => ['required', 'date_format:H:i'],
