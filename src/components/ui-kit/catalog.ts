@@ -227,6 +227,12 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/management-sidebar",
       },
       {
+        id: "backoffice-overview-composition",
+        label:
+          "Backoffice overview · Dashboard 3 reference, compare dashboards 1–3",
+        importPath: "@/components/backoffice-overview-composition",
+      },
+      {
         id: "owner-mobile-navigation",
         label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",

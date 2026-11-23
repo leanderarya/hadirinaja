@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { BackofficeOverviewComposition } from "@/components/backoffice-overview-composition"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { CtaSection } from "@/components/cta-section"
 import { EmployeeAttendanceClock } from "@/components/employee-attendance-clock"
@@ -46,6 +47,14 @@ export function AppComponentsSection() {
 
   return (
     <div className="flex flex-col gap-6">
+      <UiKitSection
+        id="backoffice-overview-composition"
+        importPath="@/components/backoffice-overview-composition"
+        title="Backoffice overview · Dashboard 3 reference"
+        description="Compare Dashboard 3's summary pair and Payments table treatment with this HadirinAja operational adaptation. Data is static; filter, columns, and row selection only affect this local sample."
+      >
+        <BackofficeOverviewComposition />
+      </UiKitSection>
       <UiKitSection
         id="outlet-geofence-map"
         importPath="@/components/outlet-geofence-map"
