@@ -684,11 +684,12 @@ function BackofficeJadwal() {
                     ? `Ubah shift ${editingShift.name}`
                     : "Tambah shift"}
               </DialogTitle>
-              <DialogDescription>
-                {removingShift
-                  ? "Shift ini akan dikeluarkan dari pola berulang. Jadwal yang sudah disimpan tetap memakai snapshot orang dan jam."
-                  : "Nama dan jam disimpan sebagai definisi shift, terpisah dari pola hari."}
-              </DialogDescription>
+              {removingShift && (
+                <DialogDescription>
+                  Shift ini akan dikeluarkan dari pola berulang. Jadwal yang
+                  sudah disimpan tetap memakai snapshot orang dan jam.
+                </DialogDescription>
+              )}
             </DialogHeader>
             {!removingShift && (
               <>
@@ -741,21 +742,18 @@ function BackofficeJadwal() {
               {message}
             </p>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  if (removingShift) {
+              {removingShift && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
                     setRemovingShift(false)
                     setMessage("")
-                    return
-                  }
-                  setDialogOpen(false)
-                  setMessage("")
-                }}
-              >
-                {removingShift ? "Batal hapus" : "Batal"}
-              </Button>
+                  }}
+                >
+                  Batal hapus
+                </Button>
+              )}
               {editingShift && !removingShift && (
                 <Button
                   type="button"
@@ -855,13 +853,6 @@ function BackofficeJadwal() {
               {message}
             </p>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setWeeklyDialogOpen(false)}
-              >
-                Batal
-              </Button>
               <Button type="submit">Simpan pola mingguan</Button>
             </DialogFooter>
           </form>

@@ -70,14 +70,23 @@ describe("development backoffice jadwal route", () => {
     expect(
       screen.queryByRole("button", { name: "Hapus shift Tengah" })
     ).toBeNull()
+    editButton.focus()
     fireEvent.click(editButton)
     const shiftDialog = await screen.findByRole("dialog")
+    expect(within(shiftDialog).queryByText(/Nama dan jam disimpan/)).toBeNull()
+    expect(
+      within(shiftDialog).queryByRole("button", { name: "Batal" })
+    ).toBeNull()
+    expect(
+      within(shiftDialog).getByRole("heading", { name: "Ubah shift Tengah" })
+    ).toBeTruthy()
     expect(within(shiftDialog).queryByLabelText("Tanggal efektif")).toBeNull()
     fireEvent.change(within(shiftDialog).getByLabelText("Mulai"), {
       target: { value: "10:00" },
     })
     fireEvent.keyDown(shiftDialog, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(editButton))
     expect(screen.getByText("11:00–18:00")).toBeTruthy()
     expect(
       JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}").patterns[
@@ -237,7 +246,7 @@ describe("development backoffice jadwal route", () => {
         name: "Ubah shift Tengah",
       })
     ).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(editButton))
     expect(
