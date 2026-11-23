@@ -1,7 +1,7 @@
 import { Edit01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -94,6 +94,8 @@ function BackofficeJadwal() {
   const [editingShift, setEditingShift] = useState<Shift | null>(null)
   const [removingShift, setRemovingShift] = useState(false)
   const [weeklyDialogOpen, setWeeklyDialogOpen] = useState(false)
+  const patternDialogOpener = useRef<HTMLElement | null>(null)
+  const weeklyDialogOpener = useRef<HTMLElement | null>(null)
   const [groupDays, setGroupDays] = useState<number[]>([])
   const [groupShiftIds, setGroupShiftIds] = useState<string[]>([])
   const [patternName, setPatternName] = useState("")
@@ -115,6 +117,26 @@ function BackofficeJadwal() {
   useEffect(() => {
     if (ready) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   }, [ready, state])
+
+  useEffect(() => {
+    if (dialogOpen || !patternDialogOpener.current) return
+    const opener = patternDialogOpener.current
+    window.requestAnimationFrame(() => {
+      if (opener.isConnected) opener.focus()
+      if (patternDialogOpener.current === opener)
+        patternDialogOpener.current = null
+    })
+  }, [dialogOpen])
+
+  useEffect(() => {
+    if (weeklyDialogOpen || !weeklyDialogOpener.current) return
+    const opener = weeklyDialogOpener.current
+    window.requestAnimationFrame(() => {
+      if (opener.isConnected) opener.focus()
+      if (weeklyDialogOpener.current === opener)
+        weeklyDialogOpener.current = null
+    })
+  }, [weeklyDialogOpen])
 
   const ids = shiftIds(state, outlet)
   const dateShiftIds = shiftIdsForDate(state, outlet, date)
@@ -179,6 +201,10 @@ function BackofficeJadwal() {
   }
 
   function openPatternEditor(shift?: Shift) {
+    patternDialogOpener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     setEditingShift(shift ?? null)
     setRemovingShift(false)
     setPatternName(shift?.name ?? "")
@@ -189,6 +215,10 @@ function BackofficeJadwal() {
   }
 
   function openWeeklyEditor(group: { weekdays: number[]; shiftIds: string[] }) {
+    weeklyDialogOpener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     setGroupDays(group.weekdays)
     setGroupShiftIds(group.shiftIds)
     setWeeklyDialogOpen(true)
@@ -749,6 +779,9 @@ function BackofficeJadwal() {
                   onClick={() => {
                     setRemovingShift(false)
                     setMessage("")
+                    window.requestAnimationFrame(() =>
+                      document.getElementById("shift-name")?.focus()
+                    )
                   }}
                 >
                   Batal hapus

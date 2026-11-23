@@ -103,6 +103,11 @@ describe("development backoffice jadwal route", () => {
     expect(document.activeElement).toBe(weeklyEdit)
     fireEvent.click(weeklyEdit)
     let dialog = await screen.findByRole("dialog")
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(weeklyEdit))
+    fireEvent.click(weeklyEdit)
+    dialog = await screen.findByRole("dialog")
     clickCheckbox(dialog, "Sore · 14:00–22:00")
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
@@ -240,12 +245,21 @@ describe("development backoffice jadwal route", () => {
     expect(
       within(dialog).getByRole("heading", { name: "Hapus shift Tengah?" })
     ).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Batal hapus" }))
     expect(
-      within(await screen.findByRole("dialog")).getByRole("heading", {
-        name: "Ubah shift Tengah",
-      })
+      within(dialog).getByText(
+        /Jadwal yang sudah disimpan tetap memakai snapshot/
+      )
     ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal hapus" }))
+    dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("heading", { name: "Ubah shift Tengah" })
+    ).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByLabelText("Nama shift")
+      )
+    )
     fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(editButton))
