@@ -62,7 +62,14 @@ describe("development backoffice jadwal route", () => {
     ).toBeTruthy()
     expect(screen.getByText("Pagi, Sore", { selector: "p" })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Tengah" }))
+    const editButton = screen.getByRole("button", {
+      name: "Ubah shift Tengah",
+    })
+    expect(editButton.getAttribute("title")).toBe("Ubah shift Tengah")
+    expect(
+      screen.queryByRole("button", { name: "Hapus shift Tengah" })
+    ).toBeNull()
+    fireEvent.click(editButton)
     const shiftDialog = await screen.findByRole("dialog")
     expect(within(shiftDialog).queryByLabelText("Tanggal efektif")).toBeNull()
     fireEvent.change(within(shiftDialog).getByLabelText("Mulai"), {
@@ -169,6 +176,67 @@ describe("development backoffice jadwal route", () => {
       target: { value: "tengah" },
     })
     expect(screen.getByText("Tengah · 12:00–19:00")).toBeTruthy()
+    expect((screen.getByLabelText("Rina") as HTMLInputElement).checked).toBe(
+      true
+    )
+  })
+
+  it("confirms shift deletion inside the editor, supports cancel, and preserves saved schedules", async () => {
+    render(<BackofficeJadwal />)
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
+    fireEvent.click(screen.getByLabelText("Rina"))
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await screen.findByText("1 karyawan dijadwalkan")
+
+    fireEvent.click(screen.getByRole("button", { name: "Owner" }))
+    const editButton = screen.getByRole("button", {
+      name: "Ubah shift Tengah",
+    })
+    editButton.focus()
+    fireEvent.click(editButton)
+    let dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("button", { name: "Hapus shift" })
+    ).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("heading", { name: "Hapus shift Tengah?" })
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal hapus" }))
+    expect(
+      within(await screen.findByRole("dialog")).getByRole("heading", {
+        name: "Ubah shift Tengah",
+      })
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(editButton))
+    expect(
+      screen.getByRole("button", { name: "Ubah shift Tengah" })
+    ).toBeTruthy()
+
+    fireEvent.click(editButton)
+    dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Konfirmasi hapus shift" })
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Ubah shift Tengah" })
+      ).toBeNull()
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
+    expect(screen.getByText("Tengah · 11:00–18:00")).toBeTruthy()
     expect((screen.getByLabelText("Rina") as HTMLInputElement).checked).toBe(
       true
     )

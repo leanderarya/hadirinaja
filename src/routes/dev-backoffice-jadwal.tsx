@@ -1,3 +1,5 @@
+import { Edit01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -176,9 +178,9 @@ function BackofficeJadwal() {
     setMessage("")
   }
 
-  function openPatternEditor(shift?: Shift, remove = false) {
+  function openPatternEditor(shift?: Shift) {
     setEditingShift(shift ?? null)
-    setRemovingShift(remove)
+    setRemovingShift(false)
     setPatternName(shift?.name ?? "")
     setPatternStart(shift?.start ?? "09:00")
     setPatternEnd(shift?.end ?? "17:00")
@@ -429,16 +431,14 @@ function BackofficeJadwal() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
+                      aria-label={`Ubah shift ${shift.name}`}
+                      className="min-h-11 min-w-11"
                       variant="outline"
+                      size="icon"
+                      title={`Ubah shift ${shift.name}`}
                       onClick={() => openPatternEditor(shift)}
                     >
-                      Ubah {shift.name}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => openPatternEditor(shift, true)}
-                    >
-                      Hapus {shift.name}
+                      <HugeiconsIcon aria-hidden="true" icon={Edit01Icon} />
                     </Button>
                   </div>
                 </li>
@@ -682,14 +682,14 @@ function BackofficeJadwal() {
             <DialogHeader>
               <DialogTitle>
                 {removingShift
-                  ? `Hapus shift ${editingShift?.name}`
+                  ? `Hapus shift ${editingShift?.name}?`
                   : editingShift
                     ? `Ubah shift ${editingShift.name}`
                     : "Tambah shift"}
               </DialogTitle>
               <DialogDescription>
                 {removingShift
-                  ? "Shift dihapus dari pola berulang. Jadwal yang sudah disimpan tetap memakai snapshot orang dan jam."
+                  ? "Shift ini akan dikeluarkan dari pola berulang. Jadwal yang sudah disimpan tetap memakai snapshot orang dan jam."
                   : "Nama dan jam disimpan sebagai definisi shift, terpisah dari pola hari."}
               </DialogDescription>
             </DialogHeader>
@@ -748,14 +748,34 @@ function BackofficeJadwal() {
                 type="button"
                 variant="outline"
                 onClick={() => {
+                  if (removingShift) {
+                    setRemovingShift(false)
+                    setMessage("")
+                    return
+                  }
                   setDialogOpen(false)
                   setMessage("")
                 }}
               >
-                Batal
+                {removingShift ? "Batal hapus" : "Batal"}
               </Button>
-              <Button type="submit">
-                {removingShift ? "Hapus shift" : "Simpan shift"}
+              {editingShift && !removingShift && (
+                <Button
+                  type="button"
+                  variant="destructive-outline"
+                  onClick={() => {
+                    setRemovingShift(true)
+                    setMessage("")
+                  }}
+                >
+                  Hapus shift
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant={removingShift ? "destructive" : "default"}
+              >
+                {removingShift ? "Konfirmasi hapus shift" : "Simpan shift"}
               </Button>
             </DialogFooter>
           </form>
