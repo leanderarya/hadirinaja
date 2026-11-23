@@ -209,7 +209,7 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
 }
 async function ready(id: number) {
   await screen.findByRole("region", { name: `Planner Outlet QA ${id}` })
-  await screen.findByRole("button", { name: "Siapkan shift staffing" })
+  await screen.findByRole("button", { name: "Atur jam shift" })
 }
 function selected() {
   return (
@@ -409,9 +409,16 @@ it("blocks search navigation while the planner editor is dirty", async () => {
     })
   )
   await ready(1)
-  fireEvent.click(
-    screen.getByRole("button", { name: "Siapkan shift staffing" })
-  )
+  fireEvent.click(screen.getByRole("button", { name: "Atur jam shift" }))
+  fireEvent.change(screen.getByLabelText("Pagi · 08:00–16:00"), {
+    target: { value: "1" },
+  })
+  fireEvent.change(screen.getByLabelText("Tengah · 11:00–19:00"), {
+    target: { value: "2" },
+  })
+  fireEvent.change(screen.getByLabelText("Sore · 16:00–22:00"), {
+    target: { value: "3" },
+  })
   fireEvent.change(screen.getByLabelText("Alasan perubahan"), {
     target: { value: "Unsaved QA" },
   })
