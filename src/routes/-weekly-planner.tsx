@@ -118,7 +118,7 @@ function OutletShiftPatternEditor({
   const targetInput = useRef<HTMLInputElement | null>(null)
   const daysInput = useRef<HTMLDivElement | null>(null)
   const alive = useRef(true)
-  const path = `/management/outlets/${outletId}/shift-pattern`
+  const path = `/management/scheduling/outlets/${outletId}/shift-pattern`
 
   const load = useCallback(async () => {
     setLoading(true)

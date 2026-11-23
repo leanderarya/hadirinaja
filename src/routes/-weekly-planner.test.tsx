@@ -279,7 +279,7 @@ describe("Supervisor weekly planner", () => {
     )
     await screen.findByRole("status")
     expect(apiRequest).toHaveBeenCalledWith(
-      "/management/outlets/1/shift-pattern",
+      "/management/scheduling/outlets/1/shift-pattern",
       {
         method: "PUT",
         body: {
@@ -341,7 +341,7 @@ describe("Supervisor weekly planner", () => {
     )
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(
-        "/management/outlets/1/shift-pattern",
+        "/management/scheduling/outlets/1/shift-pattern",
         {
           method: "PUT",
           body: {
