@@ -15,7 +15,6 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
   EMPLOYEES,
   INITIAL_STATE,
-  latestShift,
   migrateState,
   nextShiftDate,
   OUTLETS,
@@ -25,8 +24,12 @@ import {
   scheduleKey,
   shiftForDate,
   shiftIds,
+  shiftIdsForDate,
   statusLabel,
   WEEKDAYS,
+  weekdayForDate,
+  weekdayLabel,
+  weeklyGroups,
 } from "@/lib/backoffice-jadwal"
 
 const STORAGE_KEY = "hadirinaja:dev-backoffice-jadwal:synthetic-v1"
@@ -60,6 +63,23 @@ function validTime(value: string) {
   return hour >= 0 && hour < 24 && minute >= 0 && minute < 60
 }
 
+function groupLabel(days: number[]) {
+  const indexes = days
+    .map((day) => WEEKDAYS.findIndex((item) => item.value === day))
+    .sort((left, right) => left - right)
+  const first = indexes.at(0)
+  const last = indexes.at(-1)
+  if (
+    first !== undefined &&
+    last !== undefined &&
+    indexes.length > 1 &&
+    indexes.every((index, i) => index === first + i)
+  ) {
+    return `${WEEKDAYS[first].label}–${WEEKDAYS[last].label}`
+  }
+  return weekdayLabel(days)
+}
+
 function BackofficeJadwal() {
   const [state, setState] = useState<PrototypeState>(INITIAL_STATE)
   const [ready, setReady] = useState(false)
@@ -71,14 +91,13 @@ function BackofficeJadwal() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingShift, setEditingShift] = useState<Shift | null>(null)
   const [removingShift, setRemovingShift] = useState(false)
+  const [weeklyDialogOpen, setWeeklyDialogOpen] = useState(false)
+  const [groupDays, setGroupDays] = useState<number[]>([])
+  const [groupShiftIds, setGroupShiftIds] = useState<string[]>([])
   const [patternName, setPatternName] = useState("")
   const [patternStart, setPatternStart] = useState("09:00")
   const [patternEnd, setPatternEnd] = useState("17:00")
   const [patternTarget, setPatternTarget] = useState("")
-  const [patternDate, setPatternDate] = useState(TODAY)
-  const [patternWeekdays, setPatternWeekdays] = useState<number[]>([
-    0, 1, 2, 3, 4, 5, 6,
-  ])
 
   const [selectedEmployees, setSelectedEmployees] = useState<string[]>([])
   const [dateEditOpen, setDateEditOpen] = useState(false)
@@ -96,14 +115,17 @@ function BackofficeJadwal() {
   }, [ready, state])
 
   const ids = shiftIds(state, outlet)
-  const selectedShift = latestShift(state, outlet, shiftId)
+  const dateShiftIds = shiftIdsForDate(state, outlet, date)
+  const selectedShift = state.patterns[outlet]?.shifts.find(
+    (shift) => shift.id === shiftId
+  )
   const applicableShift = shiftForDate(state, outlet, date, shiftId)
   const key = scheduleKey(outlet, date, shiftId)
   const saved = state.schedules[key]
   const currentSchedule = scheduleFor(state, outlet, date, shiftId)
   const employees = EMPLOYEES[outlet]
   const nextDate =
-    selectedShift && validDate(date)
+    selectedShift && !saved && validDate(date)
       ? nextShiftDate(state, outlet, date, shiftId)
       : undefined
   const canSaveSchedule = Boolean(saved || applicableShift) && validDate(date)
@@ -121,15 +143,21 @@ function BackofficeJadwal() {
   }
 
   function changeOutlet(value: string) {
-    const nextShiftId = shiftIds(state, value)[0] ?? ""
+    const nextShiftId =
+      shiftIdsForDate(state, value, date)[0] ?? shiftIds(state, value)[0] ?? ""
     setOutlet(value)
     setShiftId(nextShiftId)
     hydrateSupervisorContext(value, date, nextShiftId)
   }
 
   function changeDate(value: string) {
+    const nextShiftIds = shiftIdsForDate(state, outlet, value)
+    const nextShiftId = nextShiftIds.includes(shiftId)
+      ? shiftId
+      : (nextShiftIds[0] ?? shiftId)
     setDate(value)
-    hydrateSupervisorContext(outlet, value, shiftId)
+    setShiftId(nextShiftId)
+    hydrateSupervisorContext(outlet, value, nextShiftId)
   }
 
   function changeShift(value: string) {
@@ -139,7 +167,12 @@ function BackofficeJadwal() {
 
   function changeView(nextView: "owner" | "supervisor") {
     setView(nextView)
-    hydrateSupervisorContext(outlet, date, shiftId)
+    const nextShiftId =
+      nextView === "supervisor"
+        ? (dateShiftIds[0] ?? shiftId)
+        : (shiftIds(state, outlet)[0] ?? shiftId)
+    setShiftId(nextShiftId)
+    hydrateSupervisorContext(outlet, date, nextShiftId)
     setMessage("")
   }
 
@@ -150,31 +183,18 @@ function BackofficeJadwal() {
     setPatternStart(shift?.start ?? "09:00")
     setPatternEnd(shift?.end ?? "17:00")
     setPatternTarget(shift?.target === undefined ? "" : String(shift.target))
-    setPatternDate(
-      [shift?.effectiveDate ?? date, date, TODAY]
-        .sort((left, right) => left.localeCompare(right))
-        .at(-1) ?? TODAY
-    )
-    setPatternWeekdays(shift?.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
     setDialogOpen(true)
+  }
+
+  function openWeeklyEditor(group: { weekdays: number[]; shiftIds: string[] }) {
+    setGroupDays(group.weekdays)
+    setGroupShiftIds(group.shiftIds)
+    setWeeklyDialogOpen(true)
   }
 
   function savePattern(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const target = patternTarget === "" ? undefined : Number(patternTarget)
-    const latestEffectiveDate = editingShift
-      ? latestShift(state, outlet, editingShift.id)?.effectiveDate
-      : undefined
-    if (!validDate(patternDate) || patternDate < TODAY) {
-      setMessage("Tanggal efektif harus hari ini atau tanggal mendatang.")
-      return
-    }
-    if (latestEffectiveDate && patternDate < latestEffectiveDate) {
-      setMessage(
-        `Tanggal efektif tidak boleh sebelum ${latestEffectiveDate}, tanggal perubahan shift terakhir.`
-      )
-      return
-    }
     if (
       !removingShift &&
       (!validTime(patternStart) || !validTime(patternEnd))
@@ -188,44 +208,89 @@ function BackofficeJadwal() {
       )
       return
     }
-    if (!removingShift && patternWeekdays.length === 0) {
-      setMessage("Pilih setidaknya satu hari kerja.")
-      return
-    }
     if (target !== undefined && (!Number.isInteger(target) || target < 1)) {
       setMessage("Target karyawan harus berupa bilangan bulat positif.")
       return
     }
-    const revision: Shift = {
+    const shift: Shift = {
       id: editingShift?.id ?? `shift-${crypto.randomUUID()}`,
       name: patternName.trim() || editingShift?.name || "",
       start: patternStart,
       end: patternEnd,
-      effectiveDate: patternDate,
-      weekdays: patternWeekdays,
       ...(target === undefined ? {} : { target }),
-      ...(removingShift ? { removed: true } : {}),
     }
     setState((current) => {
-      const oldPattern = current.patterns[outlet]
+      const pattern = current.patterns[outlet]
+      const shifts = removingShift
+        ? pattern.shifts.map((item) =>
+            item.id === shift.id ? { ...item, archived: true } : item
+          )
+        : editingShift
+          ? pattern.shifts.map((item) => (item.id === shift.id ? shift : item))
+          : [...pattern.shifts, shift]
+      const weeklyShifts = removingShift
+        ? Object.fromEntries(
+            Object.entries(pattern.weeklyShifts).map(([day, shiftIds]) => [
+              day,
+              shiftIds.filter((id) => id !== shift.id),
+            ])
+          )
+        : pattern.weeklyShifts
       return {
         ...current,
         patterns: {
           ...current.patterns,
           [outlet]: {
-            ...oldPattern,
-            shifts: [...oldPattern.shifts, revision],
+            shifts,
+            weeklyShifts,
           },
         },
       }
     })
-    setShiftId(revision.id)
+    if (removingShift) {
+      const nextShiftId = ids.find((id) => id !== shift.id) ?? ""
+      setShiftId(nextShiftId)
+    } else {
+      setShiftId(shift.id)
+    }
     setDialogOpen(false)
     setMessage(
       removingShift
-        ? `Shift ${revision.name} akan dihapus mulai ${patternDate}. Jadwal yang sudah disimpan tetap ada.`
-        : `Pola ${revision.name} berlaku mulai ${patternDate}.`
+        ? `Shift ${shift.name} dihapus dari pola mingguan. Jadwal yang sudah disimpan tetap ada.`
+        : `Shift ${shift.name} disimpan. Atur hari berjalannya di pola mingguan.`
     )
+  }
+
+  function saveWeeklyPattern(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!groupDays.length) {
+      setMessage("Pilih setidaknya satu hari.")
+      return
+    }
+    setState((current) => {
+      const pattern = current.patterns[outlet]
+      const assignments = Object.fromEntries(
+        WEEKDAYS.map((day) => [
+          day.value,
+          groupDays.includes(day.value)
+            ? pattern.shifts
+                .filter(
+                  (shift) => groupShiftIds.includes(shift.id) && !shift.archived
+                )
+                .map((shift) => shift.id)
+            : (pattern.weeklyShifts[day.value] ?? []),
+        ])
+      )
+      return {
+        ...current,
+        patterns: {
+          ...current.patterns,
+          [outlet]: { ...pattern, weeklyShifts: assignments },
+        },
+      }
+    })
+    setWeeklyDialogOpen(false)
+    setMessage(`Pola mingguan diperbarui untuk ${weekdayLabel(groupDays)}.`)
   }
 
   function saveSchedule() {
@@ -263,12 +328,9 @@ function BackofficeJadwal() {
     setMessage(`Jadwal ${date} diperbarui di simulasi.`)
   }
 
-  const latestShifts = ids
-    .map((id) => latestShift(state, outlet, id))
-    .filter((shift): shift is Shift => Boolean(shift))
-    .sort((left, right) =>
-      left.effectiveDate.localeCompare(right.effectiveDate)
-    )
+  const outletPattern = state.patterns[outlet]
+  const activeShifts = outletPattern.shifts.filter((shift) => !shift.archived)
+  const groups = weeklyGroups(outletPattern)
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 px-4 py-6 text-foreground sm:px-8 sm:py-10">
@@ -317,15 +379,17 @@ function BackofficeJadwal() {
             ))}
           </NativeSelect>
         </div>
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="work-date">Tanggal kerja</Label>
-          <Input
-            id="work-date"
-            type="date"
-            value={date}
-            onChange={(event) => changeDate(event.target.value)}
-          />
-        </div>
+        {view === "supervisor" && (
+          <div className="flex flex-1 flex-col gap-2">
+            <Label htmlFor="work-date">Tanggal kerja</Label>
+            <Input
+              id="work-date"
+              type="date"
+              value={date}
+              onChange={(event) => changeDate(event.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       {view === "owner" ? (
@@ -336,20 +400,20 @@ function BackofficeJadwal() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="pattern-title" className="text-subtitle">
-                Pola shift outlet
+                Shift outlet
               </h2>
               <p className="text-caption text-muted-foreground">
-                Setiap perubahan berlaku pada tanggal dan hari yang dipilih.
-                Jadwal tersimpan tidak berubah.
+                Atur nama dan jam shift sekali, lalu tentukan hari berjalannya.
+                Jadwal tersimpan tetap memakai snapshot masing-masing.
               </p>
             </div>
             <Button className="min-h-11" onClick={() => openPatternEditor()}>
               Tambah shift
             </Button>
           </div>
-          {latestShifts.length ? (
+          {activeShifts.length ? (
             <ul className="flex flex-col divide-y divide-border border-y border-border">
-              {latestShifts.map((shift) => (
+              {activeShifts.map((shift) => (
                 <li
                   key={shift.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-4"
@@ -357,34 +421,26 @@ function BackofficeJadwal() {
                   <div>
                     <h3 className="text-body font-semibold">{shift.name}</h3>
                     <p className="text-caption text-muted-foreground">
-                      {shift.removed
-                        ? `Dihapus mulai ${shift.effectiveDate}`
-                        : `${shift.start}–${shift.end} · berlaku ${shift.effectiveDate} · ${WEEKDAYS.filter(
-                            (day) => shift.weekdays.includes(day.value)
-                          )
-                            .map((day) => day.label)
-                            .join(", ")}`}
-                      {!shift.removed && shift.target !== undefined
+                      {shift.start}–{shift.end}
+                      {shift.target !== undefined
                         ? ` · target ${shift.target} orang`
                         : ""}
                     </p>
                   </div>
-                  {!shift.removed && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => openPatternEditor(shift)}
-                      >
-                        Ubah {shift.name}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => openPatternEditor(shift, true)}
-                      >
-                        Hapus {shift.name}
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => openPatternEditor(shift)}
+                    >
+                      Ubah {shift.name}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => openPatternEditor(shift, true)}
+                    >
+                      Hapus {shift.name}
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -393,6 +449,52 @@ function BackofficeJadwal() {
               Belum ada shift. Tambahkan shift untuk outlet ini.
             </p>
           )}
+          <section
+            className="flex flex-col gap-3"
+            aria-labelledby="weekly-title"
+          >
+            <div>
+              <h3 id="weekly-title" className="text-label font-semibold">
+                Pola mingguan
+              </h3>
+              <p className="text-caption text-muted-foreground">
+                Kelompokkan hari yang punya susunan shift sama.
+              </p>
+            </div>
+            <ul className="flex flex-col divide-y divide-border border-y border-border">
+              {groups.map((group) => (
+                <li
+                  key={groupLabel(group.weekdays)}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div>
+                    <p className="text-body font-medium">
+                      {groupLabel(group.weekdays)}
+                    </p>
+                    <p className="text-caption text-muted-foreground">
+                      {group.shiftIds.length
+                        ? group.shiftIds
+                            .map(
+                              (id) =>
+                                activeShifts.find((shift) => shift.id === id)
+                                  ?.name
+                            )
+                            .filter(Boolean)
+                            .join(", ")
+                        : "Tidak ada shift"}
+                    </p>
+                  </div>
+                  <Button
+                    className="min-h-11"
+                    variant="outline"
+                    onClick={() => openWeeklyEditor(group)}
+                  >
+                    Ubah {groupLabel(group.weekdays)}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </section>
       ) : (
         <section
@@ -408,7 +510,16 @@ function BackofficeJadwal() {
               setelah Anda menyimpan.
             </p>
           </div>
-          {ids.length > 0 && (
+          <div className="flex flex-col gap-2 sm:max-w-sm">
+            <Label htmlFor="work-date">Tanggal kerja</Label>
+            <Input
+              id="work-date"
+              type="date"
+              value={date}
+              onChange={(event) => changeDate(event.target.value)}
+            />
+          </div>
+          {dateShiftIds.length > 0 && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="shift">Shift</Label>
               <NativeSelect
@@ -416,11 +527,19 @@ function BackofficeJadwal() {
                 value={shiftId}
                 onChange={(event) => changeShift(event.target.value)}
               >
-                {ids.map((id) => {
-                  const shift = latestShift(state, outlet, id)
+                {dateShiftIds.map((id) => {
+                  const shift = outletPattern.shifts.find(
+                    (item) => item.id === id
+                  )
+                  const snapshot =
+                    state.schedules[scheduleKey(outlet, date, id)]
                   return shift ? (
                     <NativeSelectOption key={id} value={id}>
                       {shift.name}
+                    </NativeSelectOption>
+                  ) : snapshot ? (
+                    <NativeSelectOption key={id} value={id}>
+                      {snapshot.shiftName}
                     </NativeSelectOption>
                   ) : null
                 })}
@@ -430,11 +549,9 @@ function BackofficeJadwal() {
           {!currentSchedule ? (
             <div className="flex flex-col items-start gap-3 border-y border-border py-5">
               <p className="text-body">
-                {selectedShift?.removed
-                  ? `${selectedShift.name} sudah tidak berlaku pada tanggal ini.`
-                  : selectedShift
-                    ? `${selectedShift.name} tidak berlaku pada ${date} karena belum efektif atau bukan hari kerjanya.`
-                    : "Belum ada pola shift untuk outlet ini."}
+                {selectedShift
+                  ? `${selectedShift.name} tidak dijadwalkan pada ${weekdayLabel([weekdayForDate(date)]) || "hari ini"}.`
+                  : "Belum ada pola shift untuk outlet ini."}
               </p>
               {nextDate && (
                 <>
@@ -449,7 +566,7 @@ function BackofficeJadwal() {
                   </Button>
                 </>
               )}
-              {!selectedShift && (
+              {!selectedShift && !dateShiftIds.length && (
                 <p className="text-caption text-muted-foreground">
                   Owner dapat menambahkan shift untuk outlet ini.
                 </p>
@@ -572,8 +689,8 @@ function BackofficeJadwal() {
               </DialogTitle>
               <DialogDescription>
                 {removingShift
-                  ? "Penghapusan berlaku mulai tanggal yang dipilih. Jadwal karyawan yang sudah disimpan tetap ada."
-                  : "Perubahan berlaku hanya untuk shift ini mulai tanggal dan hari yang dipilih."}
+                  ? "Shift dihapus dari pola berulang. Jadwal yang sudah disimpan tetap memakai snapshot orang dan jam."
+                  : "Nama dan jam disimpan sebagai definisi shift, terpisah dari pola hari."}
               </DialogDescription>
             </DialogHeader>
             {!removingShift && (
@@ -621,44 +738,8 @@ function BackofficeJadwal() {
                     placeholder="Tidak ada target"
                   />
                 </div>
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="text-label font-semibold">
-                    Hari kerja
-                  </legend>
-                  <div className="flex flex-wrap gap-x-4 gap-y-2">
-                    {WEEKDAYS.map((day) => (
-                      <label
-                        key={day.value}
-                        className="flex min-h-11 cursor-pointer items-center gap-2"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={patternWeekdays.includes(day.value)}
-                          onChange={(event) =>
-                            setPatternWeekdays((current) =>
-                              event.target.checked
-                                ? [...current, day.value]
-                                : current.filter((item) => item !== day.value)
-                            )
-                          }
-                        />
-                        {day.label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
               </>
             )}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="effective-date">Tanggal efektif</Label>
-              <Input
-                id="effective-date"
-                required
-                type="date"
-                value={patternDate}
-                onChange={(event) => setPatternDate(event.target.value)}
-              />
-            </div>
             <p className="text-caption text-muted-foreground" role="alert">
               {message}
             </p>
@@ -674,8 +755,97 @@ function BackofficeJadwal() {
                 Batal
               </Button>
               <Button type="submit">
-                {removingShift ? "Hapus mulai tanggal ini" : "Simpan pola"}
+                {removingShift ? "Hapus shift" : "Simpan shift"}
               </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={weeklyDialogOpen} onOpenChange={setWeeklyDialogOpen}>
+        <DialogContent>
+          <form className="flex flex-col gap-4" onSubmit={saveWeeklyPattern}>
+            <DialogHeader>
+              <DialogTitle>Atur pola mingguan</DialogTitle>
+              <DialogDescription>
+                Pilih hari dan shift yang berulang pada hari-hari tersebut. Jam
+                mengikuti definisi shift.
+              </DialogDescription>
+            </DialogHeader>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-label font-semibold">Hari</legend>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4">
+                {WEEKDAYS.map((day) => (
+                  <label
+                    key={day.value}
+                    className="flex min-h-11 cursor-pointer items-center gap-2"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={groupDays.includes(day.value)}
+                      onChange={(event) =>
+                        setGroupDays((current) =>
+                          event.target.checked
+                            ? WEEKDAYS.filter(
+                                (item) =>
+                                  current.includes(item.value) ||
+                                  item.value === day.value
+                              ).map((item) => item.value)
+                            : current.filter((item) => item !== day.value)
+                        )
+                      }
+                    />
+                    {day.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-label font-semibold">
+                Shift berjalan
+              </legend>
+              {activeShifts.length ? (
+                <div className="grid gap-x-3 gap-y-1 sm:grid-cols-2">
+                  {activeShifts.map((shift) => (
+                    <label
+                      key={shift.id}
+                      className="flex min-h-11 cursor-pointer items-center gap-2"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={groupShiftIds.includes(shift.id)}
+                        onChange={(event) =>
+                          setGroupShiftIds((current) =>
+                            event.target.checked
+                              ? [...current, shift.id]
+                              : current.filter((id) => id !== shift.id)
+                          )
+                        }
+                      />
+                      <span>
+                        {shift.name} · {shift.start}–{shift.end}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-caption text-muted-foreground">
+                  Tambahkan shift terlebih dahulu.
+                </p>
+              )}
+            </fieldset>
+            <p className="text-caption text-muted-foreground" role="alert">
+              {message}
+            </p>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setWeeklyDialogOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button type="submit">Simpan pola mingguan</Button>
             </DialogFooter>
           </form>
         </DialogContent>

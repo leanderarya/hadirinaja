@@ -12,13 +12,21 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Route } from "./dev-backoffice-jadwal"
 
 const BackofficeJadwal = Route.options.component as ComponentType
-
 const STORAGE_KEY = "hadirinaja:dev-backoffice-jadwal:synthetic-v1"
 
 function changeDate(value: string) {
   fireEvent.change(screen.getByLabelText("Tanggal kerja"), {
     target: { value },
   })
+}
+
+function shiftOptions() {
+  const select = screen.getByRole("combobox", { name: "Shift" })
+  return [...(select as HTMLSelectElement).options].map((option) => option.text)
+}
+
+function clickCheckbox(container: HTMLElement, label: string) {
+  fireEvent.click(within(container).getByLabelText(label))
 }
 
 beforeEach(() => {
@@ -41,37 +49,96 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe("development backoffice jadwal route", () => {
-  it("keeps the selected date when the Owner closes an unfinished pattern dialog", async () => {
+  it("lets Owner edit definitions and both recurring groups without date fields", async () => {
     render(<BackofficeJadwal />)
-    const date = screen.getByLabelText("Tanggal kerja") as HTMLInputElement
-    const trigger = screen.getByRole("button", { name: "Ubah Tengah" })
-    trigger.focus()
-    fireEvent.click(trigger)
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.change(within(dialog).getByLabelText("Tanggal efektif"), {
-      target: { value: "2026-12-03" },
-    })
-    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect(screen.queryByLabelText("Tanggal kerja")).toBeNull()
+    expect(
+      screen.queryByLabelText(/tanggal efektif|mulai berlaku|sampai/i)
+    ).toBeNull()
+    expect(screen.getByText("Senin–Kamis")).toBeTruthy()
+    expect(screen.getByText("Jumat–Minggu")).toBeTruthy()
+    expect(
+      screen.getByText("Pagi, Tengah, Sore", { selector: "p" })
+    ).toBeTruthy()
+    expect(screen.getByText("Pagi, Sore", { selector: "p" })).toBeTruthy()
 
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Tengah" }))
+    const shiftDialog = await screen.findByRole("dialog")
+    expect(within(shiftDialog).queryByLabelText("Tanggal efektif")).toBeNull()
+    fireEvent.change(within(shiftDialog).getByLabelText("Mulai"), {
+      target: { value: "10:00" },
+    })
+    fireEvent.keyDown(shiftDialog, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(date.value).toBe("2026-11-23")
-    expect(window.localStorage.getItem(STORAGE_KEY)).not.toContain("2026-12-03")
-    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(screen.getByText("11:00–18:00")).toBeTruthy()
+    expect(
+      JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}").patterns[
+        "Kaliceret Tengah"
+      ].shifts.find((shift: { id: string }) => shift.id === "tengah").start
+    ).toBe("11:00")
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Senin–Kamis" }))
+    let dialog = await screen.findByRole("dialog")
+    clickCheckbox(dialog, "Sore · 14:00–22:00")
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
+    )
+    await screen.findByText("Pagi, Tengah")
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    dialog = await screen.findByRole("dialog")
+    clickCheckbox(dialog, "Tengah · 11:00–18:00")
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
+    )
+    await screen.findByText("Pagi, Tengah, Sore")
+
+    fireEvent.change(screen.getByLabelText("Outlet"), {
+      target: { value: "Kaliceret Utara" },
+    })
+    expect(screen.getByText("Senin–Minggu")).toBeTruthy()
+    expect(screen.getByText("Pagi, Sore", { selector: "p" })).toBeTruthy()
   })
 
-  it("saves Rina with a date-only time exception, preserves it across contexts, and allows clearing", async () => {
-    const { unmount } = render(<BackofficeJadwal />)
-    fireEvent.click(screen.getByRole("button", { name: "Ubah Tengah" }))
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.change(
-      within(dialog).getByLabelText("Target karyawan, opsional"),
-      {
-        target: { value: "2" },
-      }
+  it("derives Supervisor shifts across Thursday, Friday, Sunday and Monday", async () => {
+    render(<BackofficeJadwal />)
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    changeDate("2026-11-26")
+    expect(shiftOptions()).toEqual(["Pagi", "Tengah", "Sore"])
+
+    changeDate("2026-11-27")
+    expect(shiftOptions()).toEqual(["Pagi", "Sore"])
+    expect(screen.queryByText("Tengah · 11:00–18:00")).toBeNull()
+
+    changeDate("2026-11-29")
+    expect(shiftOptions()).toEqual(["Pagi", "Sore"])
+    changeDate("2026-11-30")
+    expect(shiftOptions()).toEqual(["Pagi", "Tengah", "Sore"])
+  })
+
+  it("keeps a saved Friday Tengah snapshot visible after Owner excludes it", async () => {
+    render(<BackofficeJadwal />)
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Senin–Kamis" }))
+    let dialog = await screen.findByRole("dialog")
+    clickCheckbox(dialog, "Sore · 14:00–22:00")
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
     )
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan pola" }))
+    await screen.findByText("Pagi, Tengah")
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    dialog = await screen.findByRole("dialog")
+    clickCheckbox(dialog, "Tengah · 11:00–18:00")
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
+    )
+    await screen.findByText("Pagi, Tengah, Sore")
 
     fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    changeDate("2026-11-27")
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
     fireEvent.click(
       await screen.findByRole("button", { name: "Ubah untuk tanggal ini" })
     )
@@ -82,9 +149,97 @@ describe("development backoffice jadwal route", () => {
       target: { value: "19:00" },
     })
     fireEvent.click(screen.getByLabelText("Rina"))
-    expect(screen.getByText("Belum ada karyawan dijadwalkan")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
-    await screen.findByText("1 dari 2 orang dijadwalkan · kurang 1 orang")
+    await screen.findByText("1 karyawan dijadwalkan")
+
+    fireEvent.click(screen.getByRole("button", { name: "Owner" }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jumat–Minggu" }))
+    dialog = await screen.findByRole("dialog")
+    clickCheckbox(dialog, "Sabtu")
+    clickCheckbox(dialog, "Minggu")
+    clickCheckbox(dialog, "Tengah · 11:00–18:00")
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan pola mingguan" })
+    )
+    await screen.findByText("Jumat")
+
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    expect(shiftOptions()).toContain("Tengah")
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
+    expect(screen.getByText("Tengah · 12:00–19:00")).toBeTruthy()
+    expect((screen.getByLabelText("Rina") as HTMLInputElement).checked).toBe(
+      true
+    )
+  })
+
+  it("migrates recent dated storage and leaves saved people and hours intact", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        patterns: {
+          "Kaliceret Tengah": {
+            effectiveDate: "2026-11-01",
+            shifts: [
+              {
+                id: "tengah",
+                name: "Tengah",
+                start: "11:00",
+                end: "18:00",
+                effectiveDate: "2026-11-01",
+                weekdays: [1, 2, 3, 4, 5, 6, 0],
+              },
+              {
+                id: "tengah",
+                name: "Tengah",
+                start: "12:00",
+                end: "19:00",
+                effectiveDate: "2026-11-30",
+                weekdays: [1, 2, 3, 4],
+              },
+            ],
+          },
+        },
+        schedules: {
+          "Kaliceret Tengah::2026-11-27::tengah": {
+            shiftId: "tengah",
+            shiftName: "Tengah",
+            start: "13:00",
+            end: "20:00",
+            employees: ["Dimas"],
+          },
+        },
+      })
+    )
+    render(<BackofficeJadwal />)
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    changeDate("2026-11-27")
+    expect(shiftOptions()).toEqual(["Tengah"])
+    expect(screen.getByText("Tengah · 13:00–20:00")).toBeTruthy()
+    expect((screen.getByLabelText("Dimas") as HTMLInputElement).checked).toBe(
+      true
+    )
+  })
+
+  it("saves a date-only exception, preserves it across contexts, and allows clearing", async () => {
+    const { unmount } = render(<BackofficeJadwal />)
+    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ubah untuk tanggal ini" })
+    )
+    fireEvent.change(screen.getByLabelText("Mulai"), {
+      target: { value: "12:00" },
+    })
+    fireEvent.change(screen.getByLabelText("Selesai"), {
+      target: { value: "19:00" },
+    })
+    fireEvent.click(screen.getByLabelText("Rina"))
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await screen.findByText("1 karyawan dijadwalkan")
 
     fireEvent.click(screen.getByRole("button", { name: "Owner" }))
     fireEvent.change(screen.getByLabelText("Outlet"), {
@@ -94,6 +249,9 @@ describe("development backoffice jadwal route", () => {
       target: { value: "Kaliceret Tengah" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
     expect(screen.getByText("Tengah · 12:00–19:00")).toBeTruthy()
     expect((screen.getByLabelText("Rina") as HTMLInputElement).checked).toBe(
       true
@@ -115,76 +273,10 @@ describe("development backoffice jadwal route", () => {
     unmount()
     render(<BackofficeJadwal />)
     fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
+    fireEvent.change(screen.getByLabelText("Shift"), {
+      target: { value: "tengah" },
+    })
     expect(screen.getByText("Tengah · 12:00–19:00")).toBeTruthy()
     expect(screen.getByText("Belum ada karyawan dijadwalkan")).toBeTruthy()
-    expect(window.localStorage.getItem(STORAGE_KEY)).toContain("2026-11-23")
-  })
-
-  it("blocks a future weekday mismatch and offers its next applicable date", async () => {
-    render(<BackofficeJadwal />)
-    fireEvent.click(screen.getByRole("button", { name: "Tambah shift" }))
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.change(within(dialog).getByLabelText("Nama shift"), {
-      target: { value: "Akhir pekan" },
-    })
-    fireEvent.change(within(dialog).getByLabelText("Mulai"), {
-      target: { value: "09:00" },
-    })
-    fireEvent.change(within(dialog).getByLabelText("Selesai"), {
-      target: { value: "15:00" },
-    })
-    fireEvent.change(within(dialog).getByLabelText("Tanggal efektif"), {
-      target: { value: "2026-11-30" },
-    })
-    for (const day of ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Minggu"]) {
-      fireEvent.click(within(dialog).getByLabelText(day, { exact: true }))
-    }
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan pola" }))
-    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
-
-    expect(
-      await screen.findByText(
-        "Akhir pekan tidak berlaku pada 2026-11-23 karena belum efektif atau bukan hari kerjanya."
-      )
-    ).toBeTruthy()
-    expect(
-      screen.getByText("Tanggal berikutnya yang sesuai: 2026-12-05.")
-    ).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Simpan jadwal" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Pilih 2026-12-05" }))
-    expect(
-      (screen.getByLabelText("Tanggal kerja") as HTMLInputElement).value
-    ).toBe("2026-12-05")
-  })
-
-  it("removes a shift prospectively without deleting its saved schedule", async () => {
-    render(<BackofficeJadwal />)
-    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Ubah untuk tanggal ini" })
-    )
-    fireEvent.click(screen.getByLabelText("Rina"))
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
-    await screen.findByText("1 karyawan dijadwalkan")
-
-    fireEvent.click(screen.getByRole("button", { name: "Owner" }))
-    fireEvent.click(screen.getByRole("button", { name: "Hapus Tengah" }))
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.change(within(dialog).getByLabelText("Tanggal efektif"), {
-      target: { value: "2026-12-01" },
-    })
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Hapus mulai tanggal ini" })
-    )
-
-    fireEvent.click(screen.getByRole("button", { name: "Supervisor" }))
-    expect(screen.getByText("Tengah · 11:00–18:00")).toBeTruthy()
-    expect((screen.getByLabelText("Rina") as HTMLInputElement).checked).toBe(
-      true
-    )
-    changeDate("2026-12-02")
-    expect(
-      screen.getByText("Tengah sudah tidak berlaku pada tanggal ini.")
-    ).toBeTruthy()
   })
 })

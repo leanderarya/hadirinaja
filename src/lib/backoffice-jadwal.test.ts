@@ -1,116 +1,73 @@
 import { describe, expect, it } from "vitest"
 import {
   INITIAL_STATE,
-  latestShift,
   migrateState,
   nextShiftDate,
   type PrototypeState,
   scheduleFor,
   scheduleKey,
   shiftForDate,
+  shiftIdsForDate,
   statusLabel,
+  weekdayForDate,
+  weeklyGroups,
 } from "./backoffice-jadwal"
 
 describe("backoffice jadwal prototype model", () => {
-  it("uses the outlet pattern until a saved date snapshot exists", () => {
-    const first = scheduleFor(
-      INITIAL_STATE,
-      "Kaliceret Tengah",
-      "2026-11-24",
-      "tengah"
+  it("separates recurring weekday assignments from shift definitions", () => {
+    const pattern = INITIAL_STATE.patterns["Kaliceret Tengah"]
+    expect(pattern.shifts.find((shift) => shift.id === "tengah")).toMatchObject(
+      {
+        start: "11:00",
+        end: "18:00",
+      }
     )
-    expect(first).toMatchObject({ start: "11:00", end: "18:00", employees: [] })
-  })
-
-  it("keeps saved date hours independent from later pattern changes", () => {
-    const snapshot = {
-      shiftId: "tengah",
-      shiftName: "Tengah",
-      start: "12:00",
-      end: "19:00",
-      employees: ["Rina"],
-    }
-    const state: PrototypeState = {
-      ...INITIAL_STATE,
-      patterns: {
-        ...INITIAL_STATE.patterns,
-        "Kaliceret Tengah": {
-          effectiveDate: "2026-11-01",
-          shifts: [
-            {
-              id: "tengah",
-              name: "Tengah",
-              start: "10:00",
-              end: "17:00",
-              effectiveDate: "2026-11-01",
-              weekdays: [0, 1, 2, 3, 4, 5, 6],
-            },
-          ],
-        },
-      },
-      schedules: {
-        [scheduleKey("Kaliceret Tengah", "2026-11-24", "tengah")]: snapshot,
-      },
-    }
     expect(
-      scheduleFor(state, "Kaliceret Tengah", "2026-11-24", "tengah")
-    ).toMatchObject({ start: "12:00", end: "19:00", employees: ["Rina"] })
-  })
-
-  it("applies per-shift effective dates and weekdays without replacing other shifts", () => {
-    const current: PrototypeState = {
-      ...INITIAL_STATE,
-      patterns: {
-        ...INITIAL_STATE.patterns,
-        "Kaliceret Tengah": {
-          effectiveDate: "2026-11-01",
-          shifts: [
-            ...INITIAL_STATE.patterns["Kaliceret Tengah"].shifts,
-            {
-              id: "tengah",
-              name: "Tengah",
-              start: "12:00",
-              end: "19:00",
-              effectiveDate: "2026-11-30",
-              weekdays: [6],
-            },
-            {
-              id: "tambahan",
-              name: "Tambahan",
-              start: "08:00",
-              end: "12:00",
-              effectiveDate: "2026-11-30",
-              weekdays: [1, 2, 3, 4, 5],
-            },
-          ],
-        },
-      },
-    }
+      shiftForDate(INITIAL_STATE, "Kaliceret Tengah", "2026-11-26", "tengah")
+    ).toBeDefined()
     expect(
-      shiftForDate(current, "Kaliceret Tengah", "2026-11-28", "tengah")?.start
-    ).toBe("11:00")
-    expect(
-      shiftForDate(current, "Kaliceret Tengah", "2026-11-30", "tengah")
+      shiftForDate(INITIAL_STATE, "Kaliceret Tengah", "2026-11-27", "tengah")
     ).toBeUndefined()
+    expect(weeklyGroups(pattern)).toEqual([
+      { weekdays: [1, 2, 3, 4], shiftIds: ["pagi", "tengah", "sore"] },
+      { weekdays: [5, 6, 0], shiftIds: ["pagi", "sore"] },
+    ])
+  })
+
+  it("uses outlet-local calendar weekdays across Thursday, Friday, Sunday and Monday", () => {
+    expect(weekdayForDate("2026-11-26")).toBe(4)
+    expect(weekdayForDate("2026-11-27")).toBe(5)
+    expect(weekdayForDate("2026-11-29")).toBe(0)
+    expect(weekdayForDate("2026-11-30")).toBe(1)
     expect(
-      shiftForDate(current, "Kaliceret Tengah", "2026-12-05", "tengah")?.start
-    ).toBe("12:00")
-    expect(
-      shiftForDate(current, "Kaliceret Tengah", "2026-12-01", "tambahan")?.name
-    ).toBe("Tambahan")
-    expect(
-      nextShiftDate(current, "Kaliceret Tengah", "2026-11-30", "tengah")
-    ).toBe("2026-12-05")
-    expect(
-      latestShift(current, "Kaliceret Tengah", "tengah")?.effectiveDate
+      nextShiftDate(INITIAL_STATE, "Kaliceret Tengah", "2026-11-26", "tengah")
     ).toBe("2026-11-30")
   })
 
-  it("migrates legacy pattern data without changing old assignment snapshots", () => {
-    const legacy = {
+  it("shows saved shifts on their date even when recurrence excludes them", () => {
+    const state: PrototypeState = {
       ...INITIAL_STATE,
+      schedules: {
+        [scheduleKey("Kaliceret Tengah", "2026-11-27", "tengah")]: {
+          shiftId: "tengah",
+          shiftName: "Tengah",
+          start: "12:00",
+          end: "19:00",
+          employees: ["Rina"],
+        },
+      },
+    }
+    expect(shiftIdsForDate(state, "Kaliceret Tengah", "2026-11-27")).toContain(
+      "tengah"
+    )
+    expect(
+      scheduleFor(state, "Kaliceret Tengah", "2026-11-27", "tengah")
+    ).toMatchObject({ start: "12:00", end: "19:00", employees: ["Rina"] })
+  })
+
+  it("migrates v1 definitions and v2 dated revisions without losing snapshots", () => {
+    const v1 = migrateState({
       patterns: {
-        ...INITIAL_STATE.patterns,
         "Kaliceret Tengah": {
           effectiveDate: "2026-11-01",
           shifts: [
@@ -119,7 +76,7 @@ describe("backoffice jadwal prototype model", () => {
         },
       },
       schedules: {
-        [scheduleKey("Kaliceret Tengah", "2026-11-23", "tengah")]: {
+        [scheduleKey("Kaliceret Tengah", "2026-11-27", "tengah")]: {
           shiftId: "tengah",
           shiftName: "Tengah",
           start: "12:00",
@@ -127,63 +84,71 @@ describe("backoffice jadwal prototype model", () => {
           employees: ["Rina"],
         },
       },
-    } as unknown as PrototypeState
-    const migrated = migrateState(legacy)
-    expect(migrated.patterns["Kaliceret Tengah"].shifts[0]).toMatchObject({
-      effectiveDate: "2026-11-01",
-      weekdays: [1, 2, 3, 4, 5, 6, 0],
     })
+    expect(v1.patterns["Kaliceret Tengah"].weeklyShifts[5]).toEqual(["tengah"])
     expect(
-      scheduleFor(migrated, "Kaliceret Tengah", "2026-11-23", "tengah")
-    ).toMatchObject({ start: "12:00", end: "19:00", employees: ["Rina"] })
-  })
+      scheduleFor(v1, "Kaliceret Tengah", "2026-11-27", "tengah")
+    ).toMatchObject({ start: "12:00", employees: ["Rina"] })
 
-  it("hides a removed shift only after its removal date while keeping its saved schedule", () => {
-    const state: PrototypeState = {
-      ...INITIAL_STATE,
+    const v2 = migrateState({
       patterns: {
-        ...INITIAL_STATE.patterns,
         "Kaliceret Tengah": {
-          ...INITIAL_STATE.patterns["Kaliceret Tengah"],
+          effectiveDate: "2026-11-01",
           shifts: [
-            ...INITIAL_STATE.patterns["Kaliceret Tengah"].shifts,
             {
               id: "tengah",
               name: "Tengah",
               start: "11:00",
               end: "18:00",
-              effectiveDate: "2026-12-01",
-              weekdays: [0, 1, 2, 3, 4, 5, 6],
-              removed: true,
+              effectiveDate: "2026-11-01",
+              weekdays: [1, 2, 3, 4, 5, 6, 0],
+            },
+            {
+              id: "tengah",
+              name: "Tengah",
+              start: "12:00",
+              end: "19:00",
+              effectiveDate: "2026-11-30",
+              weekdays: [1, 2, 3, 4],
             },
           ],
         },
       },
       schedules: {
-        [scheduleKey("Kaliceret Tengah", "2026-11-23", "tengah")]: {
+        [scheduleKey("Kaliceret Tengah", "2026-11-27", "tengah")]: {
           shiftId: "tengah",
           shiftName: "Tengah",
-          start: "12:00",
-          end: "19:00",
-          employees: ["Rina"],
+          start: "13:00",
+          end: "20:00",
+          employees: ["Dimas"],
         },
       },
-    }
+    })
+    expect(v2.patterns["Kaliceret Tengah"].shifts).toHaveLength(1)
+    expect(v2.patterns["Kaliceret Tengah"].shifts[0]).toMatchObject({
+      start: "12:00",
+      end: "19:00",
+    })
+    expect(v2.patterns["Kaliceret Tengah"].weeklyShifts[5]).toEqual([])
     expect(
-      shiftForDate(state, "Kaliceret Tengah", "2026-11-30", "tengah")
-    ).toBeDefined()
-    expect(
-      shiftForDate(state, "Kaliceret Tengah", "2026-12-01", "tengah")
-    ).toBeUndefined()
-    expect(
-      scheduleFor(state, "Kaliceret Tengah", "2026-11-23", "tengah")
-    ).toMatchObject({ start: "12:00", end: "19:00", employees: ["Rina"] })
+      scheduleFor(v2, "Kaliceret Tengah", "2026-11-27", "tengah")
+    ).toMatchObject({ start: "13:00", end: "20:00", employees: ["Dimas"] })
   })
 
-  it("isolates outlet/date scope and reports only known staffing targets", () => {
-    expect(
-      scheduleFor(INITIAL_STATE, "Kaliceret Utara", "2026-11-24", "tengah")
-    ).toBeUndefined()
+  it("does not mutate the canonical weekly setup during migration", () => {
+    const migrated = migrateState(INITIAL_STATE)
+    expect(migrated.patterns["Kaliceret Tengah"].weeklyShifts[5]).toEqual([
+      "pagi",
+      "sore",
+    ])
+    expect(migrated.patterns["Kaliceret Tengah"].shifts[1]).toMatchObject({
+      id: "tengah",
+      start: "11:00",
+      end: "18:00",
+    })
+  })
+
+  it("reports only known optional staffing targets", () => {
     expect(statusLabel(undefined)).toBe("Belum ada karyawan dijadwalkan")
     expect(
       statusLabel({
