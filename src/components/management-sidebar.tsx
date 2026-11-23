@@ -2,7 +2,6 @@ import { Dialog } from "@base-ui/react/dialog"
 import { Link } from "@tanstack/react-router"
 import {
   ArrowLeft,
-  CalendarCheck,
   ChevronDown,
   ChevronRight,
   LogOut,
@@ -12,6 +11,7 @@ import {
   X,
 } from "lucide-react"
 import { useEffect, useState } from "react"
+import { LogoIcon } from "@/components/logo"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
@@ -71,9 +71,7 @@ function roleLabel(roles: readonly string[]) {
 function NavigationBrand() {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[11px] bg-primary text-primary-foreground">
-        <CalendarCheck aria-hidden="true" size={18} />
-      </span>
+      <LogoIcon className="size-[34px] shrink-0 rounded-[9px]" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="text-label font-bold leading-[1.2]">HadirinAja</p>
         <p className="text-caption">Ruang kerja</p>
@@ -232,10 +230,15 @@ function NavigationLinks({
     )
   }
   return (
-    <div className="flex min-w-0 flex-col gap-[18px] p-4">
-      <NavigationBrand />
-      <OrganizationSwitcher tenantName={context.tenantName} />
-      <nav aria-label="Navigasi manajemen" className="flex flex-col gap-[18px]">
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4">
+      <div className="flex shrink-0 flex-col gap-4">
+        <NavigationBrand />
+        <OrganizationSwitcher tenantName={context.tenantName} />
+      </div>
+      <nav
+        aria-label="Navigasi manajemen"
+        className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain"
+      >
         {groups.map((group) => (
           <div key={group.label} className="flex flex-col gap-1">
             <p className="text-caption text-[11px] font-semibold">
@@ -245,13 +248,15 @@ function NavigationLinks({
           </div>
         ))}
       </nav>
-      <div className="flex flex-col gap-1.5 pt-2">
-        <p className="text-caption font-semibold text-foreground">
-          {context.roles.includes("owner")
-            ? "Owner · seluruh Outlet"
-            : "Supervisor · Outlet yang dapat diakses"}
-        </p>
-        <p className="text-caption">Hak akses diperiksa oleh sistem.</p>
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border pt-3">
+        <div className="min-w-0 px-3 pb-1">
+          {context.userName ? (
+            <p className="break-words text-body font-semibold text-foreground">
+              {context.userName}
+            </p>
+          ) : null}
+          <p className="break-words text-caption">{roleLabel(context.roles)}</p>
+        </div>
         <a href="/select-tenant" className={navLink} onClick={onNavigate}>
           <Repeat2 aria-hidden="true" />
           <span>Ganti organisasi</span>
@@ -262,11 +267,9 @@ function NavigationLinks({
             <span>Akun dan peran</span>
           </summary>
           <div className="flex flex-col gap-1 rounded-[12px] bg-canvas p-3">
-            {context.userName ? (
-              <p className="break-words text-body">{context.userName}</p>
-            ) : null}
-            <p className="text-caption">{roleLabel(context.roles)}</p>
-            <p className="text-caption">Peran mengikuti akses ke organisasi aktif.</p>
+            <p className="text-caption">
+              Peran mengikuti akses ke organisasi aktif.
+            </p>
           </div>
         </details>
         <button
@@ -468,7 +471,15 @@ export function ManagementSidebar({
       onNavigate={onNavigate}
     />
   )
-  if (preview) return <aside data-dashboard3-management-shell className="w-[248px] bg-surface">{body()}</aside>
+  if (preview)
+    return (
+      <aside
+        data-dashboard3-management-shell
+        className="h-[min(640px,calc(100vh-8rem))] min-h-0 w-[248px] bg-surface"
+      >
+        {body()}
+      </aside>
+    )
   return (
     <>
       <div
@@ -479,9 +490,9 @@ export function ManagementSidebar({
         data-r2c-sidebar
         data-dashboard3-management-shell
         data-pen-origin="KPrbP"
-        className="fixed inset-y-0 start-0 z-40 hidden w-[248px] overflow-y-auto border-e border-border bg-surface xl:block"
+        className="fixed inset-y-0 start-0 z-40 hidden w-[248px] flex-col overflow-hidden border-e border-border bg-surface xl:flex"
       >
-        {body()}
+        <div className="min-h-0 flex-1">{body()}</div>
       </aside>
       <nav
         data-r2c-rail
@@ -489,9 +500,7 @@ export function ManagementSidebar({
         aria-label="Navigasi manajemen ringkas"
         className="fixed inset-y-0 start-0 z-40 hidden w-[100px] flex-col items-center gap-3.5 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
       >
-        <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[11px] bg-primary text-primary-foreground">
-          <CalendarCheck aria-hidden="true" size={18} />
-        </span>
+        <LogoIcon className="size-[34px] shrink-0 rounded-[9px]" />
         {getManagementNavigation(context.roles).map((item) => {
           const Icon = item.icon
           const classes = cn(

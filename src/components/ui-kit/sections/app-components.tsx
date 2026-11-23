@@ -376,13 +376,18 @@ export function AppComponentsSection() {
         id="management-sidebar"
         importPath="@/components/management-sidebar"
         title="Management Sidebar"
+        description="Logo dan akun tetap terlihat saat daftar menu digulir."
       >
         <SidebarProvider>
           <div className="flex min-h-[320px] w-full overflow-hidden rounded-xl border">
             <ManagementSidebar
-              activePage="scheduling"
+              activePage="reports"
               preview
-              context={{ tenantName: "Uji HadirinAja", roles: ["owner"] }}
+              context={{
+                tenantName: "Uji HadirinAja",
+                userName: "Akun contoh",
+                roles: ["owner"],
+              }}
             />
             <div className="flex flex-1 items-center justify-center p-4 text-body text-muted-foreground">
               Area konten portal

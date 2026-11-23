@@ -223,7 +223,7 @@ export const catalogCategories: CatalogCategory[] = [
       },
       {
         id: "management-sidebar",
-        label: "Management Sidebar",
+        label: "Management Sidebar · navigasi dan akun",
         importPath: "@/components/management-sidebar",
       },
       {
