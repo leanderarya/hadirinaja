@@ -319,9 +319,7 @@ function AttendanceReportPage() {
       setError("")
       try {
         if (!(await ensureManagementAccess(setNavigationSession))) return
-        if (includeOptions || !options)
-          setOptions(await apiRequest<Options>("/management/reports/filters"))
-        const next = await apiRequest<ReportResult>(
+        const reportRequest = apiRequest<ReportResult>(
           `/management/reports/attendance?${reportQuery({
             from: dateRange?.from ?? from,
             to: dateRange?.to ?? to,
@@ -332,6 +330,29 @@ function AttendanceReportPage() {
             status,
           })}`
         )
+        let next: ReportResult
+        if (includeOptions || !options) {
+          const [optionsResult, reportResult] = await Promise.allSettled([
+            apiRequest<Options>("/management/reports/filters"),
+            reportRequest,
+          ])
+          if (optionsResult.status === "fulfilled")
+            setOptions(optionsResult.value)
+          if (
+            reportResult.status === "rejected" &&
+            reportResult.reason instanceof ApiError &&
+            (reportResult.reason.status === 401 ||
+              reportResult.reason.status === 419)
+          )
+            throw reportResult.reason
+          if (optionsResult.status === "rejected")
+            throw optionsResult.reason
+          if (reportResult.status === "rejected")
+            throw reportResult.reason
+          next = reportResult.value
+        } else {
+          next = await reportRequest
+        }
         setResult(next)
         setSelected((current) =>
           current
@@ -451,7 +472,7 @@ function AttendanceReportPage() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="attendance-report" context={navigationContext} />
-      <main className="min-w-0 flex-1 bg-canvas">
+      <main className="min-w-0 flex-1 bg-canvas" data-r2c-screen="attendance-report">
         <ManagementTopbar context={navigationContext} />
         <div
           className={`owner-report-page mx-auto flex max-w-7xl flex-col gap-6 p-4 md:gap-8 md:p-8 ${mobileDetailOpen ? "is-detail-open" : ""}`}

@@ -179,19 +179,38 @@ function ReportsPage() {
           return
         }
         setNavigationSession(session)
-        const reportOptions =
-          options ??
-          (await apiRequest<ReportingOptions>("/management/reports/filters"))
-        setOptions(reportOptions)
         const query = queryFor({
           from: selected.from,
           to: selected.to,
           business_unit_id: selected.businessUnitId,
           outlet_ids: selected.outletId ? [selected.outletId] : [],
         })
-        const dashboard = await apiRequest<DashboardData>(
+        const dashboardRequest = apiRequest<DashboardData>(
           `/management/reports/dashboard?${query}`
         )
+        let dashboard: DashboardData
+        if (options) {
+          dashboard = await dashboardRequest
+        } else {
+          const [optionsResult, dashboardResult] = await Promise.allSettled([
+            apiRequest<ReportingOptions>("/management/reports/filters"),
+            dashboardRequest,
+          ])
+          if (optionsResult.status === "fulfilled")
+            setOptions(optionsResult.value)
+          if (
+            dashboardResult.status === "rejected" &&
+            dashboardResult.reason instanceof ApiError &&
+            (dashboardResult.reason.status === 401 ||
+              dashboardResult.reason.status === 419)
+          )
+            throw dashboardResult.reason
+          if (optionsResult.status === "rejected")
+            throw optionsResult.reason
+          if (dashboardResult.status === "rejected")
+            throw dashboardResult.reason
+          dashboard = dashboardResult.value
+        }
         if (requestId === requestSequence.current) setData(dashboard)
       } catch (caught) {
         if (requestId !== requestSequence.current) return
@@ -287,8 +306,9 @@ function ReportsPage() {
       <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
         <div
-          className="flex min-w-0 flex-col gap-5 p-4 md:p-6"
+          className="flex min-w-0 flex-col gap-6 p-6"
           data-r2c-screen="overview"
+          data-dashboard3-content
         >
           <PageHeading
             title="Ringkasan"
@@ -388,7 +408,8 @@ function ReportsPage() {
           <section
             aria-label="Ringkasan kehadiran"
             aria-busy={loading}
-            className="grid min-w-0 grid-cols-1 gap-4 min-[390px]:grid-cols-2 xl:grid-cols-4"
+            className="grid min-w-0 grid-cols-1 gap-3 py-4 min-[390px]:grid-cols-2 xl:grid-cols-4"
+            data-dashboard3-summary
           >
             <OperationalMetric
               label="Tingkat kehadiran"
