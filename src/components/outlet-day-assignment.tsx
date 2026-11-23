@@ -116,12 +116,14 @@ export function OutletDayAssignment({
           }
     })
     try {
+      const staffing = week.draft?.staffing ?? week.published?.staffing ?? null
       const saved = await apiRequest<SavedWeek>(`${base}/draft`, {
         method: "PUT",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
         body: {
           expected_version: week.version,
           reason,
-          staffing: week.draft?.staffing ?? week.published?.staffing ?? null,
+          ...(staffing ? { staffing } : {}),
           entries: [
             ...currentEntries.filter((entry) => entry.work_date !== date),
             ...dateEntries,
@@ -130,6 +132,7 @@ export function OutletDayAssignment({
       })
       await apiRequest(`${base}/publish`, {
         method: "POST",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
         body: {
           expected_version: saved.version,
           expected_published_revision_id: saved.published?.revision_id ?? null,

@@ -119,6 +119,30 @@ describe("OutletDayAssignment", () => {
     ).toBeNull()
   })
 
+  it("omits staffing when the week has no configuration and sends idempotency keys", async () => {
+    render(
+      <OutletDayAssignment
+        outletId={1}
+        week={initialWeek as never}
+        shifts={pattern.shifts}
+        weekStart="2026-11-23"
+      />
+    )
+    await screen.findByText(/Pagi · 08:00/)
+    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await waitFor(() =>
+      expect(
+        apiRequest.mock.calls.some(([, options]) => options?.method === "POST")
+      ).toBe(true)
+    )
+    const put = apiRequest.mock.calls.find(
+      ([, options]) => options?.method === "PUT"
+    )
+    expect(put).toBeTruthy()
+    expect(put?.[1]?.body).not.toHaveProperty("staffing")
+    expect(put?.[1]?.headers?.["Idempotency-Key"]).toBeTruthy()
+  })
+
   it("saves the full week, then publishes using the saved version and deficit checksum", async () => {
     render(
       <OutletDayAssignment
