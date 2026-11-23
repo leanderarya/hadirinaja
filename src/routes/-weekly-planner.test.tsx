@@ -199,14 +199,163 @@ afterEach(cleanup)
 beforeEach(() => {
   apiRequest.mockReset()
   apiRequest.mockImplementation(
-    async (_path: string, options?: { method?: string }) =>
-      options?.method === "POST"
+    async (path: string, options?: { method?: string }) => {
+      if (path.endsWith("/shift-pattern")) return { shifts: [] }
+      return options?.method === "POST"
         ? { version: 1, staffing_report: report }
         : week()
+    }
   )
 })
 
 describe("Supervisor weekly planner", () => {
+  it("lists outlet shift patterns for Supervisors without edit controls", async () => {
+    const pattern = {
+      id: 12,
+      version_id: 5,
+      name: "Tengah",
+      start: "11:00",
+      end: "18:00",
+      crosses_midnight: false,
+      target: 4,
+      weekdays: [1, 2, 3, 4],
+    }
+    apiRequest.mockImplementation(async (path: string) =>
+      path.endsWith("/shift-pattern") ? { shifts: [pattern] } : week()
+    )
+    render(planner())
+    expect(await screen.findByText(/Senin–Kamis/)).toBeTruthy()
+    expect(
+      screen.getByText("11:00–18:00 · Senin–Kamis · Target 4 karyawan")
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Tambah shift" })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Ubah shift Tengah" })
+    ).toBeNull()
+  })
+
+  it("loads, validates and saves an outlet shift pattern through the management API", async () => {
+    const saved = {
+      id: 12,
+      version_id: 5,
+      name: "Tengah",
+      start: "11:00",
+      end: "18:00",
+      crosses_midnight: false,
+      target: null,
+      weekdays: [1, 2, 3, 4],
+    }
+    apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (!path.endsWith("/shift-pattern")) return week()
+        return options?.method === "PUT" ? { shifts: [saved] } : { shifts: [] }
+      }
+    )
+    render(planner(1, true))
+    const add = await screen.findByRole("button", { name: "Tambah shift" })
+    fireEvent.click(add)
+    const dialog = await screen.findByRole("dialog")
+    const form = dialog.querySelector("form")
+    if (!form) throw new Error("Shift pattern form not found")
+    fireEvent.submit(form)
+    expect(within(dialog).getByText("Masukkan nama shift.")).toBeTruthy()
+    expect(within(dialog).getByText("Pilih waktu mulai.")).toBeTruthy()
+    expect(
+      apiRequest.mock.calls.filter(([, options]) => options?.method === "PUT")
+    ).toHaveLength(0)
+
+    fireEvent.change(within(dialog).getByLabelText("Nama shift"), {
+      target: { value: "Tengah" },
+    })
+    fireEvent.change(within(dialog).getByLabelText("Mulai"), {
+      target: { value: "11:00" },
+    })
+    fireEvent.change(within(dialog).getByLabelText("Selesai"), {
+      target: { value: "18:00" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Senin–Kamis" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Simpan shift" })
+    )
+    await screen.findByRole("status")
+    expect(apiRequest).toHaveBeenCalledWith(
+      "/management/outlets/1/shift-pattern",
+      {
+        method: "PUT",
+        body: {
+          reason: "Pola shift diperbarui dari halaman Jadwal",
+          shifts: [
+            {
+              name: "Tengah",
+              start_time: "11:00",
+              end_time: "18:00",
+              crosses_midnight: false,
+              target: null,
+              weekdays: [1, 2, 3, 4],
+            },
+          ],
+        },
+      }
+    )
+    expect(await screen.findByText("Pola shift tersimpan.")).toBeTruthy()
+    expect(screen.getByText(/Senin–Kamis/)).toBeTruthy()
+  })
+
+  it("confirms removal in the same dialog and sends the remaining patterns only", async () => {
+    const pattern = {
+      id: 12,
+      version_id: 5,
+      name: "Tengah",
+      start: "11:00",
+      end: "18:00",
+      crosses_midnight: false,
+      target: null,
+      weekdays: [1, 2, 3, 4],
+    }
+    apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (!path.endsWith("/shift-pattern")) return week()
+        return options?.method === "PUT"
+          ? { shifts: [] }
+          : { shifts: [pattern] }
+      }
+    )
+    render(planner(1, true))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ubah shift Tengah" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    expect(
+      within(dialog).getByRole("heading", { name: "Hapus shift Tengah?" })
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(
+        "Hari shift ini akan dihapus. Penugasan tersimpan tetap ada."
+      )
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal hapus" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Konfirmasi hapus shift" })
+    )
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(
+        "/management/outlets/1/shift-pattern",
+        {
+          method: "PUT",
+          body: {
+            reason: "Pola shift diperbarui dari halaman Jadwal",
+            shifts: [],
+          },
+        }
+      )
+    )
+    expect(
+      screen.queryByRole("button", { name: "Ubah shift Tengah" })
+    ).toBeNull()
+  })
+
   it("shows a compact neutral staffing deficit status with its count and week", async () => {
     render(planner())
     const status = await screen.findByText(
@@ -392,7 +541,7 @@ describe("Supervisor weekly planner", () => {
         .getByLabelText("Tengah · 11:00–18:00")
         .getAttribute("aria-invalid")
     ).toBeNull()
-    expect(apiRequest).toHaveBeenCalledTimes(1)
+    expect(apiRequest).toHaveBeenCalledTimes(2)
   })
 
   it("saves a complete staffing mapping with exactly one write", async () => {
@@ -890,7 +1039,7 @@ describe("Supervisor weekly planner", () => {
       await within(dialog).findByText(/Belum ada jadwal terbit/)
     ).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
-    expect(apiRequest).toHaveBeenCalledTimes(2)
+    expect(apiRequest).toHaveBeenCalledTimes(3)
   })
 
   it("does not offer a middle shift for a weekend assignment", async () => {
@@ -1084,7 +1233,7 @@ describe("Owner direct save", () => {
         })
       ).disabled
     ).toBe(true)
-    expect(apiRequest).toHaveBeenCalledTimes(1)
+    expect(apiRequest).toHaveBeenCalledTimes(2)
   })
 
   it("reviews without writes, requires the acknowledgement, and retries only the same atomic save", async () => {
