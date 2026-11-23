@@ -1,6 +1,7 @@
 import { Edit01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { OutletDayAssignment } from "@/components/outlet-day-assignment"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -92,13 +93,20 @@ function weekdayLabel(days: number[]) {
 function OutletShiftPatternEditor({
   outletId,
   isOwner,
+  shifts,
+  loading,
+  loadError,
+  onRetry,
+  onShiftsChange,
 }: {
   outletId: number
   isOwner: boolean
+  shifts: OutletShiftPattern[]
+  loading: boolean
+  loadError: string
+  onRetry: () => void
+  onShiftsChange: (shifts: OutletShiftPattern[]) => void
 }) {
-  const [shifts, setShifts] = useState<OutletShiftPattern[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState("")
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<OutletShiftPattern | null>(null)
   const [name, setName] = useState("")
@@ -117,31 +125,9 @@ function OutletShiftPatternEditor({
   const endInput = useRef<HTMLInputElement | null>(null)
   const targetInput = useRef<HTMLInputElement | null>(null)
   const daysInput = useRef<HTMLDivElement | null>(null)
-  const alive = useRef(true)
   const path = `/management/scheduling/outlets/${outletId}/shift-pattern`
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setLoadError("")
-    try {
-      const response = await apiRequest<{ shifts: OutletShiftPattern[] }>(path)
-      if (!Array.isArray(response?.shifts))
-        throw new Error("Data pola shift tidak sesuai. Coba lagi.")
-      if (alive.current) setShifts(response.shifts)
-    } catch (caught) {
-      if (alive.current) setLoadError(message(caught))
-    } finally {
-      if (alive.current) setLoading(false)
-    }
-  }, [path])
-
-  useEffect(() => {
-    alive.current = true
-    void load()
-    return () => {
-      alive.current = false
-    }
-  }, [load])
+  const reload = onRetry
 
   function openEditor(shift: OutletShiftPattern | null, element: HTMLElement) {
     opener.current = element
@@ -205,7 +191,7 @@ function OutletShiftPatternEditor({
           },
         }
       )
-      setShifts(response.shifts)
+      onShiftsChange(response.shifts)
       closeEditor()
       setNotice("Pola shift tersimpan.")
     } catch (caught) {
@@ -260,16 +246,14 @@ function OutletShiftPatternEditor({
             <Button
               variant="outline"
               className="min-h-11"
-              onClick={() => void load()}
+              onClick={() => reload()}
             >
               Coba lagi
             </Button>
           </AlertDescription>
         </Alert>
       ) : shifts.length === 0 ? (
-        <p className="rounded-md border p-3 text-body">
-          Belum ada pola shift.
-        </p>
+        <p className="rounded-md border p-3 text-body">Belum ada pola shift.</p>
       ) : (
         <ul className="flex min-w-0 flex-col divide-y rounded-md border">
           {shifts.map((shift) => (
@@ -581,6 +565,9 @@ export function WeeklyPlanner({
   const base = `/management/scheduling/planner/outlets/${outletId}/weeks/${weekStart}`
   const [data, setData] = useState<PlannerWeek | null>(null)
   const [loading, setLoading] = useState(true)
+  const [patternShifts, setPatternShifts] = useState<OutletShiftPattern[]>([])
+  const [patternLoading, setPatternLoading] = useState(true)
+  const [patternError, setPatternError] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -633,6 +620,26 @@ export function WeeklyPlanner({
       setStale(false)
     }
   }, [base, outletId, weekStart])
+  const patternPath = `/management/scheduling/outlets/${outletId}/shift-pattern`
+  const loadPattern = useCallback(async () => {
+    setPatternLoading(true)
+    setPatternError("")
+    try {
+      const response = await apiRequest<{ shifts: OutletShiftPattern[] }>(
+        patternPath
+      )
+      if (!Array.isArray(response?.shifts))
+        throw new Error("Data pola shift tidak sesuai. Coba lagi.")
+      if (alive.current) setPatternShifts(response.shifts)
+    } catch (caught) {
+      if (alive.current) setPatternError(message(caught))
+    } finally {
+      if (alive.current) setPatternLoading(false)
+    }
+  }, [patternPath])
+  useEffect(() => {
+    void loadPattern()
+  }, [loadPattern])
   useEffect(() => {
     alive.current = true
     void refresh()
@@ -1077,7 +1084,22 @@ export function WeeklyPlanner({
       aria-label={`Planner ${outletName}`}
     >
       {guard.dialog}
-      <OutletShiftPatternEditor outletId={outletId} isOwner={isOwner} />
+      <OutletShiftPatternEditor
+        outletId={outletId}
+        isOwner={isOwner}
+        shifts={patternShifts}
+        loading={patternLoading}
+        loadError={patternError}
+        onRetry={() => void loadPattern()}
+        onShiftsChange={setPatternShifts}
+      />
+      <OutletDayAssignment
+        outletId={outletId}
+        week={data}
+        shifts={patternShifts}
+        weekStart={weekStart}
+        onSaved={onPublished}
+      />
       <Card>
         <CardHeader>
           <CardTitle>Planner mingguan</CardTitle>

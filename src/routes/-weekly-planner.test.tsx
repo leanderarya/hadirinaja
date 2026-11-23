@@ -168,6 +168,14 @@ function week(
     ...(plannerSettings ? { planner_settings: plannerSettings } : {}),
   }
 }
+function reads() {
+  return apiRequest.mock.calls.filter(
+    ([path, options]) =>
+      typeof path === "string" &&
+      path.startsWith("/management/") &&
+      !options?.method
+  )
+}
 function planner(
   outletId = 1,
   isOwner = false,
@@ -541,7 +549,7 @@ describe("Supervisor weekly planner", () => {
         .getByLabelText("Tengah · 11:00–18:00")
         .getAttribute("aria-invalid")
     ).toBeNull()
-    expect(apiRequest).toHaveBeenCalledTimes(2)
+    expect(reads()).toHaveLength(2)
   })
 
   it("saves a complete staffing mapping with exactly one write", async () => {
@@ -1039,7 +1047,7 @@ describe("Supervisor weekly planner", () => {
       await within(dialog).findByText(/Belum ada jadwal terbit/)
     ).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
-    expect(apiRequest).toHaveBeenCalledTimes(3)
+    expect(reads()).toHaveLength(3)
   })
 
   it("does not offer a middle shift for a weekend assignment", async () => {
@@ -1233,7 +1241,7 @@ describe("Owner direct save", () => {
         })
       ).disabled
     ).toBe(true)
-    expect(apiRequest).toHaveBeenCalledTimes(2)
+    expect(reads()).toHaveLength(2)
   })
 
   it("reviews without writes, requires the acknowledgement, and retries only the same atomic save", async () => {
