@@ -234,7 +234,7 @@ export function OutletDayAssignment({
                   {shift.name} · {shift.start.slice(0, 5)}–
                   {shift.end.slice(0, 5)}
                 </h3>
-                <FieldGroup>
+                <FieldGroup className="gap-1">
                   {week.employees.map((employee) => {
                     const checked =
                       assignments.get(employee.id) === shift.version_id
@@ -242,7 +242,8 @@ export function OutletDayAssignment({
                       <Field
                         key={employee.id}
                         orientation="horizontal"
-                        className="min-h-11 items-center gap-3"
+                        className="min-h-11 items-center gap-3 rounded-md px-2 data-[checked=true]:bg-input/40"
+                        data-checked={checked ? "true" : "false"}
                       >
                         <input
                           id={`assignment-${shift.id}-${employee.id}`}
@@ -261,7 +262,7 @@ export function OutletDayAssignment({
                         />
                         <FieldLabel
                           htmlFor={`assignment-${shift.id}-${employee.id}`}
-                          className="min-h-11 flex-1 cursor-pointer py-3"
+                          className="min-h-11 flex-1 cursor-pointer items-center py-2 font-medium"
                         >
                           {employee.name}
                         </FieldLabel>
