@@ -173,14 +173,8 @@ export function WeeklyPlanner({
       weekStart,
       plannerSettings
     )
-    const earliestMatching = matchingHours
-      .map((version) => version.effective_from)
-      .sort()[0]
     const earliestUsableMatching = matchingHours
       .filter((version) => !version.crosses_midnight)
-      .map((version) => version.effective_from)
-      .sort()[0]
-    const earliestEffective = versions
       .map((version) => version.effective_from)
       .sort()[0]
     const formatDate = (value: string) =>
@@ -190,31 +184,59 @@ export function WeeklyPlanner({
         year: "numeric",
         timeZone: "UTC",
       }).format(new Date(`${value}T12:00:00Z`))
+    const sameStartHours = [
+      ...new Set(
+        versions
+          .filter(
+            (version) =>
+              !version.crosses_midnight &&
+              version.start_time.slice(0, 5) === start &&
+              version.end_time.slice(0, 5) !== end
+          )
+          .map(
+            (version) =>
+              `${version.start_time.slice(0, 5)}–${version.end_time.slice(0, 5)}`
+          )
+      ),
+    ]
     const reason =
       available.length > 0
         ? ""
         : !matchingHours.length
-          ? `Belum ada template ${start}–${end}.`
-          : earliestUsableMatching && earliestUsableMatching > weekStart
-            ? `Template ${start}–${end} baru berlaku ${formatDate(earliestUsableMatching)}, sedangkan minggu ini mulai ${formatDate(weekStart)}.`
-            : `Template shift paling awal baru berlaku ${formatDate(earliestMatching ?? earliestEffective ?? weekStart)}.`
+          ? sameStartHours.length
+            ? `Template tersedia ${sameStartHours.join(", ")}, tetapi minggu ini perlu ${start}–${end}.`
+            : `Belum ada template ${start}–${end}.`
+          : !earliestUsableMatching
+            ? `Template ${start}–${end} yang tersedia melintasi tengah malam dan tidak dapat dipakai untuk roster ini.`
+            : earliestUsableMatching > weekStart
+              ? `Template ${start}–${end} baru berlaku ${formatDate(earliestUsableMatching)}, sedangkan minggu ini mulai ${formatDate(weekStart)}.`
+              : `Versi shift ${start}–${end} yang berlaku untuk minggu ini tidak tersedia.`
     return { role, start, end, available, reason }
   })
-  const missingStaffingRows = staffingRows.filter(
-    ({ role, available }) => available.length > 0 && !configuration[role]
+  const blockedStaffingRows = staffingRows.filter(
+    ({ role, available }) =>
+      available.length === 0 ||
+      !available.some((version) => version.id === configuration[role])
   )
-  const staffingMappingIncomplete = missingStaffingRows.length > 0
+  const staffingMappingIncomplete = blockedStaffingRows.length > 0
+  const blockedRoleLabels = blockedStaffingRows.map(
+    ({ role }) => staffingLabels[role]
+  )
+  const blockedRolesText =
+    blockedRoleLabels.length > 2
+      ? `${blockedRoleLabels.slice(0, -1).join(", ")} dan ${blockedRoleLabels.at(-1)}`
+      : blockedRoleLabels.join(" dan ")
   const staffingSubmitDescription = staffingMappingIncomplete
-    ? `Lengkapi ${missingStaffingRows.map(({ role }) => staffingLabels[role]).join(" dan ")} sebelum menyimpan.`
+    ? `Sediakan versi shift yang sesuai dan pilih untuk ${blockedRolesText} sebelum menyimpan.`
     : ""
+  const savedStaffingMappingInvalidRows = staffingRows.filter(
+    ({ role, available }) =>
+      !staffing || !available.some((version) => version.id === staffing[role])
+  )
+  const entryNeedsStaffingSetup = savedStaffingMappingInvalidRows.length > 0
   const allStaffingRowsEmpty = staffingRows.every(
     (row) => row.available.length === 0
   )
-  const earliestTemplateDate = templates
-    .flatMap((template) =>
-      template.versions.map((version) => version.effective_from)
-    )
-    .sort()[0]
   const formatPlannerDate = (value: string) =>
     new Intl.DateTimeFormat("id-ID", {
       day: "numeric",
@@ -222,9 +244,82 @@ export function WeeklyPlanner({
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${value}T12:00:00Z`))
-  const staffingUnavailableMessage = earliestTemplateDate
-    ? `Pemetaan shift untuk minggu ${formatPlannerDate(weekStart)} belum bisa disiapkan. Template shift paling awal baru berlaku ${formatPlannerDate(earliestTemplateDate)}.`
-    : `Pemetaan shift untuk minggu ${formatPlannerDate(weekStart)} belum bisa disiapkan karena belum ada versi Template shift.`
+  const staffingUnavailableMessage = staffingRows
+    .filter(({ available }) => available.length === 0)
+    .map(({ role, reason }) => `${staffingLabels[role]}: ${reason}`)
+    .join(" ")
+  const dayUnavailableRows = plannerVisibleRoles(date, plannerSettings)
+    .map((role) => {
+      const [start, end] = plannerShiftTimes(
+        role,
+        plannerSettings,
+        role === "evening" && isPlannerWeekend(date, plannerSettings)
+      )
+      const allVersions = templates.flatMap((template) => template.versions)
+      const matching = allVersions.filter(
+        (version) =>
+          version.start_time.slice(0, 5) === start &&
+          version.end_time.slice(0, 5) === end
+      )
+      const earliestUsable = matching
+        .filter((version) => !version.crosses_midnight)
+        .map((version) => version.effective_from)
+        .sort()[0]
+      const sameStartHours = [
+        ...new Set(
+          allVersions
+            .filter(
+              (version) =>
+                !version.crosses_midnight &&
+                version.start_time.slice(0, 5) === start &&
+                version.end_time.slice(0, 5) !== end
+            )
+            .map(
+              (version) =>
+                `${version.start_time.slice(0, 5)}–${version.end_time.slice(0, 5)}`
+            )
+        ),
+      ]
+      return {
+        role,
+        start,
+        end,
+        available: staffingOptions(
+          templates,
+          role,
+          date,
+          plannerSettings,
+          role === "evening" && isPlannerWeekend(date, plannerSettings)
+        ),
+        reason: !matching.length
+          ? sameStartHours.length
+            ? `Template tersedia ${sameStartHours.join(", ")}, tetapi tanggal ini perlu ${start}–${end}.`
+            : `Belum ada template ${start}–${end}.`
+          : !earliestUsable
+            ? `Template ${start}–${end} yang tersedia melintasi tengah malam dan tidak dapat dipakai untuk roster ini.`
+            : earliestUsable > date
+              ? `Template ${start}–${end} baru berlaku ${formatPlannerDate(earliestUsable)}.`
+              : `Versi shift ${start}–${end} yang berlaku pada tanggal ini tidak tersedia.`,
+      }
+    })
+    .filter(({ available }) => available.length === 0)
+  const eligibleDayShiftIds = plannerVisibleRoles(
+    date,
+    plannerSettings
+  ).flatMap((role) =>
+    staffingOptions(
+      templates,
+      role,
+      date,
+      plannerSettings,
+      role === "evening" && isPlannerWeekend(date, plannerSettings)
+    ).map((version) => version.id)
+  )
+  const invalidDayEntries = dayEntries.filter(
+    (entry) =>
+      entry.status === "work" &&
+      !eligibleDayShiftIds.includes(entry.shift_template_version_id ?? 0)
+  )
   const disabled = loading || busy || stale || uncertain || writeBlocked
   const publishedOnly = Boolean(data?.published && !data.draft)
   const canSavePublished = Boolean(
@@ -502,8 +597,8 @@ export function WeeklyPlanner({
               className="text-caption text-muted-foreground"
               id="planner-staffing-required"
             >
-              Konfigurasi shift minggu ini belum ada. Siapkan dulu untuk bisa
-              mengatur roster.
+              Jam shift minggu ini belum diatur. Atur dulu untuk bisa mengatur
+              roster.
             </p>
           ) : null}
           {!data.outlet.weekly_planner_start_on ||
@@ -517,11 +612,7 @@ export function WeeklyPlanner({
             <Button
               variant="outline"
               className="min-h-11"
-              disabled={
-                disabled ||
-                (publishedOnly && !canSavePublished) ||
-                allStaffingRowsEmpty
-              }
+              disabled={disabled || (publishedOnly && !canSavePublished)}
               aria-describedby={
                 allStaffingRowsEmpty
                   ? "planner-staffing-unavailable"
@@ -529,20 +620,25 @@ export function WeeklyPlanner({
               }
               onClick={() => open("staffing")}
             >
-              {staffing ? "Konfigurasi shift" : "Siapkan shift staffing"}
+              Atur jam shift
             </Button>
             {allStaffingRowsEmpty ? (
               <p
                 id="planner-staffing-unavailable"
                 className="text-caption text-muted-foreground self-center"
               >
+                Minggu {formatPlannerDate(weekStart)} belum dapat disiapkan.
                 {staffingUnavailableMessage}{" "}
-                <a
-                  className="underline underline-offset-4"
-                  href="/settings/shift-templates"
-                >
-                  Buka Template shift
-                </a>
+                {isOwner ? (
+                  <a
+                    className="underline underline-offset-4"
+                    href="/settings/shift-templates"
+                  >
+                    Atur template shift
+                  </a>
+                ) : (
+                  "Minta Owner menyiapkan template shift dengan jam tersebut."
+                )}
               </p>
             ) : null}
             <Button
@@ -608,7 +704,7 @@ export function WeeklyPlanner({
       ) : null}
       {data.staffing_report?.conflicts.length ? (
         <Alert variant="destructive">
-          <AlertTitle>Konflik staffing</AlertTitle>
+          <AlertTitle>Konflik jadwal shift</AlertTitle>
           <AlertDescription>
             {data.staffing_report.conflicts.join(" ")}
           </AlertDescription>
@@ -665,7 +761,7 @@ export function WeeklyPlanner({
           <DialogHeader>
             <DialogTitle>
               {modal === "staffing"
-                ? "Pemetaan shift staffing"
+                ? "Atur jam shift"
                 : modal === "copy"
                   ? "Pratinjau salinan minggu lalu"
                   : modal === "publish"
@@ -673,8 +769,10 @@ export function WeeklyPlanner({
                     : "Atur penugasan"}
             </DialogTitle>
             <DialogDescription>
-              {outletName} · minggu {weekStart}. Perubahan dicatat beserta
-              alasan.
+              {outletName} · minggu {weekStart}.{" "}
+              {modal === "staffing"
+                ? "Pilih template shift untuk menetapkan jam Pagi, Tengah, dan Sore. Penugasan karyawan diatur per tanggal melalui Atur roster hari ini."
+                : "Perubahan dicatat beserta alasan."}
             </DialogDescription>
           </DialogHeader>
           {error ? (
@@ -730,10 +828,17 @@ export function WeeklyPlanner({
               if (modal === "staffing" && staffingMappingIncomplete) {
                 setStaffingSubmitAttempted(true)
                 document
-                  .getElementById(`planner-${missingStaffingRows[0].role}`)
+                  .getElementById(
+                    `planner-${blockedStaffingRows.find(({ available }) => available.length > 0)?.role ?? ""}`
+                  )
                   ?.focus()
                 return
               }
+              if (
+                modal === "entry" &&
+                (entryNeedsStaffingSetup || invalidDayEntries.length > 0)
+              )
+                return
               if (disabled || editBaseChanged || reason.trim().length < 3)
                 return
               if (directEdit && directReview?.result.valid) {
@@ -805,13 +910,17 @@ export function WeeklyPlanner({
             <FieldGroup>
               {modal === "staffing" && allStaffingRowsEmpty ? (
                 <Alert>
-                  <AlertTitle>Pemetaan belum tersedia</AlertTitle>
+                  <AlertTitle>Jam shift belum tersedia</AlertTitle>
                   <AlertDescription>
-                    Minggu {formatPlannerDate(weekStart)} belum dapat dipetakan.
-                    {earliestTemplateDate
-                      ? ` Template shift paling awal baru berlaku ${formatPlannerDate(earliestTemplateDate)}. `
-                      : " Belum ada versi Template shift. "}
-                    <a href="/settings/shift-templates">Buka Template shift</a>
+                    Minggu {formatPlannerDate(weekStart)} belum dapat disiapkan.
+                    {staffingUnavailableMessage}{" "}
+                    {isOwner ? (
+                      <a href="/settings/shift-templates">
+                        Atur template shift
+                      </a>
+                    ) : (
+                      "Minta Owner menyiapkan template shift dengan jam tersebut."
+                    )}
                   </AlertDescription>
                 </Alert>
               ) : null}
@@ -826,7 +935,9 @@ export function WeeklyPlanner({
                           id={`planner-${role}`}
                           aria-invalid={
                             available.length > 0 &&
-                            !configuration[role] &&
+                            !available.some(
+                              (version) => version.id === configuration[role]
+                            ) &&
                             (staffingSubmitAttempted ||
                               touchedStaffingRows.has(role))
                               ? "true"
@@ -836,7 +947,9 @@ export function WeeklyPlanner({
                             [
                               reason ? `planner-${role}-reason` : "",
                               available.length > 0 &&
-                              !configuration[role] &&
+                              !available.some(
+                                (version) => version.id === configuration[role]
+                              ) &&
                               (staffingSubmitAttempted ||
                                 touchedStaffingRows.has(role))
                                 ? `planner-${role}-error`
@@ -845,7 +958,7 @@ export function WeeklyPlanner({
                               .filter(Boolean)
                               .join(" ") || undefined
                           }
-                          disabled={disabled}
+                          disabled={disabled || available.length === 0}
                           value={configuration[role] || ""}
                           onChange={(event) => {
                             setTouchedStaffingRows((current) =>
@@ -860,8 +973,21 @@ export function WeeklyPlanner({
                           }}
                         >
                           <NativeSelectOption value="">
-                            Pilih versi shift
+                            {available.length
+                              ? "Pilih template shift"
+                              : "Belum tersedia"}
                           </NativeSelectOption>
+                          {configuration[role] &&
+                          !available.some(
+                            (version) => version.id === configuration[role]
+                          ) ? (
+                            <NativeSelectOption
+                              value={configuration[role]}
+                              disabled
+                            >
+                              Pilihan sebelumnya tidak tersedia
+                            </NativeSelectOption>
+                          ) : null}
                           {available.map((version) => (
                             <NativeSelectOption
                               value={version.id}
@@ -880,45 +1006,82 @@ export function WeeklyPlanner({
                           </p>
                         ) : null}
                         {available.length > 0 &&
-                        !configuration[role] &&
+                        !available.some(
+                          (version) => version.id === configuration[role]
+                        ) &&
                         (staffingSubmitAttempted ||
                           touchedStaffingRows.has(role)) ? (
                           <p
                             id={`planner-${role}-error`}
                             className="text-caption text-destructive"
                           >
-                            Pilih versi shift untuk {staffingLabels[role]}.
+                            Pilih template shift untuk {staffingLabels[role]}.
                           </p>
                         ) : null}
                       </Field>
                     )
                   )
                 : null}
-              {modal === "staffing" && !allStaffingRowsEmpty ? (
+              {modal === "staffing" &&
+              staffingRows.some(({ available }) => available.length === 0) ? (
                 <p className="text-caption">
-                  Jika versi yang sesuai belum tersedia, Owner perlu
-                  menyiapkannya melalui Template shift.
+                  {isOwner
+                    ? "Buat atau revisi template dengan jam yang tercantum dan tanggal berlaku paling lambat awal minggu ini."
+                    : "Minta Owner membuat atau merevisi template dengan jam yang tercantum dan tanggal berlaku paling lambat awal minggu ini."}
+                  {isOwner ? (
+                    <>
+                      {" "}
+                      <a
+                        className="underline underline-offset-4"
+                        href="/settings/shift-templates"
+                      >
+                        Atur template shift
+                      </a>
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               {modal === "entry" ? (
                 <>
-                  {!staffing ? (
+                  {dayUnavailableRows.length > 0 ? (
+                    <Alert>
+                      <AlertTitle>
+                        Jam shift tidak tersedia untuk tanggal ini
+                      </AlertTitle>
+                      <AlertDescription>
+                        {dayUnavailableRows
+                          .map(
+                            ({ role, reason: unavailableReason }) =>
+                              `${staffingLabels[role]}: ${unavailableReason}`
+                          )
+                          .join(" ")}{" "}
+                        {isOwner ? (
+                          <a href="/settings/shift-templates">
+                            Atur template shift
+                          </a>
+                        ) : (
+                          "Minta Owner menyiapkan template shift dengan jam tersebut."
+                        )}
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
+                  {entryNeedsStaffingSetup ? (
                     <div className="flex min-w-0 flex-col gap-3">
                       <p className="text-body" id="planner-entry-blocked">
-                        Konfigurasi shift minggu ini belum ada, jadi penugasan
-                        belum bisa dibuat. Siapkan pemetaan Pagi, Tengah, dan
-                        Sore lebih dulu.
+                        Jam shift minggu ini belum lengkap atau tidak lagi
+                        sesuai. Atur kembali jam Pagi, Tengah, dan Sore sebelum
+                        mengubah roster.
                       </p>
                       <Button
                         type="button"
                         className="min-h-11"
                         onClick={() => open("staffing")}
                       >
-                        Siapkan shift staffing
+                        Atur jam shift
                       </Button>
                     </div>
                   ) : null}
-                  {staffing ? (
+                  {staffing && !entryNeedsStaffingSetup ? (
                     <>
                       <section
                         aria-label={`Target shift ${date}`}
@@ -974,12 +1137,47 @@ export function WeeklyPlanner({
                           const name =
                             employeeNames[entry.employee_id] ??
                             `Karyawan #${entry.employee_id}`
+                          const eligibleDayShifts = plannerVisibleRoles(
+                            date,
+                            plannerSettings
+                          ).flatMap((role) =>
+                            staffingOptions(
+                              templates,
+                              role,
+                              date,
+                              plannerSettings,
+                              role === "evening" &&
+                                isPlannerWeekend(date, plannerSettings)
+                            )
+                          )
+                          const currentShift = templates
+                            .flatMap((template) =>
+                              template.versions.map((version) => ({
+                                ...version,
+                                name: template.name,
+                              }))
+                            )
+                            .find(
+                              (version) =>
+                                version.id === entry.shift_template_version_id
+                            )
                           return (
                             <div
                               key={entry.employee_id}
                               className="flex flex-col gap-2 rounded-md border p-2"
                             >
                               <span className="text-label">{name}</span>
+                              {entry.status === "work" &&
+                              !eligibleDayShifts.some(
+                                (version) =>
+                                  version.id === entry.shift_template_version_id
+                              ) ? (
+                                <p className="text-caption text-destructive">
+                                  Shift tersimpan tidak tersedia untuk tanggal
+                                  ini. Pilih shift lain, Istirahat, atau Tidak
+                                  dijadwalkan.
+                                </p>
+                              ) : null}
                               <NativeSelect
                                 aria-label={`Shift ${name}`}
                                 value={String(
@@ -1013,6 +1211,23 @@ export function WeeklyPlanner({
                                 <NativeSelectOption value="unscheduled">
                                   Tidak dijadwalkan
                                 </NativeSelectOption>
+                                {entry.status === "work" &&
+                                !eligibleDayShifts.some(
+                                  (version) =>
+                                    version.id ===
+                                    entry.shift_template_version_id
+                                ) ? (
+                                  <NativeSelectOption
+                                    value={
+                                      entry.shift_template_version_id ?? ""
+                                    }
+                                    disabled
+                                  >
+                                    {currentShift
+                                      ? `Shift tersimpan tidak tersedia · ${currentShift.name}`
+                                      : "Shift tersimpan tidak tersedia"}
+                                  </NativeSelectOption>
+                                ) : null}
                                 {plannerVisibleRoles(
                                   date,
                                   plannerSettings
@@ -1179,16 +1394,26 @@ export function WeeklyPlanner({
                                   </NativeSelectOption>
                                 ))
                               }
+                              const mappedShift = staffingOptions(
+                                templates,
+                                role,
+                                date,
+                                plannerSettings
+                              ).find(
+                                (version) => version.id === staffing?.[role]
+                              )
                               return (
                                 <NativeSelectOption
                                   key={role}
-                                  value={staffing?.[role] ?? ""}
+                                  value={mappedShift?.id ?? ""}
+                                  disabled={!mappedShift}
                                 >
                                   {staffingLabels[role]} ·{" "}
                                   {plannerShiftTimes(
                                     role,
                                     plannerSettings
                                   ).join("–")}
+                                  {mappedShift ? "" : " · belum tersedia"}
                                 </NativeSelectOption>
                               )
                             }
@@ -1306,7 +1531,7 @@ export function WeeklyPlanner({
                       <AlertTitle>Perubahan belum dapat disimpan</AlertTitle>
                       <AlertDescription>
                         {report.conflicts.join(" ") ||
-                          "Periksa pemetaan shift sebelum meninjau lagi."}
+                          "Periksa jam shift sebelum meninjau lagi."}
                       </AlertDescription>
                     </Alert>
                   ) : report.deficits.length ? (
@@ -1338,13 +1563,14 @@ export function WeeklyPlanner({
                     </>
                   ) : (
                     <p className="text-body">
-                      Seluruh target staffing terpenuhi.
+                      Semua kebutuhan shift terpenuhi.
                     </p>
                   )}
                 </>
               ) : null}
               {modal !== "copy" || copyPreview?.can_copy ? (
-                modal === "entry" && !staffing ? null : (
+                (modal === "entry" && entryNeedsStaffingSetup) ||
+                (modal === "staffing" && staffingMappingIncomplete) ? null : (
                   <Field>
                     <FieldLabel htmlFor="planner-reason">
                       Alasan perubahan
@@ -1374,7 +1600,11 @@ export function WeeklyPlanner({
                   variant="outline"
                   className="min-h-11"
                   disabled={
-                    disabled || editBaseChanged || reason.trim().length < 3
+                    disabled ||
+                    editBaseChanged ||
+                    entryNeedsStaffingSetup ||
+                    invalidDayEntries.length > 0 ||
+                    reason.trim().length < 3
                   }
                   onClick={() =>
                     save(
@@ -1399,7 +1629,7 @@ export function WeeklyPlanner({
               >
                 Batal
               </Button>
-              {modal === "entry" && !staffing ? null : (
+              {modal === "entry" && entryNeedsStaffingSetup ? null : (
                 <Button
                   type="submit"
                   className="min-h-11"
@@ -1411,6 +1641,9 @@ export function WeeklyPlanner({
                       (modal === "entry" || modal === "staffing") &&
                       !canSavePublished) ||
                     (modal === "copy" && !copyPreview?.can_copy) ||
+                    (modal === "staffing" && staffingMappingIncomplete) ||
+                    (modal === "entry" && entryNeedsStaffingSetup) ||
+                    (modal === "entry" && invalidDayEntries.length > 0) ||
                     (directEdit &&
                       Boolean(directReview?.result.valid) &&
                       !directReady) ||
