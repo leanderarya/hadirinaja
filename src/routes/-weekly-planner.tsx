@@ -267,17 +267,9 @@ function OutletShiftPatternEditor({
           </AlertDescription>
         </Alert>
       ) : shifts.length === 0 ? (
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border p-3">
-          <p className="text-body">Belum ada pola shift.</p>
-          {isOwner ? (
-            <Button
-              className="min-h-11 shrink-0"
-              onClick={(event) => openEditor(null, event.currentTarget)}
-            >
-              Tambah shift
-            </Button>
-          ) : null}
-        </div>
+        <p className="rounded-md border p-3 text-body">
+          Belum ada pola shift.
+        </p>
       ) : (
         <ul className="flex min-w-0 flex-col divide-y rounded-md border">
           {shifts.map((shift) => (
