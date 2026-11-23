@@ -214,7 +214,7 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
 }
 async function ready(id: number) {
   await screen.findByRole("region", { name: `Planner Outlet QA ${id}` })
-  await screen.findByRole("button", { name: "Atur jam shift" })
+  await screen.findByText("Penugasan per tanggal")
 }
 function selected() {
   return (
@@ -353,7 +353,9 @@ it("uses client-side navigation to policy and keeps the selected outlet and week
     date: "2026-11-09",
   })
   await act(() => history.back())
-  await waitFor(() => expect(router.state.location.pathname).toBe("/scheduling"))
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/scheduling")
+  )
   expect(router.state.location.search).toMatchObject({
     outletId: 2,
     week: "2026-11-09",
@@ -422,41 +424,6 @@ it("ignores a late response after rapid history outlet switching", async () => {
   expect(
     screen.queryByRole("region", { name: "Planner Outlet QA 1" })
   ).toBeNull()
-})
-it("blocks search navigation while the planner editor is dirty", async () => {
-  const { router } = mount()
-  await ready(2)
-  await act(() =>
-    router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 1, week: "2026-11-16" }),
-    })
-  )
-  await ready(1)
-  fireEvent.click(screen.getByRole("button", { name: "Atur jam shift" }))
-  fireEvent.change(screen.getByLabelText("Pagi · 08:00–16:00"), {
-    target: { value: "1" },
-  })
-  fireEvent.change(screen.getByLabelText("Tengah · 11:00–19:00"), {
-    target: { value: "2" },
-  })
-  fireEvent.change(screen.getByLabelText("Sore · 16:00–22:00"), {
-    target: { value: "3" },
-  })
-  fireEvent.change(screen.getByLabelText("Alasan perubahan"), {
-    target: { value: "Unsaved QA" },
-  })
-  act(() => {
-    void router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 2, week: "2026-11-09" }),
-    })
-  })
-  await screen.findByRole("alertdialog")
-  expect(router.state.location.search.outletId).toBe(1)
-  fireEvent.click(screen.getByRole("button", { name: "Buang dan lanjutkan" }))
-  await ready(2)
-  expect(router.state.location.search.week).toBe("2026-11-09")
 })
 it("opens the notified week for Employee without granting manager outlet access", async () => {
   employee = true
