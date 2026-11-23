@@ -228,7 +228,8 @@ export function OutletDayAssignment({
                     return (
                       <Field
                         key={employee.id}
-                        className="min-h-11 flex-row items-center gap-3"
+                        orientation="horizontal"
+                        className="min-h-11 items-center gap-3"
                       >
                         <input
                           id={`assignment-${shift.id}-${employee.id}`}
