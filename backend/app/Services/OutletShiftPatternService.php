@@ -76,13 +76,25 @@ final class OutletShiftPatternService
                 if ($latest && $latest->start_time === $start && $latest->end_time === $end && (bool) $latest->crosses_midnight === $crosses) {
                     $version = $latest;
                 } else {
-                    $version = $template->versions()->create([
-                        'tenant_id' => $tenantId, 'revision' => (int) ($latest?->revision ?? 0) + 1, 'start_time' => $start, 'end_time' => $end,
-                        'crosses_midnight' => $crosses, 'effective_from' => $today, 'actor_user_id' => $actor->user_id, 'reason' => $reason,
-                    ]);
-                    $this->changes->record($tenantId, 'shift_template_version', (int) $version->getKey(), $latest ? 'revision_created' : 'created',
-                        (int) $actor->user_id, $reason, $latest ? ['template_id' => (int) $template->id, 'revision' => (int) $latest->revision,
-                            'start_time' => $latest->start_time, 'end_time' => $latest->end_time, 'crosses_midnight' => (bool) $latest->crosses_midnight] : null,
+                    $sameDay = $template->versions()->whereDate('effective_from', $today)->lockForUpdate()->first();
+                    $previous = $latest ? ['template_id' => (int) $template->id, 'revision' => (int) $latest->revision,
+                        'start_time' => $latest->start_time, 'end_time' => $latest->end_time, 'crosses_midnight' => (bool) $latest->crosses_midnight] : null;
+                    if ($sameDay) {
+                        $sameDay->forceFill([
+                            'start_time' => $start, 'end_time' => $end, 'crosses_midnight' => $crosses,
+                            'actor_user_id' => $actor->user_id, 'reason' => $reason,
+                        ])->save();
+                        $version = $sameDay;
+                        $action = 'revised_same_day';
+                    } else {
+                        $version = $template->versions()->create([
+                            'tenant_id' => $tenantId, 'revision' => (int) ($latest?->revision ?? 0) + 1, 'start_time' => $start, 'end_time' => $end,
+                            'crosses_midnight' => $crosses, 'effective_from' => $today, 'actor_user_id' => $actor->user_id, 'reason' => $reason,
+                        ]);
+                        $action = $latest ? 'revision_created' : 'created';
+                    }
+                    $this->changes->record($tenantId, 'shift_template_version', (int) $version->getKey(), $action,
+                        (int) $actor->user_id, $reason, $previous,
                         ['template_id' => (int) $template->id, 'name' => $name, 'revision' => (int) $version->revision, 'start_time' => $start,
                             'end_time' => $end, 'crosses_midnight' => $crosses, 'effective_from' => $today]);
                 }

@@ -93,6 +93,28 @@ class OutletShiftPatternTest extends TestCase
         self::assertTrue(DB::table('shift_template_versions')->where('id', $versionId)->exists());
     }
 
+    public function test_saving_same_shift_twice_on_the_same_day_updates_the_daily_version_and_records_both_changes(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-02T08:00:00+07:00'));
+        [, , $owner] = $this->tenantWithOwner('Repeated pattern save');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $patterns = app(OutletShiftPatternService::class);
+
+        $patterns->replace($owner, $outlet->id, [
+            ['name' => 'Tengah', 'start_time' => '11:00', 'end_time' => '18:00', 'weekdays' => [1, 2, 3, 4]],
+        ], 'Initial pattern');
+        $patterns->replace($owner, $outlet->id, [
+            ['name' => 'Tengah', 'start_time' => '11:30', 'end_time' => '18:30', 'weekdays' => [1, 2, 3, 4, 5]],
+        ], 'Adjusted pattern');
+
+        $pattern = $patterns->list($owner, $outlet->id)[0];
+        self::assertSame('11:30', $pattern['start']);
+        self::assertSame('18:30', $pattern['end']);
+        self::assertSame([1, 2, 3, 4, 5], $pattern['weekdays']);
+        self::assertSame(1, DB::table('shift_template_versions')->count());
+        self::assertSame(2, DB::table('scheduling_change_events')->where('resource_type', 'shift_template_version')->count());
+    }
+
     public function test_outlet_staffing_report_uses_weekday_patterns_and_only_reports_set_targets(): void
     {
         $staffing = app(PlannerStaffingService::class);
