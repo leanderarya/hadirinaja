@@ -246,7 +246,12 @@ describe("reports route synthetic states", () => {
     expect(
       (await screen.findByText("3 dari 4 hari kerja tercatat")).textContent
     ).toContain("3 dari 4 hari kerja tercatat")
-    expect(screen.getByText("Hadir: 3").textContent).toContain("Hadir: 3")
+    expect(screen.getByText("Hadir").textContent).toContain("Hadir")
+    expect(
+      screen.getByRole("list", {
+        name: "Hari kerja karyawan menurut status kehadiran",
+      }).textContent
+    ).toContain("Hadir3")
     expect(screen.getByText("Synthetic Unit").textContent).toContain(
       "Synthetic Unit"
     )
@@ -357,9 +362,9 @@ describe("reports route synthetic states", () => {
 
     mount("/reports", OverviewPage)
     expect(
-      (await screen.findByText("Belum ada catatan pada periode ini."))
+      (await screen.findByText("Belum ada catatan status pada periode ini."))
         .textContent
-    ).toContain("Belum ada catatan pada periode ini.")
+    ).toContain("Belum ada catatan status pada periode ini.")
     expect(
       screen.getByText("Belum ada permintaan atau kasus tinjauan.").textContent
     ).toContain("Belum ada permintaan atau kasus tinjauan.")
@@ -375,9 +380,13 @@ describe("reports route synthetic states", () => {
     ).toContain("Coba lagi")
 
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
-    expect((await screen.findByText("Hadir: 3")).textContent).toContain(
-      "Hadir: 3"
-    )
+    expect(
+      (
+        await screen.findByRole("list", {
+          name: "Hari kerja karyawan menurut status kehadiran",
+        })
+      ).textContent
+    ).toContain("Hadir3")
     expect(screen.queryByRole("alert")).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })

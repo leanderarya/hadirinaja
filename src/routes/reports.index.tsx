@@ -1,4 +1,11 @@
+import { createFileRoute } from "@tanstack/react-router"
 import { FileText, History, Settings2, Users } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { AttendanceOutcomeChart } from "@/components/attendance-outcome-chart"
+import {
+  ManagementSidebar,
+  ManagementTopbar,
+} from "@/components/management-sidebar"
 import {
   ContextFilterBar,
   LabeledControl,
@@ -10,13 +17,6 @@ import {
   ScopeBanner,
   WorkDateRangeControl,
 } from "@/components/r2c/screen-blocks"
-import { createFileRoute } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState } from "react"
-
-import {
-  ManagementSidebar,
-  ManagementTopbar,
-} from "@/components/management-sidebar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -94,22 +94,6 @@ function formatDuration(seconds: number | undefined) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   return `${hours} jam ${String(minutes).padStart(2, "0")} menit`
-}
-
-function outcomeLabel(value: string) {
-  const labels: Record<string, string> = {
-    confirmed_absence_pending_finalization:
-      "Ketidakhadiran terkonfirmasi · menunggu penetapan hasil",
-    exceptional_attendance: "Kehadiran khusus",
-    no_recorded_outcome: "Belum ada hasil kehadiran",
-    potential_absence: "Potensi tidak hadir",
-    present: "Hadir",
-    leave: "Cuti",
-    sick: "Sakit",
-    permission: "Izin",
-  }
-
-  return labels[value] ?? value.replaceAll("_", " ")
 }
 
 function approvalTypeLabel(value: string) {
@@ -205,8 +189,7 @@ function ReportsPage() {
               dashboardResult.reason.status === 419)
           )
             throw dashboardResult.reason
-          if (optionsResult.status === "rejected")
-            throw optionsResult.reason
+          if (optionsResult.status === "rejected") throw optionsResult.reason
           if (dashboardResult.status === "rejected")
             throw dashboardResult.reason
           dashboard = dashboardResult.value
@@ -322,8 +305,7 @@ function ReportsPage() {
           <ScopeBanner
             title={`Organisasi aktif · ${outletId ? (visibleOutlets.find((outlet) => String(outlet.id) === outletId)?.name ?? "Outlet terpilih") : businessUnitId ? (options?.business_units.find((unit) => String(unit.id) === businessUnitId)?.name ?? "Unit terpilih") : navigationSession?.active_membership?.roles.includes("owner") ? "seluruh Outlet" : "Outlet yang dapat Anda akses"}`}
           >
-            Lihat ringkasan kehadiran menurut tanggal kerja lokal setiap
-            Outlet.
+            Lihat ringkasan kehadiran menurut tanggal kerja lokal setiap Outlet.
           </ScopeBanner>
           <ContextFilterBar className="overflow-visible">
             <WorkDateRangeControl
@@ -458,6 +440,21 @@ function ReportsPage() {
               context="Belum ditetapkan"
             />
           </section>
+          <Card className="min-w-0">
+            <CardHeader>
+              <CardTitle className="text-subtitle">Status kehadiran</CardTitle>
+              <CardDescription>
+                Dihitung per karyawan dan tanggal kerja dari jadwal, presensi,
+                permintaan, serta penetapan hasil.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <AttendanceOutcomeChart
+                outcomes={data?.outcomes ?? {}}
+                state={data ? "ready" : loading ? "loading" : "error"}
+              />
+            </CardContent>
+          </Card>
           <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <FollowupCard
               items={[
@@ -600,31 +597,7 @@ function ReportsPage() {
                 ))}
               </section>
 
-              <div className="grid gap-6 lg:grid-cols-2">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Status kehadiran</CardTitle>
-                    <CardDescription>
-                      Status dihitung per karyawan dan tanggal kerja dari
-                      jadwal, presensi, permintaan, serta penetapan hasil.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-wrap gap-2">
-                    {Object.entries(data?.outcomes ?? {}).length === 0 ? (
-                      <p className="text-body text-muted-foreground">
-                        Belum ada catatan pada periode ini.
-                      </p>
-                    ) : (
-                      Object.entries(data?.outcomes ?? {}).map(
-                        ([status, count]) => (
-                          <Badge key={status} variant="secondary">
-                            {outcomeLabel(status)}: {formatCount(count)}
-                          </Badge>
-                        )
-                      )
-                    )}
-                  </CardContent>
-                </Card>
+              <div className="grid gap-6">
                 <Card>
                   <CardHeader>
                     <CardTitle>Persetujuan dan tinjauan</CardTitle>

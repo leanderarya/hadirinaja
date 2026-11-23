@@ -233,6 +233,11 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/backoffice-overview-composition",
       },
       {
+        id: "attendance-outcome-chart",
+        label: "Attendance Outcome Chart · Status hari kerja",
+        importPath: "@/components/attendance-outcome-chart",
+      },
+      {
         id: "owner-mobile-navigation",
         label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
