@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import { AttendanceOutcomeChart } from "./attendance-outcome-chart"
 
@@ -60,5 +60,22 @@ describe("attendance outcome chart", () => {
 
     expect(screen.getByText("Shift swap notice")).toBeTruthy()
     expect(screen.getByText("2")).toBeTruthy()
+  })
+
+  it("switches between counts and shares of the period", () => {
+    render(
+      <AttendanceOutcomeChart
+        outcomes={{ present: 75, potential_absence: 25 }}
+      />
+    )
+
+    expect(screen.getByText("75")).toBeTruthy()
+    expect(screen.getByText("25")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Persentase" }))
+
+    expect(screen.getByText("75%")).toBeTruthy()
+    expect(screen.getByText("25%")).toBeTruthy()
+    expect(screen.queryByText("75")).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import {
   UserRound,
   UserX,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { r2cComponents } from "@/components/r2c/catalog"
 import {
   ApprovalQueueItem,
@@ -39,8 +39,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
 import {
   demoOrganization,
   demoOutletLabel,
@@ -156,7 +156,13 @@ export function R2cSection() {
         <ContextAlert title="Data belum tersedia">
           Ubah filter atau coba kembali tanpa kehilangan konteks.
         </ContextAlert>
-        <ContextAlert tone="success" title="Perubahan tersimpan" icon={<ShieldCheck aria-hidden="true" size={18} className="shrink-0"/>}>
+        <ContextAlert
+          tone="success"
+          title="Perubahan tersimpan"
+          icon={
+            <ShieldCheck aria-hidden="true" size={18} className="shrink-0" />
+          }
+        >
           Riwayat tetap dapat ditelusuri.
         </ContextAlert>
         <ContextAlert
@@ -176,11 +182,25 @@ export function R2cSection() {
       </div>
     ),
     "r2c-metric": (
-      <div className="max-w-[350px]" data-r2c-screen="kit-demo">
+      <div
+        className="flex max-w-[350px] flex-col gap-3"
+        data-r2c-screen="kit-demo"
+      >
         <OperationalMetric
           label="Tingkat kehadiran"
           value="Belum ada data"
           context="Data sumber belum tersedia."
+        />
+        <OperationalMetric
+          label="Tingkat kehadiran"
+          progress={82}
+          value="82%"
+          context="Angka contoh · 41 dari 50 hari kerja tercatat"
+          action={
+            <Button variant="outline" onClick={fixtureAction}>
+              Buka laporan presensi
+            </Button>
+          }
         />
       </div>
     ),

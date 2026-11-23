@@ -12,10 +12,10 @@ import {
 } from "lucide-react"
 import {
   cloneElement,
-  useId,
   type FormEventHandler,
   type ReactElement,
   type ReactNode,
+  useId,
 } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -157,16 +157,70 @@ export function OperationalMetric({
   label,
   value,
   context,
+  progress = null,
+  action,
 }: {
   label: string
   value: ReactNode
   context: string
+  /** Real 0–100 share shown as a ring. Pass null when the metric has no honest ratio. */
+  progress?: number | null
+  action?: ReactNode
 }) {
+  const share =
+    progress === null || !Number.isFinite(progress)
+      ? null
+      : Math.round(Math.min(100, Math.max(0, progress)))
+  const radius = 14
+  const circumference = 2 * Math.PI * radius
   return (
-    <Card data-pen-origin="lTQMf" className="gap-6 p-6 shadow-sm">
-      <p className="text-base font-semibold leading-6">{label}</p>
-      <p className="text-2xl font-bold leading-8 tracking-[-0.6px]">{value}</p>
-      <p className="text-sm leading-5 text-muted-foreground">{context}</p>
+    <Card data-pen-origin="lTQMf" className="shadow-sm">
+      <CardContent className="flex items-center gap-6 p-6">
+        {share === null ? null : (
+          <div
+            className="relative size-16 shrink-0"
+            role="img"
+            aria-label={`${label} ${share} persen`}
+          >
+            <svg
+              aria-hidden="true"
+              className="size-full -rotate-90"
+              viewBox="0 0 36 36"
+            >
+              <circle
+                className="stroke-muted"
+                cx="18"
+                cy="18"
+                fill="none"
+                r={radius}
+                strokeWidth="4"
+              />
+              <circle
+                className="stroke-primary"
+                cx="18"
+                cy="18"
+                fill="none"
+                r={radius}
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - share / 100)}
+                strokeLinecap="round"
+                strokeWidth="4"
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-caption font-semibold text-foreground tabular-nums">
+              {share}%
+            </span>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-base font-semibold leading-6">{label}</p>
+          <p className="text-2xl font-bold leading-8 tracking-[-0.6px] tabular-nums">
+            {value}
+          </p>
+          <p className="text-sm leading-5 text-muted-foreground">{context}</p>
+          {action ? <div className="pt-2">{action}</div> : null}
+        </div>
+      </CardContent>
     </Card>
   )
 }
@@ -282,8 +336,8 @@ export function MembershipContext({
       <CardContent className="flex flex-col gap-3">
         <p className="text-label text-brand-700">{roles.join(" · ")}</p>
         <p className="text-body text-muted-foreground">
-        Menu dan tindakan mengikuti hak akses dan Outlet yang ditetapkan. Peran
-        yang ditampilkan bukan kontrol untuk mengubah hak akses.
+          Menu dan tindakan mengikuti hak akses dan Outlet yang ditetapkan.
+          Peran yang ditampilkan bukan kontrol untuk mengubah hak akses.
         </p>
         {children}
       </CardContent>
@@ -317,8 +371,12 @@ export function EmployeeRosterRow({
 }) {
   const cells = [
     <div key="identity" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-base font-semibold leading-6">{record.name}</p>
-      <p className="text-sm leading-5 text-muted-foreground">{record.employeeId}</p>
+      <p className="break-words text-base font-semibold leading-6">
+        {record.name}
+      </p>
+      <p className="text-sm leading-5 text-muted-foreground">
+        {record.employeeId}
+      </p>
     </div>,
     <div key="placement" className="flex min-w-0 flex-col gap-1">
       <p className="break-words text-sm leading-5">{record.placement}</p>
@@ -439,9 +497,15 @@ export function ApprovalQueueItem({
         selected ? "border-primary" : "border-border"
       )}
     >
-      <span className="max-w-full text-base font-semibold leading-6 wrap-anywhere">{subject}</span>
-      <span className="max-w-full text-sm leading-5 wrap-anywhere">{requestType}</span>
-      <span className="max-w-full text-sm leading-5 text-muted-foreground wrap-anywhere">{context}</span>
+      <span className="max-w-full text-base font-semibold leading-6 wrap-anywhere">
+        {subject}
+      </span>
+      <span className="max-w-full text-sm leading-5 wrap-anywhere">
+        {requestType}
+      </span>
+      <span className="max-w-full text-sm leading-5 text-muted-foreground wrap-anywhere">
+        {context}
+      </span>
       <StatusBadge tone={tone}>{status}</StatusBadge>
     </button>
   )
@@ -538,7 +602,11 @@ export function SettingsSection({
       hash={target.hash.slice(1) || undefined}
       className="flex min-h-[76px] min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
     >
-      {icon ? <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span> : null}
+      {icon ? (
+        <span className="shrink-0 text-primary" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <p className="text-base font-semibold leading-6">{title}</p>
         <p className="text-sm leading-5 text-muted-foreground">{summary}</p>

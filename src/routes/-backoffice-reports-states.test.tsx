@@ -330,8 +330,9 @@ describe("reports route synthetic states", () => {
     )
     expect(requestedPaths[0]).toBe("/auth/me")
     expect(requestedPaths).toContain("/management/reports/filters")
-    expect(requestedPaths.some((requestPath) => requestPath.startsWith(reportPath)))
-      .toBe(true)
+    expect(
+      requestedPaths.some((requestPath) => requestPath.startsWith(reportPath))
+    ).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
 
     await act(async () => pendingOptions.resolve(filterOptions))

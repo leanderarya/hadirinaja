@@ -30,6 +30,7 @@ import {
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
+import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/reports/")({ component: ReportsPage })
 
@@ -240,6 +241,14 @@ function ReportsPage() {
     ? Math.min(100, Math.round((recordedWorkdays / scheduledWorkdays) * 100))
     : null
   const pendingReviewCount = metrics.pending_review_requests ?? 0
+  const approvalRows = data?.approval_requests.by_type_and_status ?? []
+  const totalRequests = data?.approval_requests.total_requests ?? 0
+  const potentialAbsenceWorkdays =
+    metrics.potential_absence_employee_workdays ?? 0
+  const potentialAbsenceShare = scheduledWorkdays
+    ? (potentialAbsenceWorkdays / scheduledWorkdays) * 100
+    : null
+  const maximumDays = options?.maximum_days ?? 31
   const cards = [
     ["Karyawan unik", metrics.unique_employees],
     ["Hari kerja terjadwal", metrics.scheduled_employee_workdays],
@@ -311,7 +320,7 @@ function ReportsPage() {
             <WorkDateRangeControl
               from={from}
               to={to}
-              maximumDays={options?.maximum_days ?? 31}
+              maximumDays={maximumDays}
               disabled={loading}
               onApply={(range) => {
                 setFrom(range.from)
@@ -395,6 +404,7 @@ function ReportsPage() {
           >
             <OperationalMetric
               label="Tingkat kehadiran"
+              progress={attendanceRate}
               value={
                 loading && !data
                   ? "…"
@@ -420,6 +430,15 @@ function ReportsPage() {
                     : "—"
               }
               context="Tanggal kerja lokal Outlet"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<a href="/reports/attendance" />}
+                >
+                  Buka laporan presensi
+                </Button>
+              }
             />
             <OperationalMetric
               label="Tinjauan tertunda"
@@ -427,17 +446,31 @@ function ReportsPage() {
                 data ? formatCount(pendingReviewCount) : loading ? "…" : "—"
               }
               context="Perlu ditinjau di Persetujuan"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<a href="/approvals" />}
+                >
+                  Buka Persetujuan
+                </Button>
+              }
             />
             <OperationalMetric
               label="Potensi tidak hadir"
+              progress={potentialAbsenceShare}
               value={
                 data
-                  ? formatCount(metrics.potential_absence_employee_workdays)
+                  ? formatCount(potentialAbsenceWorkdays)
                   : loading
                     ? "…"
                     : "—"
               }
-              context="Belum ditetapkan"
+              context={
+                data && scheduledWorkdays
+                  ? `${formatCount(potentialAbsenceWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja terjadwal`
+                  : "Belum ditetapkan"
+              }
             />
           </section>
           <Card className="min-w-0">
@@ -455,17 +488,71 @@ function ReportsPage() {
               />
             </CardContent>
           </Card>
+          <Card className="min-w-0">
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <CardTitle className="text-subtitle">
+                    Persetujuan dan tinjauan
+                  </CardTitle>
+                  <CardDescription>
+                    {data
+                      ? `${formatCount(totalRequests)} permintaan dalam periode.`
+                      : "Data belum tersedia."}
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<a href="/approvals" />}
+                >
+                  Buka Persetujuan
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="flex flex-col">
+              {approvalRows.length ? (
+                approvalRows.map((item) => (
+                  <div
+                    className="flex min-h-14 flex-wrap items-center gap-3 border-b border-border-muted py-3 last:border-0"
+                    key={`${item.type}-${item.status}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "size-2 shrink-0 rounded-full",
+                        item.status === "pending"
+                          ? "bg-warning"
+                          : item.status === "approved"
+                            ? "bg-success"
+                            : "bg-muted-foreground"
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 text-body">
+                      {approvalTypeLabel(item.type)}
+                    </span>
+                    <span className="shrink-0 text-body font-semibold tabular-nums">
+                      {formatCount(item.requests)}
+                    </span>
+                    <Badge
+                      variant={
+                        item.status === "pending" ? "outline" : "secondary"
+                      }
+                    >
+                      {approvalStatusLabel(item.status, item.type)}
+                    </Badge>
+                  </div>
+                ))
+              ) : (
+                <p className="text-body text-muted-foreground">
+                  Belum ada permintaan atau kasus tinjauan.
+                </p>
+              )}
+            </CardContent>
+          </Card>
           <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
             <FollowupCard
               items={[
-                {
-                  title: "Tinjauan presensi",
-                  description: data
-                    ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
-                    : "Data belum tersedia",
-                  href: "/approvals",
-                  action: "Buka Persetujuan",
-                },
                 {
                   title: "Potensi tidak hadir",
                   description: data
@@ -496,7 +583,6 @@ function ReportsPage() {
               <CardContent className="flex flex-col items-start gap-3 p-0">
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={<a href="/workspace#people-devices" />}
                 >
                   <Users
@@ -504,11 +590,10 @@ function ReportsPage() {
                     data-icon="inline-start"
                     className="text-brand-700"
                   />
-                  Kelola Tim
+                  Kelola tim
                 </Button>
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={<a href="/reports/attendance" />}
                 >
                   <FileText
@@ -518,11 +603,7 @@ function ReportsPage() {
                   />
                   Laporan kehadiran
                 </Button>
-                <Button
-                  variant="outline"
-                  className="text-[13px]"
-                  render={<a href="/reports/audit" />}
-                >
+                <Button variant="outline" render={<a href="/reports/audit" />}>
                   <History
                     aria-hidden="true"
                     data-icon="inline-start"
@@ -532,7 +613,6 @@ function ReportsPage() {
                 </Button>
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={
                     <a
                       href={
@@ -552,10 +632,6 @@ function ReportsPage() {
                   />
                   Pengaturan
                 </Button>
-                <p className="text-body text-[13px] text-muted-foreground">
-                  Tim = profil dan penempatan. Laporan = hasil kehadiran dan
-                  audit.
-                </p>
               </CardContent>
             </Card>
           </div>
@@ -564,7 +640,7 @@ function ReportsPage() {
               ? `Diperbarui ${new Date(data.provenance.generated_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB · data yang berlaku saat ini, bukan rekaman historis. ${data.provenance.reporting_semantics}`
               : "Metrik belum tersedia untuk filter ini."}
           </p>
-          <details className="rounded-[16px] border border-border bg-surface p-4">
+          <details className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
             <summary className="flex min-h-11 cursor-pointer items-center text-label focus-visible:outline-2 focus-visible:outline-primary">
               Rincian metrik dan status
             </summary>
@@ -597,53 +673,13 @@ function ReportsPage() {
                 ))}
               </section>
 
-              <div className="grid gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Persetujuan dan tinjauan</CardTitle>
-                    <CardDescription>
-                      {formatCount(data?.approval_requests.total_requests)}{" "}
-                      permintaan dalam periode.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="flex flex-col gap-2">
-                    {data?.approval_requests.by_type_and_status.length ? (
-                      data.approval_requests.by_type_and_status.map((item) => (
-                        <div
-                          key={`${item.type}-${item.status}`}
-                          className="flex items-center justify-between border-b py-2 last:border-0"
-                        >
-                          <span className="text-body">
-                            {approvalTypeLabel(item.type)}
-                          </span>
-                          <Badge
-                            variant={
-                              item.status === "pending"
-                                ? "outline"
-                                : "secondary"
-                            }
-                          >
-                            {approvalStatusLabel(item.status, item.type)}:{" "}
-                            {formatCount(item.requests)}
-                          </Badge>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-body text-muted-foreground">
-                        Belum ada permintaan atau kasus tinjauan.
-                      </p>
-                    )}
-                    <p className="pt-2 text-caption text-muted-foreground">
-                      Sesi aktif:{" "}
-                      {formatCount(metrics.active_attendance_sessions)} · sesi
-                      selesai:{" "}
-                      {formatCount(metrics.completed_attendance_sessions)} ·
-                      durasi tercatat:{" "}
-                      {formatDuration(metrics.known_actual_duration_seconds)}
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
+              <p className="text-caption text-muted-foreground">
+                Sesi aktif: {formatCount(metrics.active_attendance_sessions)} ·
+                sesi selesai:{" "}
+                {formatCount(metrics.completed_attendance_sessions)} · durasi
+                tercatat:{" "}
+                {formatDuration(metrics.known_actual_duration_seconds)}
+              </p>
             </div>
           </details>
         </div>
