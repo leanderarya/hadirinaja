@@ -51,8 +51,9 @@ final class OutletShiftPatternService
             }
             $names[mb_strtolower($name)] = true;
             if (! is_array($shift['weekdays'] ?? null) || $shift['weekdays'] === []
-                || array_diff($shift['weekdays'], range(1, 7)) !== []) {
-                throw ValidationException::withMessages(["shifts.$i.weekdays" => 'Pilih sedikitnya satu hari antara Senin dan Minggu.']);
+                || array_diff($shift['weekdays'], range(1, 7)) !== []
+                || count(array_unique($shift['weekdays'])) !== count($shift['weekdays'])) {
+                throw ValidationException::withMessages(["shifts.$i.weekdays" => 'Pilih sedikitnya satu hari antara Senin dan Minggu tanpa mengulang hari.']);
             }
             if (isset($shift['target']) && $shift['target'] !== null && (! is_int($shift['target']) || $shift['target'] < 1)) {
                 throw ValidationException::withMessages(["shifts.$i.target" => 'Target harus kosong atau berupa bilangan bulat minimal 1.']);

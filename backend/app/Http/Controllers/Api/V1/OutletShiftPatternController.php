@@ -36,8 +36,8 @@ final class OutletShiftPatternController extends Controller
             'shifts.*.end_time' => ['required', 'date_format:H:i'],
             'shifts.*.crosses_midnight' => ['sometimes', 'boolean'],
             'shifts.*.target' => ['nullable', 'integer', 'min:1'],
-            'shifts.*.weekdays' => ['required', 'array', 'min:1'],
-            'shifts.*.weekdays.*' => ['required', 'integer', 'between:1,7', 'distinct'],
+            'shifts.*.weekdays' => ['required', 'array', 'min:1', 'distinct'],
+            'shifts.*.weekdays.*' => ['required', 'integer', 'between:1,7'],
         ]);
 
         return response()->json(['shifts' => $this->patterns->replace($this->activeMembership($request), $outlet, $validated['shifts'], $validated['reason'])]);

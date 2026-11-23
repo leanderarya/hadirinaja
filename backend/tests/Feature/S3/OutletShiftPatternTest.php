@@ -17,6 +17,31 @@ class OutletShiftPatternTest extends TestCase
 {
     use BuildsTenantFixtures, RefreshDatabase;
 
+    public function test_multiple_shifts_may_share_the_same_weekday_through_the_api(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-02T08:00:00+07:00'));
+        [$user, , $owner] = $this->tenantWithOwner('Pattern weekdays');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->withCredentials()->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/']);
+        $this->actingAs($user)->withSession(['active_membership_id' => $owner->id]);
+
+        $this->putJson("/api/v1/management/scheduling/outlets/{$outlet->id}/shift-pattern", [
+            'reason' => 'Set the outlet shifts',
+            'shifts' => [
+                ['name' => 'Pagi', 'start_time' => '08:00', 'end_time' => '16:00', 'target' => null, 'weekdays' => [1, 2, 3, 4, 5]],
+                ['name' => 'Tengah', 'start_time' => '11:00', 'end_time' => '18:00', 'target' => 2, 'weekdays' => [1, 2, 3, 4]],
+                ['name' => 'Sore', 'start_time' => '16:00', 'end_time' => '22:00', 'target' => null, 'weekdays' => [1, 2, 3, 4, 5]],
+            ],
+        ])->assertOk()->assertJsonCount(3, 'shifts');
+
+        $this->putJson("/api/v1/management/scheduling/outlets/{$outlet->id}/shift-pattern", [
+            'reason' => 'Reject duplicated weekday',
+            'shifts' => [
+                ['name' => 'Pagi', 'start_time' => '08:00', 'end_time' => '16:00', 'target' => null, 'weekdays' => [1, 1]],
+            ],
+        ])->assertUnprocessable();
+    }
+
     public function test_arbitrary_outlet_shifts_and_weekday_groups_are_saved_without_three_role_requirement(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-02T08:00:00+07:00'));
