@@ -21,6 +21,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-brand-50: var(--brand-50);
   --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
   --color-brand-700: var(--brand-700);
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -243,6 +244,7 @@
   --type-lead-size-sm: 1rem;
   --type-lead-leading: 1.5;
   --type-lead-tracking: 0;
+  --type-lead-weight: 400;
 
   --type-body-size: 0.875rem;
   --type-body-leading: 1.5;
@@ -259,9 +261,6 @@
   --type-mono-size: 0.75rem;
   --type-mono-leading: 1.4;
 
-  --type-heading-size: 1rem;
-  --type-heading-leading: 1.5;
-  --type-heading-weight: 600;
 
   --type-overline-size: 0.6875rem;
   --type-overline-leading: 1.4;
@@ -319,7 +318,7 @@
 
   --brand-50: #eef2ff;
   --brand-100: #e0e7ff;
-  --brand-200: #c7d2fe;
+  --brand-200: #c7c2f5;
   --brand-300: #a5b4fc;
   --brand-400: #887cfd;
   --brand-500: #5347ce;
@@ -347,7 +346,7 @@
   --shadow-soft-color: #1118270f;
   --shadow-surface: 0 1px 2px 0 rgb(17 24 39 / 0.03);
   --shadow-overlay: 0 10px 15px -3px rgb(17 24 39 / 0.08), 0 4px 6px -4px rgb(17 24 39 / 0.04);
-  --owner-drawer-scrim: #1118274d;
+  --owner-drawer-scrim: #11182766;
   --owner-page-gutter: 24px;
 
   /* Nested radii: 14px cards, 8px controls, 6px chips. */
@@ -391,20 +390,17 @@
   --type-lead-size: 0.9375rem;
   --type-lead-size-sm: 0.9375rem;
   --type-lead-leading: 1.4;
-
-  --type-heading-size: 0.875rem;
-  --type-heading-leading: 1.4;
-  --type-heading-weight: 500;
+  --type-lead-weight: 500;
 
   --type-body-size: 0.8125rem;
   --type-body-leading: 1.5;
 
-  --type-label-size: 0.8125rem;
-  --type-label-leading: 1.4;
+  --type-label-size: 0.75rem;
+  --type-label-leading: 1.5;
   --type-label-weight: 500;
 
-  --type-caption-size: 0.75rem;
-  --type-caption-leading: 1.5;
+  --type-caption-size: 0.6875rem;
+  --type-caption-leading: 1.4;
 
   --type-mono-size: 0.75rem;
 }
@@ -466,6 +462,7 @@
   font-size: var(--type-lead-size);
   line-height: var(--type-lead-leading);
   letter-spacing: var(--type-lead-tracking);
+  font-weight: var(--type-lead-weight);
 
   @media (min-width: 40rem) {
     font-size: var(--type-lead-size-sm);
@@ -489,13 +486,6 @@
   line-height: var(--type-caption-leading);
   font-weight: var(--type-caption-weight);
   color: var(--muted-foreground);
-}
-
-@utility text-heading {
-  font-family: var(--font-heading);
-  font-size: var(--type-heading-size);
-  line-height: var(--type-heading-leading);
-  font-weight: var(--type-heading-weight);
 }
 
 @utility text-overline {
@@ -1920,7 +1910,7 @@ label:has(input:disabled) {
 [data-r2c-screen="access"] .b2-access,
 [data-r2c-screen="attendance-report"] .owner-report-page,
 [data-r2c-screen="audit-report"] .owner-audit-layout {
-  gap: 20px;
+  gap: 16px;
   padding: 16px;
 }
 @media (min-width: 640px) {
@@ -1963,9 +1953,9 @@ label:has(input:disabled) {
   box-shadow: none;
 }
 [data-r2c-screen] [data-slot="card-title"] {
-  font-size: var(--type-heading-size);
-  font-weight: var(--type-heading-weight);
-  line-height: var(--type-heading-leading);
+  font-size: var(--type-lead-size);
+  font-weight: var(--type-lead-weight);
+  line-height: var(--type-lead-leading);
 }
 [data-r2c-screen] [data-slot="card-description"] {
   font-size: 12px;
@@ -1975,7 +1965,7 @@ label:has(input:disabled) {
 [data-r2c-screen] [data-slot="table-head"],
 body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"]))
   [data-slot="table-head"] {
-  height: 36px;
+  height: 34px;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -1984,7 +1974,7 @@ body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"]))
 [data-r2c-screen] [data-slot="table-cell"],
 body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"]))
   [data-slot="table-cell"] {
-  height: auto;
+  height: 48px;
   padding-block: 12px;
   font-size: 13px;
 }
@@ -2063,4 +2053,25 @@ body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) :is(
 }
 :root[data-theme="nexus"] .owner-audit-date-range-values input {
   min-width: 8.5rem;
+}
+
+/* Pen toast: dark surface, muted description, teal action (DESIGN.md §5). */
+:root[data-theme="nexus"] [data-sonner-toast] {
+  --normal-bg: var(--foreground);
+  --normal-text: var(--primary-foreground);
+  --normal-border: var(--foreground);
+  --border-radius: var(--radius-lg);
+  font-size: 13px;
+  font-weight: 600;
+}
+:root[data-theme="nexus"] [data-sonner-toast] [data-description] {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 400;
+}
+:root[data-theme="nexus"] [data-sonner-toast] [data-button] {
+  background: transparent;
+  color: var(--chart-5);
+  font-size: 12px;
+  font-weight: 600;
 }
