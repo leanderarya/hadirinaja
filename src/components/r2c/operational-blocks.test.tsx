@@ -77,6 +77,7 @@ describe("R2C operational screen blocks", () => {
     expect(change).not.toHaveBeenCalled()
     fireEvent.keyDown(button, { key: "Escape" })
     expect(details.open).toBe(false)
+    expect(document.activeElement).toBe(button)
     details.open = true
     fireEvent.change(screen.getByLabelText("Tanggal awal minggu"), {
       target: { value: "2026-11-02" },

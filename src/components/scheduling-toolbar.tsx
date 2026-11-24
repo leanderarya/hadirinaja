@@ -28,7 +28,6 @@ export function SchedulingToolbar({
   onBusinessUnitChange,
   disabled = false,
   showTemplate = true,
-  layout = "header",
   onWeekChange,
   onOutletChange,
   actions,
@@ -41,7 +40,6 @@ export function SchedulingToolbar({
   onBusinessUnitChange?: (value: string) => void
   disabled?: boolean
   showTemplate?: boolean
-  layout?: "header" | "strip"
   onWeekChange: (value: string) => void
   onOutletChange: (value: string) => void
   actions?: ReactNode
@@ -49,29 +47,16 @@ export function SchedulingToolbar({
   return (
     <section
       aria-label="Pilihan jadwal dan konfigurasi"
-      data-toolbar-layout={layout}
-      className={
-        layout === "header"
-          ? "flex min-w-0 flex-col gap-3 border-b border-border pb-4 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-x-6"
-          : "flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border p-3 md:flex-row md:items-center md:gap-4 md:p-4"
-      }
+      className="flex min-w-0 flex-col gap-3 border border-border p-3 md:flex-row md:items-center md:gap-4 md:p-4"
     >
-      <div
-        className={
-          layout === "strip"
-            ? "min-w-0 border-b border-border pb-3 md:flex-1 md:border-b-0 md:pb-0"
-            : "min-w-0"
-        }
-      >
+      <div className="min-w-0 border-b border-border pb-3 md:flex-1 md:border-b-0 md:pb-0">
         <WorkWeekControl
           weekStart={weekStart}
           onChange={onWeekChange}
           disabled={disabled}
         />
       </div>
-      <div
-        className={`flex min-w-0 flex-wrap items-center gap-2 ${layout === "strip" ? "border-b border-border pb-3 md:flex-1 md:border-b-0 md:border-s md:pb-0 md:ps-4" : "md:ms-auto"}`}
-      >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border pb-3 md:flex-1 md:border-b-0 md:border-s md:pb-0 md:ps-4">
         <label htmlFor="scheduling-toolbar-outlet" className="sr-only">
           Outlet
         </label>
@@ -181,9 +166,7 @@ export function SchedulingToolbar({
           </Button>
         </nav>
       </div>
-      <div
-        className={`flex min-w-0 items-center gap-2 ${layout === "strip" ? "md:border-s md:ps-4" : "md:ms-auto"}`}
-      >
+      <div className="flex min-w-0 items-center gap-2 md:border-s md:ps-4">
         {actions}
       </div>
     </section>
@@ -202,7 +185,7 @@ export function SchedulingActionsMenu({
   isOwner: boolean
   onManageAssignments: () => void
   onViewExceptions: () => void
-  onAddShift: () => void
+  onAddShift: (opener: HTMLElement) => void
   showAddShift?: boolean
 }) {
   return (
@@ -213,7 +196,7 @@ export function SchedulingActionsMenu({
           className="min-h-11"
           variant="outline"
           disabled={disabled}
-          onClick={onAddShift}
+          onClick={(event) => onAddShift(event.currentTarget)}
         >
           Tambah shift
         </Button>
@@ -242,7 +225,9 @@ export function SchedulingActionsMenu({
             Lihat pengecualian
           </DropdownMenuItem>
           {isOwner ? (
-            <DropdownMenuItem onClick={onAddShift}>
+            <DropdownMenuItem
+              onClick={(event) => onAddShift(event.currentTarget)}
+            >
               Tambah shift
             </DropdownMenuItem>
           ) : null}

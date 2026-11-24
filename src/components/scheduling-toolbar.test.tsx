@@ -31,10 +31,8 @@ function renderWithRouter(component: ComponentType) {
 }
 
 describe("SchedulingToolbar", () => {
-  it.each([
-    "header",
-    "strip",
-  ] as const)("keeps the same accessible controls in %s layout", async (layout) => {
+  it("keeps the grouped strip, accessible controls, and action cluster", async () => {
+    const onAddShift = vi.fn()
     function Toolbar() {
       return (
         <SchedulingToolbar
@@ -46,13 +44,12 @@ describe("SchedulingToolbar", () => {
           onBusinessUnitChange={vi.fn()}
           onWeekChange={vi.fn()}
           onOutletChange={vi.fn()}
-          layout={layout}
           actions={
             <SchedulingActionsMenu
               isOwner
               onManageAssignments={vi.fn()}
               onViewExceptions={vi.fn()}
-              onAddShift={vi.fn()}
+              onAddShift={onAddShift}
             />
           }
         />
@@ -62,9 +59,20 @@ describe("SchedulingToolbar", () => {
 
     await waitFor(() =>
       expect(
-        document.querySelector(`[data-toolbar-layout="${layout}"]`)
-      ).not.toBeNull()
+        screen.getByRole("region", { name: "Pilihan jadwal dan konfigurasi" })
+      ).toBeTruthy()
     )
+    const toolbar = screen.getByRole("region", {
+      name: "Pilihan jadwal dan konfigurasi",
+    })
+    expect(toolbar.className).toContain("border")
+    expect(toolbar.className).not.toContain("shadow")
+    expect(toolbar.className).not.toContain("rounded")
+    const [weekGroup, filtersGroup, actionsGroup] = Array.from(toolbar.children)
+    expect(weekGroup?.className).toContain("border-b")
+    expect(filtersGroup?.className).toContain("md:border-s")
+    expect(actionsGroup?.className).toContain("md:border-s")
+    expect(actionsGroup?.querySelector("nav")).toBeNull()
     expect(
       (screen.getByRole("combobox", { name: "Outlet" }) as HTMLSelectElement)
         .value
@@ -79,7 +87,16 @@ describe("SchedulingToolbar", () => {
     expect(
       screen.getByRole("button", { name: "Pilih tanggal minggu kerja" })
     ).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Tambah shift" })).toBeTruthy()
+    expect(
+      screen.getByRole("button", { name: "Pilih tanggal minggu kerja" })
+        .textContent
+    ).toBe("")
+    const addShift = screen.getByRole("button", { name: "Tambah shift" })
+    expect(addShift).toBeTruthy()
+    addShift.click()
+    expect(onAddShift).toHaveBeenCalledOnce()
     expect(screen.getByRole("button", { name: "Aksi jadwal" })).toBeTruthy()
+    expect(toolbar.querySelectorAll("select")).toHaveLength(2)
+    expect(toolbar.querySelector("nav")).toBeTruthy()
   })
 })

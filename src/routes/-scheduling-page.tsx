@@ -1333,9 +1333,11 @@ export function SchedulingPage({
                                   : null
                               setScheduleEditor("exception")
                             }}
-                            onAddShift={() =>
+                            onAddShift={(opener) =>
                               window.dispatchEvent(
-                                new Event("hadirinaja:add-shift")
+                                new CustomEvent("hadirinaja:add-shift", {
+                                  detail: { opener },
+                                })
                               )
                             }
                           />
@@ -1606,8 +1608,12 @@ export function SchedulingPage({
                       : null
                   setScheduleEditor("exception")
                 }}
-                onAddShift={() =>
-                  window.dispatchEvent(new Event("hadirinaja:add-shift"))
+                onAddShift={(opener) =>
+                  window.dispatchEvent(
+                    new CustomEvent("hadirinaja:add-shift", {
+                      detail: { opener },
+                    })
+                  )
                 }
               />
             ) : null}

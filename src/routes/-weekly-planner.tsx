@@ -97,6 +97,21 @@ function OutletShiftPatternEditor({
     []
   )
 
+  // Return focus to whatever opened the editor. The dialog's own finalFocus does
+  // not fire on every close path here, so restore it explicitly once the dialog
+  // has actually closed.
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const target = opener.current
+      if (target?.isConnected) {
+        requestAnimationFrame(() => target.focus())
+      }
+      opener.current = null
+    }
+    wasOpen.current = open
+  }, [open])
+
   function closeEditor() {
     setOpen(false)
     setConfirmDelete(false)
@@ -167,13 +182,16 @@ function OutletShiftPatternEditor({
     ) : null
 
   useEffect(() => {
-    const addShift = () =>
-      openEditor(
-        null,
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : document.body
-      )
+    const addShift = (event: Event) => {
+      const opener =
+        event instanceof CustomEvent &&
+        event.detail?.opener instanceof HTMLElement
+          ? event.detail.opener
+          : document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : document.body
+      openEditor(null, opener)
+    }
     window.addEventListener("hadirinaja:add-shift", addShift)
     return () => window.removeEventListener("hadirinaja:add-shift", addShift)
   }, [openEditor])
@@ -187,14 +205,6 @@ function OutletShiftPatternEditor({
         <h2 id="shift-pattern-title" className="text-title">
           Pola shift
         </h2>
-        {isOwner ? (
-          <Button
-            className="min-h-11 shrink-0"
-            onClick={(event) => openEditor(null, event.currentTarget)}
-          >
-            Tambah shift
-          </Button>
-        ) : null}
       </div>
       {notice ? (
         <p role="status" className="text-caption">
@@ -250,7 +260,6 @@ function OutletShiftPatternEditor({
       >
         <DialogContent
           className="max-h-[85dvh] overflow-y-auto"
-          finalFocus={() => opener.current}
           showCloseButton={false}
         >
           <Button

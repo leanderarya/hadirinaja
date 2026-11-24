@@ -20,9 +20,6 @@ const MODES: Array<{ value: OfflinePreviewMode; label: string }> = [
 
 function SchedulingPreview() {
   const [mode, setMode] = useState<OfflinePreviewMode>("filled")
-  const [toolbarLayout, setToolbarLayout] = useState<"header" | "strip">(
-    "header"
-  )
   const [weekStart, setWeekStart] = useState("2026-11-23")
   const [outletId, setOutletId] = useState("901")
   const [businessUnitId, setBusinessUnitId] = useState("31")
@@ -55,7 +52,6 @@ function SchedulingPreview() {
         units={[{ id: 31, name: "Operasional" }]}
         businessUnitId={businessUnitId}
         onBusinessUnitChange={setBusinessUnitId}
-        layout={toolbarLayout}
         onWeekChange={setWeekStart}
         onOutletChange={setOutletId}
         actions={
@@ -63,7 +59,13 @@ function SchedulingPreview() {
             isOwner
             onManageAssignments={() => setSelectedAction("Kelola penugasan")}
             onViewExceptions={() => setSelectedAction("Lihat pengecualian")}
-            onAddShift={() => setSelectedAction("Tambah shift")}
+            onAddShift={(opener) =>
+              window.dispatchEvent(
+                new CustomEvent("hadirinaja:add-shift", {
+                  detail: { opener },
+                })
+              )
+            }
           />
         }
       />
@@ -89,26 +91,6 @@ function SchedulingPreview() {
         <p className="text-caption text-muted-foreground">
           Komponen asli dengan data contoh. Tidak ada permintaan ke API.
         </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            aria-label="Versi toolbar A"
-            aria-pressed={toolbarLayout === "header"}
-            onClick={() => setToolbarLayout("header")}
-            size="sm"
-            variant={toolbarLayout === "header" ? "default" : "outline"}
-          >
-            Toolbar A
-          </Button>
-          <Button
-            aria-label="Versi toolbar B"
-            aria-pressed={toolbarLayout === "strip"}
-            onClick={() => setToolbarLayout("strip")}
-            size="sm"
-            variant={toolbarLayout === "strip" ? "default" : "outline"}
-          >
-            Toolbar B
-          </Button>
-        </div>
         <div className="flex flex-wrap gap-2">
           {MODES.map((option) => (
             <Button

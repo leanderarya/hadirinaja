@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { SchedulingActionsMenu } from "@/components/scheduling-toolbar"
 import type { PlannerWeek, StaffingReport } from "@/lib/weekly-planner"
 
 const { apiRequest, ApiFailure } = vi.hoisted(() => ({
@@ -224,9 +225,30 @@ describe("Supervisor weekly planner", () => {
         return options?.method === "PUT" ? { shifts: [saved] } : { shifts: [] }
       }
     )
-    render(planner(1, true))
-    const add = await screen.findByRole("button", { name: "Tambah shift" })
-    fireEvent.click(add)
+    render(
+      <>
+        <SchedulingActionsMenu
+          isOwner
+          onManageAssignments={vi.fn()}
+          onViewExceptions={vi.fn()}
+          onAddShift={() =>
+            window.dispatchEvent(
+              new CustomEvent("hadirinaja:add-shift", {
+                detail: { opener: document.activeElement },
+              })
+            )
+          }
+        />
+        {planner(1, true)}
+      </>
+    )
+    const toolbarAdd = await screen.findByRole("button", {
+      name: "Tambah shift",
+    })
+    expect(
+      screen.getAllByRole("button", { name: "Tambah shift" })
+    ).toHaveLength(1)
+    fireEvent.click(toolbarAdd)
     const dialog = await screen.findByRole("dialog")
     const form = dialog.querySelector("form")
     if (!form) throw new Error("Shift pattern form not found")
@@ -272,6 +294,35 @@ describe("Supervisor weekly planner", () => {
     )
     expect(await screen.findByText("Pola shift tersimpan.")).toBeTruthy()
     expect(screen.getByText(/Senin–Kamis/)).toBeTruthy()
+  })
+
+  it("returns focus to the toolbar action after closing the pattern editor", async () => {
+    render(
+      <>
+        <SchedulingActionsMenu
+          isOwner
+          onManageAssignments={vi.fn()}
+          onViewExceptions={vi.fn()}
+          onAddShift={() =>
+            window.dispatchEvent(
+              new CustomEvent("hadirinaja:add-shift", {
+                detail: { opener: document.activeElement },
+              })
+            )
+          }
+        />
+        {planner(1, true)}
+      </>
+    )
+    const toolbarAdd = await screen.findByRole("button", {
+      name: "Tambah shift",
+    })
+    toolbarAdd.focus()
+    fireEvent.click(toolbarAdd)
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(document.activeElement).toBe(toolbarAdd))
+    expect(toolbarAdd.textContent?.trim()).toBe("Tambah shift")
   })
 
   it("confirms removal in the same dialog and sends the remaining patterns only", async () => {
