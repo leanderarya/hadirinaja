@@ -1,23 +1,22 @@
-import { FileText, History, Settings2, Users } from "lucide-react"
-import {
-  ContextFilterBar,
-  LabeledControl,
-  OperationalMetric,
-} from "@/components/r2c/components"
-import {
-  FollowupCard,
-  PageHeading,
-  ScopeBanner,
-  WorkDateRangeControl,
-} from "@/components/r2c/screen-blocks"
 import { createFileRoute } from "@tanstack/react-router"
+import {
+  CircleAlert,
+  FileText,
+  History,
+  Inbox,
+  Settings2,
+  Users,
+} from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { EmptyState } from "@/components/backoffice/empty-state"
+import { FilterBar } from "@/components/backoffice/filter-bar"
+import { PageHeader } from "@/components/backoffice/page-header"
+import { StatCard } from "@/components/backoffice-blocks"
 import {
   ManagementSidebar,
   ManagementTopbar,
 } from "@/components/management-sidebar"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,8 +26,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { SidebarProvider } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 
 export const Route = createFileRoute("/reports/")({ component: ReportsPage })
@@ -146,6 +147,8 @@ function ReportsPage() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [from, setFrom] = useState(localDate(new Date()))
   const [to, setTo] = useState(localDate(new Date()))
+  const [dateFrom, setDateFrom] = useState(localDate(new Date()))
+  const [dateTo, setDateTo] = useState(localDate(new Date()))
   const [businessUnitId, setBusinessUnitId] = useState("")
   const [outletId, setOutletId] = useState("")
   const [loading, setLoading] = useState(true)
@@ -238,6 +241,21 @@ function ReportsPage() {
     ? Math.min(100, Math.round((recordedWorkdays / scheduledWorkdays) * 100))
     : null
   const pendingReviewCount = metrics.pending_review_requests ?? 0
+  const maximumDays = options?.maximum_days ?? 31
+  const selectedDays =
+    dateFrom && dateTo
+      ? Math.floor(
+          (Date.parse(`${dateTo}T00:00:00Z`) -
+            Date.parse(`${dateFrom}T00:00:00Z`)) /
+            86_400_000
+        ) + 1
+      : 0
+  const invalidDateRange =
+    !from ||
+    !to ||
+    Number.isNaN(selectedDays) ||
+    selectedDays < 1 ||
+    selectedDays > maximumDays
   const cards = [
     ["Karyawan unik", metrics.unique_employees],
     ["Hari kerja terjadwal", metrics.scheduled_employee_workdays],
@@ -286,44 +304,44 @@ function ReportsPage() {
       <ManagementSidebar activePage="reports" context={navigationContext} />
       <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
-        <div
-          className="flex min-w-0 flex-col gap-5 p-4 md:p-6"
-          data-r2c-screen="overview"
-        >
-          <PageHeading
+        <div className="flex min-w-0 flex-col gap-5 p-4 md:p-6">
+          <PageHeader
             title="Ringkasan"
-            role={
-              navigationSession?.active_membership?.roles.includes("owner")
-                ? "Owner"
-                : "Supervisor"
-            }
             description="Pantau kehadiran dan tindak lanjut di organisasi aktif."
           />
-          <ScopeBanner
-            title={`Organisasi aktif · ${outletId ? (visibleOutlets.find((outlet) => String(outlet.id) === outletId)?.name ?? "Outlet terpilih") : businessUnitId ? (options?.business_units.find((unit) => String(unit.id) === businessUnitId)?.name ?? "Unit terpilih") : navigationSession?.active_membership?.roles.includes("owner") ? "seluruh Outlet" : "Outlet yang dapat Anda akses"}`}
-          >
-            Lihat ringkasan kehadiran menurut tanggal kerja lokal setiap
-            Outlet.
-          </ScopeBanner>
-          <ContextFilterBar className="overflow-visible">
-            <WorkDateRangeControl
-              from={from}
-              to={to}
-              maximumDays={options?.maximum_days ?? 31}
-              disabled={loading}
-              onApply={(range) => {
-                setFrom(range.from)
-                setTo(range.to)
-                void refresh({ ...range, businessUnitId, outletId })
-              }}
-            />
-            <LabeledControl
-              label="Unit bisnis"
-              helper="Mengikuti organisasi aktif."
-              control={
+          <FilterBar className="items-end overflow-visible">
+            <div className="flex min-w-0 flex-wrap items-end gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-label" htmlFor="report-from">
+                  Dari tanggal kerja
+                </label>
+                <Input
+                  className="min-h-11 w-full sm:w-40"
+                  disabled={loading}
+                  id="report-from"
+                  onChange={(event) => setDateFrom(event.target.value)}
+                  type="date"
+                  value={dateFrom}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-label" htmlFor="report-to">
+                  Sampai tanggal kerja
+                </label>
+                <Input
+                  className="min-h-11 w-full sm:w-40"
+                  disabled={loading}
+                  id="report-to"
+                  onChange={(event) => setDateTo(event.target.value)}
+                  type="date"
+                  value={dateTo}
+                />
+              </div>
+              <label className="flex min-w-40 flex-col gap-1 text-label">
+                Unit bisnis
                 <NativeSelect
-                  id="report-unit"
                   className="w-full"
+                  disabled={loading}
                   value={businessUnitId}
                   onChange={(event) => updateBusinessUnit(event.target.value)}
                 >
@@ -336,15 +354,12 @@ function ReportsPage() {
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-              }
-            />
-            <LabeledControl
-              label="Outlet"
-              helper="Supervisor hanya dapat melihat Outlet yang diizinkan."
-              control={
+              </label>
+              <label className="flex min-w-40 flex-col gap-1 text-label">
+                Outlet
                 <NativeSelect
-                  id="report-outlet"
                   className="w-full"
+                  disabled={loading}
                   value={outletId}
                   onChange={(event) => {
                     const value = event.target.value
@@ -362,35 +377,65 @@ function ReportsPage() {
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-              }
-            />
-          </ContextFilterBar>
+              </label>
+              <Button
+                className="min-h-11"
+                disabled={loading || invalidDateRange}
+                onClick={() => {
+                  setFrom(dateFrom)
+                  setTo(dateTo)
+                  void refresh({
+                    from: dateFrom,
+                    to: dateTo,
+                    businessUnitId,
+                    outletId,
+                  })
+                }}
+                type="button"
+              >
+                Terapkan filter
+              </Button>
+            </div>
+            <p className="basis-full text-caption text-muted-foreground">
+              Maksimal {maximumDays} hari. Tanggal kerja mengikuti waktu lokal
+              Outlet.
+              {invalidDateRange ? " Pilih rentang tanggal yang valid." : ""}
+            </p>
+          </FilterBar>
           {error ? (
-            <Alert variant="destructive">
-              <AlertTitle>Laporan belum tersedia</AlertTitle>
-              <AlertDescription>
-                {error}
+            <EmptyState
+              action={
                 <Button
-                  className="mt-3"
+                  className="min-h-11"
                   variant="outline"
                   onClick={() => void refresh()}
                 >
                   Coba lagi
                 </Button>
-              </AlertDescription>
-            </Alert>
+              }
+              description={error}
+              icon={CircleAlert}
+              title="Ringkasan belum dapat dimuat"
+              tone="error"
+            />
           ) : null}
           {loading ? (
-            <p className="text-caption" role="status">
-              {data ? "Memperbarui ringkasan…" : "Memuat data organisasi…"}
-            </p>
+            <div
+              aria-label="Memuat ringkasan kehadiran"
+              className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+              role="status"
+            >
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton className="h-32" key={index} />
+              ))}
+            </div>
           ) : null}
           <section
             aria-label="Ringkasan kehadiran"
             aria-busy={loading}
             className="grid min-w-0 grid-cols-1 gap-4 min-[390px]:grid-cols-2 xl:grid-cols-4"
           >
-            <OperationalMetric
+            <StatCard
               label="Tingkat kehadiran"
               value={
                 loading && !data
@@ -399,7 +444,7 @@ function ReportsPage() {
                     ? "—"
                     : `${attendanceRate}%`
               }
-              context={
+              hint={
                 !data
                   ? "Menunggu data sumber"
                   : scheduledWorkdays
@@ -407,7 +452,7 @@ function ReportsPage() {
                     : "Belum ada hari kerja terjadwal"
               }
             />
-            <OperationalMetric
+            <StatCard
               label="Hari kerja tercatat"
               value={
                 data
@@ -416,16 +461,16 @@ function ReportsPage() {
                     ? "…"
                     : "—"
               }
-              context="Tanggal kerja lokal Outlet"
+              hint="Tanggal kerja lokal Outlet"
             />
-            <OperationalMetric
+            <StatCard
               label="Tinjauan tertunda"
               value={
                 data ? formatCount(pendingReviewCount) : loading ? "…" : "—"
               }
-              context="Perlu ditinjau di Persetujuan"
+              hint="Perlu ditinjau di Persetujuan"
             />
-            <OperationalMetric
+            <StatCard
               label="Potensi tidak hadir"
               value={
                 data
@@ -434,43 +479,68 @@ function ReportsPage() {
                     ? "…"
                     : "—"
               }
-              context="Belum ditetapkan"
+              hint="Belum ditetapkan"
             />
           </section>
           <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
-            <FollowupCard
-              items={[
-                {
-                  title: "Tinjauan presensi",
-                  description: data
-                    ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
-                    : "Data belum tersedia",
-                  href: "/approvals",
-                  action: "Buka Persetujuan",
-                },
-                {
-                  title: "Potensi tidak hadir",
-                  description: data
-                    ? `${formatCount(metrics.potential_absence_employee_workdays)} hari kerja karyawan · belum ditetapkan`
-                    : "Data belum tersedia",
-                  href: "/reports/attendance",
-                  action: "Lihat Laporan",
-                },
-                {
-                  title: "Pemeriksaan jadwal",
-                  description:
-                    "Periksa kelengkapan jadwal sebelum menetapkan ketidakhadiran.",
-                  href: "/scheduling",
-                  action: "Buka Jadwal",
-                },
-              ]}
-            />
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-subtitle">Tindak lanjut</CardTitle>
+                <CardDescription>
+                  Hal yang perlu diperiksa dari ringkasan periode ini.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-4">
+                {[
+                  {
+                    title: "Tinjauan presensi",
+                    description: data
+                      ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
+                      : "Data belum tersedia",
+                    href: "/approvals",
+                    action: "Buka Persetujuan",
+                  },
+                  {
+                    title: "Potensi tidak hadir",
+                    description: data
+                      ? `${formatCount(metrics.potential_absence_employee_workdays)} hari kerja karyawan · belum ditetapkan`
+                      : "Data belum tersedia",
+                    href: "/reports/attendance",
+                    action: "Lihat Laporan kehadiran",
+                  },
+                  {
+                    title: "Pemeriksaan jadwal",
+                    description:
+                      "Periksa kelengkapan jadwal sebelum menetapkan ketidakhadiran.",
+                    href: "/scheduling",
+                    action: "Buka Jadwal",
+                  },
+                ].map((item) => (
+                  <div
+                    className="flex flex-col gap-2 border-b border-border pb-4 last:border-0 last:pb-0"
+                    key={item.title}
+                  >
+                    <p className="text-label font-semibold">{item.title}</p>
+                    <p className="text-body text-muted-foreground">
+                      {item.description}
+                    </p>
+                    <Button
+                      className="min-h-11 self-start"
+                      variant="outline"
+                      render={<a href={item.href} />}
+                    >
+                      {item.action}
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
             <Card className="gap-3 p-6">
               <CardHeader className="p-0">
                 <CardTitle
                   role="heading"
                   aria-level={2}
-                  className="text-subtitle [font-size:20px]"
+                  className="text-subtitle"
                 >
                   Akses langsung
                 </CardTitle>
@@ -478,7 +548,6 @@ function ReportsPage() {
               <CardContent className="flex flex-col items-start gap-3 p-0">
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={<a href="/workspace#people-devices" />}
                 >
                   <Users
@@ -490,7 +559,6 @@ function ReportsPage() {
                 </Button>
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={<a href="/reports/attendance" />}
                 >
                   <FileText
@@ -500,11 +568,7 @@ function ReportsPage() {
                   />
                   Laporan kehadiran
                 </Button>
-                <Button
-                  variant="outline"
-                  className="text-[13px]"
-                  render={<a href="/reports/audit" />}
-                >
+                <Button variant="outline" render={<a href="/reports/audit" />}>
                   <History
                     aria-hidden="true"
                     data-icon="inline-start"
@@ -514,7 +578,6 @@ function ReportsPage() {
                 </Button>
                 <Button
                   variant="outline"
-                  className="text-[13px]"
                   render={
                     <a
                       href={
@@ -534,7 +597,7 @@ function ReportsPage() {
                   />
                   Pengaturan
                 </Button>
-                <p className="text-body text-[13px] text-muted-foreground">
+                <p className="text-body text-muted-foreground">
                   Tim = profil dan penempatan. Laporan = hasil kehadiran dan
                   audit.
                 </p>
@@ -590,9 +653,12 @@ function ReportsPage() {
                   </CardHeader>
                   <CardContent className="flex flex-wrap gap-2">
                     {Object.entries(data?.outcomes ?? {}).length === 0 ? (
-                      <p className="text-body text-muted-foreground">
-                        Belum ada catatan pada periode ini.
-                      </p>
+                      <EmptyState
+                        className="w-full"
+                        description="Pilih periode atau Outlet lain untuk melihat status kehadiran."
+                        icon={Inbox}
+                        title="Belum ada catatan pada periode ini"
+                      />
                     ) : (
                       Object.entries(data?.outcomes ?? {}).map(
                         ([status, count]) => (
