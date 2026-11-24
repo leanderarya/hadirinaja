@@ -6,11 +6,12 @@ import {
 } from "@/lib/management-navigation"
 
 describe("approved management navigation", () => {
-  it("keeps the six Owner destinations in the approved order", () => {
+  it("keeps the Owner destinations, including Persetujuan, in order", () => {
     const menu = getManagementNavigation(["owner"])
     expect(menu.map((item) => item.label)).toEqual([
       "Ringkasan",
       "Jadwal",
+      "Persetujuan",
       "Presensi",
       "Karyawan",
       "Outlet",
@@ -19,6 +20,7 @@ describe("approved management navigation", () => {
     expect(menu.map((item) => item.href)).toEqual([
       "/reports",
       "/scheduling",
+      "/approvals",
       "/reports/attendance",
       "/workspace#people-devices",
       "/settings/organization",
@@ -111,7 +113,7 @@ describe("approved management navigation", () => {
       "attendance"
     )
     expect(getActiveManagementDestination("approvals", "", ["owner"])).toBe(
-      "attendance"
+      "requests"
     )
     expect(getActiveManagementDestination("workspace", "", ["owner"])).toBe(
       "employees"
@@ -153,5 +155,36 @@ describe("B1 landing", () => {
     expect(getActiveManagementDestination("settings", "", ["owner"])).toBe(
       "settings"
     )
+  })
+})
+
+describe("active destination always exists in the menu", () => {
+  const pages = [
+    ["reports", ""],
+    ["approvals", ""],
+    ["attendance-report", ""],
+    ["audit", ""],
+    ["scheduling", ""],
+    ["scheduling", "#kebijakan"],
+    ["workspace", ""],
+    ["workspace", "#organization"],
+    ["workspace", "#kiosk-devices"],
+    ["settings", ""],
+    ["access", ""],
+  ] as const
+
+  it.each([["owner"], ["supervisor"]])("for %s", (role) => {
+    const ids = getManagementNavigation([role]).map((item) => item.id)
+    for (const [page, hash] of pages)
+      expect(ids).toContain(getActiveManagementDestination(page, hash, [role]))
+  })
+
+  it("maps Owner approvals to Persetujuan and the attendance report to Presensi", () => {
+    expect(getActiveManagementDestination("approvals", "", ["owner"])).toBe(
+      "requests"
+    )
+    expect(
+      getActiveManagementDestination("attendance-report", "", ["owner"])
+    ).toBe("attendance")
   })
 })

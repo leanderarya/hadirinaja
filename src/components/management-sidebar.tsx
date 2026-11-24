@@ -148,8 +148,8 @@ function NavigationLinks({
   const groups = context.roles.includes("owner")
     ? [
         { label: "Pantau", items: items.slice(0, 1) },
-        { label: "Operasional", items: items.slice(1, 4) },
-        { label: "Organisasi dan sistem", items: items.slice(4) },
+        { label: "Operasional", items: items.slice(1, 5) },
+        { label: "Organisasi dan sistem", items: items.slice(5) },
       ]
     : [
         { label: "Pantau", items: items.slice(0, 1) },

@@ -140,6 +140,12 @@ const ownerDestinations: readonly ManagementNavigationItem[] = [
   },
   { id: "schedule", label: "Jadwal", href: "/scheduling", icon: Calendar },
   {
+    id: "requests",
+    label: "Persetujuan",
+    href: "/approvals",
+    icon: ClipboardCheck,
+  },
+  {
     id: "attendance",
     label: "Presensi",
     href: "/reports/attendance",
@@ -239,6 +245,7 @@ export function getActiveManagementDestination(
     if (page === "scheduling")
       return getSchedulingSection(hash) === "jadwal" ? "schedule" : "settings"
     if (page === "reports") return "overview"
+    if (page === "approvals") return "requests"
     return "attendance"
   }
   if (page === "settings" || page === "access") return "settings"
