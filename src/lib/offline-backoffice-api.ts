@@ -247,7 +247,11 @@ export function installOfflineBackofficeApi(
         respond(mode === "empty" ? emptyDashboard : filledDashboard)
       )
     }
-    if (path === "/api/v1/management/scheduling/outlets/901/shift-pattern") {
+    if (
+      /^\/api\/v1\/management\/scheduling\/outlets\/\d+\/shift-pattern$/.test(
+        path
+      )
+    ) {
       if (mode === "failed")
         return Promise.resolve(
           respond(
@@ -258,10 +262,10 @@ export function installOfflineBackofficeApi(
       if (mode === "loading") return new Promise<Response>(() => {})
       return Promise.resolve(respond({ shifts: sampleShifts }))
     }
-    if (
-      path ===
-      "/api/v1/management/scheduling/planner/outlets/901/weeks/2026-11-23"
-    ) {
+    const plannerMatch = path.match(
+      /^\/api\/v1\/management\/scheduling\/planner\/outlets\/(\d+)\/weeks\/(\d{4}-\d{2}-\d{2})$/
+    )
+    if (plannerMatch && Number(plannerMatch[1]) === 901) {
       if (mode === "failed")
         return Promise.resolve(
           respond(
@@ -270,20 +274,30 @@ export function installOfflineBackofficeApi(
           )
         )
       if (mode === "loading") return new Promise<Response>(() => {})
+      const weekStart = plannerMatch[2]
+      const weekDates = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(`${weekStart}T12:00:00Z`)
+        date.setUTCDate(date.getUTCDate() + index)
+        return date.toISOString().slice(0, 10)
+      })
+      const entries = sampleEntries.map((entry) => ({
+        ...entry,
+        work_date:
+          weekDates[
+            (new Date(`${entry.work_date}T12:00:00Z`).getTime() -
+              new Date("2026-11-23T12:00:00Z").getTime()) /
+              86_400_000
+          ],
+      }))
       return Promise.resolve(
-        respond(
-          mode === "empty"
-            ? {
-                ...samplePlannerWeek,
-                draft: {
-                  revision_id: 1,
-                  entries: [],
-                  staffing: null,
-                  publication_warnings: [],
-                },
-              }
-            : samplePlannerWeek
-        )
+        respond({
+          ...samplePlannerWeek,
+          week_start: weekStart,
+          draft: {
+            ...(samplePlannerWeek.draft as JsonBody),
+            entries: mode === "empty" ? [] : entries,
+          },
+        })
       )
     }
 

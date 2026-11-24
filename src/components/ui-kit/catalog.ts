@@ -18,6 +18,16 @@ export const catalogCategories: CatalogCategory[] = [
     label: "R2C · Slice 02B",
     items: [
       {
+        id: "outlet-day-assignment",
+        label: "Outlet day assignment",
+        importPath: "@/components/outlet-day-assignment",
+      },
+      {
+        id: "scheduling-toolbar",
+        label: "Scheduling toolbar and actions",
+        importPath: "@/components/scheduling-toolbar",
+      },
+      {
         id: "weekly-planner-board",
         label: "Weekly planner board",
         importPath: "@/components/weekly-planner-board",

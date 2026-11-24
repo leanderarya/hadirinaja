@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, apiRequest } from "@/lib/api"
 import {
@@ -61,6 +68,9 @@ export function OutletDayAssignment({
   })
   const [status, setStatus] = useState("")
   const [saving, setSaving] = useState(false)
+  const [editingDate, setEditingDate] = useState<string | null>(null)
+  const [dayDraft, setDayDraft] = useState<Map<string, number>>(new Map())
+  const dayTrigger = useRef<HTMLButtonElement | null>(null)
   const lock = useRef(false)
   const attempt = useRef<{ draft: string; publish: string } | null>(null)
   const base = `/management/scheduling/planner/outlets/${outletId}/weeks/${weekStart}`
@@ -180,81 +190,50 @@ export function OutletDayAssignment({
             <section
               key={date}
               aria-label={`Jadwal ${plannerDateLabel(date)}`}
-              className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border p-3"
             >
-              <h3 className="text-label">{plannerDateLabel(date)}</h3>
-              {applicable.length === 0 ? (
-                <p className="text-body">Belum ada shift.</p>
-              ) : (
-                applicable.map((shift) => {
-                  const assigned = week.employees.filter(
-                    (employee) =>
-                      assignments.get(`${date}:${employee.id}`) ===
-                      shift.version_id
-                  )
-                  return (
-                    <section
-                      key={shift.id}
-                      className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
-                      aria-label={`${shift.name} ${shift.start.slice(0, 5)}–${shift.end.slice(0, 5)}`}
-                    >
-                      <h4 className="text-label">
-                        {shift.name} · {shift.start.slice(0, 5)}–
-                        {shift.end.slice(0, 5)}
-                      </h4>
-                      <ul className="flex flex-col gap-1">
-                        {week.employees.map((employee) => {
-                          const key = `${date}:${employee.id}`
-                          const checked =
-                            assignments.get(key) === shift.version_id
-                          return (
-                            <li key={employee.id}>
-                              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2">
-                                <input
-                                  id={`assignment-${shift.id}-${employee.id}`}
-                                  type="checkbox"
-                                  className="size-5 shrink-0 accent-primary"
-                                  checked={checked}
-                                  aria-label={`${employee.name}, ${shift.name}`}
-                                  onChange={() =>
-                                    setAssignments((current) => {
-                                      const next = new Map(current)
-                                      if (checked) next.delete(key)
-                                      else {
-                                        for (const [assignedKey] of next)
-                                          if (
-                                            assignedKey.startsWith(
-                                              `${date}:`
-                                            ) &&
-                                            next.get(assignedKey) ===
-                                              shift.version_id
-                                          )
-                                            next.delete(assignedKey)
-                                        next.set(key, shift.version_id)
-                                      }
-                                      return next
-                                    })
-                                  }
-                                />
-                                {employee.name}
-                              </label>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                      {shift.target !== null ? (
-                        <p className="text-caption text-muted-foreground">
-                          {assigned.length} dari {shift.target} orang
-                          dijadwalkan
-                          {assigned.length < shift.target
-                            ? ` · kurang ${shift.target - assigned.length} orang`
-                            : ""}
-                        </p>
-                      ) : null}
-                    </section>
-                  )
-                })
-              )}
+              <div className="min-w-0">
+                <h3 className="text-label">{plannerDateLabel(date)}</h3>
+                <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+                  {applicable.length === 0 ? (
+                    <li className="text-caption text-muted-foreground">
+                      Belum ada shift.
+                    </li>
+                  ) : (
+                    applicable.map((shift) => {
+                      const assigned = week.employees.filter(
+                        (employee) =>
+                          assignments.get(`${date}:${employee.id}`) ===
+                          shift.version_id
+                      ).length
+                      const staffing =
+                        shift.target === null
+                          ? `${assigned} orang`
+                          : `${assigned} dari ${shift.target}${assigned < shift.target ? `, kurang ${shift.target - assigned}` : ""}`
+                      return (
+                        <li key={shift.id} className="text-caption">
+                          <span className="font-medium">{shift.name}</span>{" "}
+                          {shift.start.slice(0, 5)}–{shift.end.slice(0, 5)} ·{" "}
+                          {staffing}
+                        </li>
+                      )
+                    })
+                  )}
+                </ul>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 shrink-0"
+                disabled={applicable.length === 0}
+                onClick={(event) => {
+                  dayTrigger.current = event.currentTarget
+                  setDayDraft(new Map(assignments))
+                  setEditingDate(date)
+                }}
+              >
+                Ubah hari
+              </Button>
             </section>
           )
         })}
@@ -268,6 +247,119 @@ export function OutletDayAssignment({
         >
           Simpan jadwal
         </Button>
+        <Dialog
+          open={editingDate !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditingDate(null)
+          }}
+        >
+          <DialogContent
+            className="max-h-[85dvh] overflow-y-auto"
+            finalFocus={() => dayTrigger.current}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                Penugasan {editingDate ? plannerDateLabel(editingDate) : ""}
+              </DialogTitle>
+            </DialogHeader>
+            {editingDate ? (
+              <div className="flex flex-col gap-3">
+                {shifts
+                  .filter((shift) =>
+                    shift.weekdays.includes(isoWeekday(editingDate))
+                  )
+                  .map((shift) => {
+                    const assigned = week.employees.filter(
+                      (employee) =>
+                        dayDraft.get(`${editingDate}:${employee.id}`) ===
+                        shift.version_id
+                    )
+                    return (
+                      <fieldset
+                        key={shift.id}
+                        className="flex min-w-0 flex-col gap-2 rounded-md border p-3"
+                      >
+                        <legend className="px-1 text-label">
+                          {shift.name} · {shift.start.slice(0, 5)}–
+                          {shift.end.slice(0, 5)}
+                          {shift.target === null
+                            ? ""
+                            : ` · Target ${shift.target}`}
+                        </legend>
+                        <p className="text-caption text-muted-foreground">
+                          {assigned.length} orang dijadwalkan
+                          {shift.target !== null &&
+                          assigned.length < shift.target
+                            ? ` · kurang ${shift.target - assigned.length} orang`
+                            : ""}
+                        </p>
+                        <ul className="flex flex-col">
+                          {week.employees.map((employee) => {
+                            const key = `${editingDate}:${employee.id}`
+                            const checked =
+                              dayDraft.get(key) === shift.version_id
+                            return (
+                              <li key={employee.id}>
+                                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2">
+                                  <input
+                                    type="checkbox"
+                                    className="size-5 shrink-0 accent-primary"
+                                    checked={checked}
+                                    aria-label={`${employee.name}, ${shift.name}`}
+                                    onChange={() =>
+                                      setDayDraft((current) => {
+                                        const next = new Map(current)
+                                        if (checked) next.delete(key)
+                                        else {
+                                          next.delete(key)
+                                          next.set(key, shift.version_id)
+                                        }
+                                        return next
+                                      })
+                                    }
+                                  />
+                                  {employee.name}
+                                </label>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </fieldset>
+                    )
+                  })}
+              </div>
+            ) : null}
+            <DialogFooter className="flex-row justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setEditingDate(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                className="min-h-11"
+                onClick={() => {
+                  setAssignments((current) => {
+                    const next = new Map(current)
+                    for (const key of next.keys())
+                      if (editingDate && key.startsWith(`${editingDate}:`))
+                        next.delete(key)
+                    for (const [key, version] of dayDraft)
+                      if (editingDate && key.startsWith(`${editingDate}:`))
+                        next.set(key, version)
+                    return next
+                  })
+                  setEditingDate(null)
+                }}
+              >
+                Terapkan
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   )

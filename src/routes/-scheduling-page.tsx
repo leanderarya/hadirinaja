@@ -1,6 +1,13 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { id } from "date-fns/locale"
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
+import {
+  CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  Timer,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { EmployeeShell } from "@/components/employee-shell"
@@ -14,6 +21,10 @@ import {
   WorkWeekControl,
 } from "@/components/r2c/operational-blocks"
 import { ContextDrawer, PageHeading } from "@/components/r2c/screen-blocks"
+import {
+  SchedulingActionsMenu,
+  SchedulingToolbar,
+} from "@/components/scheduling-toolbar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -89,7 +100,6 @@ import type { ShiftContext as SchedulingContext } from "@/lib/shift-templates"
 import { useConfigurationDraft } from "@/lib/use-configuration-draft"
 import { cn } from "@/lib/utils"
 import { AttendancePolicy } from "./-attendance-policy"
-import { NotificationInbox } from "./-notification-inbox"
 import { ShiftChanges } from "./-shift-changes"
 import { ShiftTemplatesExperience } from "./-shift-templates"
 import { WeeklyPlanner } from "./-weekly-planner"
@@ -1138,9 +1148,6 @@ export function SchedulingPage({
             {context.user.name} · {context.tenant.name}
           </p>
         </header>
-        <NotificationInbox
-          key={`inbox:${context.tenant.id}:${context.user.id}`}
-        />
         {error ? (
           <Alert variant="destructive">
             <AlertTitle>Jadwal belum dapat dimuat</AlertTitle>
@@ -1244,11 +1251,6 @@ export function SchedulingPage({
           >
             {activeTab !== "kebijakan" ? (
               <>
-                {!configuration ? (
-                  <NotificationInbox
-                    key={`inbox:${context.tenant.id}:${context.user.id}`}
-                  />
-                ) : null}
                 <PageHeading
                   minimal={Boolean(configuration)}
                   title={
@@ -1285,264 +1287,300 @@ export function SchedulingPage({
                       : "flex min-w-0 flex-col gap-3"
                   }
                 >
-                  <FieldGroup
-                    className={cn(
-                      "grid min-w-0 gap-3",
-                      configuration === "kalender"
-                        ? "grid-cols-1 sm:grid-cols-3"
-                        : "md:grid-cols-2"
-                    )}
-                  >
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-start">
-                          Tanggal awal (lokal)
-                        </FieldLabel>
-                        <Input
-                          id="calendar-start"
-                          type="date"
-                          value={weekStart}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            if (value)
-                              calendarDraft.attempt(() => changeWeek(value))
-                          }}
-                        />
-                      </Field>
-                    ) : activeTab === "jadwal" || activeTab === "kalender" ? (
-                      <div className="[&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]]:max-w-full">
-                        <WorkWeekControl
-                          weekStart={weekStart}
-                          onChange={(value) =>
-                            calendarDraft.attempt(() => changeWeek(value))
-                          }
-                          disabled={busy || loading || plannerBusy}
-                        />
-                      </div>
-                    ) : null}
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-outlet">
-                          Outlet
-                        </FieldLabel>
-                        <NativeSelect
-                          id="calendar-outlet"
-                          value={outletId}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            calendarDraft.attempt(() => setOutletId(value))
-                          }}
-                        >
-                          <NativeSelectOption value="">
-                            Pilih Outlet
-                          </NativeSelectOption>
-                          {managerOutlets.map((outlet) => (
-                            <NativeSelectOption
-                              key={outlet.id}
-                              value={outlet.id}
-                            >
-                              {outlet.name}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-                    ) : (
-                      <LabeledControl
-                        label="Outlet"
-                        control={
-                          <NativeSelect
-                            id="outlet-filter"
-                            disabled={plannerBusy}
-                            value={outletId}
-                            onChange={(event) => {
-                              const value = event.target.value
-                              calendarDraft.attempt(() => setOutletId(value))
-                            }}
-                          >
-                            <NativeSelectOption value="">
-                              Pilih Outlet
-                            </NativeSelectOption>
-                            {managerOutlets.map((outlet) => (
-                              <NativeSelectOption
-                                key={outlet.id}
-                                value={outlet.id}
-                              >
-                                {outlet.name}
-                              </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                        }
-                      />
-                    )}
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-days">
-                          Rentang (1–14 hari)
-                        </FieldLabel>
-                        <Input
-                          id="calendar-days"
-                          type="number"
-                          min={1}
-                          max={14}
-                          value={configSearch.days}
-                          onChange={(event) => {
-                            const days = Number(event.target.value)
-                            if (days >= 1 && days <= 14)
-                              calendarDraft.attempt(
-                                () =>
-                                  void navigate({
-                                    to: "/settings/outlet-calendar",
-                                    search: { ...configSearch, days },
-                                  })
-                              )
-                          }}
-                        />
-                      </Field>
-                    ) : null}
-                  </FieldGroup>
-                  {!configuration ? (
-                    <details className="min-w-0">
-                      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
-                        Filter unit bisnis
-                      </summary>
-                      <div className="max-w-sm pt-2">
-                        <LabeledControl
-                          label="Unit bisnis"
-                          control={
-                            <NativeSelect
-                              id="business-unit-filter"
-                              disabled={plannerBusy}
-                              value={businessUnitId}
+                  {!configuration && activeTab === "jadwal" ? (
+                    <SchedulingToolbar
+                      weekStart={weekStart}
+                      outletId={outletId}
+                      outlets={managerOutlets}
+                      units={context.business_units}
+                      businessUnitId={businessUnitId}
+                      disabled={busy || loading || plannerBusy}
+                      showTemplate={isOwner}
+                      onWeekChange={(value) =>
+                        calendarDraft.attempt(() => changeWeek(value))
+                      }
+                      onOutletChange={(value) =>
+                        calendarDraft.attempt(() => setOutletId(value))
+                      }
+                      onBusinessUnitChange={(value) =>
+                        calendarDraft.attempt(() => {
+                          const outlet = context.outlets.find(
+                            (item) =>
+                              !value || String(item.business_unit_id) === value
+                          )
+                          setBusinessUnitId(value)
+                          setOutletId(outlet ? String(outlet.id) : "")
+                        })
+                      }
+                    />
+                  ) : (
+                    <>
+                      <FieldGroup
+                        className={cn(
+                          "grid min-w-0 gap-3",
+                          configuration === "kalender"
+                            ? "grid-cols-1 sm:grid-cols-3"
+                            : "md:grid-cols-2"
+                        )}
+                      >
+                        {configuration === "kalender" ? (
+                          <Field>
+                            <FieldLabel htmlFor="calendar-start">
+                              Tanggal awal (lokal)
+                            </FieldLabel>
+                            <Input
+                              id="calendar-start"
+                              type="date"
+                              value={weekStart}
                               onChange={(event) => {
                                 const value = event.target.value
-                                calendarDraft.attempt(() => {
-                                  const outlet = context.outlets.find(
-                                    (item) =>
-                                      !value ||
-                                      String(item.business_unit_id) === value
-                                  )
-                                  setBusinessUnitId(value)
-                                  setOutletId(outlet ? String(outlet.id) : "")
-                                })
+                                if (value)
+                                  calendarDraft.attempt(() => changeWeek(value))
+                              }}
+                            />
+                          </Field>
+                        ) : activeTab === "jadwal" ||
+                          activeTab === "kalender" ? (
+                          <div className="[&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]]:max-w-full">
+                            <WorkWeekControl
+                              weekStart={weekStart}
+                              onChange={(value) =>
+                                calendarDraft.attempt(() => changeWeek(value))
+                              }
+                              disabled={busy || loading || plannerBusy}
+                            />
+                          </div>
+                        ) : null}
+                        {configuration === "kalender" ? (
+                          <Field>
+                            <FieldLabel htmlFor="calendar-outlet">
+                              Outlet
+                            </FieldLabel>
+                            <NativeSelect
+                              id="calendar-outlet"
+                              value={outletId}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                calendarDraft.attempt(() => setOutletId(value))
                               }}
                             >
                               <NativeSelectOption value="">
-                                Semua unit bisnis
+                                Pilih Outlet
                               </NativeSelectOption>
-                              {context.business_units.map((unit) => (
+                              {managerOutlets.map((outlet) => (
                                 <NativeSelectOption
-                                  key={unit.id}
-                                  value={unit.id}
+                                  key={outlet.id}
+                                  value={outlet.id}
                                 >
-                                  {unit.name}
+                                  {outlet.name}
                                 </NativeSelectOption>
                               ))}
                             </NativeSelect>
-                          }
-                        />
-                      </div>
-                    </details>
-                  ) : null}
-                  {!configuration && canManage ? (
-                    <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
-                      <nav
-                        aria-label="Pengaturan jadwal"
-                        className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3"
-                      >
-                        {isOwner ? (
-                          <Button
-                            className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                            render={
-                              <Link
-                                to="/settings/shift-templates"
-                                search={{
-                                  templateId: undefined,
-                                  versionId: undefined,
-                                  q: undefined,
-                                  from: undefined,
+                          </Field>
+                        ) : (
+                          <LabeledControl
+                            label="Outlet"
+                            control={
+                              <NativeSelect
+                                id="outlet-filter"
+                                disabled={plannerBusy}
+                                value={outletId}
+                                onChange={(event) => {
+                                  const value = event.target.value
+                                  calendarDraft.attempt(() =>
+                                    setOutletId(value)
+                                  )
                                 }}
-                              />
+                              >
+                                <NativeSelectOption value="">
+                                  Pilih Outlet
+                                </NativeSelectOption>
+                                {managerOutlets.map((outlet) => (
+                                  <NativeSelectOption
+                                    key={outlet.id}
+                                    value={outlet.id}
+                                  >
+                                    {outlet.name}
+                                  </NativeSelectOption>
+                                ))}
+                              </NativeSelect>
                             }
-                            variant="outline"
-                          >
-                            Template shift
-                          </Button>
+                          />
+                        )}
+                        {configuration === "kalender" ? (
+                          <Field>
+                            <FieldLabel htmlFor="calendar-days">
+                              Rentang (1–14 hari)
+                            </FieldLabel>
+                            <Input
+                              id="calendar-days"
+                              type="number"
+                              min={1}
+                              max={14}
+                              value={configSearch.days}
+                              onChange={(event) => {
+                                const days = Number(event.target.value)
+                                if (days >= 1 && days <= 14)
+                                  calendarDraft.attempt(
+                                    () =>
+                                      void navigate({
+                                        to: "/settings/outlet-calendar",
+                                        search: { ...configSearch, days },
+                                      })
+                                  )
+                              }}
+                            />
+                          </Field>
                         ) : null}
-                        <Button
-                          className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                          render={
-                            <Link
-                              to="/settings/attendance-policy"
-                              search={{
-                                outletId: Number(outletId) || undefined,
-                                deviceId: undefined,
-                                scope: "outlet",
-                                date: operationalSearch.week,
-                                days: 7,
-                                from: undefined,
-                              }}
+                      </FieldGroup>
+                      {!configuration ? (
+                        <details className="min-w-0">
+                          <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
+                            Filter unit bisnis
+                          </summary>
+                          <div className="max-w-sm pt-2">
+                            <LabeledControl
+                              label="Unit bisnis"
+                              control={
+                                <NativeSelect
+                                  id="business-unit-filter"
+                                  disabled={plannerBusy}
+                                  value={businessUnitId}
+                                  onChange={(event) => {
+                                    const value = event.target.value
+                                    calendarDraft.attempt(() => {
+                                      const outlet = context.outlets.find(
+                                        (item) =>
+                                          !value ||
+                                          String(item.business_unit_id) ===
+                                            value
+                                      )
+                                      setBusinessUnitId(value)
+                                      setOutletId(
+                                        outlet ? String(outlet.id) : ""
+                                      )
+                                    })
+                                  }}
+                                >
+                                  <NativeSelectOption value="">
+                                    Semua unit bisnis
+                                  </NativeSelectOption>
+                                  {context.business_units.map((unit) => (
+                                    <NativeSelectOption
+                                      key={unit.id}
+                                      value={unit.id}
+                                    >
+                                      {unit.name}
+                                    </NativeSelectOption>
+                                  ))}
+                                </NativeSelect>
+                              }
                             />
-                          }
-                          variant="outline"
-                        >
-                          Kebijakan presensi
-                        </Button>
-                        <Button
-                          className="min-h-11 min-w-0 max-w-full !whitespace-normal"
-                          render={
-                            <Link
-                              to="/settings/outlet-calendar"
-                              search={{
-                                outletId: Number(outletId) || undefined,
-                                deviceId: undefined,
-                                scope: "outlet",
-                                date: operationalSearch.week,
-                                days: 7,
-                                from: undefined,
-                              }}
-                            />
-                          }
-                          variant="outline"
-                        >
-                          Kalender Outlet
-                        </Button>
-                      </nav>
-                    </div>
-                  ) : null}
+                          </div>
+                        </details>
+                      ) : null}
+                      {!configuration && canManage ? (
+                        <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+                          <nav
+                            aria-label="Pengaturan jadwal"
+                            className="flex min-w-0 flex-wrap gap-2"
+                          >
+                            {isOwner ? (
+                              <Button
+                                className="size-11"
+                                size="icon"
+                                aria-label="Template shift"
+                                title="Template shift"
+                                render={
+                                  <Link
+                                    to="/settings/shift-templates"
+                                    search={{
+                                      templateId: undefined,
+                                      versionId: undefined,
+                                      q: undefined,
+                                      from: undefined,
+                                    }}
+                                  />
+                                }
+                                variant="outline"
+                              >
+                                <Timer aria-hidden="true" />
+                              </Button>
+                            ) : null}
+                            <Button
+                              className="size-11"
+                              size="icon"
+                              aria-label="Kebijakan presensi"
+                              title="Kebijakan presensi"
+                              render={
+                                <Link
+                                  to="/settings/attendance-policy"
+                                  search={{
+                                    outletId: Number(outletId) || undefined,
+                                    deviceId: undefined,
+                                    scope: "outlet",
+                                    date: operationalSearch.week,
+                                    days: 7,
+                                    from: undefined,
+                                  }}
+                                />
+                              }
+                              variant="outline"
+                            >
+                              <ClipboardCheck aria-hidden="true" />
+                            </Button>
+                            <Button
+                              className="size-11"
+                              size="icon"
+                              aria-label="Kalender Outlet"
+                              title="Kalender Outlet"
+                              render={
+                                <Link
+                                  to="/settings/outlet-calendar"
+                                  search={{
+                                    outletId: Number(outletId) || undefined,
+                                    deviceId: undefined,
+                                    scope: "outlet",
+                                    date: operationalSearch.week,
+                                    days: 7,
+                                    from: undefined,
+                                  }}
+                                />
+                              }
+                              variant="outline"
+                            >
+                              <CalendarRange aria-hidden="true" />
+                            </Button>
+                          </nav>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </section>
               </>
             ) : null}
             {canManage ? (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  className="min-h-11"
-                  disabled={plannerBusy}
-                  onClick={() => {
-                    scheduleTrigger.current =
-                      document.activeElement instanceof HTMLElement
-                        ? document.activeElement
-                        : null
-                    setScheduleEditor("rule")
-                  }}
-                  variant="outline"
-                >
-                  Kelola penugasan
-                </Button>
-                <Button
-                  className="min-h-11"
-                  disabled={plannerBusy}
-                  onClick={() => {
-                    scheduleTrigger.current =
-                      document.activeElement instanceof HTMLElement
-                        ? document.activeElement
-                        : null
-                    setScheduleEditor("exception")
-                  }}
-                  variant="outline"
-                >
-                  Lihat pengecualian
-                </Button>
-              </div>
+              <SchedulingActionsMenu
+                disabled={plannerBusy}
+                isOwner={isOwner}
+                onManageAssignments={() => {
+                  scheduleTrigger.current =
+                    document.activeElement instanceof HTMLElement
+                      ? document.activeElement
+                      : null
+                  setScheduleEditor("rule")
+                }}
+                onViewExceptions={() => {
+                  scheduleTrigger.current =
+                    document.activeElement instanceof HTMLElement
+                      ? document.activeElement
+                      : null
+                  setScheduleEditor("exception")
+                }}
+                onAddShift={() =>
+                  window.dispatchEvent(new Event("hadirinaja:add-shift"))
+                }
+              />
             ) : null}
             {canManage ? (
               <Tabs

@@ -81,18 +81,21 @@ function OutletShiftPatternEditor({
   const daysInput = useRef<HTMLDivElement | null>(null)
   const path = `/management/scheduling/outlets/${outletId}/shift-pattern`
 
-  function openEditor(shift: OutletShiftPattern | null, element: HTMLElement) {
-    opener.current = element
-    setEditing(shift)
-    setName(shift?.name ?? "")
-    setStart(shift?.start ?? "")
-    setEnd(shift?.end ?? "")
-    setTarget(shift?.target == null ? "" : String(shift.target))
-    setWeekdays(shift?.weekdays ?? [])
-    setErrors({})
-    setConfirmDelete(false)
-    setOpen(true)
-  }
+  const openEditor = useCallback(
+    (shift: OutletShiftPattern | null, element: HTMLElement) => {
+      opener.current = element
+      setEditing(shift)
+      setName(shift?.name ?? "")
+      setStart(shift?.start ?? "")
+      setEnd(shift?.end ?? "")
+      setTarget(shift?.target == null ? "" : String(shift.target))
+      setWeekdays(shift?.weekdays ?? [])
+      setErrors({})
+      setConfirmDelete(false)
+      setOpen(true)
+    },
+    []
+  )
 
   function closeEditor() {
     setOpen(false)
@@ -162,6 +165,18 @@ function OutletShiftPatternEditor({
         {errors[field]}
       </p>
     ) : null
+
+  useEffect(() => {
+    const addShift = () =>
+      openEditor(
+        null,
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : document.body
+      )
+    window.addEventListener("hadirinaja:add-shift", addShift)
+    return () => window.removeEventListener("hadirinaja:add-shift", addShift)
+  }, [openEditor])
 
   return (
     <section

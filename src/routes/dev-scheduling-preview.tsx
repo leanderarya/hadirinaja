@@ -1,5 +1,9 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { type ComponentType, useEffect, useRef, useState } from "react"
+import {
+  SchedulingActionsMenu,
+  SchedulingToolbar,
+} from "@/components/scheduling-toolbar"
 import { Button } from "@/components/ui/button"
 import {
   installOfflineBackofficeApi,
@@ -16,6 +20,9 @@ const MODES: Array<{ value: OfflinePreviewMode; label: string }> = [
 
 function SchedulingPreview() {
   const [mode, setMode] = useState<OfflinePreviewMode>("filled")
+  const [weekStart, setWeekStart] = useState("2026-11-23")
+  const [outletId, setOutletId] = useState("901")
+  const [selectedAction, setSelectedAction] = useState("")
   const modeRef = useRef(mode)
   modeRef.current = mode
   const [release] = useState(() =>
@@ -37,11 +44,29 @@ function SchedulingPreview() {
       <header>
         <h1 className="text-title">Jadwal · Outlet Contoh</h1>
       </header>
+      <SchedulingToolbar
+        weekStart={weekStart}
+        outletId={outletId}
+        outlets={[{ id: 901, name: "Outlet Contoh" }]}
+        onWeekChange={setWeekStart}
+        onOutletChange={setOutletId}
+      />
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p aria-live="polite" className="text-caption">
+          {selectedAction}
+        </p>
+        <SchedulingActionsMenu
+          isOwner
+          onManageAssignments={() => setSelectedAction("Kelola penugasan")}
+          onViewExceptions={() => setSelectedAction("Lihat pengecualian")}
+          onAddShift={() => setSelectedAction("Tambah shift")}
+        />
+      </div>
       <Planner
-        key={mode}
-        outletId={901}
+        key={`${mode}:${outletId}:${weekStart}`}
+        outletId={Number(outletId)}
         outletName="Outlet Contoh"
-        weekStart="2026-11-23"
+        weekStart={weekStart}
         templates={[]}
         isOwner
         onBusyChange={() => {}}

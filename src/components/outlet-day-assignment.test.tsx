@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -96,7 +97,7 @@ describe("OutletDayAssignment", () => {
   })
   afterEach(cleanup)
 
-  it("filters shifts by weekday and shows target deficit only when a target exists", async () => {
+  async function renderAssignment() {
     render(
       <OutletDayAssignment
         outletId={1}
@@ -105,35 +106,49 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findAllByText(/Pagi · 08:00/)
-    expect(screen.getAllByText(/Tengah · 11:00/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/Sore · 16:00/).length).toBeGreaterThan(0)
+    const rows = await screen.findAllByRole("region", { name: /^Jadwal / })
+    return rows
+  }
+
+  async function openMonday(rows: HTMLElement[]) {
+    const trigger = within(rows[0]).getByRole("button", { name: "Ubah hari" })
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole("dialog")
+    return { dialog, trigger }
+  }
+
+  it("shows seven compact weekday rows, keeps deficits explicit, and edits employees in a dialog", async () => {
+    const rows = await renderAssignment()
+    expect(rows).toHaveLength(7)
+    expect(within(rows[0]).getByText(/Pagi/)).toBeTruthy()
+    expect(within(rows[0]).getByText(/0 dari 2, kurang 2/)).toBeTruthy()
+    expect(within(rows[0]).queryByRole("checkbox")).toBeNull()
+    const { dialog } = await openMonday(rows)
     expect(
-      screen.getAllByText("0 dari 2 orang dijadwalkan · kurang 2 orang").length
-    ).toBeGreaterThan(0)
-    fireEvent.click(screen.getAllByRole("checkbox", { name: "Ayu, Pagi" })[0])
-    expect(
-      screen.getAllByText("1 dari 2 orang dijadwalkan · kurang 1 orang").length
+      within(dialog).getByText(/Pagi · 08:00–16:00 · Target 2/)
     ).toBeTruthy()
     expect(
-      screen.getByRole("region", { name: /Jadwal Sen, 23 Nov/ })
+      within(dialog).getByText("0 orang dijadwalkan · kurang 2 orang")
     ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Ayu, Pagi" }))
     expect(
-      screen.getByRole("region", { name: /Jadwal Min, 29 Nov/ })
+      within(dialog).getByText("1 orang dijadwalkan · kurang 1 orang")
     ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terapkan" }))
+    expect(within(rows[0]).getByText(/1 dari 2, kurang 1/)).toBeTruthy()
+  })
+
+  it("closes the day dialog with Escape and restores focus to its trigger", async () => {
+    const rows = await renderAssignment()
+    const { dialog, trigger } = await openMonday(rows)
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 
   it("omits staffing when the week has no configuration and sends idempotency keys", async () => {
-    render(
-      <OutletDayAssignment
-        outletId={1}
-        week={initialWeek as never}
-        shifts={pattern.shifts}
-        weekStart="2026-11-23"
-      />
-    )
-    await screen.findAllByText(/Pagi · 08:00/)
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await renderAssignment()
+    fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])
     await waitFor(() =>
       expect(
         apiRequest.mock.calls.some(([, options]) => options?.method === "POST")
@@ -148,17 +163,11 @@ describe("OutletDayAssignment", () => {
   })
 
   it("saves the full week, then publishes using the saved version and deficit checksum", async () => {
-    render(
-      <OutletDayAssignment
-        outletId={1}
-        week={initialWeek as never}
-        shifts={pattern.shifts}
-        weekStart="2026-11-23"
-      />
-    )
-    await screen.findAllByText(/Pagi · 08:00/)
-    fireEvent.click(screen.getAllByRole("checkbox", { name: "Ayu, Pagi" })[0])
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    const rows = await renderAssignment()
+    const { dialog } = await openMonday(rows)
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Ayu, Pagi" }))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terapkan" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])
     await waitFor(() =>
       expect(
         apiRequest.mock.calls.some(([, options]) => options?.method === "POST")
@@ -209,16 +218,8 @@ describe("OutletDayAssignment", () => {
         )
       }
     )
-    render(
-      <OutletDayAssignment
-        outletId={1}
-        week={initialWeek as never}
-        shifts={pattern.shifts}
-        weekStart="2026-11-23"
-      />
-    )
-    await screen.findAllByText(/Pagi · 08:00/)
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await renderAssignment()
+    fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])
     await waitFor(() =>
       expect(
         apiRequest.mock.calls.some(([, options]) => options?.method === "POST")
@@ -243,16 +244,10 @@ describe("OutletDayAssignment", () => {
         return Promise.resolve(initialWeek)
       }
     )
-    render(
-      <OutletDayAssignment
-        outletId={1}
-        week={initialWeek as never}
-        shifts={pattern.shifts}
-        weekStart="2026-11-23"
-      />
-    )
-    await screen.findAllByText(/Pagi · 08:00/)
-    const saveButton = screen.getByRole("button", { name: "Simpan jadwal" })
+    await renderAssignment()
+    const saveButton = screen.getAllByRole("button", {
+      name: "Simpan jadwal",
+    })[0]
     fireEvent.click(saveButton)
     await waitFor(() => expect(toastError).toHaveBeenCalled())
     toastError.mock.calls[0][1].action.onClick()
@@ -284,18 +279,10 @@ describe("OutletDayAssignment", () => {
         return Promise.resolve(initialWeek)
       }
     )
-    render(
-      <OutletDayAssignment
-        outletId={1}
-        week={initialWeek as never}
-        shifts={pattern.shifts}
-        weekStart="2026-11-23"
-      />
-    )
-    await screen.findAllByText(/Pagi · 08:00/)
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await renderAssignment()
+    fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])
     await waitFor(() => expect(toastError).toHaveBeenCalled())
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])
     await waitFor(() => expect(draftAttempts).toBe(2))
     const draftKeys = apiRequest.mock.calls
       .filter(([, options]) => options?.method === "PUT")
