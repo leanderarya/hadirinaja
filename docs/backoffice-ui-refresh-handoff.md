@@ -34,28 +34,43 @@ roles or live API behavior.
 
 ## Local environment
 
-The frontend expects the API on the port from `VITE_DEV_API_PROXY_TARGET`
-(currently `http://127.0.0.1:8010`, matching `backend/.env` `APP_URL`).
+The approved disposable environment is the source of truth for authenticated
+review. Its runtime lives outside git:
 
 ```sh
-# API (must run for any authenticated management screen)
-cd ~/Development/hadirinaja-wt/backoffice-p0/backend
-php83 artisan serve --host=127.0.0.1 --port=8010
-
-# Frontend preview
-cd ~/Development/hadirinaja-wt/backoffice-p0
-PATH="/opt/homebrew/opt/node@24/bin:$PATH" bun run dev
+# start or stop everything: MySQL 3310, API 8010, Vite 3010, loopback only
+~/Development/hadirinaja-runtime/p0-planner-uat/start-p0-planner-uat.sh
+~/Development/hadirinaja-runtime/p0-planner-uat/stop-p0-planner-uat.sh
 ```
+
+- MySQL root moved to `p0-planner-uat/mysql-root` so a machine restart cannot
+  wipe it again. `state.json` and both scripts follow that root; their guards
+  still refuse any unexpected root, datadir, socket, port, schema or user.
+- The old `/tmp/hadirinaja-p0-uat.*` root is gone. Never change `DB_PORT` away
+  from 3310: the other MySQL instances belong to different environments.
+- Fixtures come from the guarded command
+  `backend/app/Console/Commands/ProvisionP0PlannerUat.php`
+  (`--confirm-write`, dry-run by default). It refuses anything but `local`,
+  `127.0.0.1`, port 3310, schema `hadirinaja_p0_uat`, user `hadirinaja_p0_app`,
+  and refuses when a tenant already exists. It never prints the Owner password.
+- Owner login: `owner@p0-planner-uat.example.test`, password in
+  `p0-planner-uat/owner-password`. Login field is `identifier`, and the browser
+  origin must be `http://127.0.0.1:3010` for the session middleware to engage.
+- The current fixture has no attendance, so the reports overview honestly shows
+  zero attendance, 0% rate and "Belum ada hasil kehadiran: 18". That is the
+  fixture, not a defect.
 
 When the API is down, every `/api/v1` call fails, the session cannot load, the
 sidebar is not rendered and `/reports` shows "Laporan belum tersedia". That is
-the environment, not a layout regression. The offline preview above is
-unaffected by that.
+the environment, not a layout regression. The offline preview is unaffected.
 
-As of the last pause, `http://127.0.0.1:8010/api/v1/health` answered 503 with
-`{"status":"unhealthy","checks":{"database":"unavailable"}}` even though
-`mysqld` was listening on 3306. Real pages need that resolved; the database was
-left untouched.
+Open gap: the two guard feature tests
+(`backend/tests/Feature/P0PlannerUatProvisioningTest.php`) cannot run yet. They
+require an isolated disposable runner database
+(`HADIRINAJA_TEST_DISPOSABLE_*` plus a `p2d_runner_<12 hex>` user), which does
+not exist here, and the DB isolation guard must not be bypassed. The unit test
+`backend/tests/Unit/ProvisionP0PlannerUatTest.php` passed 4/4 and covers the
+refusal rules directly.
 
 ## Open for the next session
 
