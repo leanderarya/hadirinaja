@@ -15,6 +15,23 @@ Nothing is pushed, merged or deployed.
 - Report reads overlap filter options and the report GET after the unchanged
   authorization check - see [backoffice-performance.md](backoffice-performance.md).
 
+## Offline review preview
+
+`/dev-backoffice-preview` (DEV only, `notFound()` in production) renders the real
+reports overview component against sample data, so the shell, sidebar, metric
+cards, chart and page states can be reviewed without an API or a session.
+
+- `src/lib/offline-backoffice-api.ts` stubs `fetch` for `/api/v1` only and
+  returns clearly labelled sample payloads; any other URL falls through to the
+  real fetch.
+- The strip in the bottom corner switches states: Terisi, Kosong, Memuat, Gagal.
+  Each switch remounts the page so it refetches against the new state.
+- Verified in a fresh browser context: the page renders with zero `/api/v1`
+  network requests and zero page errors; all four states switch correctly.
+
+It proves layout, states and interaction. It does not prove real data, real
+roles or live API behavior.
+
 ## Local environment
 
 The frontend expects the API on the port from `VITE_DEV_API_PROXY_TARGET`
@@ -32,7 +49,13 @@ PATH="/opt/homebrew/opt/node@24/bin:$PATH" bun run dev
 
 When the API is down, every `/api/v1` call fails, the session cannot load, the
 sidebar is not rendered and `/reports` shows "Laporan belum tersedia". That is
-the environment, not a layout regression.
+the environment, not a layout regression. The offline preview above is
+unaffected by that.
+
+As of the last pause, `http://127.0.0.1:8010/api/v1/health` answered 503 with
+`{"status":"unhealthy","checks":{"database":"unavailable"}}` even though
+`mysqld` was listening on 3306. Real pages need that resolved; the database was
+left untouched.
 
 ## Open for the next session
 
