@@ -513,7 +513,7 @@ export function ManagementSidebar({
   return (
     <>
       <div
-        className="hidden w-[76px] shrink-0 lg:block xl:w-[240px]"
+        className="hidden w-[100px] shrink-0 lg:block xl:w-[240px]"
         aria-hidden="true"
       />
       <aside
@@ -528,7 +528,7 @@ export function ManagementSidebar({
         data-r2c-rail
         data-pen-origin="u2s8MD"
         aria-label="Navigasi manajemen ringkas"
-        className="fixed inset-y-0 start-0 z-40 hidden w-[76px] flex-col items-center gap-1 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
+        className="fixed inset-y-0 start-0 z-40 hidden w-[100px] flex-col items-center gap-1 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
       >
         <LogoIcon className="mb-3 size-[26px] shrink-0 rounded-[7px]" />
         {getManagementNavigation(context.roles).map((item) => {
@@ -590,7 +590,7 @@ export function ManagementSidebar({
             className="fixed inset-y-0 start-0 z-50 flex w-full max-w-[320px] flex-col overflow-hidden border-e border-border bg-surface text-foreground shadow-[var(--shadow-overlay)] outline-none"
           >
             <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
-              <Dialog.Title className="flex-1 text-heading">
+              <Dialog.Title className="flex-1 text-lead">
                 Menu lengkap
               </Dialog.Title>
               <Dialog.Close render={<Button size="sm" variant="outline" />}>
