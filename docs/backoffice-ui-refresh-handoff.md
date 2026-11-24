@@ -95,14 +95,19 @@ refusal rules directly.
 
 ## Verification snapshot
 
-At `e6b9957`: Node 24 `bun run typecheck`, `bun run build`, Biome on the changed
+At `e1bcea8`: Node 24 `bun run typecheck`, `bun run build`, Biome on the changed
 files, and the focused Vitest suites all pass.
 
 The whole frontend suite passes **serially**: `vitest run --no-file-parallelism`
-reports 58 files and 382 tests passed. Run with default file parallelism on this
+reports 59 files and 384 tests passed. Run with default file parallelism on this
 machine it times out a handful of tests across unrelated files. Those are load
 timeouts, not regressions, so use the serial run as the trustworthy gate and
 re-check a timed-out file focused before calling it a break.
+
+Scheduling dialogs: pass the trigger element explicitly through the action event
+(`detail.opener`) and restore focus from it after close. Capturing
+`document.activeElement` at event time, or relying on the dialog's own
+`finalFocus`, did not restore focus on the Escape path.
 
 These are DOM and build results plus browser measurements made during review;
 they are not a substitute for the Owner looking at the screen.
