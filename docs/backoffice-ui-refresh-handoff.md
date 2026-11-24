@@ -93,9 +93,16 @@ refusal rules directly.
    refresh. Scheduling, approvals, access, settings and the remaining reports
    still hold the first-pass surface treatment.
 
-## Verification snapshot at `54f2ab0`
+## Verification snapshot
 
-Node 24: `bun run typecheck`, `bun run build` and the focused Vitest suites
-(report routes, chart, r2c components, scheduling context) passed. Biome is
-clean on the changed files. These are DOM and build results; they are not
-visual or keyboard evidence.
+At `f461b2c`: Node 24 `bun run typecheck`, `bun run build`, Biome on the changed
+files, and the focused Vitest suites all pass.
+
+The whole frontend suite passes **serially**: `vitest run --no-file-parallelism`
+reports 58 files and 380 tests passed. Run with default file parallelism on this
+machine it times out 8 tests across 5 files, four of which this work never
+touched. Those are load timeouts, not regressions, so use the serial run as the
+trustworthy gate and re-check a timed-out file focused before calling it a break.
+
+These are DOM and build results plus browser measurements made during review;
+they are not a substitute for the Owner looking at the screen.
