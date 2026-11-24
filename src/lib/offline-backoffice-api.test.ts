@@ -119,4 +119,56 @@ describe("offline backoffice API", () => {
     release()
     expect(globalThis.fetch).toBe(realFetch)
   })
+
+  it("serves the approvals queue read-only in every mode", async () => {
+    let mode: OfflinePreviewMode = "filled"
+    installOfflineBackofficeApi(() => mode)
+
+    const queue = (await (
+      await fetch("/api/v1/management/approvals?status=pending")
+    ).json()) as { pending_count: number; requests: Array<{ type: string }> }
+    expect(queue.pending_count).toBe(4)
+    expect(queue.requests.map((item) => item.type)).toEqual([
+      "attendance_correction",
+      "leave",
+      "overtime",
+      "attendance_review",
+    ])
+
+    mode = "empty"
+    const empty = (await (
+      await fetch("/api/v1/management/approvals")
+    ).json()) as { requests: unknown[] }
+    expect(empty.requests).toEqual([])
+
+    mode = "failed"
+    expect((await fetch("/api/v1/management/approvals")).status).toBe(500)
+    expect(realCalls).toEqual([])
+  })
+
+  it("never sends a write to the network, including review discovery", async () => {
+    install()
+
+    const csrf = await fetch("http://127.0.0.1:3010/sanctum/csrf-cookie")
+    expect(csrf.status).toBe(204)
+
+    const discover = await fetch(
+      "/api/v1/management/attendance/reviews/discover",
+      { method: "POST", body: "{}" }
+    )
+    expect(discover.status).toBe(200)
+    expect(await discover.json()).toEqual({ discovered: 0 })
+
+    for (const [path, method] of [
+      ["/api/v1/management/approvals/9001/decision", "POST"],
+      ["/api/v1/management/attendance/finalizations", "POST"],
+      ["/api/v1/management/approvals/9001/reversal", "POST"],
+      ["/api/v1/management/correction-evidence/retention", "PUT"],
+    ] as const) {
+      const response = await fetch(path, { method })
+      expect(response.status).toBe(403)
+    }
+
+    expect(realCalls).toEqual([])
+  })
 })

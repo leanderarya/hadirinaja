@@ -1,11 +1,13 @@
 /**
  * Offline API fixture for the backoffice review preview.
  *
- * Serves the three GET endpoints the reports overview asks for, straight from
- * clearly-labelled sample data. It exists so the management UI can be reviewed
- * without a running API or an authenticated session. It never writes, and it
- * only answers requests under `/api/v1`; everything else falls through to the
- * real fetch.
+ * Serves the GET endpoints the reports overview, the planner and the approvals
+ * queue ask for, straight from clearly-labelled sample data. It exists so the
+ * management UI can be reviewed without a running API or an authenticated
+ * session. Nothing under `/api/v1` or `/sanctum` ever reaches the network:
+ * reads get fixtures, the approvals page's automatic review discovery gets a
+ * local no-op, and every other write is refused locally, so opening a preview
+ * cannot create records. Other URLs (Vite assets) fall through to real fetch.
  */
 
 export type OfflinePreviewMode = "filled" | "empty" | "loading" | "failed"
@@ -198,6 +200,87 @@ export function offlineBackofficePreviewUrl(path: string) {
   return `/api/v1${path}`
 }
 
+/* Approvals fixtures: synthetic people and outlets only. */
+const approvalsOrganization = {
+  tenant: { id: 1, name: "Organisasi contoh" },
+  roles: ["owner"],
+  business_units: [{ id: 1, name: "Unit contoh" }],
+  outlets: [
+    { id: 11, name: "Outlet contoh utara", business_unit_id: 1 },
+    { id: 12, name: "Outlet contoh selatan", business_unit_id: 1 },
+  ],
+  employee_count: 4,
+}
+
+const approvalsEmployees = [
+  { id: 201, name: "Karyawan Contoh A" },
+  { id: 202, name: "Karyawan Contoh B" },
+  { id: 203, name: "Karyawan Contoh C" },
+  { id: 204, name: "Karyawan Contoh D" },
+]
+
+function approvalItem(
+  id: number,
+  overrides: JsonBody & { type: string; employee: { id: number; name: string } }
+): JsonBody {
+  return {
+    id,
+    status: "pending",
+    reversed: false,
+    outlet: { id: 11, name: "Outlet contoh utara" },
+    requester_user_id: null,
+    work_date: null,
+    starts_on: null,
+    ends_on: null,
+    reason: null,
+    details: {},
+    classification: null,
+    correction: null,
+    can_decide: true,
+    eligibility_reason: null,
+    decision_history: [],
+    ...overrides,
+  }
+}
+
+const sampleApprovals: JsonBody[] = [
+  approvalItem(9001, {
+    type: "attendance_correction",
+    employee: approvalsEmployees[0],
+    work_date: "2026-11-23",
+    reason: "Lupa absen pulang (contoh).",
+    correction: {
+      original_values: { check_out_at: null },
+      proposed_values: { check_out_at: "2026-11-23T10:05:00Z" },
+    },
+  }),
+  approvalItem(9002, {
+    type: "leave",
+    employee: approvalsEmployees[1],
+    starts_on: "2026-11-26",
+    ends_on: "2026-11-27",
+    reason: "Cuti keluarga (contoh).",
+    details: { category: "annual" },
+  }),
+  approvalItem(9003, {
+    type: "overtime",
+    employee: approvalsEmployees[2],
+    work_date: "2026-11-22",
+    reason: "Stok opname (contoh).",
+    details: { minutes: 90 },
+  }),
+  approvalItem(9004, {
+    type: "attendance_review",
+    employee: approvalsEmployees[3],
+    work_date: "2026-11-21",
+    classification: "missing_check_out",
+  }),
+]
+
+const OFFLINE_WRITE_REFUSED = {
+  message: "Pratinjau offline: perubahan tidak dikirim.",
+}
+
 /**
  * Replaces `fetch` with an offline stub until the returned restore runs.
  * `getMode` is read per request, so the caller can switch states without
@@ -226,10 +309,49 @@ export function installOfflineBackofficeApi(
           ? input.toString()
           : input.url
     const path = url.replace(/^https?:\/\/[^/]+/, "").split("?")[0]
+    const method = (
+      init?.method ??
+      (typeof input === "object" && "method" in input ? input.method : "GET")
+    ).toUpperCase()
 
+    // The CSRF handshake precedes every write; answer it locally too.
+    if (path === "/sanctum/csrf-cookie")
+      return Promise.resolve(respond(null, 204))
     if (!path.startsWith("/api/v1/")) return previousFetch(input, init)
 
     const mode = getMode()
+    const failed = () =>
+      Promise.resolve(
+        respond(
+          { message: "Pratinjau offline: permintaan sengaja digagalkan." },
+          500
+        )
+      )
+
+    if (method !== "GET") {
+      // Approvals discovers review cases on load; a local no-op keeps the page
+      // working without creating anything.
+      if (path === "/api/v1/management/attendance/reviews/discover")
+        return Promise.resolve(respond({ discovered: 0 }))
+      return Promise.resolve(respond(OFFLINE_WRITE_REFUSED, 403))
+    }
+
+    if (path === "/api/v1/management/organization")
+      return Promise.resolve(respond(approvalsOrganization))
+    if (path === "/api/v1/management/employees")
+      return Promise.resolve(respond({ employees: approvalsEmployees }))
+    if (path === "/api/v1/management/approvals") {
+      if (mode === "failed") return failed()
+      if (mode === "loading") return new Promise<Response>(() => {})
+      const requests = mode === "empty" ? [] : sampleApprovals
+      return Promise.resolve(
+        respond({ pending_count: requests.length, requests })
+      )
+    }
+    if (path === "/api/v1/management/attendance/effective")
+      return Promise.resolve(respond({ attendance: [] }))
+    if (path === "/api/v1/management/correction-evidence/retention")
+      return Promise.resolve(respond({ days: 30 }))
 
     if (path === "/api/v1/auth/me") return Promise.resolve(respond(session))
     if (path === "/api/v1/management/reports/filters")

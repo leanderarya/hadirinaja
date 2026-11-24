@@ -30,6 +30,7 @@ describe("themeForPath", () => {
     "/workspace",
     "/ui-kit",
     "/dev-backoffice-preview",
+    "/dev-backoffice-approvals",
     "/dev-scheduling-preview",
   ])("uses the Nexus theme on management path %s", (pathname) => {
     expect(themeForPath(pathname)).toBe("nexus")

@@ -15,6 +15,7 @@ const BACKOFFICE_PREFIXES = [
   "/workspace",
   "/ui-kit",
   "/dev-backoffice-preview",
+  "/dev-backoffice-approvals",
   "/dev-backoffice-jadwal",
   "/dev-scheduling-preview",
 ] as const
