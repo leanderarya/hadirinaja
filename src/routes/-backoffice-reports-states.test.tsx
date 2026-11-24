@@ -435,7 +435,7 @@ describe("reports route synthetic states", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("renders a successful empty attendance report distinctly from a failed read and recovers on filter submit", async () => {
+  it("renders a successful empty attendance report distinctly from a failed read and retries from a toast", async () => {
     const fetchMock = installNetworkGuard()
     let attendanceAttempt = 0
     apiRequest.mockImplementation(async (path: string) => {
@@ -460,23 +460,73 @@ describe("reports route synthetic states", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }))
     fireEvent.click(screen.getByRole("button", { name: "Terapkan filter" }))
-    const attendanceError = await screen.findByRole("alert")
-    expect(attendanceError.textContent).toContain(
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(
       "Laporan detail belum dapat dimuat."
     )
+    const retry = vi.mocked(toast.error).mock.calls[0][1]?.action as
+      | { label?: string; onClick?: () => void }
+      | undefined
+    expect(retry?.label).toBe("Coba lagi")
     expect(
       screen.getAllByText(
         "Tidak ada hari kerja karyawan yang cocok dengan filter ini."
       ).length
     ).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }))
-    fireEvent.click(screen.getByRole("button", { name: "Terapkan filter" }))
+    act(() => retry?.onClick?.())
     expect(await screen.findByRole("table")).toBeTruthy()
     expect(
       within(screen.getByRole("table")).getByText("Synthetic Display Row")
         .textContent
     ).toContain("Synthetic Display Row")
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("surfaces audit read failures as a retry toast and preserves the audit screen", async () => {
+    const fetchMock = installNetworkGuard()
+    let attempts = 0
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return session
+      if (path === "/management/reports/filters") return filterOptions
+      if (path.startsWith("/management/reports/audit?")) {
+        attempts += 1
+        if (attempts === 1) throw new Error("Synthetic audit read failure")
+        return {
+          data: [],
+          pagination: {
+            current_page: 1,
+            per_page: 25,
+            total: 0,
+            last_page: 1,
+            has_more: false,
+          },
+          provenance: {
+            timestamp_semantics: "Synthetic fixture only.",
+            historical_coverage: "Synthetic fixture only.",
+          },
+        }
+      }
+      throw new Error(`Unexpected synthetic API request: ${path}`)
+    })
+
+    mount("/reports/audit", AuditPage)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(toast.error).toHaveBeenCalledWith(
+      "Riwayat audit belum dapat dimuat.",
+      expect.objectContaining({
+        action: expect.objectContaining({ label: "Coba lagi" }),
+      })
+    )
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByText("Aktivitas audit")).toBeTruthy()
+
+    const retry = vi.mocked(toast.error).mock.calls[0][1]?.action as
+      | { onClick?: () => void }
+      | undefined
+    act(() => retry?.onClick?.())
+    await waitFor(() => expect(attempts).toBe(2))
     expect(screen.queryByRole("alert")).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
   })
