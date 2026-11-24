@@ -38,7 +38,16 @@ import {
   reportDateValue,
 } from "@/lib/report-date-presets"
 
+function validDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+}
+export function validateAuditSearch(search: Record<string, unknown>): { from?: string; to?: string } {
+  return { from: validDate(search.from) ? search.from : undefined, to: validDate(search.to) ? search.to : undefined }
+}
 export const Route = createFileRoute("/reports/audit")({
+  validateSearch: validateAuditSearch,
   component: AuditTrailPage,
 })
 
@@ -166,12 +175,13 @@ function auditQuery(filters: {
 }
 
 function AuditTrailPage() {
+  const search = Route.useSearch()
   const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<AuditPage | null>(null)
   const [selected, setSelected] = useState<AuditDetail | null>(null)
-  const [from, setFrom] = useState(daysAgo(30))
-  const [to, setTo] = useState(today())
+  const [from, setFrom] = useState(search.from ?? daysAgo(30))
+  const [to, setTo] = useState(search.to ?? today())
   const [source, setSource] = useState("")
   const [businessUnitId, setBusinessUnitId] = useState("")
   const [outletId, setOutletId] = useState("")

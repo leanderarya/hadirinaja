@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import {
   CircleAlert,
   FileText,
@@ -626,7 +626,7 @@ function ReportsPage() {
                   <Button
                     className="min-h-11 self-start"
                     variant="outline"
-                    render={<a href="/approvals" />}
+                    render={<Link to="/approvals" search={{ status: "pending", from, to }} />}
                   >
                     Buka Persetujuan
                   </Button>
@@ -650,7 +650,7 @@ function ReportsPage() {
                   description: data
                     ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
                     : "Data belum tersedia",
-                  href: "/approvals",
+                  link: <Link to="/approvals" search={{ status: "pending", from, to }} />,
                   action: "Buka Persetujuan",
                 },
                 {
@@ -658,14 +658,14 @@ function ReportsPage() {
                   description: data
                     ? `${formatCount(metrics.potential_absence_employee_workdays)} hari kerja karyawan · belum ditetapkan`
                     : "Data belum tersedia",
-                  href: "/reports/attendance",
+                  link: <Link to="/reports/attendance" search={{ from, to, status: "potential_absence" }} />,
                   action: "Lihat Laporan kehadiran",
                 },
                 {
                   title: "Pemeriksaan jadwal",
                   description:
                     "Periksa kelengkapan jadwal sebelum menetapkan ketidakhadiran.",
-                  href: "/scheduling",
+                  link: <a href="/scheduling">Buka Jadwal</a>,
                   action: "Buka Jadwal",
                 },
               ].map((item) => (
@@ -680,7 +680,7 @@ function ReportsPage() {
                   <Button
                     className="min-h-11 self-start"
                     variant="outline"
-                    render={<a href={item.href} />}
+                    render={item.link}
                   >
                     {item.action}
                   </Button>
@@ -703,7 +703,7 @@ function ReportsPage() {
               <Button
                 className="min-h-11 justify-start"
                 variant="outline"
-                render={<a href="/reports/attendance" />}
+                render={<Link to="/reports/attendance" search={{ from, to }} />}
               >
                 <FileText aria-hidden="true" data-icon="inline-start" />
                 Laporan kehadiran
@@ -711,7 +711,7 @@ function ReportsPage() {
               <Button
                 className="min-h-11 justify-start"
                 variant="outline"
-                render={<a href="/reports/audit" />}
+                render={<Link to="/reports/audit" search={{ from, to }} />}
               >
                 <History aria-hidden="true" data-icon="inline-start" />
                 Audit aktivitas

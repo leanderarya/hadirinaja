@@ -50,7 +50,27 @@ import {
   type OrganizationSummary,
 } from "@/lib/api"
 
-export const Route = createFileRoute("/approvals")({ component: ApprovalsPage })
+const approvalStatuses = ["pending", "approved", "rejected", "cancelled"]
+const approvalTypes = ["leave", "overtime", "attendance_correction", "attendance_review"]
+function validDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+}
+export function validateApprovalsSearch(search: Record<string, unknown>): {
+  status?: string
+  type?: string
+  from?: string
+  to?: string
+} {
+  return {
+    status: typeof search.status === "string" && approvalStatuses.includes(search.status) ? search.status : undefined,
+    type: typeof search.type === "string" && approvalTypes.includes(search.type) ? search.type : undefined,
+    from: validDate(search.from) ? search.from : undefined,
+    to: validDate(search.to) ? search.to : undefined,
+  }
+}
+export const Route = createFileRoute("/approvals")({ validateSearch: validateApprovalsSearch, component: ApprovalsPage })
 
 type ApprovalItem = {
   id: number
@@ -151,6 +171,7 @@ function dateAgo(days: number) {
 }
 
 function ApprovalsPage() {
+  const search = Route.useSearch()
   const [organization, setOrganization] = useState<OrganizationData | null>(
     null
   )
@@ -167,12 +188,12 @@ function ApprovalsPage() {
   const [error, setError] = useState("")
   const [actionError, setActionError] = useState("")
   const [notice, setNotice] = useState("")
-  const [statusFilter, setStatusFilter] = useState("pending")
-  const [typeFilter, setTypeFilter] = useState("")
+  const [statusFilter, setStatusFilter] = useState(search.status ?? "pending")
+  const [typeFilter, setTypeFilter] = useState(search.type ?? "")
   const [outletFilter, setOutletFilter] = useState("")
   const [employeeFilter, setEmployeeFilter] = useState("")
-  const [from, setFrom] = useState(dateAgo(13))
-  const [to, setTo] = useState(today())
+  const [from, setFrom] = useState(search.from ?? dateAgo(13))
+  const [to, setTo] = useState(search.to ?? today())
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false)
   const [mobileSelectedOpen, setMobileSelectedOpen] = useState(false)
   const [decisionReason, setDecisionReason] = useState("")

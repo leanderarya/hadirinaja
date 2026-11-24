@@ -37,7 +37,40 @@ import {
   downloadApiFile,
 } from "@/lib/api"
 
+const attendanceOutcomes = [
+  "present", "leave", "sick", "permission", "potential_absence",
+  "confirmed_absence_pending_finalization", "exceptional_attendance",
+  "no_recorded_outcome",
+]
+function validDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+}
+export function validateAttendanceSearch(search: Record<string, unknown>): {
+  from?: string
+  to?: string
+  status?: string
+  business_unit_id?: string
+  outlet_ids?: string[]
+} {
+  return {
+    from: validDate(search.from) ? search.from : undefined,
+    to: validDate(search.to) ? search.to : undefined,
+    status: typeof search.status === "string" && attendanceOutcomes.includes(search.status) ? search.status : undefined,
+    business_unit_id: typeof search.business_unit_id === "string" ? search.business_unit_id : undefined,
+    outlet_ids: Array.isArray(search.outlet_ids) ? search.outlet_ids.filter((id): id is string => typeof id === "string") : undefined,
+  }
+}
+export function attendanceFilterDefaults(
+  search: ReturnType<typeof validateAttendanceSearch>,
+  defaults: { from: string; to: string }
+) {
+  return { from: search.from ?? defaults.from, to: search.to ?? defaults.to, status: search.status ?? "" }
+}
+
 export const Route = createFileRoute("/reports/attendance")({
+  validateSearch: validateAttendanceSearch,
   component: AttendanceReportPage,
 })
 
@@ -278,16 +311,18 @@ function reportQuery(filters: {
 }
 
 function AttendanceReportPage() {
+  const search = Route.useSearch()
   const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<ReportResult | null>(null)
   const [selected, setSelected] = useState<ReportRow | null>(null)
-  const [from, setFrom] = useState(daysAgo(13))
-  const [to, setTo] = useState(today())
-  const [businessUnitId, setBusinessUnitId] = useState("")
-  const [outletId, setOutletId] = useState("")
+  const initialFilters = attendanceFilterDefaults(search, { from: daysAgo(13), to: today() })
+  const [from, setFrom] = useState(initialFilters.from)
+  const [to, setTo] = useState(initialFilters.to)
+  const [businessUnitId, setBusinessUnitId] = useState(search.business_unit_id ?? "")
+  const [outletId, setOutletId] = useState(search.outlet_ids?.[0] ?? "")
   const [employeeId, setEmployeeId] = useState("")
-  const [status, setStatus] = useState("")
+  const [status, setStatus] = useState(initialFilters.status)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const [page, setPage] = useState(1)
