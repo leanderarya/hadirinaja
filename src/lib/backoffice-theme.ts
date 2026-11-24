@@ -1,3 +1,5 @@
+import { useLayoutEffect, useSyncExternalStore } from "react"
+
 /**
  * The Nexus theme (DESIGN.md) applies to management surfaces only. Employee,
  * kiosk, sign-in and public pages keep the default :root tokens.
@@ -40,4 +42,53 @@ export function themeForLocation(
     return undefined
   }
   return themeForPath(pathname)
+}
+
+/*
+ * Some paths are shared: employees open /scheduling inside EmployeeShell. The
+ * employee shell claims the default theme while mounted, and the root route
+ * honours the claim over the path.
+ */
+let defaultThemeClaims = 0
+const claimListeners = new Set<() => void>()
+
+function emitClaimChange() {
+  for (const listener of claimListeners) listener()
+}
+
+export function claimDefaultTheme(): () => void {
+  defaultThemeClaims += 1
+  emitClaimChange()
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    defaultThemeClaims -= 1
+    emitClaimChange()
+  }
+}
+
+export function isDefaultThemeClaimed(): boolean {
+  return defaultThemeClaims > 0
+}
+
+function subscribeToClaims(listener: () => void) {
+  claimListeners.add(listener)
+  return () => {
+    claimListeners.delete(listener)
+  }
+}
+
+export function useDefaultThemeClaimed(): boolean {
+  return useSyncExternalStore(
+    subscribeToClaims,
+    isDefaultThemeClaimed,
+    () => false
+  )
+}
+
+/** Keeps the employee (default) theme while the calling shell is mounted. */
+export function useEmployeeThemeScope() {
+  // Layout effect so the switch happens before paint, without a Nexus flash.
+  useLayoutEffect(() => claimDefaultTheme(), [])
 }

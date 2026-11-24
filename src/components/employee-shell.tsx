@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/popover"
 import { apiRequest } from "@/lib/api"
 import { getAuthRecoveryPath } from "@/lib/auth-navigation"
+import { useEmployeeThemeScope } from "@/lib/backoffice-theme"
 import { cn } from "@/lib/utils"
 
 const destinations = [
@@ -408,6 +409,7 @@ export function EmployeeShell({
   accountName?: string
   outletContext?: EmployeeOutletContext
 }) {
+  useEmployeeThemeScope()
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const { busy, error, logout } = useEmployeeLogout()
 

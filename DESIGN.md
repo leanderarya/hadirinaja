@@ -69,6 +69,9 @@ file disagree, this file wins; change it here first, then in code.
   effect of backoffice work.
 - The theme lives on `<html>`, so dialogs, popovers, menus and toasts rendered
   in portals inherit it.
+- Paths shared with employees are decided by the shell, not the path. Employees
+  open `/scheduling` inside `EmployeeShell`, which claims the default theme
+  while mounted (`useEmployeeThemeScope`), and the root route honours the claim.
 - `/ui-kit?theme=default` previews components with the default (employee)
   theme. The header switch toggles it.
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  claimDefaultTheme,
   isBackofficePath,
+  isDefaultThemeClaimed,
   themeForLocation,
   themeForPath,
 } from "./backoffice-theme"
@@ -48,5 +50,19 @@ describe("themeForPath", () => {
   ])("keeps the default theme on %s", (pathname) => {
     expect(themeForPath(pathname)).toBeUndefined()
     expect(isBackofficePath(pathname)).toBe(false)
+  })
+})
+
+describe("claimDefaultTheme", () => {
+  it("holds the default theme until every claim is released", () => {
+    expect(isDefaultThemeClaimed()).toBe(false)
+    const first = claimDefaultTheme()
+    const second = claimDefaultTheme()
+    expect(isDefaultThemeClaimed()).toBe(true)
+    first()
+    first()
+    expect(isDefaultThemeClaimed()).toBe(true)
+    second()
+    expect(isDefaultThemeClaimed()).toBe(false)
   })
 })

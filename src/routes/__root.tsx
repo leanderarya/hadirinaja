@@ -10,7 +10,10 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { Agentation } from "agentation"
 
 import { Toaster } from "@/components/ui/sonner"
-import { themeForLocation } from "@/lib/backoffice-theme"
+import {
+  themeForLocation,
+  useDefaultThemeClaimed,
+} from "@/lib/backoffice-theme"
 import { documentTitle } from "@/lib/document-title"
 import appCss from "../styles.css?url"
 
@@ -69,13 +72,15 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   // Theme lives on <html> so portalled dialogs, popovers and toasts inherit it.
-  const theme = useRouterState({
+  const employeeShellMounted = useDefaultThemeClaimed()
+  const pathTheme = useRouterState({
     select: (state) =>
       themeForLocation(
         state.location.pathname,
         (state.location.search as { theme?: unknown }).theme
       ),
   })
+  const theme = employeeShellMounted ? undefined : pathTheme
   return (
     <html
       className="light"
