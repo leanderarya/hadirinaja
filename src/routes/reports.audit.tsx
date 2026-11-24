@@ -1,16 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
 
-import {
-  ManagementSidebar,
-  ManagementTopbar,
-} from "@/components/management-sidebar"
+import { ManagementSidebar, ManagementTopbar } from "@/components/management-sidebar"
 import {
   PageHeading,
   ReportSectionNavigation,
   ScopeBanner,
 } from "@/components/r2c/screen-blocks"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -127,9 +124,7 @@ function resourceLabel(value: string | null) {
   return labels[value] ?? value.replaceAll("_", " ")
 }
 
-async function ensureManagementAccess(
-  onSession?: (session: AuthSession) => void
-) {
+async function ensureManagementAccess(onSession?: (session: AuthSession) => void) {
   const session = await apiRequest<AuthSession>("/auth/me")
   if (!session.active_membership) {
     window.location.assign("/select-tenant")
@@ -171,8 +166,7 @@ function auditQuery(filters: {
 }
 
 function AuditTrailPage() {
-  const [navigationSession, setNavigationSession] =
-    useState<AuthSession | null>(null)
+  const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<AuditPage | null>(null)
   const [selected, setSelected] = useState<AuditDetail | null>(null)
@@ -187,6 +181,7 @@ function AuditTrailPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [error, setError] = useState("")
   const initialLoad = useRef(false)
   const mobileDetailTrigger = useRef<HTMLButtonElement | null>(null)
   const mobileDetailBack = useRef<HTMLButtonElement | null>(null)
@@ -208,9 +203,12 @@ function AuditTrailPage() {
   const load = useCallback(
     async (targetPage = 1, loadOptions = false) => {
       setLoading(true)
+      setError("")
       try {
         if (!(await ensureManagementAccess(setNavigationSession))) return
-        const reportRequest = apiRequest<AuditPage>(
+        if (loadOptions || !options)
+          setOptions(await apiRequest<Options>("/management/reports/filters"))
+        const next = await apiRequest<AuditPage>(
           `/management/reports/audit?${auditQuery({
             from,
             to,
@@ -221,27 +219,6 @@ function AuditTrailPage() {
             employeeId,
           })}`
         )
-        let next: AuditPage
-        if (loadOptions || !options) {
-          const [optionsResult, reportResult] = await Promise.allSettled([
-            apiRequest<Options>("/management/reports/filters"),
-            reportRequest,
-          ])
-          if (optionsResult.status === "fulfilled")
-            setOptions(optionsResult.value)
-          if (
-            reportResult.status === "rejected" &&
-            reportResult.reason instanceof ApiError &&
-            (reportResult.reason.status === 401 ||
-              reportResult.reason.status === 419)
-          )
-            throw reportResult.reason
-          if (optionsResult.status === "rejected") throw optionsResult.reason
-          if (reportResult.status === "rejected") throw reportResult.reason
-          next = reportResult.value
-        } else {
-          next = await reportRequest
-        }
         setResult(next)
         setSelected(null)
         setMobileDetailOpen(false)
@@ -254,12 +231,11 @@ function AuditTrailPage() {
           window.location.assign("/login?expired=1")
           return
         }
-        toast.error("Riwayat audit belum dapat dimuat.", {
-          action: {
-            label: "Coba lagi",
-            onClick: () => void load(targetPage, loadOptions),
-          },
-        })
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "Riwayat audit belum dapat dimuat."
+        )
         setResult(null)
         setMobileDetailOpen(false)
       } finally {
@@ -281,8 +257,12 @@ function AuditTrailPage() {
     // Load once; filter changes are applied only after submit.
   }, [load])
 
-  async function showDetail(entry: AuditEntry, trigger?: HTMLButtonElement) {
+  async function showDetail(
+    entry: AuditEntry,
+    trigger?: HTMLButtonElement
+  ) {
     setDetailLoading(true)
+    setError("")
     mobileDetailTrigger.current = trigger ?? null
     try {
       const detail = await apiRequest<{ entry: AuditDetail }>(
@@ -303,13 +283,12 @@ function AuditTrailPage() {
         setMobileDetailOpen(true)
         requestAnimationFrame(() => mobileDetailBack.current?.focus())
       }
-    } catch {
-      toast.error("Rincian audit belum dapat dimuat.", {
-        action: {
-          label: "Coba lagi",
-          onClick: () => void showDetail(entry, trigger),
-        },
-      })
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Rincian audit belum dapat dimuat."
+      )
     } finally {
       setDetailLoading(false)
     }
@@ -334,13 +313,7 @@ function AuditTrailPage() {
     requestAnimationFrame(() => mobileDetailTrigger.current?.focus())
   }
 
-  const navigationContext = navigationSession?.active_membership
-    ? {
-        tenantName: navigationSession.active_membership.tenant.name,
-        roles: navigationSession.active_membership.roles,
-        userName: navigationSession.user.name,
-      }
-    : null
+  const navigationContext = navigationSession?.active_membership ? { tenantName: navigationSession.active_membership.tenant.name, roles: navigationSession.active_membership.roles, userName: navigationSession.user.name } : null
   const membershipRoles = navigationSession?.active_membership?.roles ?? []
   const isSupervisor =
     membershipRoles.includes("supervisor") && !membershipRoles.includes("owner")
@@ -351,7 +324,7 @@ function AuditTrailPage() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="audit" context={navigationContext} />
-      <main className="min-w-0 flex-1 bg-canvas" data-r2c-screen="audit-report">
+      <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
         <div
           className={`owner-audit-layout mx-auto flex max-w-7xl flex-col gap-6 p-4 md:gap-8 md:p-8 ${mobileDetailOpen ? "is-detail-open" : ""}`}
@@ -372,9 +345,7 @@ function AuditTrailPage() {
                 title={`Waktu audit UTC · ${formatAuditRange(from, to)}`}
               >
                 Waktu audit memakai UTC, bukan tanggal kerja Outlet.
-                {isSupervisor
-                  ? " Data dan pilihan Outlet mengikuti izin akses Anda."
-                  : ""}
+                {isSupervisor ? " Data dan pilihan Outlet mengikuti izin akses Anda." : ""}
               </ScopeBanner>
             </div>
           ) : null}
@@ -395,6 +366,9 @@ function AuditTrailPage() {
           >
             <CardHeader>
               <CardTitle>Filter aktivitas</CardTitle>
+              <CardDescription>
+                Waktu audit mengikuti UTC. Rentang maksimal 31 hari.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div
@@ -422,14 +396,14 @@ function AuditTrailPage() {
                 ))}
               </div>
               <form
-                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
                 onSubmit={(event) => {
                   event.preventDefault()
                   setMobileFiltersOpen(false)
                   void load(1)
                 }}
               >
-                <div className="owner-audit-date-range-field 2xl:col-span-2">
+                <div className="owner-audit-date-range-field">
                   <FieldLabel id="audit-range-label">
                     Rentang waktu (UTC)
                   </FieldLabel>
@@ -551,6 +525,12 @@ function AuditTrailPage() {
               </form>
             </CardContent>
           </Card>
+          {error ? (
+            <Alert className="owner-audit-error" variant="destructive">
+              <AlertTitle>Audit belum tersedia</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           <div className="owner-audit-results-heading">
             <div>
               <h2 className="sr-only">Riwayat sumber</h2>
@@ -669,7 +649,7 @@ function AuditTrailPage() {
               <div className="mt-4 flex items-center justify-between border-t pt-4">
                 <span className="text-caption text-muted-foreground">
                   {result
-                    ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
+                    ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
                     : ""}
                 </span>
                 <div className="flex gap-2">
@@ -747,7 +727,7 @@ function AuditTrailPage() {
             <div className="owner-audit-mobile-pagination">
               <span className="text-caption text-muted-foreground">
                 {result
-                  ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
+                  ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
                   : ""}
               </span>
               <div className="flex gap-2">

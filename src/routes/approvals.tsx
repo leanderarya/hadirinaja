@@ -1120,7 +1120,7 @@ function ApprovalsPage() {
                                   decision.proposed_values ||
                                   decision.effective_values ? (
                                     <details>
-                                      <summary className="min-h-11 nexus:min-h-8 cursor-pointer py-3">
+                                      <summary className="min-h-11 cursor-pointer py-3">
                                         Nilai sumber dan keputusan
                                       </summary>
                                       <pre className="whitespace-pre-wrap break-all text-caption">
@@ -1163,7 +1163,7 @@ function ApprovalsPage() {
                         </section>
                       ) : null}
                       <details className="min-w-0 rounded-[16px] border border-border bg-surface p-4">
-                        <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label text-brand-700">
+                        <summary className="flex min-h-11 cursor-pointer items-center text-label text-brand-700">
                           Rincian dan penetapan hasil
                         </summary>
                         <div className="pt-4">
@@ -1470,7 +1470,7 @@ export function HistoricalComparison({ day }: { day: EffectiveDay }) {
   }
   return (
     <details className="mb-3">
-      <summary className="min-h-11 nexus:min-h-8 cursor-pointer text-label">
+      <summary className="min-h-11 cursor-pointer text-label">
         Bandingkan riwayat penetapan hasil
       </summary>
       <form onSubmit={compare} className="mt-3 flex flex-col gap-3">

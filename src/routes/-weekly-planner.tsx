@@ -1,503 +1,48 @@
-import { Edit01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
-import { OutletDayAssignment } from "@/components/outlet-day-assignment"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { WeeklyPlannerBoard } from "@/components/weekly-planner-board"
 import { ApiError, apiRequest } from "@/lib/api"
 import type { ShiftTemplate } from "@/lib/shift-templates"
-import type { PlannerWeek } from "@/lib/weekly-planner"
+import { useConfigurationDraft } from "@/lib/use-configuration-draft"
+import {
+  isPlannerWeekend,
+  type PlannerEntry,
+  type PlannerWeek,
+  plannerDateLabel,
+  plannerShiftTimes,
+  plannerVisibleRoles,
+  replacePlannerEntry,
+  type Staffing,
+  type StaffingReport,
+  staffingLabels,
+  staffingOptions,
+  staffingRoles,
+} from "@/lib/weekly-planner"
 
-type OutletShiftPattern = {
-  id: number
-  version_id: number
-  name: string
-  start: string
-  end: string
-  crosses_midnight: boolean
-  target: number | null
-  weekdays: number[]
-}
-
-const patternWeekdays = [
-  ["Senin", 1],
-  ["Selasa", 2],
-  ["Rabu", 3],
-  ["Kamis", 4],
-  ["Jumat", 5],
-  ["Sabtu", 6],
-  ["Minggu", 7],
-] as const
-
-function weekdayLabel(days: number[]) {
-  if (days.length === 7) return "Setiap hari"
-  const sorted = [...days].sort((a, b) => a - b)
-  if (sorted.join(",") === "1,2,3,4") return "Senin–Kamis"
-  if (sorted.join(",") === "5,6,7") return "Jumat–Minggu"
-  return sorted.map((day) => patternWeekdays[day - 1]?.[0]).join(", ")
-}
-
-function OutletShiftPatternEditor({
-  outletId,
-  isOwner,
-  shifts,
-  loading,
-  loadError,
-  onShiftsChange,
-}: {
-  outletId: number
-  isOwner: boolean
-  shifts: OutletShiftPattern[]
-  loading: boolean
-  loadError: string
-  onShiftsChange: (shifts: OutletShiftPattern[]) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<OutletShiftPattern | null>(null)
-  const [name, setName] = useState("")
-  const [start, setStart] = useState("")
-  const [end, setEnd] = useState("")
-  const [target, setTarget] = useState("")
-  const [weekdays, setWeekdays] = useState<number[]>([])
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [notice, setNotice] = useState("")
-  const opener = useRef<HTMLElement | null>(null)
-  const nameInput = useRef<HTMLInputElement | null>(null)
-  const startInput = useRef<HTMLInputElement | null>(null)
-  const endInput = useRef<HTMLInputElement | null>(null)
-  const targetInput = useRef<HTMLInputElement | null>(null)
-  const daysInput = useRef<HTMLDivElement | null>(null)
-  const path = `/management/scheduling/outlets/${outletId}/shift-pattern`
-
-  const openEditor = useCallback(
-    (shift: OutletShiftPattern | null, element: HTMLElement) => {
-      opener.current = element
-      setEditing(shift)
-      setName(shift?.name ?? "")
-      setStart(shift?.start ?? "")
-      setEnd(shift?.end ?? "")
-      setTarget(shift?.target == null ? "" : String(shift.target))
-      setWeekdays(shift?.weekdays ?? [])
-      setErrors({})
-      setConfirmDelete(false)
-      setOpen(true)
-    },
-    []
-  )
-
-  // Return focus to whatever opened the editor. The dialog's own finalFocus does
-  // not fire on every close path here, so restore it explicitly once the dialog
-  // has actually closed.
-  const wasOpen = useRef(false)
-  useEffect(() => {
-    if (wasOpen.current && !open) {
-      const target = opener.current
-      if (target?.isConnected) {
-        requestAnimationFrame(() => target.focus())
-      }
-      opener.current = null
-    }
-    wasOpen.current = open
-  }, [open])
-
-  function closeEditor() {
-    setOpen(false)
-    setConfirmDelete(false)
-  }
-
-  function validate() {
-    const next: Record<string, string> = {}
-    if (!name.trim()) next.name = "Masukkan nama shift."
-    if (!start) next.start = "Pilih waktu mulai."
-    if (!end) next.end = "Pilih waktu selesai."
-    if (start && end && start === end)
-      next.end = "Waktu selesai harus berbeda dari waktu mulai."
-    if (
-      target !== "" &&
-      (!Number.isInteger(Number(target)) || Number(target) < 0)
-    )
-      next.target = "Masukkan target berupa angka bulat nol atau lebih."
-    if (weekdays.length === 0) next.weekdays = "Pilih minimal satu hari."
-    setErrors(next)
-    if (next.name) nameInput.current?.focus()
-    else if (next.start) startInput.current?.focus()
-    else if (next.end) endInput.current?.focus()
-    else if (next.target) targetInput.current?.focus()
-    else if (next.weekdays) daysInput.current?.querySelector("button")?.focus()
-    return Object.keys(next).length === 0
-  }
-
-  async function save(nextShifts: OutletShiftPattern[]) {
-    setSaving(true)
-    try {
-      const response = await apiRequest<{ shifts: OutletShiftPattern[] }>(
-        path,
-        {
-          method: "PUT",
-          body: {
-            reason: "Pola shift diperbarui dari halaman Jadwal",
-            shifts: nextShifts.map((shift) => ({
-              name: shift.name,
-              start_time: shift.start,
-              end_time: shift.end,
-              crosses_midnight: shift.crosses_midnight,
-              target: shift.target,
-              weekdays: shift.weekdays,
-            })),
-          },
-        }
-      )
-      onShiftsChange(response.shifts)
-      closeEditor()
-      setNotice("Pola shift tersimpan.")
-    } catch (caught) {
-      toast.error(message(caught), {
-        action: { label: "Coba lagi", onClick: () => void save(nextShifts) },
-      })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const invalid = (field: string) =>
-    errors[field] ? (
-      <p
-        id={`pattern-${field}-error`}
-        className="text-caption text-destructive"
-      >
-        {errors[field]}
-      </p>
-    ) : null
-
-  useEffect(() => {
-    const addShift = (event: Event) => {
-      const opener =
-        event instanceof CustomEvent &&
-        event.detail?.opener instanceof HTMLElement
-          ? event.detail.opener
-          : document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : document.body
-      openEditor(null, opener)
-    }
-    window.addEventListener("hadirinaja:add-shift", addShift)
-    return () => window.removeEventListener("hadirinaja:add-shift", addShift)
-  }, [openEditor])
-
-  return (
-    <section
-      className="flex min-w-0 flex-col gap-3"
-      aria-labelledby="shift-pattern-title"
-    >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <h2 id="shift-pattern-title" className="text-subtitle">
-          Pola shift
-        </h2>
-      </div>
-      {notice ? (
-        <p role="status" className="text-caption">
-          {notice}
-        </p>
-      ) : null}
-      {loading ? (
-        <div role="status" aria-label="Memuat pola shift">
-          <Skeleton className="h-16 w-full" />
-        </div>
-      ) : loadError ? null : shifts.length === 0 ? (
-        <p className="rounded-md border p-3 text-body">Belum ada pola shift.</p>
-      ) : (
-        <ul className="flex min-w-0 flex-col divide-y rounded-md border">
-          {shifts.map((shift) => (
-            <li
-              key={shift.id}
-              className="flex min-w-0 items-center justify-between gap-2 p-3"
-            >
-              <div className="min-w-0">
-                <p className="text-label truncate">{shift.name}</p>
-                <p className="text-caption text-muted-foreground">
-                  {shift.start.slice(0, 5)}–{shift.end.slice(0, 5)}
-                  {" · "}
-                  {weekdayLabel(shift.weekdays)}
-                  {shift.target === null
-                    ? ""
-                    : ` · Target ${shift.target} karyawan`}
-                </p>
-              </div>
-              {isOwner ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 nexus:size-8 shrink-0"
-                  aria-label={`Ubah shift ${shift.name}`}
-                  title={`Ubah shift ${shift.name}`}
-                  onClick={(event) => openEditor(shift, event.currentTarget)}
-                >
-                  <HugeiconsIcon icon={Edit01Icon} aria-hidden="true" />
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Dialog
-        open={open}
-        onOpenChange={(value) => {
-          if (!value && !saving) closeEditor()
-        }}
-      >
-        <DialogContent
-          className="max-h-[85dvh] overflow-y-auto"
-          showCloseButton={false}
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="absolute top-3 right-3 size-11 nexus:size-8"
-            aria-label="Tutup"
-            title="Tutup"
-            onClick={closeEditor}
-          >
-            ×
-          </Button>
-          <DialogHeader className="pr-12">
-            <DialogTitle>
-              {confirmDelete
-                ? `Hapus shift ${editing?.name}?`
-                : editing
-                  ? `Ubah shift ${editing.name}`
-                  : "Tambah shift"}
-            </DialogTitle>
-          </DialogHeader>
-          {confirmDelete ? (
-            <div className="flex flex-col gap-3">
-              <p className="text-body">
-                Hari shift ini akan dihapus. Penugasan tersimpan tetap ada.
-              </p>
-              <DialogFooter className="flex-row justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 nexus:min-h-8"
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  Batal hapus
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="min-h-11 nexus:min-h-8"
-                  disabled={saving}
-                  onClick={() => {
-                    if (editing)
-                      void save(
-                        shifts.filter((shift) => shift.id !== editing.id)
-                      )
-                  }}
-                >
-                  Konfirmasi hapus shift
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : (
-            <form
-              className="flex flex-col gap-4"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (!validate()) return
-                const next: OutletShiftPattern = {
-                  id: editing?.id ?? 0,
-                  version_id: editing?.version_id ?? 0,
-                  name: name.trim(),
-                  start,
-                  end,
-                  crosses_midnight: end < start,
-                  target: target === "" ? null : Number(target),
-                  weekdays: [...weekdays].sort((a, b) => a - b),
-                }
-                void save(
-                  editing
-                    ? shifts.map((shift) =>
-                        shift.id === editing.id ? next : shift
-                      )
-                    : [...shifts, next]
-                )
-              }}
-            >
-              <FieldGroup>
-                <Field data-invalid={Boolean(errors.name)}>
-                  <FieldLabel htmlFor="pattern-name">Nama shift</FieldLabel>
-                  <Input
-                    ref={nameInput}
-                    id="pattern-name"
-                    value={name}
-                    aria-invalid={Boolean(errors.name)}
-                    aria-describedby={
-                      errors.name ? "pattern-name-error" : undefined
-                    }
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                  {invalid("name")}
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field data-invalid={Boolean(errors.start)}>
-                    <FieldLabel htmlFor="pattern-start">Mulai</FieldLabel>
-                    <Input
-                      ref={startInput}
-                      id="pattern-start"
-                      type="time"
-                      value={start}
-                      aria-invalid={Boolean(errors.start)}
-                      aria-describedby={
-                        errors.start ? "pattern-start-error" : undefined
-                      }
-                      onChange={(event) => setStart(event.target.value)}
-                    />
-                    {invalid("start")}
-                  </Field>
-                  <Field data-invalid={Boolean(errors.end)}>
-                    <FieldLabel htmlFor="pattern-end">Selesai</FieldLabel>
-                    <Input
-                      ref={endInput}
-                      id="pattern-end"
-                      type="time"
-                      value={end}
-                      aria-invalid={Boolean(errors.end)}
-                      aria-describedby={
-                        errors.end ? "pattern-end-error" : undefined
-                      }
-                      onChange={(event) => setEnd(event.target.value)}
-                    />
-                    {invalid("end")}
-                  </Field>
-                </div>
-                <Field data-invalid={Boolean(errors.target)}>
-                  <FieldLabel htmlFor="pattern-target">
-                    Target karyawan
-                  </FieldLabel>
-                  <Input
-                    ref={targetInput}
-                    id="pattern-target"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={target}
-                    aria-invalid={Boolean(errors.target)}
-                    aria-describedby={
-                      errors.target ? "pattern-target-error" : undefined
-                    }
-                    onChange={(event) => setTarget(event.target.value)}
-                  />
-                  {invalid("target")}
-                </Field>
-                <Field data-invalid={Boolean(errors.weekdays)}>
-                  <FieldLabel>Hari</FieldLabel>
-                  <div
-                    ref={daysInput}
-                    role="group"
-                    aria-label="Hari"
-                    aria-describedby={
-                      errors.weekdays ? "pattern-weekdays-error" : undefined
-                    }
-                    className="flex flex-wrap gap-1"
-                  >
-                    {patternWeekdays.map(([label, day]) => {
-                      const selected = weekdays.includes(day)
-                      return (
-                        <Button
-                          key={day}
-                          type="button"
-                          variant={selected ? "default" : "outline"}
-                          className="min-h-11 nexus:min-h-8 min-w-11 nexus:min-w-8 px-2"
-                          aria-label={label}
-                          aria-pressed={selected}
-                          aria-invalid={Boolean(errors.weekdays)}
-                          onClick={() => {
-                            setWeekdays((current) =>
-                              selected
-                                ? current.filter((value) => value !== day)
-                                : [...current, day]
-                            )
-                          }}
-                        >
-                          {label.slice(0, 3)}
-                        </Button>
-                      )
-                    })}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11 nexus:min-h-8"
-                      onClick={() => setWeekdays([1, 2, 3, 4])}
-                    >
-                      Senin–Kamis
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-11 nexus:min-h-8"
-                      onClick={() => setWeekdays([5, 6, 7])}
-                    >
-                      Jumat–Minggu
-                    </Button>
-                  </div>
-                  {errors.weekdays ? (
-                    <p
-                      id="pattern-weekdays-error"
-                      className="text-caption text-destructive"
-                    >
-                      {errors.weekdays}
-                    </p>
-                  ) : null}
-                </Field>
-              </FieldGroup>
-              <DialogFooter className="flex-row flex-wrap justify-between">
-                {editing ? (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    className="min-h-11 nexus:min-h-8"
-                    onClick={() => {
-                      setConfirmDelete(true)
-                    }}
-                  >
-                    Hapus shift
-                  </Button>
-                ) : (
-                  <span />
-                )}
-                <Button
-                  type="submit"
-                  className="min-h-11 nexus:min-h-8"
-                  disabled={saving}
-                >
-                  Simpan shift
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-    </section>
-  )
-}
-
+type Command = { path: string; method: string; body: unknown; key: string }
+type Modal = "staffing" | "entry" | "copy" | "publish" | null
 function message(error: unknown) {
   if (error instanceof ApiError && error.errors)
     return Object.values(error.errors).flat().join(" ")
@@ -508,8 +53,7 @@ export function WeeklyPlanner({
   outletId,
   outletName,
   weekStart,
-  templates: _templates,
-  isOwner = false,
+  templates,
   onBusyChange,
   onPublished,
 }: {
@@ -517,80 +61,56 @@ export function WeeklyPlanner({
   outletName: string
   weekStart: string
   templates: ShiftTemplate[]
-  isOwner?: boolean
   onBusyChange: (busy: boolean) => void
   onPublished: () => void
 }) {
   const base = `/management/scheduling/planner/outlets/${outletId}/weeks/${weekStart}`
   const [data, setData] = useState<PlannerWeek | null>(null)
   const [loading, setLoading] = useState(true)
-  const [patternShifts, setPatternShifts] = useState<OutletShiftPattern[]>([])
-  const [patternLoading, setPatternLoading] = useState(true)
-  const [patternError, setPatternError] = useState("")
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+  const [stale, setStale] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
+  const [modal, setModal] = useState<Modal>(null)
+  const [reason, setReason] = useState("")
+  const [configuration, setConfiguration] = useState<Staffing>({
+    morning: 0,
+    middle: 0,
+    evening: 0,
+  })
+  const [editingExisting, setEditingExisting] = useState(false)
+  const [employeeId, setEmployeeId] = useState("")
+  const [date, setDate] = useState(weekStart)
+  const [assignment, setAssignment] = useState("rest")
+  const [sourceWeek, setSourceWeek] = useState("")
+  const [preview, setPreview] = useState<{
+    version: number
+    staffing_report: StaffingReport
+  } | null>(null)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const pending = useRef<Command | null>(null)
   const alive = useRef(true)
+  const actionLock = useRef(false)
+  const guard = useConfigurationDraft(busy || uncertain)
   const callbacks = useRef({ onBusyChange, onPublished })
   callbacks.current = { onBusyChange, onPublished }
   const refresh = useCallback(async () => {
     const next = await apiRequest<PlannerWeek>(base)
     if (next.outlet.id !== outletId || next.week_start !== weekStart)
       throw new Error("Konteks roster tidak sesuai. Muat ulang.")
-    if (alive.current) setData(next)
-  }, [base, outletId, weekStart])
-  const patternPath = `/management/scheduling/outlets/${outletId}/shift-pattern`
-  const loadPattern = useCallback(async () => {
-    setPatternLoading(true)
-    setPatternError("")
-    try {
-      const response = await apiRequest<{ shifts: OutletShiftPattern[] }>(
-        patternPath
-      )
-      if (!Array.isArray(response?.shifts))
-        throw new Error("Data pola shift tidak sesuai. Coba lagi.")
-      if (alive.current) setPatternShifts(response.shifts)
-    } catch (caught) {
-      if (alive.current) {
-        const failure = message(caught)
-        setPatternError(failure)
-        toast.error(failure, {
-          action: { label: "Coba lagi", onClick: () => void loadPattern() },
-        })
-      }
-    } finally {
-      if (alive.current) setPatternLoading(false)
+    if (alive.current) {
+      setData(next)
+      setPreview(null)
+      setAcknowledged(false)
+      setStale(false)
     }
-  }, [patternPath])
-  useEffect(() => {
-    void loadPattern()
-  }, [loadPattern])
+  }, [base, outletId, weekStart])
   useEffect(() => {
     alive.current = true
     void refresh()
       .catch((caught) => {
-        if (alive.current) {
-          const failure = message(caught)
-          setError(failure)
-          toast.error(failure, {
-            action: {
-              label: "Coba lagi",
-              onClick: () => {
-                setLoading(true)
-                void refresh()
-                  .catch((error) => {
-                    const failure = message(error)
-                    setError(failure)
-                    toast.error(failure, {
-                      action: {
-                        label: "Coba lagi",
-                        onClick: () => window.location.reload(),
-                      },
-                    })
-                  })
-                  .finally(() => setLoading(false))
-              },
-            },
-          })
-        }
+        if (alive.current) setError(message(caught))
       })
       .finally(() => {
         if (alive.current) setLoading(false)
@@ -600,36 +120,688 @@ export function WeeklyPlanner({
       callbacks.current.onBusyChange(false)
     }
   }, [refresh])
+  useEffect(() => {
+    callbacks.current.onBusyChange(busy || uncertain || modal !== null)
+  }, [busy, uncertain, modal])
+  const current = data?.draft ?? data?.published
+  const entries = current?.entries ?? []
+  const staffing = current?.staffing
+  const plannerSettings = data?.planner_settings
+  const disabled = loading || busy || stale || uncertain
+  const shiftLabels = Object.fromEntries(
+    templates.flatMap((template) =>
+      template.versions.map((version) => [
+        version.id,
+        `${template.name} · ${version.start_time.slice(0, 5)}–${version.end_time.slice(0, 5)} · v${version.revision}`,
+      ])
+    )
+  )
 
+  function close() {
+    setModal(null)
+    guard.clear()
+    setReason("")
+    setAcknowledged(false)
+  }
+  function open(next: Modal) {
+    setError("")
+    setNotice("")
+    setReason("")
+    setAcknowledged(false)
+    setConfiguration(staffing ?? { morning: 0, middle: 0, evening: 0 })
+    setModal(next)
+  }
+  async function send(command: Command) {
+    if (actionLock.current) return
+    actionLock.current = true
+    setBusy(true)
+    setError("")
+    pending.current = command
+    try {
+      await apiRequest(command.path, {
+        method: command.method,
+        body: command.body,
+        headers: { "Idempotency-Key": command.key },
+      })
+      if (!alive.current) return
+      pending.current = null
+      setUncertain(false)
+      close()
+      setNotice("Perubahan roster tersimpan.")
+      await refresh()
+      if (alive.current && command.path.endsWith("/publish"))
+        callbacks.current.onPublished()
+    } catch (caught) {
+      if (!alive.current) return
+      setError(message(caught))
+      if (!pending.current) setStale(true)
+      if (
+        caught instanceof ApiError &&
+        caught.status >= 400 &&
+        caught.status < 500
+      ) {
+        pending.current = null
+        setUncertain(false)
+        if (caught.status === 409) {
+          setStale(true)
+          setPreview(null)
+          setAcknowledged(false)
+        }
+      } else if (pending.current) {
+        setUncertain(true)
+      }
+    } finally {
+      actionLock.current = false
+      if (alive.current) setBusy(false)
+    }
+  }
+  function save(nextEntries: PlannerEntry[], nextStaffing: Staffing) {
+    if (!data) return
+    void send({
+      path: `${base}/draft`,
+      method: "PUT",
+      key: crypto.randomUUID(),
+      body: {
+        expected_version: data.version,
+        entries: nextEntries,
+        staffing: nextStaffing,
+        reason,
+      },
+    })
+  }
+  async function checkPublication() {
+    if (!data?.draft || actionLock.current) return
+    actionLock.current = true
+    setBusy(true)
+    setError("")
+    setAcknowledged(false)
+    try {
+      const result = await apiRequest<{
+        version: number
+        staffing_report: StaffingReport
+      }>(`${base}/validate`, {
+        method: "POST",
+        body: { expected_version: data.version },
+      })
+      if (alive.current) {
+        setPreview(result)
+        open("publish")
+      }
+    } catch (caught) {
+      if (alive.current) {
+        setError(message(caught))
+        if (caught instanceof ApiError && caught.status === 409) setStale(true)
+      }
+    } finally {
+      actionLock.current = false
+      if (alive.current) setBusy(false)
+    }
+  }
   if (loading)
     return (
       <div role="status" aria-label="Memuat planner">
         <Skeleton className="h-24 w-full" />
       </div>
     )
-  if (!data) return null
+  if (!data)
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Planner belum tersedia</AlertTitle>
+        <AlertDescription>
+          {error}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setLoading(true)
+              void refresh()
+                .catch((caught) => setError(message(caught)))
+                .finally(() => setLoading(false))
+            }}
+          >
+            Coba lagi
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
 
   return (
     <section
       className="flex min-w-0 flex-col gap-4"
       aria-label={`Planner ${outletName}`}
-      data-load-error={error || undefined}
     >
-      <OutletShiftPatternEditor
-        outletId={outletId}
-        isOwner={isOwner}
-        shifts={patternShifts}
-        loading={patternLoading}
-        loadError={patternError}
-        onShiftsChange={setPatternShifts}
-      />
-      <OutletDayAssignment
-        outletId={outletId}
-        week={data}
-        shifts={patternShifts}
+      {guard.dialog}
+      <Card>
+        <CardHeader>
+          <CardTitle>Planner mingguan</CardTitle>
+          <CardDescription>
+            {outletName} · {plannerDateLabel(weekStart)} sampai Minggu · edit
+            penugasan saat diperlukan.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline">
+              Draf {data.draft ? `#${data.draft.revision_id}` : "belum ada"}
+            </Badge>
+            <Badge variant="secondary">
+              Published{" "}
+              {data.published ? `#${data.published.revision_id}` : "belum ada"}
+            </Badge>
+            <Badge variant="outline">Versi {data.version}</Badge>
+          </div>
+          <p className="text-caption text-muted-foreground">
+            {data.outlet.weekly_planner_start_on
+              ? `Roster berlaku mulai ${data.outlet.weekly_planner_start_on}.`
+              : "Publikasi menyiapkan roster. Aktivasi sebagai sumber absensi adalah langkah Owner terpisah dan tidak dilakukan di sini."}{" "}
+            Draf tidak mengubah jadwal karyawan atau absensi.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={disabled}
+              onClick={() => open("staffing")}
+            >
+              {staffing ? "Konfigurasi shift" : "Siapkan shift staffing"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={disabled || !data.published_weeks.length}
+              onClick={() => {
+                setSourceWeek(data.published_weeks[0]?.week_start ?? "")
+                open("copy")
+              }}
+            >
+              Salin minggu published
+            </Button>
+            <Button
+              disabled={disabled || !data.draft || !staffing}
+              onClick={() => void checkPublication()}
+            >
+              Periksa dan publikasikan
+            </Button>
+          </div>
+          <p className="text-caption">
+            Hari kerja: 1 pagi, 1 tengah, 1 sore. Akhir pekan: 2 pagi, 2 sore,
+            tanpa tengah.
+          </p>
+        </CardContent>
+      </Card>
+      {error ? (
+        <Alert variant="destructive">
+          <AlertTitle>
+            {stale
+              ? "Versi roster berubah"
+              : uncertain
+                ? "Hasil perubahan belum pasti"
+                : "Perubahan belum dapat dilanjutkan"}
+          </AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {uncertain ? (
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            if (pending.current) void send(pending.current)
+          }}
+        >
+          Periksa hasil dengan kunci yang sama
+        </Button>
+      ) : null}
+      {stale ? (
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            close()
+            void refresh().catch((caught) => setError(message(caught)))
+          }}
+        >
+          Muat versi terbaru
+        </Button>
+      ) : null}
+      {notice ? (
+        <p role="status" className="text-body">
+          {notice}
+        </p>
+      ) : null}
+      {data.staffing_report?.conflicts.length ? (
+        <Alert variant="destructive">
+          <AlertTitle>Konflik staffing</AlertTitle>
+          <AlertDescription>
+            {data.staffing_report.conflicts.join(" ")}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {data.staffing_report?.deficits.length ? (
+        <Alert>
+          <AlertTitle>
+            {data.staffing_report.deficits.length} kebutuhan shift belum
+            terpenuhi
+          </AlertTitle>
+          <AlertDescription>
+            Kekurangan staf tidak menghalangi publikasi setelah ditinjau dan
+            diakui. Penugasan tidak valid tetap ditolak.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <WeeklyPlannerBoard
         weekStart={weekStart}
-        onSaved={onPublished}
+        entries={entries}
+        employees={data.employees}
+        report={data.staffing_report}
+        shiftLabels={shiftLabels}
+        plannerSettings={plannerSettings}
+        disabled={disabled || !staffing}
+        onEdit={(day, entry) => {
+          setDate(day)
+          setEditingExisting(Boolean(entry))
+          setEmployeeId(entry ? String(entry.employee_id) : "")
+          setAssignment(
+            entry?.status === "work"
+              ? String(entry.shift_template_version_id)
+              : (entry?.status ?? "rest")
+          )
+          open("entry")
+        }}
       />
+      <Dialog
+        open={modal !== null}
+        onOpenChange={(value) => {
+          if (!value && !busy && !uncertain) guard.attempt(close)
+        }}
+      >
+        <DialogContent
+          className="max-h-[85dvh] overflow-y-auto"
+          showCloseButton={!busy && !uncertain}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {modal === "staffing"
+                ? "Pemetaan shift staffing"
+                : modal === "copy"
+                  ? "Salin minggu published"
+                  : modal === "publish"
+                    ? "Tinjau publikasi"
+                    : "Atur penugasan"}
+            </DialogTitle>
+            <DialogDescription>
+              {outletName} · minggu {weekStart}. Perubahan dicatat beserta
+              alasan.
+            </DialogDescription>
+          </DialogHeader>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Periksa kembali</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          {stale ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                close()
+                void refresh().catch((caught) => setError(message(caught)))
+              }}
+            >
+              Muat versi terbaru
+            </Button>
+          ) : null}
+          {uncertain ? (
+            <Alert>
+              <AlertTitle>Jangan kirim perubahan baru</AlertTitle>
+              <AlertDescription>
+                Periksa hasil permintaan yang sama sebelum melanjutkan.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (disabled || reason.trim().length < 3) return
+              if (modal === "staffing") save(entries, configuration)
+              if (modal === "entry" && staffing && employeeId)
+                save(
+                  replacePlannerEntry(entries, {
+                    employee_id: Number(employeeId),
+                    work_date: date,
+                    status:
+                      assignment === "rest" || assignment === "unscheduled"
+                        ? assignment
+                        : "work",
+                    shift_template_version_id:
+                      assignment === "rest" || assignment === "unscheduled"
+                        ? null
+                        : Number(assignment),
+                  }),
+                  staffing
+                )
+              if (modal === "copy") {
+                const source = data.published_weeks.find(
+                  (item) => item.week_start === sourceWeek
+                )
+                if (source)
+                  void send({
+                    path: `${base}/copy`,
+                    method: "POST",
+                    key: crypto.randomUUID(),
+                    body: {
+                      expected_version: data.version,
+                      source_week_start: sourceWeek,
+                      source_revision_id: source.published_revision_id,
+                      ...(staffing ? { staffing } : {}),
+                      reason,
+                    },
+                  })
+              }
+              if (
+                modal === "publish" &&
+                preview?.version === data.version &&
+                (!preview.staffing_report.deficits.length || acknowledged)
+              )
+                void send({
+                  path: `${base}/publish`,
+                  method: "POST",
+                  key: crypto.randomUUID(),
+                  body: {
+                    expected_version: data.version,
+                    expected_published_revision_id:
+                      data.published?.revision_id ?? null,
+                    warnings_checksum: acknowledged
+                      ? preview.staffing_report.checksum
+                      : null,
+                    reason,
+                  },
+                })
+            }}
+          >
+            <FieldGroup>
+              {modal === "staffing"
+                ? staffingRoles.map((role) => (
+                    <Field key={role}>
+                      <FieldLabel htmlFor={`planner-${role}`}>
+                        {staffingLabels[role]} ·{" "}
+                        {plannerShiftTimes(role, plannerSettings).join("–")}
+                      </FieldLabel>
+                      <NativeSelect
+                        id={`planner-${role}`}
+                        required
+                        disabled={disabled}
+                        value={configuration[role] || ""}
+                        onChange={(event) => {
+                          setConfiguration((current) => ({
+                            ...current,
+                            [role]: Number(event.target.value),
+                          }))
+                          guard.mark()
+                        }}
+                      >
+                        <NativeSelectOption value="">
+                          Pilih versi shift
+                        </NativeSelectOption>
+                        {staffingOptions(
+                          templates,
+                          role,
+                          weekStart,
+                          plannerSettings
+                        ).map((version) => (
+                          <NativeSelectOption
+                            value={version.id}
+                            key={version.id}
+                          >
+                            {version.name} · v{version.revision}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    </Field>
+                  ))
+                : null}
+              {modal === "staffing" ? (
+                <p className="text-caption">
+                  Jika versi yang sesuai belum tersedia, Owner perlu
+                  menyiapkannya melalui Template shift.
+                </p>
+              ) : null}
+              {modal === "entry" ? (
+                <>
+                  <Field>
+                    <FieldLabel htmlFor="planner-employee">
+                      Karyawan · {plannerDateLabel(date)}
+                    </FieldLabel>
+                    <NativeSelect
+                      id="planner-employee"
+                      required
+                      value={employeeId}
+                      disabled={disabled || editingExisting}
+                      onChange={(event) => {
+                        setEmployeeId(event.target.value)
+                        guard.mark()
+                      }}
+                    >
+                      <NativeSelectOption value="">
+                        Pilih karyawan
+                      </NativeSelectOption>
+                      {data.employees.map((employee) => (
+                        <NativeSelectOption
+                          key={employee.id}
+                          value={employee.id}
+                        >
+                          {employee.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="planner-assignment">
+                      Penugasan
+                    </FieldLabel>
+                    <NativeSelect
+                      id="planner-assignment"
+                      value={assignment}
+                      disabled={disabled}
+                      onChange={(event) => {
+                        setAssignment(event.target.value)
+                        guard.mark()
+                      }}
+                    >
+                      <NativeSelectOption value="rest">
+                        Istirahat
+                      </NativeSelectOption>
+                      <NativeSelectOption value="unscheduled">
+                        Tidak dijadwalkan
+                      </NativeSelectOption>
+                      {plannerVisibleRoles(date, plannerSettings).flatMap(
+                        (role) => {
+                          if (
+                            plannerSettings?.custom &&
+                            isPlannerWeekend(date, plannerSettings)
+                          ) {
+                            return staffingOptions(
+                              templates,
+                              role,
+                              date,
+                              plannerSettings,
+                              role === "evening"
+                            ).map((version) => (
+                              <NativeSelectOption
+                                value={version.id}
+                                key={version.id}
+                              >
+                                {version.name} · v{version.revision}
+                              </NativeSelectOption>
+                            ))
+                          }
+                          return (
+                            <NativeSelectOption
+                              key={role}
+                              value={staffing?.[role] ?? ""}
+                            >
+                              {staffingLabels[role]} ·{" "}
+                              {plannerShiftTimes(role, plannerSettings).join(
+                                "–"
+                              )}
+                            </NativeSelectOption>
+                          )
+                        }
+                      )}
+                    </NativeSelect>
+                  </Field>
+                </>
+              ) : null}
+              {modal === "copy" ? (
+                <>
+                  <Field>
+                    <FieldLabel htmlFor="planner-source">
+                      Minggu sumber
+                    </FieldLabel>
+                    <NativeSelect
+                      id="planner-source"
+                      value={sourceWeek}
+                      disabled={disabled}
+                      required
+                      onChange={(event) => {
+                        setSourceWeek(event.target.value)
+                        guard.mark()
+                      }}
+                    >
+                      {data.published_weeks.map((source) => (
+                        <NativeSelectOption
+                          key={source.week_start}
+                          value={source.week_start}
+                        >
+                          {source.week_start} · revisi #
+                          {source.published_revision_id}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  <p className="text-body">
+                    Salinan menggantikan isi draf minggu ini. Published tetap
+                    tersimpan. Semua penugasan diperiksa kembali; karyawan tidak
+                    ditambahkan otomatis.
+                  </p>
+                </>
+              ) : null}
+              {modal === "publish" && preview ? (
+                <>
+                  <p className="text-body">
+                    Validasi penugasan lolos untuk versi {preview.version}.
+                  </p>
+                  {preview.staffing_report.deficits.length ? (
+                    <>
+                      <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-caption">
+                        {preview.staffing_report.deficits.map((item) => (
+                          <li key={`${item.work_date}-${item.role}`}>
+                            {plannerDateLabel(item.work_date)} ·{" "}
+                            {staffingLabels[item.role]}: {item.assigned}/
+                            {item.required}, kurang {item.missing}
+                          </li>
+                        ))}
+                      </ul>
+                      <Field orientation="horizontal">
+                        <Checkbox
+                          id="planner-ack"
+                          checked={acknowledged}
+                          disabled={disabled}
+                          onCheckedChange={(value) =>
+                            setAcknowledged(value === true)
+                          }
+                        />
+                        <FieldLabel htmlFor="planner-ack">
+                          Saya memahami kekurangan staf pada daftar ini dan
+                          tetap memublikasikan.
+                        </FieldLabel>
+                      </Field>
+                    </>
+                  ) : (
+                    <p className="text-body">
+                      Seluruh target staffing terpenuhi.
+                    </p>
+                  )}
+                </>
+              ) : null}
+              <Field>
+                <FieldLabel htmlFor="planner-reason">
+                  Alasan perubahan
+                </FieldLabel>
+                <Input
+                  id="planner-reason"
+                  required
+                  minLength={3}
+                  maxLength={1000}
+                  value={reason}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    setReason(event.target.value)
+                    guard.mark()
+                  }}
+                />
+              </Field>
+            </FieldGroup>
+            <DialogFooter className="mt-4 flex-wrap">
+              {modal === "entry" && editingExisting && staffing ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={disabled || reason.trim().length < 3}
+                  onClick={() =>
+                    save(
+                      entries.filter(
+                        (entry) =>
+                          entry.employee_id !== Number(employeeId) ||
+                          entry.work_date !== date
+                      ),
+                      staffing
+                    )
+                  }
+                >
+                  Hapus dari draf
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || uncertain}
+                onClick={() => guard.attempt(close)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  disabled ||
+                  reason.trim().length < 3 ||
+                  (modal === "publish" &&
+                    (!preview ||
+                      preview.version !== data.version ||
+                      (preview.staffing_report.deficits.length > 0 &&
+                        !acknowledged)))
+                }
+              >
+                {busy
+                  ? "Memproses…"
+                  : modal === "publish"
+                    ? "Publikasikan roster"
+                    : "Simpan draf"}
+              </Button>
+            </DialogFooter>
+          </form>
+          {uncertain ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                if (pending.current) void send(pending.current)
+              }}
+            >
+              Periksa hasil dengan kunci yang sama
+            </Button>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

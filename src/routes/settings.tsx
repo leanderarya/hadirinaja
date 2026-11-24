@@ -29,9 +29,23 @@ export const Route = createFileRoute("/settings")({ component: SettingsPage })
 
 const categories = [
   {
+    title: "Organisasi",
+    summary:
+      "Unit bisnis dan Outlet. Kelola struktur organisasi; profil karyawan tetap di Tim.",
+    href: "/settings/organization",
+    icon: Building2,
+  },
+  {
+    title: "Akses pengguna",
+    summary:
+      "Akun, undangan, dan akses Outlet Supervisor. Akun pengguna terpisah dari profil karyawan.",
+    href: "/access",
+    icon: ShieldCheck,
+  },
+  {
     title: "Template shift",
     summary:
-      "Template menyediakan versi jam untuk dipilih di Jadwal. Jam wajib mengikuti profil jadwal organisasi.",
+      "Template dan revisi bertanggal berlaku. Penugasan mingguan tetap di Jadwal.",
     href: "/settings/shift-templates",
     icon: Layers,
   },
@@ -48,20 +62,6 @@ const categories = [
       "Zona waktu, hari operasional dan pengecualian buka/tutup. Libur referensi tidak menutup Outlet otomatis.",
     href: "/settings/outlet-calendar",
     icon: CalendarDays,
-  },
-  {
-    title: "Organisasi",
-    summary:
-      "Unit bisnis dan Outlet. Kelola struktur organisasi; profil karyawan tetap di Tim.",
-    href: "/settings/organization",
-    icon: Building2,
-  },
-  {
-    title: "Akses pengguna",
-    summary:
-      "Akun, undangan, dan akses Outlet Supervisor. Akun pengguna terpisah dari profil karyawan.",
-    href: "/access",
-    icon: ShieldCheck,
   },
   {
     title: "Perangkat kiosk",
@@ -136,23 +136,19 @@ function SettingsPage() {
   const entries = owner
     ? categories
     : categories
-        .filter((entry) =>
-          [
-            "/settings/attendance-policy",
-            "/settings/outlet-calendar",
-          ].includes(entry.href)
-        )
-        .map((entry) => ({
+        .slice(3, 5)
+        .map((entry, index) => ({
           ...entry,
-          summary: entry.href.endsWith("attendance-policy")
-            ? "Hanya lihat · Nilai yang berlaku di Outlet yang dapat Anda akses."
-            : "Hanya lihat · Zona waktu dan hari buka/tutup di Outlet yang dapat Anda akses.",
+          summary:
+            index === 0
+              ? "Hanya lihat · Nilai yang berlaku di Outlet yang dapat Anda akses."
+              : "Hanya lihat · Zona waktu dan hari buka/tutup di Outlet yang dapat Anda akses.",
         }))
   const noScope = !owner && organization?.outlets.length === 0
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="settings" context={context} />
-      <main className="min-w-0 flex-1 bg-canvas" data-r2c-screen="settings">
+      <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={context} />
         <div className="b1-settings flex flex-col gap-6 p-4 md:p-6">
           <PageHeading

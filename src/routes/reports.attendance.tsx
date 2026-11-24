@@ -1,18 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
 
-import {
-  ManagementSidebar,
-  ManagementTopbar,
-} from "@/components/management-sidebar"
-import { StatusBadge, type StatusTone } from "@/components/r2c/components"
+import { ManagementSidebar, ManagementTopbar } from "@/components/management-sidebar"
 import {
   PageHeading,
   ReportSectionNavigation,
   ScopeBanner,
   WorkDateRangeControl,
 } from "@/components/r2c/screen-blocks"
+import { StatusBadge, type StatusTone } from "@/components/r2c/components"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -95,12 +92,7 @@ type ReportRow = {
   reconstructions?: Array<{
     source_id: number
     decision_id: number
-    effective: {
-      check_in_at: string
-      check_out_at: string
-      timezone: string
-      outlet_id: number
-    }
+    effective: { check_in_at: string; check_out_at: string; timezone: string; outlet_id: number }
   }>
   actual_duration_seconds: number | null
   effective_duration_seconds: number | null
@@ -244,9 +236,7 @@ function hasEffectiveCorrection(row: ReportRow) {
   return row.sessions.some((session) => session.correction !== null)
 }
 
-async function ensureManagementAccess(
-  onSession?: (session: AuthSession) => void
-) {
+async function ensureManagementAccess(onSession?: (session: AuthSession) => void) {
   const session = await apiRequest<AuthSession>("/auth/me")
   if (!session.active_membership) {
     window.location.assign("/select-tenant")
@@ -288,8 +278,7 @@ function reportQuery(filters: {
 }
 
 function AttendanceReportPage() {
-  const [navigationSession, setNavigationSession] =
-    useState<AuthSession | null>(null)
+  const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<ReportResult | null>(null)
   const [selected, setSelected] = useState<ReportRow | null>(null)
@@ -304,6 +293,7 @@ function AttendanceReportPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
+  const [error, setError] = useState("")
   const initialLoad = useRef(false)
   const mobileDetailTrigger = useRef<HTMLButtonElement | null>(null)
   const mobileDetailBack = useRef<HTMLButtonElement | null>(null)
@@ -326,9 +316,12 @@ function AttendanceReportPage() {
       dateRange?: { from: string; to: string }
     ) => {
       setLoading(true)
+      setError("")
       try {
         if (!(await ensureManagementAccess(setNavigationSession))) return
-        const reportRequest = apiRequest<ReportResult>(
+        if (includeOptions || !options)
+          setOptions(await apiRequest<Options>("/management/reports/filters"))
+        const next = await apiRequest<ReportResult>(
           `/management/reports/attendance?${reportQuery({
             from: dateRange?.from ?? from,
             to: dateRange?.to ?? to,
@@ -339,27 +332,6 @@ function AttendanceReportPage() {
             status,
           })}`
         )
-        let next: ReportResult
-        if (includeOptions || !options) {
-          const [optionsResult, reportResult] = await Promise.allSettled([
-            apiRequest<Options>("/management/reports/filters"),
-            reportRequest,
-          ])
-          if (optionsResult.status === "fulfilled")
-            setOptions(optionsResult.value)
-          if (
-            reportResult.status === "rejected" &&
-            reportResult.reason instanceof ApiError &&
-            (reportResult.reason.status === 401 ||
-              reportResult.reason.status === 419)
-          )
-            throw reportResult.reason
-          if (optionsResult.status === "rejected") throw optionsResult.reason
-          if (reportResult.status === "rejected") throw reportResult.reason
-          next = reportResult.value
-        } else {
-          next = await reportRequest
-        }
         setResult(next)
         setSelected((current) =>
           current
@@ -381,12 +353,11 @@ function AttendanceReportPage() {
           window.location.assign("/login?expired=1")
           return
         }
-        toast.error("Laporan detail belum dapat dimuat.", {
-          action: {
-            label: "Coba lagi",
-            onClick: () => void load(targetPage, includeOptions, dateRange),
-          },
-        })
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "Laporan detail belum dapat dimuat."
+        )
         setResult(null)
       } finally {
         setLoading(false)
@@ -416,6 +387,7 @@ function AttendanceReportPage() {
 
   async function exportCsv() {
     setExporting(true)
+    setError("")
     try {
       if (!(await ensureManagementAccess(setNavigationSession))) return
       await downloadApiFile(
@@ -431,13 +403,10 @@ function AttendanceReportPage() {
         `laporan-kehadiran-${from}-${to}.csv`
       )
     } catch (caught) {
-      toast.error(
+      setError(
         caught instanceof ApiError
           ? caught.message
-          : "Ekspor CSV belum dapat dibuat.",
-        {
-          action: { label: "Coba lagi", onClick: () => void exportCsv() },
-        }
+          : "Ekspor CSV belum dapat dibuat."
       )
     } finally {
       setExporting(false)
@@ -471,13 +440,7 @@ function AttendanceReportPage() {
     requestAnimationFrame(() => mobileDetailTrigger.current?.focus())
   }
 
-  const navigationContext = navigationSession?.active_membership
-    ? {
-        tenantName: navigationSession.active_membership.tenant.name,
-        roles: navigationSession.active_membership.roles,
-        userName: navigationSession.user.name,
-      }
-    : null
+  const navigationContext = navigationSession?.active_membership ? { tenantName: navigationSession.active_membership.tenant.name, roles: navigationSession.active_membership.roles, userName: navigationSession.user.name } : null
   const membershipRoles = navigationSession?.active_membership?.roles ?? []
   const isSupervisor =
     membershipRoles.includes("supervisor") && !membershipRoles.includes("owner")
@@ -487,14 +450,8 @@ function AttendanceReportPage() {
 
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      <ManagementSidebar
-        activePage="attendance-report"
-        context={navigationContext}
-      />
-      <main
-        className="min-w-0 flex-1 bg-canvas"
-        data-r2c-screen="attendance-report"
-      >
+      <ManagementSidebar activePage="attendance-report" context={navigationContext} />
+      <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
         <div
           className={`owner-report-page mx-auto flex max-w-7xl flex-col gap-6 p-4 md:gap-8 md:p-8 ${mobileDetailOpen ? "is-detail-open" : ""}`}
@@ -511,11 +468,8 @@ function AttendanceReportPage() {
           <ReportSectionNavigation active="attendance" />
           {navigationSession?.active_membership ? (
             <div className="owner-attendance-workdate-banner">
-              <ScopeBanner
-                title={`Tanggal kerja Outlet · ${formatReportRange(from, to)}`}
-              >
-                Waktu sesi mengikuti zona waktu lokal Outlet; laporan
-                menampilkan nilai efektif saat ini.
+              <ScopeBanner title={`Tanggal kerja Outlet · ${formatReportRange(from, to)}`}>
+                Waktu sesi mengikuti zona waktu lokal Outlet; laporan menampilkan nilai efektif saat ini.
               </ScopeBanner>
             </div>
           ) : null}
@@ -531,6 +485,9 @@ function AttendanceReportPage() {
           >
             <CardHeader>
               <CardTitle>Filter laporan</CardTitle>
+              <CardDescription>
+                Tanggal kerja memakai zona waktu lokal masing-masing Outlet.
+              </CardDescription>
             </CardHeader>
             <CardContent className="owner-attendance-report-filters-content">
               <div className="owner-attendance-report-date-filter">
@@ -640,6 +597,12 @@ function AttendanceReportPage() {
             </CardContent>
           </Card>
 
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Laporan belum tersedia</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           <section
             aria-label="Hasil laporan kehadiran"
             className={`owner-attendance-mobile-results ${mobileDetailOpen ? "is-detail-open" : ""}`}
@@ -687,10 +650,7 @@ function AttendanceReportPage() {
                           <h3 className="text-subtitle">{row.employee.name}</h3>
                           <p className="text-body text-muted-foreground">
                             {row.outlets
-                              .map(
-                                (outlet) =>
-                                  `${outlet.business_unit_name} · ${outlet.name}`
-                              )
+                              .map((outlet) => `${outlet.business_unit_name} · ${outlet.name}`)
                               .join(", ") || "Tanpa Outlet"}
                             {` · ${formatReportDate(row.work_date)}`}
                           </p>
@@ -707,29 +667,28 @@ function AttendanceReportPage() {
                             : statusLabel(row.outcome)}
                         </StatusBadge>
                         {hasEffectiveCorrection(row) ? (
-                          <StatusBadge tone="info">Koreksi efektif</StatusBadge>
+                          <StatusBadge tone="info">
+                            Koreksi efektif
+                          </StatusBadge>
                         ) : null}
                       </div>
                       <div className="owner-attendance-mobile-card-times">
                         <p className="text-body">
-                          Asli:{" "}
-                          {timeRange(
+                          Asli: {timeRange(
                             session?.original.check_in_at ?? null,
                             session?.original.check_out_at ?? null,
                             timezone
                           )}
                         </p>
                         <p className="text-body">
-                          Efektif:{" "}
-                          {timeRange(
+                          Efektif: {timeRange(
                             session?.effective.check_in_at ?? null,
                             session?.effective.check_out_at ?? null,
                             timezone
                           )}
                         </p>
                         <p className="text-caption text-muted-foreground">
-                          Durasi asli {duration(row.actual_duration_seconds)} ·
-                          efektif {duration(row.effective_duration_seconds)}
+                          Durasi asli {duration(row.actual_duration_seconds)} · efektif {duration(row.effective_duration_seconds)}
                           {timezone ? ` · ${timezone}` : ""}
                           {row.is_finalized ? " · Hasil ditetapkan" : ""}
                         </p>
@@ -759,8 +718,7 @@ function AttendanceReportPage() {
             {result ? (
               <div className="owner-attendance-mobile-pagination">
                 <p className="text-caption text-muted-foreground">
-                  {pageRows.length} baris di halaman ini ·{" "}
-                  {count(result.pagination.total)} hasil
+                  {pageRows.length} baris di halaman ini · {count(result.pagination.total)} hasil
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -786,11 +744,7 @@ function AttendanceReportPage() {
             ) : null}
             {result ? (
               <p className="owner-attendance-report-aggregate text-caption text-muted-foreground">
-                {count(result.totals.unique_employees)} karyawan unik ·{" "}
-                {count(result.totals.attendance_sessions)} sesi · durasi asli{" "}
-                {duration(result.totals.known_actual_duration_seconds)} · durasi
-                efektif{" "}
-                {duration(result.totals.known_effective_duration_seconds)}
+                {count(result.totals.unique_employees)} karyawan unik · {count(result.totals.attendance_sessions)} sesi · durasi asli {duration(result.totals.known_actual_duration_seconds)} · durasi efektif {duration(result.totals.known_effective_duration_seconds)}
               </p>
             ) : null}
           </section>
@@ -862,19 +816,16 @@ function AttendanceReportPage() {
                         </TableCell>
                         <TableCell>
                           <div className="font-medium">
-                            {new Date(
-                              `${row.work_date}T12:00:00`
-                            ).toLocaleDateString("id-ID", {
-                              dateStyle: "medium",
-                            })}
+                            {new Date(`${row.work_date}T12:00:00`).toLocaleDateString(
+                              "id-ID",
+                              { dateStyle: "medium" }
+                            )}
                           </div>
                           {row.outlets
                             .map((outlet) => outlet.name)
                             .join(", ") || "—"}
                           <div className="text-caption text-muted-foreground">
-                            {row.sessions[0]?.timezone ??
-                              row.schedule.timezone ??
-                              "Zona waktu Outlet"}
+                            {row.sessions[0]?.timezone ?? row.schedule.timezone ?? "Zona waktu Outlet"}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -882,9 +833,7 @@ function AttendanceReportPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span>
-                              {duration(row.effective_duration_seconds)}
-                            </span>
+                            <span>{duration(row.effective_duration_seconds)}</span>
                             <StatusBadge
                               tone={
                                 row.review.status === "pending"
@@ -920,7 +869,7 @@ function AttendanceReportPage() {
               <div className="owner-attendance-report-pagination mt-4 flex items-center justify-between border-t pt-4">
                 <p className="text-caption text-muted-foreground">
                   {result
-                    ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${count(result.pagination.total)} hasil`
+                    ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${count(result.pagination.total)} hasil`
                     : ""}
                 </p>
                 <div className="flex gap-2">
@@ -985,48 +934,23 @@ function AttendanceReportPage() {
                 <section className="owner-attendance-detail-section">
                   <h2 className="text-label">Jadwal dan waktu</h2>
                   {selected.sessions.map((session) => (
-                    <div
-                      className="owner-attendance-detail-session-values"
-                      key={session.id}
-                    >
+                    <div className="owner-attendance-detail-session-values" key={session.id}>
                       <p className="text-caption text-muted-foreground">
-                        Catatan asli:{" "}
-                        {instant(
-                          session.original.check_in_at,
-                          session.timezone
-                        )}
-                        {" – "}
-                        {instant(
-                          session.original.check_out_at,
-                          session.timezone
-                        )}
+                        Catatan asli: {instant(session.original.check_in_at, session.timezone)}{" – "}
+                        {instant(session.original.check_out_at, session.timezone)}
                       </p>
                       <p className="text-caption text-muted-foreground">
-                        Efektif saat ini:{" "}
-                        {instant(
-                          session.effective.check_in_at,
-                          session.timezone
-                        )}
-                        {" – "}
-                        {instant(
-                          session.effective.check_out_at,
-                          session.timezone
-                        )}
+                        Efektif saat ini: {instant(session.effective.check_in_at, session.timezone)}{" – "}
+                        {instant(session.effective.check_out_at, session.timezone)}
                       </p>
                     </div>
                   ))}
                   {selected.reconstructions?.map(({ source_id, effective }) => (
                     <div key={source_id}>
-                      <p className="text-label">
-                        Rekonstruksi presensi #{source_id}
-                      </p>
+                      <p className="text-label">Rekonstruksi presensi #{source_id}</p>
                       <p className="text-caption text-muted-foreground">
-                        {
-                          selected.outlets.find(
-                            (outlet) => outlet.id === effective.outlet_id
-                          )?.name
-                        }{" "}
-                        · {instant(effective.check_in_at, effective.timezone)} –{" "}
+                        {selected.outlets.find((outlet) => outlet.id === effective.outlet_id)?.name} ·{" "}
+                        {instant(effective.check_in_at, effective.timezone)} –{" "}
                         {instant(effective.check_out_at, effective.timezone)}
                       </p>
                     </div>
@@ -1178,8 +1102,7 @@ function AttendanceReportPage() {
               ) : null}
             </div>
             <p className="owner-attendance-export-note text-caption text-muted-foreground">
-              Ekspor tercatat di audit. Waktu audit memakai UTC; tanggal kerja
-              mengikuti zona waktu lokal Outlet.
+              Ekspor tercatat di audit. Waktu audit memakai UTC; tanggal kerja mengikuti zona waktu lokal Outlet.
             </p>
           </div>
           {result ? (

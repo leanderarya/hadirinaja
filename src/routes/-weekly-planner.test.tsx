@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,8 +9,11 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { SchedulingActionsMenu } from "@/components/scheduling-toolbar"
-import type { PlannerWeek, StaffingReport } from "@/lib/weekly-planner"
+import type {
+  PlannerSettings,
+  PlannerWeek,
+  StaffingReport,
+} from "@/lib/weekly-planner"
 
 const { apiRequest, ApiFailure } = vi.hoisted(() => ({
   apiRequest: vi.fn(),
@@ -103,43 +107,25 @@ const templates = [
       },
     ],
   },
-  {
-    id: 3,
-    name: "Middle QA",
-    versions: [
-      {
-        id: 6,
-        revision: 1,
-        start_time: "11:00:00",
-        end_time: "19:00:00",
-        effective_from: "2026-11-02",
-        crosses_midnight: false,
-      },
-    ],
-  },
-  {
-    id: 4,
-    name: "Middle legacy QA",
-    versions: [
-      {
-        id: 7,
-        revision: 1,
-        start_time: "11:00:00",
-        end_time: "18:00:00",
-        effective_from: "2026-11-02",
-        crosses_midnight: false,
-      },
-    ],
-  },
 ]
-function week(id = 1, weekStart = "2026-11-09"): PlannerWeek {
+const fridayWeekendSettings: PlannerSettings = {
+  weekend_starts_on: 5,
+  weekday_shifts: {
+    morning: ["08:00:00", "16:00:00"],
+    middle: ["11:00:00", "18:00:00"],
+    evening: ["16:00:00", "22:00:00"],
+  },
+  weekend_evening: ["16:00:00", "23:00:00"],
+  custom: true,
+}
+function week(id = 1, plannerSettings?: PlannerSettings): PlannerWeek {
   return {
     version: 1,
-    week_start: weekStart,
+    week_start: "2026-11-09",
     draft: {
       revision_id: id,
       entries: [],
-      staffing: { morning: 1, middle: 6, evening: 4 },
+      staffing: { morning: 1, middle: 2, evening: 3 },
       publication_warnings: [],
     },
     published: null,
@@ -147,258 +133,296 @@ function week(id = 1, weekStart = "2026-11-09"): PlannerWeek {
     outlet: { id, name: `Outlet QA ${id}`, weekly_planner_start_on: null },
     employees: [{ id: 1, name: "Employee QA" }],
     published_weeks: [],
+    ...(plannerSettings ? { planner_settings: plannerSettings } : {}),
   }
 }
-function planner(
-  outletId = 1,
-  isOwner = false,
-  onPublished = vi.fn(),
-  weekStart = "2026-11-09",
-  shiftTemplates = templates
-) {
+function planner(outletId = 1) {
   return (
     <WeeklyPlanner
       key={outletId}
       outletId={outletId}
       outletName={`Outlet QA ${outletId}`}
-      weekStart={weekStart}
-      templates={shiftTemplates}
-      isOwner={isOwner}
+      weekStart="2026-11-09"
+      templates={templates}
       onBusyChange={vi.fn()}
-      onPublished={onPublished}
+      onPublished={vi.fn()}
     />
   )
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
 }
 afterEach(cleanup)
 beforeEach(() => {
   apiRequest.mockReset()
   apiRequest.mockImplementation(
-    async (path: string, options?: { method?: string }) => {
-      if (path.endsWith("/shift-pattern")) return { shifts: [] }
-      return options?.method === "POST"
+    async (_path: string, options?: { method?: string }) =>
+      options?.method === "POST"
         ? { version: 1, staffing_report: report }
         : week()
-    }
   )
 })
 
 describe("Supervisor weekly planner", () => {
-  it("lists outlet shift patterns for Supervisors without edit controls", async () => {
-    const pattern = {
-      id: 12,
-      version_id: 5,
-      name: "Tengah",
-      start: "11:00",
-      end: "18:00",
-      crosses_midnight: false,
-      target: 4,
-      weekdays: [1, 2, 3, 4],
-    }
-    apiRequest.mockImplementation(async (path: string) =>
-      path.endsWith("/shift-pattern") ? { shifts: [pattern] } : week()
+  it("requires acknowledging the server warning checksum and never activates cutover", async () => {
+    render(planner())
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Periksa dan publikasikan" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Kebutuhan QA" },
+    })
+    const publish = within(dialog).getByRole("button", {
+      name: "Publikasikan roster",
+    }) as HTMLButtonElement
+    expect(publish.disabled).toBe(true)
+    fireEvent.click(within(dialog).getByRole("checkbox"))
+    expect(publish.disabled).toBe(false)
+    fireEvent.click(publish)
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(
+        expect.stringContaining("/publish"),
+        expect.objectContaining({
+          body: {
+            expected_version: 1,
+            expected_published_revision_id: null,
+            warnings_checksum: report.checksum,
+            reason: "Kebutuhan QA",
+          },
+        })
+      )
+    )
+  })
+  it.each([
+    ["2026-11-13", ["Weekend QA · v1"]],
+    ["2026-11-14", ["Weekend QA · v1"]],
+    ["2026-11-15", ["Weekend QA · v1", "Weekend QA · v2"]],
+  ])("offers date-valid configured weekend options on %s and hides middle", async (date, expectedOptions) => {
+    apiRequest.mockResolvedValue(week(1, fridayWeekendSettings))
+    render(planner())
+    expect(
+      await screen.findAllByText("Akhir pekan · tanpa tengah")
+    ).toHaveLength(3)
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `Tambah penugasan ${date}`,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const assignment = within(dialog).getByLabelText(
+      "Penugasan"
+    ) as HTMLSelectElement
+    const optionLabels = Array.from(assignment.options).map((option) =>
+      option.textContent?.trim()
+    )
+
+    for (const label of expectedOptions) expect(optionLabels).toContain(label)
+    expect(optionLabels).not.toContain("Weekend QA · v3")
+    expect(optionLabels).not.toContain("Tengah · 11:00–18:00")
+    expect(optionLabels).not.toContain("Weekend QA · v4")
+  })
+  it("keeps absent planner settings on the existing Saturday-Sunday mapping", async () => {
+    apiRequest.mockResolvedValue(week())
+    render(planner())
+    expect(
+      await screen.findAllByText("Akhir pekan · tanpa tengah")
+    ).toHaveLength(2)
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Tambah penugasan 2026-11-14",
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const assignment = within(dialog).getByLabelText(
+      "Penugasan"
+    ) as HTMLSelectElement
+    const optionLabels = Array.from(assignment.options).map((option) =>
+      option.textContent?.trim()
+    )
+    expect(optionLabels).toContain("Pagi · 08:00–16:00")
+    expect(optionLabels).toContain("Sore · 16:00–22:00")
+    expect(optionLabels).not.toContain("Tengah · 11:00–19:00")
+  })
+  it("blocks stale publication until the latest version is loaded", async () => {
+    apiRequest.mockImplementation(
+      async (path: string, options?: { method?: string }) => {
+        if (path.endsWith("/publish"))
+          throw new ApiFailure("Versi roster berubah", 409)
+        return options?.method
+          ? { version: 1, staffing_report: report }
+          : week()
+      }
     )
     render(planner())
-    expect(await screen.findByText(/Senin–Kamis/)).toBeTruthy()
-    expect(
-      screen.getByText("11:00–18:00 · Senin–Kamis · Target 4 karyawan")
-    ).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Tambah shift" })).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Ubah shift Tengah" })
-    ).toBeNull()
-  })
-
-  it("loads, validates and saves an outlet shift pattern through the management API", async () => {
-    const saved = {
-      id: 12,
-      version_id: 5,
-      name: "Tengah",
-      start: "11:00",
-      end: "18:00",
-      crosses_midnight: false,
-      target: null,
-      weekdays: [1, 2, 3, 4],
-    }
-    apiRequest.mockImplementation(
-      async (path: string, options?: { method?: string; body?: unknown }) => {
-        if (!path.endsWith("/shift-pattern")) return week()
-        return options?.method === "PUT" ? { shifts: [saved] } : { shifts: [] }
-      }
-    )
-    render(
-      <>
-        <SchedulingActionsMenu
-          isOwner
-          onManageAssignments={vi.fn()}
-          onViewExceptions={vi.fn()}
-          onAddShift={() =>
-            window.dispatchEvent(
-              new CustomEvent("hadirinaja:add-shift", {
-                detail: { opener: document.activeElement },
-              })
-            )
-          }
-        />
-        {planner(1, true)}
-      </>
-    )
-    const toolbarAdd = await screen.findByRole("button", {
-      name: "Tambah shift",
-    })
-    expect(
-      screen.getAllByRole("button", { name: "Tambah shift" })
-    ).toHaveLength(1)
-    fireEvent.click(toolbarAdd)
-    const dialog = await screen.findByRole("dialog")
-    const form = dialog.querySelector("form")
-    if (!form) throw new Error("Shift pattern form not found")
-    fireEvent.submit(form)
-    expect(within(dialog).getByText("Masukkan nama shift.")).toBeTruthy()
-    expect(within(dialog).getByText("Pilih waktu mulai.")).toBeTruthy()
-    expect(
-      apiRequest.mock.calls.filter(([, options]) => options?.method === "PUT")
-    ).toHaveLength(0)
-
-    fireEvent.change(within(dialog).getByLabelText("Nama shift"), {
-      target: { value: "Tengah" },
-    })
-    fireEvent.change(within(dialog).getByLabelText("Mulai"), {
-      target: { value: "11:00" },
-    })
-    fireEvent.change(within(dialog).getByLabelText("Selesai"), {
-      target: { value: "18:00" },
-    })
-    fireEvent.click(within(dialog).getByRole("button", { name: "Senin–Kamis" }))
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Simpan shift" })
+      await screen.findByRole("button", { name: "Periksa dan publikasikan" })
     )
-    await screen.findByRole("status")
-    expect(apiRequest).toHaveBeenCalledWith(
-      "/management/scheduling/outlets/1/shift-pattern",
-      {
-        method: "PUT",
-        body: {
-          reason: "Pola shift diperbarui dari halaman Jadwal",
-          shifts: [
-            {
-              name: "Tengah",
-              start_time: "11:00",
-              end_time: "18:00",
-              crosses_midnight: false,
-              target: null,
-              weekdays: [1, 2, 3, 4],
-            },
-          ],
-        },
-      }
-    )
-    expect(await screen.findByText("Pola shift tersimpan.")).toBeTruthy()
-    expect(screen.getByText(/Senin–Kamis/)).toBeTruthy()
-  })
-
-  it("returns focus to the toolbar action after closing the pattern editor", async () => {
-    render(
-      <>
-        <SchedulingActionsMenu
-          isOwner
-          onManageAssignments={vi.fn()}
-          onViewExceptions={vi.fn()}
-          onAddShift={() =>
-            window.dispatchEvent(
-              new CustomEvent("hadirinaja:add-shift", {
-                detail: { opener: document.activeElement },
-              })
-            )
-          }
-        />
-        {planner(1, true)}
-      </>
-    )
-    const toolbarAdd = await screen.findByRole("button", {
-      name: "Tambah shift",
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Publish QA" },
     })
-    toolbarAdd.focus()
-    fireEvent.click(toolbarAdd)
-    const dialog = await screen.findByRole("dialog")
-    fireEvent.keyDown(dialog, { key: "Escape" })
-    await waitFor(() => expect(document.activeElement).toBe(toolbarAdd))
-    expect(toolbarAdd.textContent?.trim()).toBe("Tambah shift")
+    fireEvent.click(within(dialog).getByRole("checkbox"))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Publikasikan roster" })
+    )
+    await within(dialog).findByRole("button", { name: "Muat versi terbaru" })
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Publikasikan roster",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Muat versi terbaru" })
+    )
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
-
-  it("confirms removal in the same dialog and sends the remaining patterns only", async () => {
-    const pattern = {
-      id: 12,
-      version_id: 5,
-      name: "Tengah",
-      start: "11:00",
-      end: "18:00",
-      crosses_midnight: false,
-      target: null,
-      weekdays: [1, 2, 3, 4],
-    }
+  it("ignores a delayed response after an Outlet switch", async () => {
+    const old = deferred<PlannerWeek>()
+    apiRequest.mockImplementation((path: string) =>
+      path.includes("outlets/1/") ? old.promise : Promise.resolve(week(2))
+    )
+    const view = render(planner())
+    view.rerender(planner(2))
+    await screen.findByText("Draf #2")
+    await act(async () => old.resolve(week(1)))
+    expect(screen.queryByText("Draf #1")).toBeNull()
+    expect(screen.getByText("Draf #2")).toBeTruthy()
+  })
+  it("retries an uncertain save with the identical idempotency key and body", async () => {
+    let attempts = 0
     apiRequest.mockImplementation(
-      async (path: string, options?: { method?: string; body?: unknown }) => {
-        if (!path.endsWith("/shift-pattern")) return week()
-        return options?.method === "PUT"
-          ? { shifts: [] }
-          : { shifts: [pattern] }
+      async (_path: string, options?: { method?: string }) => {
+        if (options?.method === "PUT" && ++attempts === 1)
+          throw new TypeError("Network failed")
+        return week()
       }
     )
-    render(planner(1, true))
+    render(planner())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Ubah shift Tengah" })
+      await screen.findByRole("button", { name: "Tambah penugasan 2026-11-09" })
     )
     const dialog = await screen.findByRole("dialog")
-    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    fireEvent.change(within(dialog).getByLabelText(/Karyawan/), {
+      target: { value: "1" },
+    })
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Rest QA" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
+    await within(dialog).findByText("Jangan kirim perubahan baru")
     expect(
-      within(dialog).getByRole("heading", { name: "Hapus shift Tengah?" })
-    ).toBeTruthy()
-    expect(
-      within(dialog).getByText(
-        "Hari shift ini akan dihapus. Penugasan tersimpan tetap ada."
+      (
+        within(dialog).getByRole("button", {
+          name: "Simpan draf",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Periksa hasil dengan kunci yang sama",
+      })
+    )
+    await waitFor(() => expect(attempts).toBe(2))
+    const saves = apiRequest.mock.calls.filter(
+      ([, options]) => options?.method === "PUT"
+    )
+    expect(saves[0][1]).toEqual(saves[1][1])
+  })
+  it("copies a published week into an empty draft without configuring shifts again", async () => {
+    const empty = {
+      ...week(),
+      version: 0,
+      draft: null,
+      staffing_report: undefined,
+      published_weeks: [{ week_start: "2026-11-02", published_revision_id: 7 }],
+    }
+    apiRequest.mockResolvedValue(empty)
+    render(planner())
+    const copy = (await screen.findByRole("button", {
+      name: "Salin minggu published",
+    })) as HTMLButtonElement
+    expect(copy.disabled).toBe(false)
+    fireEvent.click(copy)
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Copy QA week" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan draf" }))
+    await waitFor(() =>
+      expect(apiRequest).toHaveBeenCalledWith(
+        expect.stringContaining("/copy"),
+        expect.objectContaining({
+          body: {
+            expected_version: 0,
+            source_week_start: "2026-11-02",
+            source_revision_id: 7,
+            reason: "Copy QA week",
+          },
+        })
       )
-    ).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole("button", { name: "Batal hapus" }))
-    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus shift" }))
+    )
+  })
+
+  it("does not offer a middle shift for a weekend assignment", async () => {
+    render(planner())
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Konfirmasi hapus shift" })
+      await screen.findByRole("button", { name: "Tambah penugasan 2026-11-14" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const assignment = within(dialog).getByLabelText(
+      "Penugasan"
+    ) as HTMLSelectElement
+    expect(
+      [...assignment.options].some((option) => option.text.startsWith("Tengah"))
+    ).toBe(false)
+    expect(
+      [...assignment.options].some((option) => option.text.startsWith("Pagi"))
+    ).toBe(true)
+  })
+  it("can remove an invalidated assignment from the draft without replacing its Employee", async () => {
+    const data = week()
+    data.employees = []
+    if (data.draft)
+      data.draft.entries = [
+        {
+          employee_id: 1,
+          work_date: "2026-11-09",
+          status: "work",
+          shift_template_version_id: 1,
+        },
+      ]
+    apiRequest.mockResolvedValue(data)
+    render(planner())
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Ubah Karyawan tidak tersedia 2026-11-09",
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      (within(dialog).getByLabelText(/Karyawan/) as HTMLSelectElement).disabled
+    ).toBe(true)
+    fireEvent.change(within(dialog).getByLabelText("Alasan perubahan"), {
+      target: { value: "Assignment expired QA" },
+    })
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Hapus dari draf" })
     )
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith(
-        "/management/scheduling/outlets/1/shift-pattern",
-        {
+        expect.stringContaining("/draft"),
+        expect.objectContaining({
           method: "PUT",
-          body: {
-            reason: "Pola shift diperbarui dari halaman Jadwal",
-            shifts: [],
-          },
-        }
+          body: expect.objectContaining({ entries: [] }),
+        })
       )
     )
-    expect(
-      screen.queryByRole("button", { name: "Ubah shift Tengah" })
-    ).toBeNull()
-  })
-
-  it("keeps only shift patterns and date assignments on the scheduling page", async () => {
-    render(planner())
-    expect(
-      await screen.findByRole("heading", { name: "Pola shift" })
-    ).toBeTruthy()
-    expect(screen.getByText("Penugasan per tanggal")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Simpan jadwal" })).toBeTruthy()
-    for (const label of [
-      "Planner mingguan",
-      "Atur jam shift",
-      "Salin minggu lalu",
-      "Tinjau publikasi",
-      "Jam shift minggu ini belum diatur. Atur dulu untuk bisa mengatur roster.",
-    ])
-      expect(screen.queryByText(label)).toBeNull()
-    expect(
-      apiRequest.mock.calls.some(([path]) =>
-        String(path).includes("/planner/outlets/1/weeks/2026-11-09")
-      )
-    ).toBe(true)
   })
 })

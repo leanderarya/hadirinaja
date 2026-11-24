@@ -102,7 +102,7 @@ export function WeeklyPlannerBoard({
                       <li key={entry.employee_id} className="min-w-0">
                         <Button
                           variant="outline"
-                          className="h-auto min-h-11 nexus:min-h-8 w-full flex-col items-start whitespace-normal py-2"
+                          className="h-auto min-h-11 w-full flex-col items-start whitespace-normal py-2"
                           disabled={disabled || !onEdit}
                           onClick={() => onEdit?.(date, entry)}
                           aria-label={`Ubah ${name} ${date}`}
@@ -120,8 +120,7 @@ export function WeeklyPlannerBoard({
                 </ul>
               ) : (
                 <p className="text-caption text-muted-foreground">
-                  Belum ada orang yang dijadwalkan. Tambahkan karyawan untuk
-                  memenuhi target shift.
+                  Belum ada penugasan.
                 </p>
               )}
             </CardContent>
@@ -131,9 +130,9 @@ export function WeeklyPlannerBoard({
                 className="w-full"
                 disabled={disabled || !onEdit || !employees.length}
                 onClick={() => onEdit?.(date)}
-                aria-label={`Atur roster ${date}`}
+                aria-label={`Tambah penugasan ${date}`}
               >
-                Atur roster hari ini
+                Tambah penugasan
               </Button>
             </CardFooter>
           </Card>

@@ -242,17 +242,14 @@ export function OrganizationExperience() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       {context ? (
-        <ManagementSidebar activePage="outlet" context={context} />
+        <ManagementSidebar activePage="settings" context={context} />
       ) : null}
       <div
         className="min-h-svh min-w-0 flex-1 bg-canvas [overflow-wrap:anywhere]"
         data-organization-page
       >
         <ManagementTopbar context={context} />
-        <main
-          className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6 lg:p-8"
-          data-r2c-screen="organization"
-        >
+        <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6 lg:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Button
               variant="ghost"

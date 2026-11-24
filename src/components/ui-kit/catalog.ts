@@ -44,11 +44,6 @@ export const catalogCategories: CatalogCategory[] = [
     label: "R2C · Slice 02B",
     items: [
       {
-        id: "outlet-day-assignment",
-        label: "Outlet day assignment",
-        importPath: "@/components/outlet-day-assignment",
-      },
-      {
         id: "scheduling-toolbar",
         label: "Scheduling toolbar and actions",
         importPath: "@/components/scheduling-toolbar",
@@ -276,17 +271,6 @@ export const catalogCategories: CatalogCategory[] = [
         id: "management-sidebar",
         label: "Management Sidebar · navigasi dan akun",
         importPath: "@/components/management-sidebar",
-      },
-      {
-        id: "backoffice-overview-composition",
-        label:
-          "Backoffice overview · Dashboard 3 reference, compare dashboards 1–3",
-        importPath: "@/components/backoffice-overview-composition",
-      },
-      {
-        id: "attendance-outcome-chart",
-        label: "Attendance Outcome Chart · Status hari kerja",
-        importPath: "@/components/attendance-outcome-chart",
       },
       {
         id: "owner-mobile-navigation",

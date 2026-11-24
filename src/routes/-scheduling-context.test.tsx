@@ -55,53 +55,9 @@ const context = {
   })),
   business_units: [1, 2].map((id) => ({ id, name: `Unit ${id}` })),
   employees: [],
-  shift_templates: [
-    {
-      id: 1,
-      name: "Pagi QA",
-      versions: [
-        {
-          id: 1,
-          revision: 1,
-          start_time: "08:00:00",
-          end_time: "16:00:00",
-          effective_from: "2026-11-01",
-          crosses_midnight: false,
-        },
-      ],
-    },
-    {
-      id: 2,
-      name: "Tengah QA",
-      versions: [
-        {
-          id: 2,
-          revision: 1,
-          start_time: "11:00:00",
-          end_time: "19:00:00",
-          effective_from: "2026-11-01",
-          crosses_midnight: false,
-        },
-      ],
-    },
-    {
-      id: 3,
-      name: "Sore QA",
-      versions: [
-        {
-          id: 3,
-          revision: 1,
-          start_time: "16:00:00",
-          end_time: "22:00:00",
-          effective_from: "2026-11-01",
-          crosses_midnight: false,
-        },
-      ],
-    },
-  ],
+  shift_templates: [],
 }
 let employee = false
-let owner = false
 let delayed: Promise<unknown> | undefined
 let serverTime = "2026-11-11T12:00:00Z"
 let duplicateToday = false
@@ -117,16 +73,6 @@ function roster(id: number, week: string) {
     staffing_report: { enabled: false, days: [], deficits: [], conflicts: [] },
     employees: [],
     published_weeks: [],
-    planner_settings: {
-      weekend_starts_on: 6,
-      weekday_shifts: {
-        morning: ["08:00:00", "16:00:00"],
-        middle: ["11:00:00", "19:00:00"],
-        evening: ["16:00:00", "22:00:00"],
-      },
-      weekend_evening: ["16:00:00", "22:00:00"],
-      custom: false,
-    },
   }
 }
 function personalWeek(week: string) {
@@ -198,14 +144,9 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
     validateSearch: schedulingSearch,
     component: SchedulingPage,
   })
-  const policyRoute = createRoute({
-    getParentRoute: () => root,
-    path: "/settings/attendance-policy",
-    component: () => null,
-  })
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createRouter({
-    routeTree: root.addChildren([route, policyRoute]),
+    routeTree: root.addChildren([route]),
     history,
     defaultPendingMinMs: 0,
   })
@@ -214,7 +155,7 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
 }
 async function ready(id: number) {
   await screen.findByRole("region", { name: `Planner Outlet QA ${id}` })
-  await screen.findByText("Penugasan per tanggal")
+  await screen.findByRole("button", { name: "Siapkan shift staffing" })
 }
 function selected() {
   return (
@@ -224,7 +165,6 @@ function selected() {
 beforeEach(() => {
   vi.clearAllMocks()
   employee = false
-  owner = false
   delayed = undefined
   serverTime = "2026-11-11T12:00:00Z"
   duplicateToday = false
@@ -234,7 +174,7 @@ beforeEach(() => {
     if (path === "/auth/me")
       return {
         active_membership: {
-          roles: [employee ? "employee" : owner ? "owner" : "supervisor"],
+          roles: [employee ? "employee" : "supervisor"],
           tenant: { name: "Organisasi QA" },
         },
       }
@@ -249,18 +189,7 @@ beforeEach(() => {
               read_personal_schedule: true,
             },
           }
-        : owner
-          ? {
-              ...context,
-              roles: ["owner"],
-              capabilities: {
-                ...context.capabilities,
-                manage_templates: true,
-                manage_policies: true,
-                manage_calendars: true,
-              },
-            }
-          : context
+        : context
     if (path === "/attendance/me")
       return {
         server_time: serverTime,
@@ -312,54 +241,6 @@ it("restores the same URL on direct navigation and a fresh mount (refresh)", asy
   mount(href)
   await ready(2)
   expect(selected()).toBe("2")
-})
-it("shows dedicated configuration links to Owner and reachable read-only links to Supervisor", async () => {
-  owner = true
-  mount()
-  await ready(2)
-  const ownerLinks = screen.getAllByRole("link", {
-    name: /^(Template shift|Kebijakan presensi|Kalender Outlet)$/,
-  })
-  expect(ownerLinks.map((link) => link.getAttribute("href"))).toEqual([
-    "/settings/shift-templates",
-    "/settings/attendance-policy?outletId=2&scope=outlet&date=2026-11-09&days=7",
-    "/settings/outlet-calendar?outletId=2&scope=outlet&date=2026-11-09&days=7",
-  ])
-  expect(screen.queryByRole("button", { name: "Lihat konfigurasi" })).toBeNull()
-  cleanup()
-
-  owner = false
-  mount()
-  await ready(2)
-  const supervisorLinks = screen.getAllByRole("link", {
-    name: /^(Kebijakan presensi|Kalender Outlet)$/,
-  })
-  expect(supervisorLinks.map((link) => link.getAttribute("href"))).toEqual([
-    "/settings/attendance-policy?outletId=2&scope=outlet&date=2026-11-09&days=7",
-    "/settings/outlet-calendar?outletId=2&scope=outlet&date=2026-11-09&days=7",
-  ])
-  expect(screen.queryByRole("link", { name: "Template shift" })).toBeNull()
-})
-it("uses client-side navigation to policy and keeps the selected outlet and week", async () => {
-  owner = true
-  const { router, history } = mount()
-  await ready(2)
-  fireEvent.click(screen.getByRole("link", { name: "Kebijakan presensi" }))
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe("/settings/attendance-policy")
-  )
-  expect(router.state.location.search).toMatchObject({
-    outletId: 2,
-    date: "2026-11-09",
-  })
-  await act(() => history.back())
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe("/scheduling")
-  )
-  expect(router.state.location.search).toMatchObject({
-    outletId: 2,
-    week: "2026-11-09",
-  })
 })
 it("pushes outlet/week changes and restores both on back/forward", async () => {
   const { router, history } = mount()
@@ -424,6 +305,34 @@ it("ignores a late response after rapid history outlet switching", async () => {
   expect(
     screen.queryByRole("region", { name: "Planner Outlet QA 1" })
   ).toBeNull()
+})
+it("blocks search navigation while the planner editor is dirty", async () => {
+  const { router } = mount()
+  await ready(2)
+  await act(() =>
+    router.navigate({
+      to: "/scheduling",
+      search: schedulingSearch({ outletId: 1, week: "2026-11-16" }),
+    })
+  )
+  await ready(1)
+  fireEvent.click(
+    screen.getByRole("button", { name: "Siapkan shift staffing" })
+  )
+  fireEvent.change(screen.getByLabelText("Alasan perubahan"), {
+    target: { value: "Unsaved QA" },
+  })
+  act(() => {
+    void router.navigate({
+      to: "/scheduling",
+      search: schedulingSearch({ outletId: 2, week: "2026-11-09" }),
+    })
+  })
+  await screen.findByRole("alertdialog")
+  expect(router.state.location.search.outletId).toBe(1)
+  fireEvent.click(screen.getByRole("button", { name: "Buang dan lanjutkan" }))
+  await ready(2)
+  expect(router.state.location.search.week).toBe("2026-11-09")
 })
 it("opens the notified week for Employee without granting manager outlet access", async () => {
   employee = true

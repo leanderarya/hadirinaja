@@ -417,7 +417,7 @@ function AccessManagementPage() {
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
       <ManagementSidebar activePage="access" context={navigationContext} />
-      <main className="owner-access-page min-h-svh min-w-0 flex-1 bg-canvas" data-r2c-screen="access">
+      <main className="owner-access-page min-h-svh min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
       <div className="b2-access flex w-full flex-col gap-6 p-4 md:p-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
@@ -521,7 +521,7 @@ function AccessManagementPage() {
                       </div>
 
                       <Dialog>
-                        <DialogTrigger render={<Button className="mt-3 h-auto min-h-11 nexus:min-h-8 max-w-full whitespace-normal text-start" variant="outline" />}>Lihat akses {member.name}</DialogTrigger>
+                        <DialogTrigger render={<Button className="mt-3 h-auto min-h-11 max-w-full whitespace-normal text-start" variant="outline" />}>Lihat akses {member.name}</DialogTrigger>
                         <DialogContent className="w-[calc(100%-2rem)] max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 md:p-8 sm:max-w-[480px]">
                           <DialogHeader><DialogTitle>{member.name}</DialogTitle><DialogDescription>{member.email} · {member.roles.map(roleLabel).join(" · ")} · {statusLabel(member.status)}</DialogDescription></DialogHeader>
                           <MemberAdministration member={member} actorId={data.session.active_membership?.id} employees={data.employees} outlets={data.outlets} onChanged={() => refresh(true)} />
@@ -925,7 +925,7 @@ function AccessManagementPage() {
                           if (!operation) setInvitationDialogId(open ? invitation.id : null)
                         }}
                       >
-                        <DialogTrigger render={<Button className="mt-3 h-auto min-h-11 nexus:min-h-8 max-w-full whitespace-normal text-start" variant="outline" />}>Lihat undangan {invitation.email}</DialogTrigger>
+                        <DialogTrigger render={<Button className="mt-3 h-auto min-h-11 max-w-full whitespace-normal text-start" variant="outline" />}>Lihat undangan {invitation.email}</DialogTrigger>
                         <DialogContent className="w-[calc(100%-2rem)] max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 md:p-8 sm:max-w-[480px]">
                           <DialogHeader><DialogTitle>Detail undangan</DialogTitle><DialogDescription>{invitation.email} · {statusLabel(invitation.status)}</DialogDescription></DialogHeader>
                       <p className="mt-2 text-caption text-muted-foreground">
@@ -1067,13 +1067,11 @@ function statusLabel(status: AccessStatus): string {
 
 function StatusBadge({ status }: { status: AccessStatus }) {
   const variant =
-    status === "active" || status === "accepted"
-      ? "success"
-      : status === "pending"
-        ? "warning"
-        : status === "revoked"
-          ? "destructive"
-          : "neutral"
+    status === "active" || status === "pending" || status === "accepted"
+      ? "default"
+      : status === "revoked"
+        ? "destructive"
+        : "secondary"
   return <Badge variant={variant}>{statusLabel(status)}</Badge>
 }
 

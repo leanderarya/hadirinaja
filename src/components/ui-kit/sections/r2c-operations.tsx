@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { OutletDayAssignment } from "@/components/outlet-day-assignment"
 import {
   OperationalSummary,
   type ScheduleDaySummary,
@@ -69,43 +68,6 @@ export function R2cOperationsSection() {
             custom: true,
           }}
           shiftLabels={{}}
-        />
-      </UiKitSection>
-      <UiKitSection
-        id="outlet-day-assignment"
-        title="Day list and week matrix assignment"
-        importPath="@/components/outlet-day-assignment"
-        description="Use the view switch to compare the compact week matrix with the day list; both edit through the real assignment dialog."
-      >
-        <OutletDayAssignment
-          outletId={1}
-          week={{
-            version: 1,
-            week_start: "2026-11-23",
-            outlet: { id: 1, name: "Menteng", weekly_planner_start_on: null },
-            employees: [{ id: 3, name: "Arif Rahman" }],
-            published_weeks: [],
-            draft: {
-              revision_id: 1,
-              entries: [],
-              staffing: null,
-              publication_warnings: [],
-            },
-            published: null,
-          }}
-          shifts={[
-            {
-              id: 1,
-              version_id: 1,
-              name: "Pagi",
-              start: "09:00",
-              end: "17:00",
-              crosses_midnight: false,
-              target: 2,
-              weekdays: [1, 2, 3, 4, 5, 6, 7],
-            },
-          ]}
-          weekStart="2026-11-23"
         />
       </UiKitSection>
       <UiKitSection

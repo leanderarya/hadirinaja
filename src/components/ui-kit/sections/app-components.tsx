@@ -8,9 +8,7 @@ import {
   Users,
 } from "lucide-react"
 import { useState } from "react"
-import { AttendanceOutcomeChart } from "@/components/attendance-outcome-chart"
 import { PanelCard, RateBar, StatCard } from "@/components/backoffice-blocks"
-import { BackofficeOverviewComposition } from "@/components/backoffice-overview-composition"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { CtaSection } from "@/components/cta-section"
 import { EmployeeAttendanceClock } from "@/components/employee-attendance-clock"
@@ -42,13 +40,6 @@ import { SupportSection } from "@/components/support-section"
 import { TeamSection } from "@/components/team-section"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import {
   Table,
@@ -189,45 +180,6 @@ export function AppComponentsSection() {
         </div>
       </UiKitSection>
 
-      <UiKitSection
-        id="backoffice-overview-composition"
-        importPath="@/components/backoffice-overview-composition"
-        title="Backoffice overview · Dashboard 3 reference"
-        description="Compare Dashboard 3's summary pair and Payments table treatment with this HadirinAja operational adaptation. Data is static; filter, columns, and row selection only affect this local sample."
-      >
-        <BackofficeOverviewComposition />
-      </UiKitSection>
-
-      <UiKitSection
-        id="attendance-outcome-chart"
-        importPath="@/components/attendance-outcome-chart"
-        title="Attendance Outcome Chart · Status hari kerja"
-        description="Grafik batang status kehadiran untuk Ringkasan Laporan. Angka contoh statis; warna menandai arti status dan nilainya selalu tertulis."
-      >
-        <Card className="min-w-0 max-w-2xl">
-          <CardHeader>
-            <CardTitle className="text-subtitle">Status kehadiran</CardTitle>
-            <CardDescription>
-              Dihitung per karyawan dan tanggal kerja dari jadwal, presensi,
-              permintaan, serta penetapan hasil.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <AttendanceOutcomeChart
-              outcomes={{
-                present: 86,
-                exceptional_attendance: 3,
-                leave: 7,
-                sick: 4,
-                permission: 2,
-                no_recorded_outcome: 6,
-                potential_absence: 5,
-                confirmed_absence_pending_finalization: 2,
-              }}
-            />
-          </CardContent>
-        </Card>
-      </UiKitSection>
       <UiKitSection
         id="outlet-geofence-map"
         importPath="@/components/outlet-geofence-map"
