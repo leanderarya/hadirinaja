@@ -71,7 +71,7 @@ final class SchedulingController extends Controller
             $employees = $employeeId === null ? collect() : Employee::query()->forTenant($tenantId)->whereKey($employeeId)->get();
         }
 
-        $shiftTemplates = $manager ? ShiftTemplate::query()->forTenant($tenantId)->whereNull('outlet_id')->with(['versions' => fn ($query) => $query->orderBy('revision')])
+        $shiftTemplates = $manager ? ShiftTemplate::query()->forTenant($tenantId)->with(['versions' => fn ($query) => $query->orderBy('revision')])
             ->orderBy('name')->get()->map(fn (ShiftTemplate $template): array => $this->templateData($template))->values() : collect();
 
         return response()->json([
@@ -338,7 +338,7 @@ final class SchedulingController extends Controller
     {
         $membership = $this->activeMembership($request);
         $this->requireManager($membership);
-        $templates = ShiftTemplate::query()->forTenant((int) $membership->tenant_id)->whereNull('outlet_id')->with(['versions' => fn ($query) => $query->orderBy('revision')])
+        $templates = ShiftTemplate::query()->forTenant((int) $membership->tenant_id)->with(['versions' => fn ($query) => $query->orderBy('revision')])
             ->orderBy('name')->get()->map(fn (ShiftTemplate $template): array => $this->templateData($template))->values();
 
         return response()->json(['shift_templates' => $templates]);

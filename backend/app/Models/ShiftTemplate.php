@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['tenant_id', 'outlet_id', 'name', 'created_by_user_id'])]
+#[Fillable(['tenant_id', 'name', 'created_by_user_id'])]
 class ShiftTemplate extends Model
 {
     use BelongsToTenant;

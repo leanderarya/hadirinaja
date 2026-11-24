@@ -11,7 +11,6 @@ use App\Http\Controllers\Api\V1\KioskAccessController;
 use App\Http\Controllers\Api\V1\ManagementController;
 use App\Http\Controllers\Api\V1\MemberAdministrationController;
 use App\Http\Controllers\Api\V1\OwnerPasswordResetController;
-use App\Http\Controllers\Api\V1\OutletShiftPatternController;
 use App\Http\Controllers\Api\V1\PlannerNotificationController;
 use App\Http\Controllers\Api\V1\ReportingController;
 use App\Http\Controllers\Api\V1\SchedulingController;
@@ -91,8 +90,6 @@ Route::prefix('/v1/management')
             Route::post('/policies/tenant', 'createTenantPolicy')->name('policies.tenant.store');
             Route::post('/outlets/{outlet}/policy', 'createOutletPolicy')->whereNumber('outlet')->name('policies.outlet.store');
             Route::get('/shifts', 'shifts')->name('shifts.index');
-            Route::get('/outlets/{outlet}/shift-pattern', [OutletShiftPatternController::class, 'show'])->whereNumber('outlet')->name('outlets.shift-pattern.show');
-            Route::put('/outlets/{outlet}/shift-pattern', [OutletShiftPatternController::class, 'replace'])->whereNumber('outlet')->name('outlets.shift-pattern.replace');
             Route::post('/shifts', 'createShift')->name('shifts.store');
             Route::post('/shifts/{template}/versions', 'reviseShift')->whereNumber('template')->name('shifts.versions.store');
             Route::post('/weekly-rules', 'createWeeklyRule')->name('weekly-rules.store');
@@ -118,10 +115,7 @@ Route::prefix('/v1/management')
             ->controller(WeeklyPlannerController::class)->group(function (): void {
                 Route::get('/', 'show');
                 Route::put('/draft', 'save');
-                Route::get('/copy-preview', 'previewCopy');
                 Route::post('/copy', 'copy');
-                Route::post('/save-changes/review', 'reviewSaveChanges');
-                Route::post('/save-changes', 'saveChanges');
                 Route::post('/validate', 'validate');
                 Route::post('/publish', 'publish');
             });
