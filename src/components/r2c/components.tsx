@@ -256,12 +256,10 @@ export function RecordCard({
 }
 
 export function ContextFilterBar({
-  context = "work-date",
   children,
   actions,
   className,
 }: {
-  context?: "work-date" | "audit-utc"
   children: ReactNode
   actions?: ReactNode
   className?: string
@@ -276,14 +274,11 @@ export function ContextFilterBar({
           {children}
         </FieldGroup>
       </CardContent>
-      <CardFooter className="flex-wrap justify-between gap-3">
-        <p className="text-caption text-[13px] text-brand-700">
-          {context === "audit-utc"
-            ? "Waktu audit ditampilkan dalam UTC · aktivitas yang telah tercatat"
-            : "Tanggal kerja diproses sesuai zona Outlet · nilai efektif saat ini"}
-        </p>
-        {actions}
-      </CardFooter>
+      {actions ? (
+        <CardFooter className="flex-wrap justify-end gap-3">
+          {actions}
+        </CardFooter>
+      ) : null}
     </Card>
   )
 }

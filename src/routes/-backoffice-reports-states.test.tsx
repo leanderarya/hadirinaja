@@ -14,12 +14,18 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
 import type { ComponentType } from "react"
+import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }))
+vi.mock("sonner", () => ({
+  Toaster: () => null,
+  toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() },
+}))
 vi.mock("@/lib/api", () => ({
   apiRequest,
   ApiError: class ApiError extends Error {
@@ -200,6 +206,7 @@ function installNetworkGuard() {
 
 beforeEach(() => {
   apiRequest.mockReset()
+  vi.mocked(toast.error).mockClear()
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -362,33 +369,33 @@ describe("reports route synthetic states", () => {
     })
 
     mount("/reports", OverviewPage)
-    expect(
-      (await screen.findByText("Belum ada catatan status pada periode ini."))
-        .textContent
-    ).toContain("Belum ada catatan status pada periode ini.")
+    const chartRows = await screen.findAllByRole("listitem")
+    expect(chartRows[0].textContent).toBe("Hadir0")
     expect(
       screen.getByText("Belum ada permintaan atau kasus tinjauan.").textContent
     ).toContain("Belum ada permintaan atau kasus tinjauan.")
     expect(screen.queryByRole("alert")).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole("button", { name: "Perbarui data" }))
-    const overviewError = await screen.findByRole("alert")
-    expect(overviewError.textContent).toContain(
-      "Ringkasan laporan belum dapat dimuat."
-    )
-    expect(
-      screen.getByRole("button", { name: "Coba lagi" }).textContent
-    ).toContain("Coba lagi")
+    fireEvent.change(screen.getByLabelText("Outlet"), {
+      target: { value: "2" },
+    })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    const [message, options] = vi.mocked(toast.error).mock.calls[0]
+    expect(message).toBe("Ringkasan laporan belum dapat dimuat.")
+    const action = options?.action as { label?: string } | undefined
+    expect(action?.label).toBe("Coba lagi")
 
-    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
-    expect(
-      (
-        await screen.findByRole("list", {
+    fireEvent.change(screen.getByLabelText("Outlet"), {
+      target: { value: "" },
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByRole("list", {
           name: "Hari kerja karyawan menurut status kehadiran",
-        })
-      ).textContent
-    ).toContain("Hadir3")
-    expect(screen.queryByRole("alert")).toBeNull()
+        }).textContent
+      ).toContain("Hadir3")
+    )
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

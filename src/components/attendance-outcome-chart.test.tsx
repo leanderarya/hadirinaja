@@ -6,60 +6,37 @@ import { AttendanceOutcomeChart } from "./attendance-outcome-chart"
 afterEach(cleanup)
 
 describe("attendance outcome chart", () => {
-  it("lists only statuses present in the period, in stable order", () => {
+  it("lists every status with its count in a stable order", () => {
     render(
       <AttendanceOutcomeChart
         outcomes={{ potential_absence: 5, present: 86, leave: 7 }}
       />
     )
 
-    const labels = screen
-      .getAllByRole("listitem")
-      .map((item) => item.textContent)
-    expect(labels).toEqual(["Hadir86", "Cuti7", "Potensi tidak hadir5"])
+    const rows = screen.getAllByRole("listitem")
+    expect(rows).toHaveLength(8)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Hadir86",
+      "Kehadiran khusus0",
+      "Cuti7",
+      "Sakit0",
+      "Izin0",
+      "Belum ada hasil kehadiran0",
+      "Potensi tidak hadir5",
+      "Ketidakhadiran terkonfirmasi, menunggu penetapan hasil0",
+    ])
   })
 
-  it("shows the empty state when no status has a count", () => {
-    render(<AttendanceOutcomeChart outcomes={{ present: 0, leave: 0 }} />)
+  it("keeps the layout and shows zero when the period has no records", () => {
+    render(<AttendanceOutcomeChart outcomes={{}} />)
 
-    expect(
-      screen.getByText("Belum ada catatan status pada periode ini.")
-    ).toBeTruthy()
-    expect(screen.queryByRole("listitem")).toBeNull()
-  })
-
-  it("announces loading only before any data arrives", () => {
-    const { rerender } = render(
-      <AttendanceOutcomeChart state="loading" outcomes={{}} />
-    )
-    expect(screen.getByRole("status").textContent).toBe(
-      "Memuat status kehadiran…"
-    )
-
-    rerender(
-      <AttendanceOutcomeChart state="loading" outcomes={{ present: 12 }} />
-    )
-    expect(screen.queryByRole("status")).toBeNull()
+    const rows = screen.getAllByRole("listitem")
+    expect(rows).toHaveLength(8)
+    expect(rows[0].textContent).toContain("0")
     expect(screen.getByText("Hadir")).toBeTruthy()
-    expect(screen.getByText("12")).toBeTruthy()
-  })
-
-  it("separates a failed read from an empty period", () => {
-    render(<AttendanceOutcomeChart state="error" outcomes={{}} />)
-
-    expect(
-      screen.getByText("Status kehadiran belum dapat ditampilkan.")
-    ).toBeTruthy()
     expect(
       screen.queryByText("Belum ada catatan status pada periode ini.")
     ).toBeNull()
-  })
-
-  it("keeps an unknown status readable with a formatted label", () => {
-    render(<AttendanceOutcomeChart outcomes={{ shift_swap_notice: 2 }} />)
-
-    expect(screen.getByText("Shift swap notice")).toBeTruthy()
-    expect(screen.getByText("2")).toBeTruthy()
   })
 
   it("switches between counts and shares of the period", () => {
@@ -76,6 +53,13 @@ describe("attendance outcome chart", () => {
 
     expect(screen.getByText("75%")).toBeTruthy()
     expect(screen.getByText("25%")).toBeTruthy()
-    expect(screen.queryByText("75")).toBeNull()
+    expect(screen.getAllByText("0%")).toHaveLength(6)
+  })
+
+  it("keeps an unknown status readable with a formatted label", () => {
+    render(<AttendanceOutcomeChart outcomes={{ shift_swap_notice: 2 }} />)
+
+    expect(screen.getByText("Shift swap notice")).toBeTruthy()
+    expect(screen.getByText("2")).toBeTruthy()
   })
 })

@@ -1,17 +1,17 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { ArrowUpRight, ChevronDown, X } from "lucide-react"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
-import { REPORT_DATE_PRESETS, reportDateRange } from "@/lib/report-date-presets"
 import {
   formatWorkDateRange,
   validateWorkDateRange,
 } from "@/lib/owner-screen-presentation"
+import { REPORT_DATE_PRESETS, reportDateRange } from "@/lib/report-date-presets"
+import { cn } from "@/lib/utils"
 
 export interface PageHeadingProps {
   title: string
@@ -42,14 +42,16 @@ export function PageHeading({
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {!minimal ? <p
-          className={cn(
-            "hidden text-base font-semibold leading-6 text-muted-foreground md:block",
-            compact && "text-sm"
-          )}
-        >
-          {role} · {title}
-        </p> : null}
+        {!minimal ? (
+          <p
+            className={cn(
+              "hidden text-base font-semibold leading-6 text-muted-foreground md:block",
+              compact && "text-sm"
+            )}
+          >
+            {role} · {title}
+          </p>
+        ) : null}
         <h1 className="text-title md:[--type-title-leading:1.2]">
           {mobileTitle ? (
             <>
@@ -60,9 +62,11 @@ export function PageHeading({
             title
           )}
         </h1>
-        {!minimal ? <p className="hidden text-sm leading-5 text-muted-foreground md:block">
-          {description}
-        </p> : null}
+        {!minimal ? (
+          <p className="hidden text-sm leading-5 text-muted-foreground md:block">
+            {description}
+          </p>
+        ) : null}
       </div>
       {actions ? (
         <div className="hidden shrink-0 items-center gap-2 md:flex">
@@ -352,7 +356,6 @@ export function WorkDateRangeControl({
           </div>
         </form>
       </details>
-      <p className="text-caption">Rentang maksimal {maximumDays} hari.</p>
     </Field>
   )
 }

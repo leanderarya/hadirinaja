@@ -243,7 +243,7 @@ export function R2cSection() {
             helper="Supervisor hanya cakupan terotorisasi."
           />
         </ContextFilterBar>
-        <ContextFilterBar context="audit-utc">
+        <ContextFilterBar>
           <LabeledControl
             label="Waktu audit (UTC)"
             control={<Input defaultValue="26–30 Okt 2026" />}

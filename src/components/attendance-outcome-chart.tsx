@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils"
 /**
  * Grafik status kehadiran untuk Ringkasan Laporan.
  *
- * Batang memakai satu warna aksen seperti grafik Dashboard 3; arti setiap
- * status dibawa oleh label dan angkanya, bukan oleh warna. Urutan baris tetap
- * (bukan urut jumlah) supaya perbandingan antarperiode tidak meloncat saat
- * filter berubah.
+ * Selalu menampilkan seluruh status dengan nilainya, termasuk nol, supaya
+ * susunan kartu tidak berubah antarperiode dan angka nol tetap terbaca sebagai
+ * nol. Batang memakai satu warna aksen seperti grafik Dashboard 3; arti setiap
+ * status dibawa oleh label dan angkanya, bukan oleh warna.
  */
 
 type StatusRow = {
@@ -41,10 +41,8 @@ function fallbackLabel(value: string) {
 
 export function AttendanceOutcomeChart({
   outcomes,
-  state = "ready",
 }: {
   outcomes: Record<string, number>
-  state?: "ready" | "loading" | "error"
 }) {
   const [view, setView] = useState<"count" | "share">("count")
   const known = new Set(KNOWN_STATUSES.map((status) => status.value))
@@ -53,39 +51,13 @@ export function AttendanceOutcomeChart({
     ...Object.keys(outcomes)
       .filter((value) => !known.has(value))
       .map((value) => ({ value, label: fallbackLabel(value) })),
-  ]
-    .map((status) => ({ ...status, count: outcomes[status.value] ?? 0 }))
-    .filter((status) => status.count > 0)
-
-  if (state === "error" && rows.length === 0) {
-    return (
-      <p className="text-body text-muted-foreground">
-        Status kehadiran belum dapat ditampilkan.
-      </p>
-    )
-  }
-
-  if (state === "loading" && rows.length === 0) {
-    return (
-      <p className="text-body text-muted-foreground" role="status">
-        Memuat status kehadiran…
-      </p>
-    )
-  }
-
-  if (rows.length === 0) {
-    return (
-      <p className="text-body text-muted-foreground">
-        Belum ada catatan status pada periode ini.
-      </p>
-    )
-  }
+  ].map((status) => ({ ...status, count: outcomes[status.value] ?? 0 }))
 
   const total = rows.reduce((sum, status) => sum + status.count, 0)
-  const peak = Math.max(...rows.map((status) => status.count))
+  const peak = Math.max(...rows.map((status) => status.count), 0)
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
       <ToggleGroup
         aria-label="Tampilan grafik status kehadiran"
         className="w-fit"
@@ -112,34 +84,37 @@ export function AttendanceOutcomeChart({
       </ToggleGroup>
       <ul
         aria-label="Hari kerja karyawan menurut status kehadiran"
-        className="flex min-w-0 flex-col gap-4"
+        className="flex min-w-0 flex-col gap-2"
       >
         {rows.map((status) => {
-          const share = Math.round((status.count / total) * 100)
+          const share = total ? Math.round((status.count / total) * 100) : 0
+          const width =
+            status.count === 0
+              ? 0
+              : view === "count"
+                ? peak
+                  ? Math.max((status.count / peak) * 100, 2)
+                  : 0
+                : Math.max(share, 2)
           return (
-            <li className="flex min-w-0 flex-col gap-2" key={status.value}>
-              <div className="flex min-w-0 items-baseline justify-between gap-4">
-                <span className="min-w-0 text-body">{status.label}</span>
-                <span className="shrink-0 text-body font-semibold tabular-nums">
-                  {view === "count" ? formatCount(status.count) : `${share}%`}
-                </span>
-              </div>
+            <li
+              className="flex min-h-8 min-w-0 items-center gap-3"
+              key={status.value}
+            >
+              <span className="w-[42%] min-w-0 text-body">{status.label}</span>
               <span
                 aria-hidden="true"
-                className="block h-2.5 w-full overflow-hidden rounded-[var(--radius-pill)] bg-muted"
+                className="block h-2 min-w-16 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-muted"
               >
                 <span
                   className={cn(
                     "block h-full rounded-[var(--radius-pill)] bg-primary transition-[width] duration-[var(--duration-slow)] ease-[var(--ease-default)] motion-reduce:transition-none"
                   )}
-                  style={{
-                    width: `${
-                      view === "count"
-                        ? Math.max((status.count / peak) * 100, 2)
-                        : Math.max(share, 2)
-                    }%`,
-                  }}
+                  style={{ width: `${width}%` }}
                 />
+              </span>
+              <span className="w-12 shrink-0 text-end text-body font-semibold tabular-nums">
+                {view === "count" ? formatCount(status.count) : `${share}%`}
               </span>
             </li>
           )

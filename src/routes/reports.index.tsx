@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { FileText, History, Settings2, Users } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { AttendanceOutcomeChart } from "@/components/attendance-outcome-chart"
 import {
   ManagementSidebar,
@@ -14,10 +15,8 @@ import {
 import {
   FollowupCard,
   PageHeading,
-  ScopeBanner,
   WorkDateRangeControl,
 } from "@/components/r2c/screen-blocks"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -90,13 +89,6 @@ function formatCount(value: number | undefined) {
   return new Intl.NumberFormat("id-ID").format(value ?? 0)
 }
 
-function formatDuration(seconds: number | undefined) {
-  if (seconds === undefined) return "—"
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours} jam ${String(minutes).padStart(2, "0")} menit`
-}
-
 function approvalTypeLabel(value: string) {
   const labels: Record<string, string> = {
     attendance_correction: "Koreksi presensi",
@@ -134,7 +126,6 @@ function ReportsPage() {
   const [businessUnitId, setBusinessUnitId] = useState("")
   const [outletId, setOutletId] = useState("")
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
   const initialLoad = useRef(false)
   const requestSequence = useRef(0)
 
@@ -148,7 +139,6 @@ function ReportsPage() {
       const requestId = ++requestSequence.current
       const selected = next ?? { from, to, businessUnitId, outletId }
       setLoading(true)
-      setError("")
       try {
         const session = await apiRequest<AuthSession>("/auth/me")
         if (!session.active_membership) {
@@ -205,10 +195,14 @@ function ReportsPage() {
           window.location.assign("/login?expired=1")
           return
         }
-        setError(
+        toast.error(
           caught instanceof ApiError
             ? caught.message
-            : "Ringkasan laporan belum dapat dimuat."
+            : "Ringkasan laporan belum dapat dimuat.",
+          {
+            action: { label: "Coba lagi", onClick: () => void refresh() },
+            duration: Number.POSITIVE_INFINITY,
+          }
         )
         setData(null)
       } finally {
@@ -239,7 +233,7 @@ function ReportsPage() {
   const recordedWorkdays = metrics.recorded_attendance_employee_workdays ?? 0
   const attendanceRate = scheduledWorkdays
     ? Math.min(100, Math.round((recordedWorkdays / scheduledWorkdays) * 100))
-    : null
+    : 0
   const pendingReviewCount = metrics.pending_review_requests ?? 0
   const approvalRows = data?.approval_requests.by_type_and_status ?? []
   const totalRequests = data?.approval_requests.total_requests ?? 0
@@ -247,29 +241,8 @@ function ReportsPage() {
     metrics.potential_absence_employee_workdays ?? 0
   const potentialAbsenceShare = scheduledWorkdays
     ? (potentialAbsenceWorkdays / scheduledWorkdays) * 100
-    : null
+    : 0
   const maximumDays = options?.maximum_days ?? 31
-  const cards = [
-    ["Karyawan unik", metrics.unique_employees],
-    ["Hari kerja terjadwal", metrics.scheduled_employee_workdays],
-    [
-      "Hari kerja belum tercatat",
-      Math.max(scheduledWorkdays - recordedWorkdays, 0),
-    ],
-    ["Karyawan dengan kehadiran", metrics.recorded_attendance_unique_employees],
-    ["Hari kerja karyawan", metrics.employee_workdays],
-    ["Sesi presensi", metrics.attendance_sessions],
-    ["Kasus tinjauan tertunda", metrics.pending_review_requests],
-    [
-      "Hari kerja dengan tinjauan",
-      metrics.employee_workdays_with_unresolved_review,
-    ],
-    ["Potensi ketidakhadiran", metrics.potential_absence_employee_workdays],
-    [
-      "Durasi efektif diketahui",
-      formatDuration(metrics.known_effective_duration_seconds),
-    ],
-  ] as const
 
   function updateBusinessUnit(value: string) {
     const nextOutlet = visibleOutlets.some(
@@ -311,11 +284,6 @@ function ReportsPage() {
             }
             description="Pantau kehadiran dan tindak lanjut di organisasi aktif."
           />
-          <ScopeBanner
-            title={`Organisasi aktif · ${outletId ? (visibleOutlets.find((outlet) => String(outlet.id) === outletId)?.name ?? "Outlet terpilih") : businessUnitId ? (options?.business_units.find((unit) => String(unit.id) === businessUnitId)?.name ?? "Unit terpilih") : navigationSession?.active_membership?.roles.includes("owner") ? "seluruh Outlet" : "Outlet yang dapat Anda akses"}`}
-          >
-            Lihat ringkasan kehadiran menurut tanggal kerja lokal setiap Outlet.
-          </ScopeBanner>
           <ContextFilterBar className="overflow-visible">
             <WorkDateRangeControl
               from={from}
@@ -330,7 +298,6 @@ function ReportsPage() {
             />
             <LabeledControl
               label="Unit bisnis"
-              helper="Mengikuti organisasi aktif."
               control={
                 <NativeSelect
                   id="report-unit"
@@ -351,7 +318,6 @@ function ReportsPage() {
             />
             <LabeledControl
               label="Outlet"
-              helper="Supervisor hanya dapat melihat Outlet yang diizinkan."
               control={
                 <NativeSelect
                   id="report-outlet"
@@ -376,21 +342,6 @@ function ReportsPage() {
               }
             />
           </ContextFilterBar>
-          {error ? (
-            <Alert variant="destructive">
-              <AlertTitle>Laporan belum tersedia</AlertTitle>
-              <AlertDescription>
-                {error}
-                <Button
-                  className="mt-3"
-                  variant="outline"
-                  onClick={() => void refresh()}
-                >
-                  Coba lagi
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
           {loading ? (
             <p className="text-caption" role="status">
               {data ? "Memperbarui ringkasan…" : "Memuat data organisasi…"}
@@ -405,72 +356,24 @@ function ReportsPage() {
             <OperationalMetric
               label="Tingkat kehadiran"
               progress={attendanceRate}
-              value={
-                loading && !data
-                  ? "…"
-                  : attendanceRate === null
-                    ? "—"
-                    : `${attendanceRate}%`
-              }
-              context={
-                !data
-                  ? "Menunggu data sumber"
-                  : scheduledWorkdays
-                    ? `${formatCount(recordedWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja tercatat`
-                    : "Belum ada hari kerja terjadwal"
-              }
+              value={`${attendanceRate}%`}
+              context={`${formatCount(recordedWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja tercatat`}
             />
             <OperationalMetric
               label="Hari kerja tercatat"
-              value={
-                data
-                  ? `${formatCount(recordedWorkdays)} / ${formatCount(scheduledWorkdays)}`
-                  : loading
-                    ? "…"
-                    : "—"
-              }
+              value={`${formatCount(recordedWorkdays)} / ${formatCount(scheduledWorkdays)}`}
               context="Tanggal kerja lokal Outlet"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  render={<a href="/reports/attendance" />}
-                >
-                  Buka laporan presensi
-                </Button>
-              }
             />
             <OperationalMetric
               label="Tinjauan tertunda"
-              value={
-                data ? formatCount(pendingReviewCount) : loading ? "…" : "—"
-              }
+              value={formatCount(pendingReviewCount)}
               context="Perlu ditinjau di Persetujuan"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  render={<a href="/approvals" />}
-                >
-                  Buka Persetujuan
-                </Button>
-              }
             />
             <OperationalMetric
               label="Potensi tidak hadir"
               progress={potentialAbsenceShare}
-              value={
-                data
-                  ? formatCount(potentialAbsenceWorkdays)
-                  : loading
-                    ? "…"
-                    : "—"
-              }
-              context={
-                data && scheduledWorkdays
-                  ? `${formatCount(potentialAbsenceWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja terjadwal`
-                  : "Belum ditetapkan"
-              }
+              value={formatCount(potentialAbsenceWorkdays)}
+              context={`${formatCount(potentialAbsenceWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja terjadwal`}
             />
           </section>
           <Card className="min-w-0">
@@ -482,10 +385,7 @@ function ReportsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <AttendanceOutcomeChart
-                outcomes={data?.outcomes ?? {}}
-                state={data ? "ready" : loading ? "loading" : "error"}
-              />
+              <AttendanceOutcomeChart outcomes={data?.outcomes ?? {}} />
             </CardContent>
           </Card>
           <Card className="min-w-0">
@@ -570,68 +470,54 @@ function ReportsPage() {
                 },
               ]}
             />
-            <Card className="gap-3 p-6">
-              <CardHeader className="p-0">
-                <CardTitle
-                  role="heading"
-                  aria-level={2}
-                  className="text-subtitle [font-size:20px]"
-                >
-                  Akses langsung
-                </CardTitle>
+            <Card className="min-w-0">
+              <CardHeader>
+                <CardTitle className="text-subtitle">Akses langsung</CardTitle>
               </CardHeader>
-              <CardContent className="flex flex-col items-start gap-3 p-0">
-                <Button
-                  variant="outline"
-                  render={<a href="/workspace#people-devices" />}
-                >
-                  <Users
-                    aria-hidden="true"
-                    data-icon="inline-start"
-                    className="text-brand-700"
-                  />
-                  Kelola tim
-                </Button>
-                <Button
-                  variant="outline"
-                  render={<a href="/reports/attendance" />}
-                >
-                  <FileText
-                    aria-hidden="true"
-                    data-icon="inline-start"
-                    className="text-brand-700"
-                  />
-                  Laporan kehadiran
-                </Button>
-                <Button variant="outline" render={<a href="/reports/audit" />}>
-                  <History
-                    aria-hidden="true"
-                    data-icon="inline-start"
-                    className="text-brand-700"
-                  />
-                  Audit aktivitas
-                </Button>
-                <Button
-                  variant="outline"
-                  render={
-                    <a
-                      href={
-                        navigationSession?.active_membership?.roles.includes(
-                          "owner"
-                        )
-                          ? "/workspace#organization"
-                          : "/scheduling#kebijakan"
-                      }
-                    />
-                  }
-                >
-                  <Settings2
-                    aria-hidden="true"
-                    data-icon="inline-start"
-                    className="text-brand-700"
-                  />
-                  Pengaturan
-                </Button>
+              <CardContent>
+                <ul className="grid grid-cols-2 gap-2">
+                  {[
+                    {
+                      href: "/workspace#people-devices",
+                      label: "Kelola tim",
+                      icon: Users,
+                    },
+                    {
+                      href: "/reports/attendance",
+                      label: "Laporan kehadiran",
+                      icon: FileText,
+                    },
+                    {
+                      href: "/reports/audit",
+                      label: "Audit aktivitas",
+                      icon: History,
+                    },
+                    {
+                      href: navigationSession?.active_membership?.roles.includes(
+                        "owner"
+                      )
+                        ? "/workspace#organization"
+                        : "/scheduling#kebijakan",
+                      label: "Pengaturan",
+                      icon: Settings2,
+                    },
+                  ].map((link) => {
+                    const Icon = link.icon
+                    return (
+                      <li className="min-w-0" key={link.label}>
+                        <a
+                          className="flex h-full min-h-24 flex-col justify-between gap-3 rounded-[var(--radius-panel-sm)] border border-border p-3 hover:bg-surface-wash focus-visible:outline-2 focus-visible:outline-primary"
+                          href={link.href}
+                        >
+                          <span className="flex size-9 items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
+                            <Icon aria-hidden="true" size={18} />
+                          </span>
+                          <span className="text-label">{link.label}</span>
+                        </a>
+                      </li>
+                    )
+                  })}
+                </ul>
               </CardContent>
             </Card>
           </div>
@@ -640,48 +526,6 @@ function ReportsPage() {
               ? `Diperbarui ${new Date(data.provenance.generated_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB · data yang berlaku saat ini, bukan rekaman historis. ${data.provenance.reporting_semantics}`
               : "Metrik belum tersedia untuk filter ini."}
           </p>
-          <details className="rounded-[var(--radius-card)] border border-border bg-surface p-4">
-            <summary className="flex min-h-11 cursor-pointer items-center text-label focus-visible:outline-2 focus-visible:outline-primary">
-              Rincian metrik dan status
-            </summary>
-            <div className="mt-4 flex flex-col gap-4">
-              <Button
-                className="self-start"
-                variant="outline"
-                disabled={loading}
-                onClick={() => void refresh()}
-              >
-                Perbarui data
-              </Button>
-              <section
-                aria-label="Metrik kehadiran"
-                className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 owner-period-metrics"
-              >
-                {cards.map(([label, value]) => (
-                  <Card key={label}>
-                    <CardHeader className="pb-2">
-                      <CardDescription>{label}</CardDescription>
-                      <CardTitle className="text-title">
-                        {loading && !data
-                          ? "…"
-                          : typeof value === "string"
-                            ? value
-                            : formatCount(value)}
-                      </CardTitle>
-                    </CardHeader>
-                  </Card>
-                ))}
-              </section>
-
-              <p className="text-caption text-muted-foreground">
-                Sesi aktif: {formatCount(metrics.active_attendance_sessions)} ·
-                sesi selesai:{" "}
-                {formatCount(metrics.completed_attendance_sessions)} · durasi
-                tercatat:{" "}
-                {formatDuration(metrics.known_actual_duration_seconds)}
-              </p>
-            </div>
-          </details>
         </div>
       </main>
     </SidebarProvider>
