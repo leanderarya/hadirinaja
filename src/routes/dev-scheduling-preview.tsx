@@ -50,18 +50,18 @@ function SchedulingPreview() {
         outlets={[{ id: 901, name: "Outlet Contoh" }]}
         onWeekChange={setWeekStart}
         onOutletChange={setOutletId}
+        actions={
+          <SchedulingActionsMenu
+            isOwner
+            onManageAssignments={() => setSelectedAction("Kelola penugasan")}
+            onViewExceptions={() => setSelectedAction("Lihat pengecualian")}
+            onAddShift={() => setSelectedAction("Tambah shift")}
+          />
+        }
       />
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <p aria-live="polite" className="text-caption">
-          {selectedAction}
-        </p>
-        <SchedulingActionsMenu
-          isOwner
-          onManageAssignments={() => setSelectedAction("Kelola penugasan")}
-          onViewExceptions={() => setSelectedAction("Lihat pengecualian")}
-          onAddShift={() => setSelectedAction("Tambah shift")}
-        />
-      </div>
+      <p aria-live="polite" className="text-caption">
+        {selectedAction}
+      </p>
       <Planner
         key={`${mode}:${outletId}:${weekStart}`}
         outletId={Number(outletId)}

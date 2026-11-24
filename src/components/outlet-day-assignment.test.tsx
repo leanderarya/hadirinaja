@@ -146,6 +146,31 @@ describe("OutletDayAssignment", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 
+  it("shows the week matrix with visible day labels and opens a cell on its day and shift", async () => {
+    await renderAssignment()
+    fireEvent.click(screen.getByRole("button", { name: "Matriks minggu" }))
+    expect(
+      screen.getByRole("columnheader", { name: /Sen, 23 Nov/ })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("columnheader", { name: /Min, 29 Nov/ })
+    ).toBeTruthy()
+    const cell = screen.getByRole("button", {
+      name: /Sen, 23 Nov.*Pagi.*0\/2 kurang 2/,
+    })
+    expect(within(cell).getByText("0/2")).toBeTruthy()
+    expect(within(cell).getByText("kurang 2")).toBeTruthy()
+    fireEvent.click(cell)
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("heading", { name: /Penugasan Sen, 23 Nov/ })
+    ).toBeTruthy()
+    expect(
+      within(dialog).getByText(/Pagi · 08:00–16:00 · Target 2/)
+    ).toBeTruthy()
+    expect(within(dialog).queryByText(/Tengah ·/)).toBeNull()
+  })
+
   it("omits staffing when the week has no configuration and sends idempotency keys", async () => {
     await renderAssignment()
     fireEvent.click(screen.getAllByRole("button", { name: "Simpan jadwal" })[0])

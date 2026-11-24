@@ -72,9 +72,9 @@ export function R2cOperationsSection() {
       </UiKitSection>
       <UiKitSection
         id="outlet-day-assignment"
-        title="Compact day assignment"
+        title="Day list and week matrix assignment"
         importPath="@/components/outlet-day-assignment"
-        description="Week summary with detailed per-day editing in a dialog."
+        description="Use the view switch to compare the compact week matrix with the day list; both edit through the real assignment dialog."
       >
         <OutletDayAssignment
           outletId={1}

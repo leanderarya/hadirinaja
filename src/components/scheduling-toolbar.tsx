@@ -5,6 +5,7 @@ import {
   MoreHorizontal,
   Timer,
 } from "lucide-react"
+import type { ReactNode } from "react"
 import { WorkWeekControl } from "@/components/r2c/operational-blocks"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,6 +31,7 @@ export function SchedulingToolbar({
   showTemplate = true,
   onWeekChange,
   onOutletChange,
+  actions,
 }: {
   weekStart: string
   outletId: string
@@ -41,26 +43,31 @@ export function SchedulingToolbar({
   showTemplate?: boolean
   onWeekChange: (value: string) => void
   onOutletChange: (value: string) => void
+  actions?: ReactNode
 }) {
   return (
     <section
       aria-label="Pilihan jadwal dan konfigurasi"
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
+      className="flex min-w-0 flex-row flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
     >
-      <FieldGroup className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.6fr)_minmax(12rem,0.6fr)]">
-        <div className="[&_[data-slot=button]]:!whitespace-normal [&_[data-slot=button]]:max-w-full">
+      <FieldGroup className="w-auto min-w-[20rem] flex-1 flex-row flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
           <WorkWeekControl
             weekStart={weekStart}
             onChange={onWeekChange}
             disabled={disabled}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor="scheduling-toolbar-outlet" className="text-label">
+        <div className="flex min-h-11 w-36 min-w-0 flex-none items-center gap-2">
+          <label
+            htmlFor="scheduling-toolbar-outlet"
+            className="text-label shrink-0"
+          >
             Outlet
           </label>
           <NativeSelect
             id="scheduling-toolbar-outlet"
+            className="!h-11 !w-24 min-w-0 flex-none"
             disabled={disabled}
             value={outletId}
             onChange={(event) => onOutletChange(event.target.value)}
@@ -74,12 +81,16 @@ export function SchedulingToolbar({
           </NativeSelect>
         </div>
         {units.length > 0 && onBusinessUnitChange ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="scheduling-toolbar-unit" className="text-label">
+          <div className="flex min-h-11 min-w-[9rem] items-center gap-2">
+            <label
+              htmlFor="scheduling-toolbar-unit"
+              className="text-label shrink-0"
+            >
               Unit bisnis
             </label>
             <NativeSelect
               id="scheduling-toolbar-unit"
+              className="min-h-11 min-w-0 flex-1"
               disabled={disabled}
               value={businessUnitId}
               onChange={(event) => onBusinessUnitChange(event.target.value)}
@@ -167,6 +178,7 @@ export function SchedulingToolbar({
           <CalendarRange aria-hidden="true" />
         </Button>
       </nav>
+      {actions}
     </section>
   )
 }
@@ -177,41 +189,57 @@ export function SchedulingActionsMenu({
   onManageAssignments,
   onViewExceptions,
   onAddShift,
+  showAddShift = true,
 }: {
   disabled?: boolean
   isOwner: boolean
   onManageAssignments: () => void
   onViewExceptions: () => void
   onAddShift: () => void
+  showAddShift?: boolean
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-11"
-            aria-label="Aksi jadwal"
-            title="Aksi jadwal"
-            disabled={disabled}
-          />
-        }
-      >
-        <MoreHorizontal aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem disabled={disabled} onClick={onManageAssignments}>
-          Kelola penugasan
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={disabled} onClick={onViewExceptions}>
-          Lihat pengecualian
-        </DropdownMenuItem>
-        {isOwner ? (
-          <DropdownMenuItem onClick={onAddShift}>Tambah shift</DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex items-center gap-2">
+      {isOwner && showAddShift ? (
+        <Button
+          type="button"
+          className="min-h-11"
+          disabled={disabled}
+          onClick={onAddShift}
+        >
+          Tambah shift
+        </Button>
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="size-11"
+              aria-label="Aksi jadwal"
+              title="Aksi jadwal"
+              disabled={disabled}
+            />
+          }
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuItem disabled={disabled} onClick={onManageAssignments}>
+            Kelola penugasan
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={disabled} onClick={onViewExceptions}>
+            Lihat pengecualian
+          </DropdownMenuItem>
+          {isOwner ? (
+            <DropdownMenuItem onClick={onAddShift}>
+              Tambah shift
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }

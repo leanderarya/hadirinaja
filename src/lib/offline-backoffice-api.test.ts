@@ -46,6 +46,40 @@ describe("offline backoffice API", () => {
     expect(realCalls).toEqual([])
   })
 
+  it("serves offline scheduling data for the preview route", async () => {
+    const release = install()
+    const shifts = await (
+      await fetch("/api/v1/management/scheduling/outlets/901/shift-pattern")
+    ).json()
+    expect(shifts).toMatchObject({
+      shifts: expect.arrayContaining([
+        expect.objectContaining({ name: "Pagi contoh" }),
+        expect.objectContaining({ name: "Sore contoh" }),
+      ]),
+    })
+
+    const week = await (
+      await fetch(
+        "/api/v1/management/scheduling/planner/outlets/901/weeks/2026-11-23"
+      )
+    ).json()
+    expect(week).toMatchObject({
+      week_start: "2026-11-23",
+      draft: {
+        entries: expect.arrayContaining([
+          expect.objectContaining({ status: "work" }),
+        ]),
+      },
+    })
+    expect(week.employees).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Karyawan Contoh A" }),
+      ])
+    )
+    expect(realCalls).toEqual([])
+    release()
+  })
+
   it("serves the empty and failed states on request", async () => {
     const release = install("empty")
     const empty = await (

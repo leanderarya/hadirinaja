@@ -1,4 +1,9 @@
-import { ChevronDown, ClipboardList } from "lucide-react"
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+} from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -77,11 +82,35 @@ export function WorkWeekControl({
   end.setDate(end.getDate() + 6)
   const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`
   return (
-    <Field data-pen-origin="jr3jc">
-      <FieldLabel id={`${id}-label`}>Minggu kerja</FieldLabel>
+    <Field
+      data-pen-origin="jr3jc"
+      orientation="horizontal"
+      className="min-w-0 flex-wrap items-center gap-1.5"
+    >
+      <FieldLabel id={`${id}-label`} className="!flex-none text-caption">
+        Minggu kerja
+      </FieldLabel>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="size-11 shrink-0"
+        aria-label="Minggu sebelumnya"
+        title="Minggu sebelumnya"
+        disabled={disabled}
+        onClick={() => {
+          const date = new Date(`${weekStart}T12:00:00`)
+          date.setDate(date.getDate() - 7)
+          onChange(
+            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+          )
+        }}
+      >
+        <ChevronLeft aria-hidden="true" />
+      </Button>
       <details
         ref={details}
-        className="relative min-w-0"
+        className="relative min-w-[8.5rem] flex-1"
         onKeyDown={(event) => {
           if (event.key === "Escape" && details.current) {
             details.current.open = false
@@ -96,7 +125,8 @@ export function WorkWeekControl({
           onClick={(event) => {
             if (disabled) event.preventDefault()
           }}
-          className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border border-border bg-canvas px-3 text-body focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          title="Pilih tanggal dalam minggu"
+          className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border border-border bg-canvas px-2 text-caption whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
         >
           <span id={`${id}-value`}>
             {workDateLabel(weekStart, { day: "numeric", month: "short" })}–
@@ -106,7 +136,7 @@ export function WorkWeekControl({
         </summary>
         <div className="absolute start-0 top-[calc(100%+8px)] z-40 flex w-full flex-col gap-3 rounded-[16px] border border-border bg-surface p-4 shadow-[var(--shadow-overlay)]">
           <label className="text-label" htmlFor={`${id}-date`}>
-            Pilih tanggal dalam minggu
+            Tanggal awal minggu
           </label>
           <Input
             id={`${id}-date`}
@@ -121,28 +151,42 @@ export function WorkWeekControl({
               }
             }}
           />
-          <div className="flex flex-wrap gap-2">
-            {[-7, 7].map((offset) => (
-              <Button
-                key={offset}
-                disabled={disabled}
-                variant="outline"
-                onClick={() => {
-                  const date = new Date(`${weekStart}T12:00:00`)
-                  date.setDate(date.getDate() + offset)
-                  onChange(
-                    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                  )
-                  if (details.current) details.current.open = false
-                  details.current?.querySelector("summary")?.focus()
-                }}
-              >
-                {offset < 0 ? "Minggu sebelumnya" : "Minggu berikutnya"}
-              </Button>
-            ))}
-          </div>
         </div>
       </details>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="size-11 shrink-0"
+        aria-label="Minggu berikutnya"
+        title="Minggu berikutnya"
+        disabled={disabled}
+        onClick={() => {
+          const date = new Date(`${weekStart}T12:00:00`)
+          date.setDate(date.getDate() + 7)
+          onChange(
+            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+          )
+        }}
+      >
+        <ChevronRight aria-hidden="true" />
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 shrink-0 px-2"
+        title="Kembali ke minggu ini"
+        disabled={disabled}
+        onClick={() => {
+          const today = new Date()
+          today.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+          onChange(
+            `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+          )
+        }}
+      >
+        Minggu ini
+      </Button>
     </Field>
   )
 }
@@ -271,11 +315,12 @@ export function OperationalSummary({
   onAction: () => void
 }) {
   return (
-    <section data-dashboard3-panel className="flex min-w-0 flex-col items-start gap-6 rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-sm">
+    <section
+      data-dashboard3-panel
+      className="flex min-w-0 flex-col items-start gap-6 rounded-[var(--radius-card)] border border-border bg-surface p-6 shadow-sm"
+    >
       <h2 className="text-base font-semibold leading-6">{title}</h2>
-      <div className="text-sm leading-5 text-muted-foreground">
-        {children}
-      </div>
+      <div className="text-sm leading-5 text-muted-foreground">{children}</div>
       <Button variant="outline" className="text-[13px]" onClick={onAction}>
         <ClipboardList
           aria-hidden="true"
