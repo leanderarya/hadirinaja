@@ -626,7 +626,12 @@ function ReportsPage() {
                   <Button
                     className="min-h-11 self-start"
                     variant="outline"
-                    render={<Link to="/approvals" search={{ status: "pending", from, to }} />}
+                    render={
+                      <Link
+                        to="/approvals"
+                        search={{ status: "pending", from, to }}
+                      />
+                    }
                   >
                     Buka Persetujuan
                   </Button>
@@ -650,7 +655,12 @@ function ReportsPage() {
                   description: data
                     ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
                     : "Data belum tersedia",
-                  link: <Link to="/approvals" search={{ status: "pending", from, to }} />,
+                  link: (
+                    <Link
+                      to="/approvals"
+                      search={{ status: "pending", from, to }}
+                    />
+                  ),
                   action: "Buka Persetujuan",
                 },
                 {
@@ -658,7 +668,12 @@ function ReportsPage() {
                   description: data
                     ? `${formatCount(metrics.potential_absence_employee_workdays)} hari kerja karyawan · belum ditetapkan`
                     : "Data belum tersedia",
-                  link: <Link to="/reports/attendance" search={{ from, to, status: "potential_absence" }} />,
+                  link: (
+                    <Link
+                      to="/reports/attendance"
+                      search={{ from, to, status: "potential_absence" }}
+                    />
+                  ),
                   action: "Lihat Laporan kehadiran",
                 },
                 {
