@@ -2,7 +2,7 @@
 name: "HadirinAja Backoffice · Nexus"
 description: "Design system for the HadirinAja management backoffice, adapted from the Nexus B2B analytics reference."
 version: "1.0.0"
-status: "Adopted by the Owner on 2026-11-24 for the backoffice redesign"
+status: "Proposed"
 scope: "Backoffice only. Employee, kiosk, sign-in and public pages keep the default tokens."
 reference:
   html: "nexus_business_analytics_dashboard.html (Owner-supplied, outside git)"
@@ -266,7 +266,7 @@ widths take 200ms. Respect `prefers-reduced-motion`.
 
 | Date | Decision | By |
 | --- | --- | --- |
-| 2026-11-24 | Adopt Nexus as the backoffice design system and redesign the backoffice to match the reference. Supersedes the "Dashboard 3 treatment" in `docs/backoffice-dashboard3-coverage.md` for visuals. | Owner |
+| 2026-11-24 | Propose Nexus as the backoffice design system and redesign the backoffice to match the reference. Supersede of the "Dashboard 3 treatment" in `docs/backoffice-dashboard3-coverage.md` is pending Batch 2 approval. | Owner |
 | 2026-11-24 | Scope the theme to the backoffice; employee and kiosk keep the default tokens. | Owner |
 | 2026-11-24 | Use the reference control sizes (28–36px), replacing the 44px backoffice target. | Owner |
 | 2026-11-24 | Danger text uses `#BE123C` and decorative gray stays off informational text, because the reference pairs measure below AA. | Measured |
@@ -297,7 +297,7 @@ semantic utilities in §4.
 | `error-bg` / `error-text` #E11D48 | `--danger-soft` / `--destructive`; text `--danger-strong` #BE123C | Badge destructive, destructive menu items (contrast, §3) |
 | pending pill #FFF7E6 (literal) | `--warning-soft` (#FFF4E6) | Badge warning |
 | scrim #11182766 | `--owner-drawer-scrim` | Dialog and drawer overlay |
-| `font-sans` Inter, `font-mono` JetBrains Mono | `--font-sans`; mono stays `ui-monospace` [BELUM PASTI: JetBrains Mono not bundled] | All text |
+| `font-sans` Inter; pen `font-mono` JetBrains Mono dropped | `--font-sans`; `--font-mono` = `ui-monospace` system stack (decided: no extra font download) | All text; IDs and codes |
 | kpi-lg / h1 / h2 / h3 / body / label / caption-xs | `text-display` / `text-title` / `text-subtitle` / `text-lead` / `text-body` / `text-label` / `text-overline` | §4 |
 | `space-xs..3xl` 4–32 | Tailwind `1, 2, 3, 4, 5, 6, 8` | Gaps and padding |
 | `radius-sm/md/lg/xl` 6/8/12/14 | `--radius-sm/md/lg/xl`, `--ui-radius-*` | Badge / control / swatch / card |
@@ -377,3 +377,25 @@ attendance show their effective date and require confirmation.
 | 2026-11-24 | Tablet `lg` uses the 100px rail from the brief, not the pen's drawer-only tablet; the drawer stays for "Menu lengkap". | Brief over pen |
 | 2026-11-24 | Card titles follow pen Foundations h3 (15px), not the 14px used inside the pen's Payment frame. | Foundations over reference |
 | 2026-11-24 | Read = detail panel/sheet, edit = dialog, so the pen's split view and edit dialog form one rule. | Design |
+
+## 12. Batch 0 scope and related branches
+
+Batch 0 on `feat/backoffice-redesign-b0` is frontend-only: Nexus tokens, shell,
+the four shared blocks (`PageHeader`, `FilterBar`, `DataTable`, `EmptyState`),
+the UI kit and the offline previews (`/dev-backoffice-preview`,
+`/dev-backoffice-jadwal`, `/dev-scheduling-preview`,
+`/dev-backoffice-approvals`). Production routes stay at BASE `643cf6d` until
+their batch rebuilds them.
+
+- Planner backend (outlet shift pattern and save-changes API, 15 files under
+  `backend/`) lives on `feat/planner-pattern-api` (commit `a737fa4`, from
+  BASE). Its S3 and provisioning feature tests need the isolated disposable
+  runner and have not run.
+- Moved to the Batch 1 list: `attendance-outcome-chart`,
+  `outlet-day-assignment`, `backoffice-overview-composition` and
+  `backoffice-overview-columns`; recover them from `feat/backoffice-p0`.
+- Known fixture state in the disposable P0 database (3310): three
+  `attendance_review` cases created on 2026-11-24 17:04:16 WIB when
+  `/approvals` called `POST /management/attendance/reviews/discover`. They
+  are kept as fixture data and not deleted. Review the Approvals UI through
+  `/dev-backoffice-approvals`, which sends no requests.
