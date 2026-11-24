@@ -201,7 +201,12 @@ export function NavigationSection() {
         </div>
       </UiKitSection>
 
-      <UiKitSection id="tabs" importPath="@/components/ui/tabs" title="Tabs" description="Tab reaches the active panel with a visible outline. Arrow keys switch tabs. The outline remains visible in forced colors.">
+      <UiKitSection
+        id="tabs"
+        importPath="@/components/ui/tabs"
+        title="Tabs"
+        description="Tab reaches the active panel with a visible outline. Arrow keys switch tabs. The outline remains visible in forced colors."
+      >
         <Tabs className="max-w-md" defaultValue="account">
           <TabsList>
             <TabsTrigger value="account">Account</TabsTrigger>

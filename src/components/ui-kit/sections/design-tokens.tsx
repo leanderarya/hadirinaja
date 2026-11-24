@@ -51,7 +51,11 @@ const nexusContrast = [
   { pair: "secondary-foreground on secondary", ratio: "7.07", passes: true },
   { pair: "success-strong on success-soft", ratio: "4.97", passes: true },
   { pair: "danger-strong on danger-soft", ratio: "5.52", passes: true },
-  { pair: "text-tertiary on card (decorative only)", ratio: "2.54", passes: false },
+  {
+    pair: "text-tertiary on card (decorative only)",
+    ratio: "2.54",
+    passes: false,
+  },
 ] as const
 
 const radiusTokens = [
@@ -95,8 +99,16 @@ const semanticSpacing = [
 ] as const
 
 const shadowTokens = [
-  { name: "shadow-(--shadow-surface)", label: "surface", usage: "Bento cards (Nexus)" },
-  { name: "shadow-(--shadow-overlay)", label: "overlay", usage: "Menus, popovers (Nexus)" },
+  {
+    name: "shadow-(--shadow-surface)",
+    label: "surface",
+    usage: "Bento cards (Nexus)",
+  },
+  {
+    name: "shadow-(--shadow-overlay)",
+    label: "overlay",
+    usage: "Menus, popovers (Nexus)",
+  },
   { name: "shadow-xs", label: "xs", usage: "Hero badge" },
   { name: "shadow-sm", label: "sm", usage: "Header, surfaces" },
   { name: "shadow-md", label: "md", usage: "Cards" },
@@ -171,7 +183,10 @@ function ResolvedColor({ name }: { name: string }) {
     read()
     // Re-read when the UI kit theme switch changes <html data-theme>.
     const observer = new MutationObserver(read)
-    observer.observe(root, { attributeFilter: ["data-theme"], attributes: true })
+    observer.observe(root, {
+      attributeFilter: ["data-theme"],
+      attributes: true,
+    })
     return () => observer.disconnect()
   }, [name])
 
@@ -269,7 +284,7 @@ export function DesignTokensSection() {
           </p>
           {typographyScale.map((item) => (
             <div className="flex flex-col gap-1" key={item.label}>
-            <p className={item.className}>{item.label} — Inter Variable</p>
+              <p className={item.className}>{item.label} — Inter Variable</p>
               <p className="font-mono text-muted-foreground text-xs">
                 {item.token}
               </p>

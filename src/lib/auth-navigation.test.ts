@@ -44,9 +44,9 @@ describe("getAuthenticatedEntryPath", () => {
   })
 
   it("prioritizes Owner landing for memberships with multiple roles", () => {
-    expect(
-      getAuthenticatedEntryPath(membership(["employee", "owner"]))
-    ).toBe("/reports")
+    expect(getAuthenticatedEntryPath(membership(["employee", "owner"]))).toBe(
+      "/reports"
+    )
   })
 })
 

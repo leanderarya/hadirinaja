@@ -94,7 +94,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body>
         <ClientOnly fallback={null}>{children}</ClientOnly>
         <Toaster />
-        {import.meta.env.DEV && <Agentation className="employee-review-feedback" />}
+        {import.meta.env.DEV && (
+          <Agentation className="employee-review-feedback" />
+        )}
         <TanStackDevtools
           config={{
             position: "bottom-left",

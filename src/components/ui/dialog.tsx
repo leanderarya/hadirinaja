@@ -51,7 +51,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-        "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[var(--radius-card-lg)] border border-border bg-popover p-5 text-xs text-popover-foreground shadow-[var(--shadow-overlay)] outline-none sm:max-w-md nexus:gap-5 nexus:rounded-xl nexus:p-6 nexus:text-[13px]",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[var(--radius-card-lg)] border border-border bg-popover p-5 text-xs text-popover-foreground shadow-[var(--shadow-overlay)] outline-none sm:max-w-md nexus:gap-5 nexus:rounded-xl nexus:p-6 nexus:text-[13px]",
           className
         )}
         {...props}
@@ -81,7 +81,10 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 nexus:gap-[3px] nexus:pe-10", className)}
+      className={cn(
+        "flex flex-col gap-1.5 nexus:gap-[3px] nexus:pe-10",
+        className
+      )}
       {...props}
     />
   )

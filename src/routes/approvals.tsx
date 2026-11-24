@@ -1,16 +1,20 @@
-import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { createFileRoute } from "@tanstack/react-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   ArrowUpRight,
   Check,
   ClipboardCheck,
-  SlidersHorizontal,
-  ShieldCheck,
   History,
+  ShieldCheck,
+  SlidersHorizontal,
   X,
 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
+import {
+  ManagementSidebar,
+  ManagementTopbar,
+} from "@/components/management-sidebar"
 import {
   ApprovalQueueItem,
   AttendanceProjection,
@@ -21,13 +25,6 @@ import {
 } from "@/components/r2c/components"
 import { workDateLabel } from "@/components/r2c/operational-blocks"
 import { PageHeading } from "@/components/r2c/screen-blocks"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { cn } from "@/lib/utils"
-
-import {
-  ManagementSidebar,
-  ManagementTopbar,
-} from "@/components/management-sidebar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,6 +38,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { SidebarProvider } from "@/components/ui/sidebar"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   ApiError,
@@ -49,13 +47,22 @@ import {
   apiUrl,
   type OrganizationSummary,
 } from "@/lib/api"
+import { cn } from "@/lib/utils"
 
 const approvalStatuses = ["pending", "approved", "rejected", "cancelled"]
-const approvalTypes = ["leave", "overtime", "attendance_correction", "attendance_review"]
+const approvalTypes = [
+  "leave",
+  "overtime",
+  "attendance_correction",
+  "attendance_review",
+]
 function validDate(value: unknown): value is string {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
     new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+  )
 }
 export function validateApprovalsSearch(search: Record<string, unknown>): {
   status?: string
@@ -64,13 +71,23 @@ export function validateApprovalsSearch(search: Record<string, unknown>): {
   to?: string
 } {
   return {
-    status: typeof search.status === "string" && approvalStatuses.includes(search.status) ? search.status : undefined,
-    type: typeof search.type === "string" && approvalTypes.includes(search.type) ? search.type : undefined,
+    status:
+      typeof search.status === "string" &&
+      approvalStatuses.includes(search.status)
+        ? search.status
+        : undefined,
+    type:
+      typeof search.type === "string" && approvalTypes.includes(search.type)
+        ? search.type
+        : undefined,
     from: validDate(search.from) ? search.from : undefined,
     to: validDate(search.to) ? search.to : undefined,
   }
 }
-export const Route = createFileRoute("/approvals")({ validateSearch: validateApprovalsSearch, component: ApprovalsPage })
+export const Route = createFileRoute("/approvals")({
+  validateSearch: validateApprovalsSearch,
+  component: ApprovalsPage,
+})
 
 type ApprovalItem = {
   id: number
@@ -205,7 +222,9 @@ function ApprovalsPage() {
   const queueTrigger = useRef<HTMLElement | null>(null)
   const detailHeading = useRef<HTMLHeadingElement>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [supplementBlockedId, setSupplementBlockedId] = useState<number | null>(null)
+  const [supplementBlockedId, setSupplementBlockedId] = useState<number | null>(
+    null
+  )
   const [retentionOpen, setRetentionOpen] = useState(false)
   const isOwner = organization?.roles.includes("owner") ?? false
   useEffect(() => {
@@ -217,14 +236,25 @@ function ApprovalsPage() {
     () => queue?.requests.find((item) => item.id === selectedId) ?? null,
     [queue, selectedId]
   )
-  const updateSupplement = useCallback((blocked: boolean) => {
-    const id = selected?.id
-    if (id) setSupplementBlockedId((current) => blocked ? id : current === id ? null : current)
-  }, [selected?.id])
-  const reversibleDecision = isOwner && selected?.type === "attendance_correction"
-    && selected.status === "approved" && !selected.reversed
-    ? selected.decision_history.find(({ action }) => action === "approved" || action === "routine_applied")
-    : undefined
+  const updateSupplement = useCallback(
+    (blocked: boolean) => {
+      const id = selected?.id
+      if (id)
+        setSupplementBlockedId((current) =>
+          blocked ? id : current === id ? null : current
+        )
+    },
+    [selected?.id]
+  )
+  const reversibleDecision =
+    isOwner &&
+    selected?.type === "attendance_correction" &&
+    selected.status === "approved" &&
+    !selected.reversed
+      ? selected.decision_history.find(
+          ({ action }) => action === "approved" || action === "routine_applied"
+        )
+      : undefined
   const visibleQueueRequests = useMemo(
     () =>
       (queue?.requests ?? []).filter((item) =>
@@ -371,9 +401,15 @@ function ApprovalsPage() {
         if (!cancelled) setProjection(result.attendance)
       })
       .catch((caught: unknown) => {
-        if (!cancelled && selected.type === "attendance_correction" && caught instanceof ApiError && caught.status === 403) {
+        if (
+          !cancelled &&
+          selected.type === "attendance_correction" &&
+          caught instanceof ApiError &&
+          caught.status === 403
+        ) {
           setRequestOnly(true)
-        } else if (!cancelled) setError(
+        } else if (!cancelled)
+          setError(
             caught instanceof ApiError
               ? caught.message
               : "Hasil kehadiran belum dapat dimuat."
@@ -388,7 +424,12 @@ function ApprovalsPage() {
   }, [selected])
 
   async function applyDecision(decision: "approved" | "rejected") {
-    if (!selected?.can_decide || busy || (decision === "approved" && supplementBlockedId === selected.id)) return
+    if (
+      !selected?.can_decide ||
+      busy ||
+      (decision === "approved" && supplementBlockedId === selected.id)
+    )
+      return
     setBusy(true)
     setActionError("")
     setNotice("")
@@ -418,9 +459,7 @@ function ApprovalsPage() {
         result.request.status === "approved" &&
         selected.type === "attendance_review"
       ) {
-        setNotice(
-          "Tinjauan diterima. Hasil masih menunggu penetapan."
-        )
+        setNotice("Tinjauan diterima. Hasil masih menunggu penetapan.")
       }
     } catch (caught) {
       setActionError(
@@ -509,7 +548,12 @@ function ApprovalsPage() {
             />
             {isOwner ? (
               <div className="flex flex-col items-start gap-2">
-                <Button variant="outline" type="button" aria-expanded={retentionOpen} onClick={() => setRetentionOpen(!retentionOpen)}>
+                <Button
+                  variant="outline"
+                  type="button"
+                  aria-expanded={retentionOpen}
+                  onClick={() => setRetentionOpen(!retentionOpen)}
+                >
                   Retensi bukti koreksi
                 </Button>
                 {retentionOpen ? <CorrectionRetentionSettings /> : null}
@@ -819,8 +863,8 @@ function ApprovalsPage() {
                             : "Tidak ada permintaan pada filter ini"}
                         </h3>
                         <p className="text-body text-muted-foreground">
-                          Periksa status, kategori, dan filter untuk
-                          melihat item lain.
+                          Periksa status, kategori, dan filter untuk melihat
+                          item lain.
                         </p>
                       </section>
                     )}
@@ -901,9 +945,16 @@ function ApprovalsPage() {
                             ? ` · ${projection.find((day) => day.employee.id === selected.employee.id && day.work_date === selected.work_date)?.schedule.timezone}`
                             : ""}
                         </p>
-                        {requestOnly ? <p role="status" className="text-caption text-muted-foreground">
-                          Anda dapat meninjau permintaan dan bukti ini. Riwayat kehadiran lengkap memerlukan cakupan akses tersendiri.
-                        </p> : null}
+                        {requestOnly ? (
+                          <p
+                            role="status"
+                            className="text-caption text-muted-foreground"
+                          >
+                            Anda dapat meninjau permintaan dan bukti ini.
+                            Riwayat kehadiran lengkap memerlukan cakupan akses
+                            tersendiri.
+                          </p>
+                        ) : null}
                         {selected.type === "attendance_correction" ? (
                           <CorrectionReview
                             item={selected}
@@ -915,9 +966,19 @@ function ApprovalsPage() {
                           <CorrectionEvidencePanel
                             key={`evidence-${selected.id}`}
                             requestId={selected.id}
-                            canRequireSupplement={selected.status === "pending" && selected.can_decide && selected.classification === "sensitive"}
-                            decisions={selected.decision_history.filter(({ action }) =>
-                              ["approved", "routine_applied", "rejected", "reversed"].includes(action)
+                            canRequireSupplement={
+                              selected.status === "pending" &&
+                              selected.can_decide &&
+                              selected.classification === "sensitive"
+                            }
+                            decisions={selected.decision_history.filter(
+                              ({ action }) =>
+                                [
+                                  "approved",
+                                  "routine_applied",
+                                  "rejected",
+                                  "reversed",
+                                ].includes(action)
                             )}
                             onSupplementChange={updateSupplement}
                           />
@@ -928,7 +989,9 @@ function ApprovalsPage() {
                             requestId={selected.id}
                             decisionId={reversibleDecision.id}
                             onReversed={async () => {
-                              setNotice("Koreksi dibalik. Tinjau kembali hasil yang sudah ditetapkan.")
+                              setNotice(
+                                "Koreksi dibalik. Tinjau kembali hasil yang sudah ditetapkan."
+                              )
                               await refreshQueue()
                             }}
                           />
@@ -1130,8 +1193,8 @@ function ApprovalsPage() {
                                   className="flex min-w-0 flex-col gap-1 rounded-[12px] bg-canvas p-3 text-caption"
                                 >
                                   <p>
-                                    {decisionLabel(decision.action)} · Pengguna #
-                                    {decision.actor_user_id} ·{" "}
+                                    {decisionLabel(decision.action)} · Pengguna
+                                    #{decision.actor_user_id} ·{" "}
                                     {formatDate(decision.acted_at)}
                                   </p>
                                   {decision.reason ? (
@@ -1239,7 +1302,9 @@ function ApprovalsPage() {
 }
 
 export function CorrectionReversalForm({
-  requestId, decisionId, onReversed,
+  requestId,
+  decisionId,
+  onReversed,
 }: {
   requestId: number
   decisionId: number
@@ -1270,9 +1335,13 @@ export function CorrectionReversalForm({
       setComplete(true)
       await onReversed()
     } catch (caught) {
-      setError(caught instanceof ApiError
-        ? caught.errors?.decision_id?.[0] ?? caught.errors?.reason?.[0] ?? caught.message
-        : "Pembalikan belum dapat dipastikan. Coba lagi dengan alasan yang sama.")
+      setError(
+        caught instanceof ApiError
+          ? (caught.errors?.decision_id?.[0] ??
+              caught.errors?.reason?.[0] ??
+              caught.message)
+          : "Pembalikan belum dapat dipastikan. Coba lagi dengan alasan yang sama."
+      )
     } finally {
       setBusy(false)
     }
@@ -1282,15 +1351,34 @@ export function CorrectionReversalForm({
     <details>
       <summary className="cursor-pointer text-label">Balikkan koreksi</summary>
       <form onSubmit={reverse} className="mt-3 flex flex-col gap-3">
-        <p className="text-caption">Keputusan #{decisionId}. Koreksi lanjutan yang masih berlaku harus dibalik terlebih dahulu.</p>
+        <p className="text-caption">
+          Keputusan #{decisionId}. Koreksi lanjutan yang masih berlaku harus
+          dibalik terlebih dahulu.
+        </p>
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor={id}>Alasan pembalikan</FieldLabel>
-            <Textarea id={id} required maxLength={1000} disabled={busy || complete} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <Textarea
+              id={id}
+              required
+              maxLength={1000}
+              disabled={busy || complete}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
           </Field>
         </FieldGroup>
-        {error ? <p role="alert" className="text-caption text-danger-strong">{error}</p> : null}
-        <Button type="submit" className="self-start" variant="destructive-outline" disabled={busy || complete || !reason.trim()}>
+        {error ? (
+          <p role="alert" className="text-caption text-danger-strong">
+            {error}
+          </p>
+        ) : null}
+        <Button
+          type="submit"
+          className="self-start"
+          variant="destructive-outline"
+          disabled={busy || complete || !reason.trim()}
+        >
           Konfirmasi pembalikan
         </Button>
       </form>
@@ -1579,7 +1667,9 @@ function ProjectionPanel({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {detailLoading ? (
-          <p className="text-body text-muted-foreground">Memuat hasil kehadiran…</p>
+          <p className="text-body text-muted-foreground">
+            Memuat hasil kehadiran…
+          </p>
         ) : null}
         {projection.map((day) => (
           <article className="rounded-2xl border p-4" key={day.work_date}>
@@ -1655,7 +1745,9 @@ function ProjectionPanel({
                                 variant="outline"
                                 render={
                                   <a
-                                    href={apiUrl(`/management/attendance/events/${event.id}/evidence`)}
+                                    href={apiUrl(
+                                      `/management/attendance/events/${event.id}/evidence`
+                                    )}
                                     referrerPolicy="strict-origin"
                                     rel="noopener"
                                     target="_blank"
@@ -1932,7 +2024,9 @@ function EvidenceLinks({ item }: { item: ApprovalItem }) {
             variant="outline"
             render={
               <a
-                href={apiUrl(`/management/attendance/events/${event.id}/evidence`)}
+                href={apiUrl(
+                  `/management/attendance/events/${event.id}/evidence`
+                )}
                 referrerPolicy="strict-origin"
                 rel="noopener"
                 target="_blank"

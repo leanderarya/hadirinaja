@@ -64,7 +64,10 @@ function useLogout() {
     } catch (caught) {
       const recovery = getAuthRecoveryPath(caught)
       if (recovery) window.location.assign(recovery)
-      else setError("Belum berhasil keluar dari akun. Periksa koneksi, lalu coba lagi.")
+      else
+        setError(
+          "Belum berhasil keluar dari akun. Periksa koneksi, lalu coba lagi."
+        )
     } finally {
       setBusy(false)
     }
@@ -113,7 +116,10 @@ export function OrganizationSwitcher({ tenantName }: { tenantName: string }) {
           </span>
         </span>
       </span>
-      <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      <ChevronsUpDown
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-muted-foreground"
+      />
     </a>
   )
 }
@@ -535,7 +541,8 @@ export function ManagementSidebar({
           const Icon = item.icon
           const classes = cn(
             "flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md px-0 py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
-            active === item.id && "bg-canvas text-foreground [&>svg]:text-primary"
+            active === item.id &&
+              "bg-canvas text-foreground [&>svg]:text-primary"
           )
           const content = (
             <>
@@ -579,7 +586,9 @@ export function ManagementSidebar({
           }}
         >
           <Menu aria-hidden="true" size={16} />
-          <span className="text-[10px] font-medium leading-tight">Menu lengkap</span>
+          <span className="text-[10px] font-medium leading-tight">
+            Menu lengkap
+          </span>
         </button>
       </nav>
       <Dialog.Root open={openMobile} onOpenChange={setOpenMobile}>
