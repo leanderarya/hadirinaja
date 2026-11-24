@@ -67,7 +67,9 @@ describe("SchedulingToolbar", () => {
     })
     expect(toolbar.className).toContain("border")
     expect(toolbar.className).not.toContain("shadow")
-    expect(toolbar.className).not.toContain("rounded")
+    // Nexus (DESIGN.md): the strip is a hairline bento surface on the card radius.
+    expect(toolbar.className).toContain("rounded-[var(--radius-card)]")
+    expect(toolbar.className).toContain("bg-surface")
     const [weekGroup, filtersGroup, actionsGroup] = Array.from(toolbar.children)
     expect(weekGroup?.className).toContain("border-b")
     expect(filtersGroup?.className).toContain("md:border-s")

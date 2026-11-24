@@ -736,7 +736,7 @@ export function AttendancePolicy({
   const historyDetails =
     canEdit && data?.history ? (
       <details>
-        <summary className="flex min-h-11 cursor-pointer items-center text-label text-[14px]">
+        <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label text-[14px]">
           Lihat identitas dan riwayat versi
         </summary>
         <p className="text-caption">
@@ -930,7 +930,7 @@ export function AttendancePolicy({
                       ) || undefined
                     }
                   >
-                    <summary className="flex min-h-11 cursor-pointer items-center text-label">
+                    <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label">
                       Titik lokasi · tampilkan koordinat
                     </summary>
                     <div className="flex flex-col gap-4 pt-3">
@@ -1135,7 +1135,7 @@ export function AttendancePolicy({
               control={
                 <Button
                   variant="outline"
-                  className="h-auto min-h-11 justify-between whitespace-normal text-left font-normal"
+                  className="h-auto min-h-11 nexus:min-h-8 justify-between whitespace-normal text-left font-normal"
                   aria-label={`Outlet: ${outlet?.name ?? "belum dipilih"} · ${unit?.name ?? ""}`}
                   ref={outletTriggerRef}
                   onClick={openOutletPicker}
@@ -1541,7 +1541,7 @@ export function AttendancePolicy({
             ) : null}
             {current ? (
               <details>
-                <summary className="flex min-h-11 cursor-pointer items-center text-label text-[14px]">
+                <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label text-[14px]">
                   Rincian nilai dan sumber
                 </summary>
                 {policyFields.map((f) => (

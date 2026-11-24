@@ -195,14 +195,14 @@ export function OutletDayAssignment({
           <ToggleGroupItem
             value="days"
             aria-label="Daftar hari"
-            className="min-h-11"
+            className="min-h-11 nexus:min-h-8"
           >
             Daftar hari
           </ToggleGroupItem>
           <ToggleGroupItem
             value="matrix"
             aria-label="Matriks minggu"
-            className="min-h-11"
+            className="min-h-11 nexus:min-h-8"
           >
             Matriks minggu
           </ToggleGroupItem>
@@ -251,7 +251,7 @@ export function OutletDayAssignment({
                             <Button
                               type="button"
                               variant="outline"
-                              className="min-h-11 w-full whitespace-normal"
+                              className="min-h-11 nexus:min-h-8 w-full whitespace-normal"
                               aria-label={`${plannerDateLabel(date)}, ${shift.name}, ${assigned}/${shift.target ?? "—"}. Ubah penugasan`}
                               onClick={(event) => {
                                 dayTrigger.current = event.currentTarget
@@ -318,7 +318,7 @@ export function OutletDayAssignment({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11 shrink-0"
+                  className="min-h-11 nexus:min-h-8 shrink-0"
                   disabled={applicable.length === 0}
                   onClick={(event) => {
                     dayTrigger.current = event.currentTarget
@@ -337,7 +337,7 @@ export function OutletDayAssignment({
           {status}
         </p>
         <Button
-          className="min-h-11 w-full sm:w-fit"
+          className="min-h-11 nexus:min-h-8 w-full sm:w-fit"
           disabled={saving}
           onClick={() => void save()}
         >
@@ -399,7 +399,7 @@ export function OutletDayAssignment({
                               dayDraft.get(key) === shift.version_id
                             return (
                               <li key={employee.id}>
-                                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2">
+                                <label className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center gap-3 rounded-md px-2">
                                   <input
                                     type="checkbox"
                                     className="size-5 shrink-0 accent-primary"
@@ -432,14 +432,14 @@ export function OutletDayAssignment({
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11"
+                className="min-h-11 nexus:min-h-8"
                 onClick={() => setEditingDate(null)}
               >
                 Batal
               </Button>
               <Button
                 type="button"
-                className="min-h-11"
+                className="min-h-11 nexus:min-h-8"
                 onClick={() => {
                   setAssignments((current) => {
                     const next = new Map(current)

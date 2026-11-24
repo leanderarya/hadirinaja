@@ -957,7 +957,7 @@ export function WorkspacePage({ kioskSettings = false }: { kioskSettings?: boole
                     </Button>
                     <div className="grid min-w-0 gap-6 lg:grid-cols-2" data-b3-kiosk>
                       <Card><CardHeader><CardTitle>Perangkat terdaftar</CardTitle><CardDescription>Aktif berarti akses belum dicabut dan belum kedaluwarsa. Status ini tidak menunjukkan apakah perangkat sedang tersambung.</CardDescription></CardHeader><CardContent className="flex flex-col gap-3">
-                      {data.kiosks.map(device => <Button key={device.id} variant="outline" className="h-auto min-h-11 justify-start whitespace-normal text-start" aria-pressed={(selectedDeviceId ?? data.kiosks[0]?.id) === device.id} onClick={() => setSelectedDeviceId(device.id)}><span className="flex flex-col gap-1"><span>{device.name} · {device.revoked_at ? "Dicabut" : !device.credential_expires_at || Date.parse(device.credential_expires_at) <= Date.now() ? "Kedaluwarsa" : "Aktif"}</span><span className="text-caption">{device.outlet_name}</span></span></Button>)}
+                      {data.kiosks.map(device => <Button key={device.id} variant="outline" className="h-auto min-h-11 nexus:min-h-8 justify-start whitespace-normal text-start" aria-pressed={(selectedDeviceId ?? data.kiosks[0]?.id) === device.id} onClick={() => setSelectedDeviceId(device.id)}><span className="flex flex-col gap-1"><span>{device.name} · {device.revoked_at ? "Dicabut" : !device.credential_expires_at || Date.parse(device.credential_expires_at) <= Date.now() ? "Kedaluwarsa" : "Aktif"}</span><span className="text-caption">{device.outlet_name}</span></span></Button>)}
                       {!data.kiosks.length ? <p className="text-body">Belum ada perangkat terdaftar. Pasang perangkat untuk memulai.</p> : null}
                       </CardContent></Card>
                       <Card><CardHeader><CardTitle>Detail perangkat</CardTitle><CardDescription>Data akses perangkat dan PIN tidak ditampilkan.</CardDescription></CardHeader><CardContent className="flex flex-col gap-4">
@@ -1052,7 +1052,7 @@ export function WorkspacePage({ kioskSettings = false }: { kioskSettings?: boole
                 open={employeeDialog === "more"}
                 className="rounded-[12px] border border-border p-4"
               >
-                <summary className="flex min-h-11 cursor-pointer items-center text-label">
+                <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label">
                   Kode pendaftaran PIN
                 </summary>
                 <form

@@ -202,7 +202,7 @@ function OutletShiftPatternEditor({
       aria-labelledby="shift-pattern-title"
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <h2 id="shift-pattern-title" className="text-title">
+        <h2 id="shift-pattern-title" className="text-subtitle">
           Pola shift
         </h2>
       </div>
@@ -240,7 +240,7 @@ function OutletShiftPatternEditor({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-11 shrink-0"
+                  className="size-11 nexus:size-8 shrink-0"
                   aria-label={`Ubah shift ${shift.name}`}
                   title={`Ubah shift ${shift.name}`}
                   onClick={(event) => openEditor(shift, event.currentTarget)}
@@ -266,7 +266,7 @@ function OutletShiftPatternEditor({
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute top-3 right-3 size-11"
+            className="absolute top-3 right-3 size-11 nexus:size-8"
             aria-label="Tutup"
             title="Tutup"
             onClick={closeEditor}
@@ -291,7 +291,7 @@ function OutletShiftPatternEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11"
+                  className="min-h-11 nexus:min-h-8"
                   onClick={() => setConfirmDelete(false)}
                 >
                   Batal hapus
@@ -299,7 +299,7 @@ function OutletShiftPatternEditor({
                 <Button
                   type="button"
                   variant="destructive"
-                  className="min-h-11"
+                  className="min-h-11 nexus:min-h-8"
                   disabled={saving}
                   onClick={() => {
                     if (editing)
@@ -422,7 +422,7 @@ function OutletShiftPatternEditor({
                           key={day}
                           type="button"
                           variant={selected ? "default" : "outline"}
-                          className="min-h-11 min-w-11 px-2"
+                          className="min-h-11 nexus:min-h-8 min-w-11 nexus:min-w-8 px-2"
                           aria-label={label}
                           aria-pressed={selected}
                           aria-invalid={Boolean(errors.weekdays)}
@@ -443,7 +443,7 @@ function OutletShiftPatternEditor({
                     <Button
                       type="button"
                       variant="outline"
-                      className="min-h-11"
+                      className="min-h-11 nexus:min-h-8"
                       onClick={() => setWeekdays([1, 2, 3, 4])}
                     >
                       Senin–Kamis
@@ -451,7 +451,7 @@ function OutletShiftPatternEditor({
                     <Button
                       type="button"
                       variant="outline"
-                      className="min-h-11"
+                      className="min-h-11 nexus:min-h-8"
                       onClick={() => setWeekdays([5, 6, 7])}
                     >
                       Jumat–Minggu
@@ -472,7 +472,7 @@ function OutletShiftPatternEditor({
                   <Button
                     type="button"
                     variant="destructive"
-                    className="min-h-11"
+                    className="min-h-11 nexus:min-h-8"
                     onClick={() => {
                       setConfirmDelete(true)
                     }}
@@ -482,7 +482,11 @@ function OutletShiftPatternEditor({
                 ) : (
                   <span />
                 )}
-                <Button type="submit" className="min-h-11" disabled={saving}>
+                <Button
+                  type="submit"
+                  className="min-h-11 nexus:min-h-8"
+                  disabled={saving}
+                >
                   Simpan shift
                 </Button>
               </DialogFooter>

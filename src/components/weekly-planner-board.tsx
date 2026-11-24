@@ -102,7 +102,7 @@ export function WeeklyPlannerBoard({
                       <li key={entry.employee_id} className="min-w-0">
                         <Button
                           variant="outline"
-                          className="h-auto min-h-11 w-full flex-col items-start whitespace-normal py-2"
+                          className="h-auto min-h-11 nexus:min-h-8 w-full flex-col items-start whitespace-normal py-2"
                           disabled={disabled || !onEdit}
                           onClick={() => onEdit?.(date, entry)}
                           aria-label={`Ubah ${name} ${date}`}

@@ -105,7 +105,7 @@ export function WorkWeekControl({
           type="button"
           variant="outline"
           size="icon"
-          className="size-11 rounded-e-none"
+          className="size-11 nexus:size-8 rounded-e-none"
           aria-label="Minggu sebelumnya"
           disabled={disabled}
           onClick={() => {
@@ -122,7 +122,7 @@ export function WorkWeekControl({
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 rounded-none border-x-0 px-3"
+            className="min-h-11 nexus:min-h-8 rounded-none border-x-0 px-3"
             disabled={disabled}
             onClick={() => onChange(currentWeek)}
           >
@@ -133,7 +133,7 @@ export function WorkWeekControl({
           type="button"
           variant="outline"
           size="icon"
-          className={`size-11 ${isCurrentWeek ? "rounded-s-none" : "rounded-none"}`}
+          className={`size-11 nexus:size-8 ${isCurrentWeek ? "rounded-s-none" : "rounded-none"}`}
           aria-label="Minggu berikutnya"
           disabled={disabled}
           onClick={() => {
@@ -164,7 +164,7 @@ export function WorkWeekControl({
           onClick={(event) => {
             if (disabled) event.preventDefault()
           }}
-          className="flex size-11 cursor-pointer list-none items-center justify-center rounded-[var(--radius-control)] border border-border text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          className="flex size-11 nexus:size-8 cursor-pointer list-none items-center justify-center rounded-[var(--radius-control)] border border-border text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
         >
           <CalendarDays aria-hidden="true" />
         </summary>
@@ -208,7 +208,7 @@ export function ScheduleMatrix<T extends ScheduleDaySummary>({
         aria-label={`${employee.name}, ${workDateLabel(day.work_date)}, ${scheduleTimeLabel(day)}. Buka rincian jadwal`}
         onClick={() => onSelect(employee, day)}
         className={cn(
-          "flex min-h-11 w-full min-w-0 items-center justify-center rounded-[8px] px-1 py-2 text-caption text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+          "flex min-h-11 nexus:min-h-8 w-full min-w-0 items-center justify-center rounded-[8px] px-1 py-2 text-caption text-foreground focus-visible:outline-2 focus-visible:outline-primary",
           day.status === "rest" && "text-muted-foreground",
           day.provenance.exception_id && "bg-brand-50 text-brand-700",
           day.conflicts.length && "bg-danger-soft text-danger-strong"
@@ -220,7 +220,7 @@ export function ScheduleMatrix<T extends ScheduleDaySummary>({
   }
   return (
     <div data-r2c-schedule-matrix>
-      <div className="hidden overflow-hidden rounded-[16px] border border-border bg-surface lg:block">
+      <div className="hidden overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface lg:block">
         <Table className="table-fixed">
           <caption className="sr-only">
             Jadwal mingguan per karyawan. Pilih hari untuk rincian sumber, versi
@@ -275,7 +275,7 @@ export function ScheduleMatrix<T extends ScheduleDaySummary>({
         {employees.map((employee) => (
           <article
             key={employee.id}
-            className="flex min-w-0 flex-col gap-3 rounded-[16px] border border-border bg-surface p-4"
+            className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4"
           >
             <h2 className="text-label wrap-anywhere">{employee.name}</h2>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

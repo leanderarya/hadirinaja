@@ -47,7 +47,7 @@ export function SchedulingToolbar({
   return (
     <section
       aria-label="Pilihan jadwal dan konfigurasi"
-      className="flex min-w-0 flex-col gap-3 border border-border p-3 md:flex-row md:items-center md:gap-4 md:p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-3 md:flex-row md:items-center md:gap-4 md:px-4 md:py-3"
     >
       <div className="min-w-0 border-b border-border pb-3 md:flex-1 md:border-b-0 md:pb-0">
         <WorkWeekControl
@@ -62,7 +62,7 @@ export function SchedulingToolbar({
         </label>
         <NativeSelect
           id="scheduling-toolbar-outlet"
-          className="!h-11 min-w-0 flex-1"
+          className="min-w-0 flex-1"
           disabled={disabled}
           value={outletId}
           onChange={(event) => onOutletChange(event.target.value)}
@@ -81,7 +81,7 @@ export function SchedulingToolbar({
             </label>
             <NativeSelect
               id="scheduling-toolbar-unit"
-              className="!h-11 min-w-0 flex-1"
+              className="min-w-0 flex-1"
               disabled={disabled}
               value={businessUnitId}
               onChange={(event) => onBusinessUnitChange(event.target.value)}
@@ -100,7 +100,7 @@ export function SchedulingToolbar({
         <nav aria-label="Pengaturan jadwal" className="flex min-w-0 gap-2">
           {showTemplate ? (
             <Button
-              className="size-11"
+              className="size-11 nexus:size-8"
               size="icon"
               variant="outline"
               aria-label="Template shift"
@@ -121,7 +121,7 @@ export function SchedulingToolbar({
             </Button>
           ) : null}
           <Button
-            className="size-11"
+            className="size-11 nexus:size-8"
             size="icon"
             variant="outline"
             aria-label="Kebijakan presensi"
@@ -143,7 +143,7 @@ export function SchedulingToolbar({
             <ClipboardCheck aria-hidden="true" />
           </Button>
           <Button
-            className="size-11"
+            className="size-11 nexus:size-8"
             size="icon"
             variant="outline"
             aria-label="Kalender Outlet"
@@ -193,7 +193,7 @@ export function SchedulingActionsMenu({
       {isOwner && showAddShift ? (
         <Button
           type="button"
-          className="min-h-11"
+          className="min-h-11 nexus:min-h-8"
           variant="outline"
           disabled={disabled}
           onClick={(event) => onAddShift(event.currentTarget)}
@@ -208,7 +208,7 @@ export function SchedulingActionsMenu({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-11"
+              className="size-11 nexus:size-8"
               aria-label="Aksi jadwal"
               title="Aksi jadwal"
               disabled={disabled}

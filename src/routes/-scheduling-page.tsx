@@ -1466,7 +1466,7 @@ export function SchedulingPage({
                       </FieldGroup>
                       {!configuration ? (
                         <details className="min-w-0">
-                          <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
+                          <summary className="flex min-h-11 nexus:min-h-8 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
                             Filter unit bisnis
                           </summary>
                           <div className="max-w-sm pt-2">
@@ -1518,7 +1518,7 @@ export function SchedulingPage({
                           >
                             {isOwner ? (
                               <Button
-                                className="size-11"
+                                className="size-11 nexus:size-8"
                                 size="icon"
                                 aria-label="Template shift"
                                 title="Template shift"
@@ -1539,7 +1539,7 @@ export function SchedulingPage({
                               </Button>
                             ) : null}
                             <Button
-                              className="size-11"
+                              className="size-11 nexus:size-8"
                               size="icon"
                               aria-label="Kebijakan presensi"
                               title="Kebijakan presensi"
@@ -1561,7 +1561,7 @@ export function SchedulingPage({
                               <ClipboardCheck aria-hidden="true" />
                             </Button>
                             <Button
-                              className="size-11"
+                              className="size-11 nexus:size-8"
                               size="icon"
                               aria-label="Kalender Outlet"
                               title="Kalender Outlet"
@@ -1921,8 +1921,8 @@ export function SchedulingPage({
 
                     {context.capabilities.manage_calendars &&
                     calendar?.versions?.length ? (
-                      <details className="rounded-[16px] border border-border bg-surface px-4 py-2">
-                        <summary className="flex min-h-11 cursor-pointer items-center text-label">
+                      <details className="rounded-[var(--radius-card)] border border-border bg-surface px-4 py-2">
+                        <summary className="flex min-h-11 nexus:min-h-8 cursor-pointer items-center text-label">
                           Riwayat perubahan ({calendar.versions.length})
                         </summary>
                         <ol className="grid gap-2 pb-3">
