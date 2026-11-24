@@ -6,6 +6,9 @@
 /* Keep legacy dark utility tokens inert while the product remains light-only. */
 @custom-variant dark (&:not(*));
 
+/* Backoffice density. Active only under <html data-theme="nexus">; see DESIGN.md. */
+@custom-variant nexus (&:where([data-theme="nexus"], [data-theme="nexus"] *));
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Inter Variable", "Inter", sans-serif;
@@ -48,6 +51,12 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-muted: var(--border-muted);
+  --color-border-strong: var(--border-strong);
+  --color-border-hover: var(--border-hover);
+  --color-primary-hover: var(--primary-hover);
+  --color-chart-track: var(--chart-track);
+  --color-chart-track-hover: var(--chart-track-hover);
+  --color-chart-neutral: var(--chart-neutral);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -63,13 +72,14 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
-  --radius-2xl: 20px;
-  --radius-3xl: 24px;
-  --radius-4xl: 24px;
+  /* Resolve through runtime variables so the backoffice theme can rescale radii. */
+  --radius-sm: var(--ui-radius-sm);
+  --radius-md: var(--ui-radius-md);
+  --radius-lg: var(--ui-radius-lg);
+  --radius-xl: var(--ui-radius-xl);
+  --radius-2xl: var(--ui-radius-2xl);
+  --radius-3xl: var(--ui-radius-3xl);
+  --radius-4xl: var(--ui-radius-4xl);
   --spacing-inline: var(--space-inline);
   --spacing-stack: var(--space-stack);
   --spacing-section: var(--space-section);
@@ -100,6 +110,12 @@
   --destructive: #e65d77;
   --border: #e9e8f1;
   --border-muted: #ecebf1;
+  --border-strong: var(--border);
+  --border-hover: var(--border);
+  --primary-hover: #5a40d9;
+  --chart-track: var(--muted);
+  --chart-track-hover: var(--muted);
+  --chart-neutral: var(--muted);
   --input: #e9e8f1;
   --ring: #9479ff;
   --chart-1: #6d50f5;
@@ -121,6 +137,13 @@
   --radius-card: 16px;
   --radius-card-lg: 20px;
   --radius-pill: 999px;
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 12px;
+  --ui-radius-lg: 18px;
+  --ui-radius-xl: 24px;
+  --ui-radius-2xl: 20px;
+  --ui-radius-3xl: 24px;
+  --ui-radius-4xl: 24px;
   --sidebar: #ffffff;
   --sidebar-foreground: #201d32;
   --sidebar-primary: #6d50f5;
@@ -235,7 +258,157 @@
 
   --type-mono-size: 0.75rem;
   --type-mono-leading: 1.4;
+
+  --type-heading-size: 1rem;
+  --type-heading-leading: 1.5;
+  --type-heading-weight: 600;
+
+  --type-overline-size: 0.6875rem;
+  --type-overline-leading: 1.4;
+  --type-overline-tracking: 0.05em;
+  --type-overline-weight: 600;
 }
+
+/*
+ * Nexus backoffice theme (DESIGN.md). Scoped to <html data-theme="nexus">, which
+ * the root route sets for backoffice paths, so portalled overlays inherit it and
+ * the employee and kiosk surfaces keep the :root values above.
+ */
+:root[data-theme="nexus"] {
+  --background: #f4f5f8;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+  --primary: #5347ce;
+  --primary-hover: #4338ca;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2ff;
+  --secondary-foreground: #4338ca;
+  --muted: #f4f5f8;
+  --muted-foreground: #6b7280;
+  --accent: #f9fafb;
+  --accent-foreground: #111827;
+  --destructive: #e11d48;
+  --border: #e6e8ee;
+  --border-muted: #e6e8ee;
+  --border-strong: #d1d5db;
+  --border-hover: #d5d9e4;
+  --input: #e6e8ee;
+  --ring: #5347ce;
+
+  /* Harmonic indigo-to-cyan data spectrum. */
+  --chart-1: #5347ce;
+  --chart-2: #887cfd;
+  --chart-3: #4896fe;
+  --chart-4: #16c8c7;
+  --chart-5: #7ce7e6;
+  --chart-track: #eaecef;
+  --chart-track-hover: #dce0e8;
+  --chart-neutral: #e5e7eb;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #6b7280;
+  --sidebar-primary: #5347ce;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f4f5f8;
+  --sidebar-accent-foreground: #111827;
+  --sidebar-border: #e6e8ee;
+  --sidebar-ring: #5347ce;
+
+  --brand-50: #eef2ff;
+  --brand-100: #e0e7ff;
+  --brand-200: #c7d2fe;
+  --brand-300: #a5b4fc;
+  --brand-400: #887cfd;
+  --brand-500: #5347ce;
+  --brand-600: #4338ca;
+  --brand-700: #4338ca;
+  --brand-glow: #887cfd;
+  --canvas: #f4f5f8;
+  --surface: #ffffff;
+  --surface-wash: #f9fafb;
+  --surface-subtle: #f9fafb;
+  --surface-disabled: #f4f5f8;
+  --text-secondary: #6b7280;
+  --text-tertiary: #9ca3af;
+
+  /* Success and danger follow the spec; danger text darkens to pass 4.5:1 on its soft fill. */
+  --success: #16c8c7;
+  --success-soft: #e6f8f3;
+  --success-strong: #0f766e;
+  --info: #4896fe;
+  --info-soft: #eef2ff;
+  --danger-soft: #feecef;
+  --danger-strong: #be123c;
+  --destructive-soft: var(--danger-soft);
+
+  --shadow-soft-color: #1118270f;
+  --shadow-surface: 0 1px 2px 0 rgb(17 24 39 / 0.03);
+  --shadow-overlay: 0 10px 15px -3px rgb(17 24 39 / 0.08), 0 4px 6px -4px rgb(17 24 39 / 0.04);
+  --owner-drawer-scrim: #1118274d;
+  --owner-page-gutter: 24px;
+
+  /* Nested radii: 14px cards, 8px controls, 6px chips. */
+  --radius: 0.5rem;
+  --radius-xs: 5px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-compact: 8px;
+  --radius-input: 8px;
+  --radius-chip: 6px;
+  --radius-panel-sm: 10px;
+  --radius-nav: 8px;
+  --radius-card: 14px;
+  --radius-card-lg: 14px;
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 8px;
+  --ui-radius-lg: 12px;
+  --ui-radius-xl: 14px;
+  --ui-radius-2xl: 14px;
+  --ui-radius-3xl: 14px;
+  --ui-radius-4xl: 14px;
+
+  --type-display-size: 1.75rem;
+  --type-display-leading: 1.15;
+  --type-display-tracking: -0.025em;
+  --type-display-weight: 700;
+
+  --type-title-size: 1.5rem;
+  --type-title-leading: 1.25;
+  --type-title-tracking: -0.02em;
+  --type-title-weight: 600;
+
+  --type-subtitle-size: 1.125rem;
+  --type-subtitle-size-md: 1.125rem;
+  --type-subtitle-leading: 1.35;
+  --type-subtitle-tracking: -0.01em;
+  --type-subtitle-weight: 600;
+
+  --type-lead-size: 0.9375rem;
+  --type-lead-size-sm: 0.9375rem;
+  --type-lead-leading: 1.4;
+
+  --type-heading-size: 0.875rem;
+  --type-heading-leading: 1.4;
+  --type-heading-weight: 500;
+
+  --type-body-size: 0.8125rem;
+  --type-body-leading: 1.5;
+
+  --type-label-size: 0.8125rem;
+  --type-label-leading: 1.4;
+  --type-label-weight: 500;
+
+  --type-caption-size: 0.75rem;
+  --type-caption-leading: 1.5;
+
+  --type-mono-size: 0.75rem;
+}
+
 
 @layer base {
   * {
@@ -245,6 +418,9 @@
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+  :root[data-theme="nexus"] body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   :is(a[href], button, summary, select, label[for], label:has(input:is([type="checkbox"], [type="radio"])), input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"]), [role="button"], [role="tab"], [role="switch"]):not(:disabled, [aria-disabled="true"], [data-disabled]) {
     cursor: pointer;
@@ -312,6 +488,22 @@
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-leading);
   font-weight: var(--type-caption-weight);
+  color: var(--muted-foreground);
+}
+
+@utility text-heading {
+  font-family: var(--font-heading);
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-leading);
+  font-weight: var(--type-heading-weight);
+}
+
+@utility text-overline {
+  font-size: var(--type-overline-size);
+  line-height: var(--type-overline-leading);
+  letter-spacing: var(--type-overline-tracking);
+  font-weight: var(--type-overline-weight);
+  text-transform: uppercase;
   color: var(--muted-foreground);
 }
 
