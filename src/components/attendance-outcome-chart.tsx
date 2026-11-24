@@ -68,14 +68,14 @@ export function AttendanceOutcomeChart({
         value={[view]}
       >
         <ToggleGroupItem
-          className="min-h-11 rounded-md px-3"
+          className="h-7 min-w-0 rounded-[7px] px-2.5 text-[11px]"
           value="count"
           variant="outline"
         >
           Jumlah
         </ToggleGroupItem>
         <ToggleGroupItem
-          className="min-h-11 rounded-md px-3"
+          className="h-7 min-w-0 rounded-[7px] px-2.5 text-[11px]"
           value="share"
           variant="outline"
         >
@@ -84,7 +84,7 @@ export function AttendanceOutcomeChart({
       </ToggleGroup>
       <ul
         aria-label="Hari kerja karyawan menurut status kehadiran"
-        className="flex min-w-0 flex-col gap-2"
+        className="flex min-w-0 flex-col gap-1"
       >
         {rows.map((status) => {
           const share = total ? Math.round((status.count / total) * 100) : 0
@@ -101,10 +101,12 @@ export function AttendanceOutcomeChart({
               className="flex min-h-8 min-w-0 items-center gap-3"
               key={status.value}
             >
-              <span className="w-[42%] min-w-0 text-body">{status.label}</span>
+              <span className="w-[44%] min-w-0 text-[13px] leading-snug text-foreground">
+                {status.label}
+              </span>
               <span
                 aria-hidden="true"
-                className="block h-2 min-w-16 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-muted"
+                className="block h-1.5 min-w-16 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-chart-track"
               >
                 <span
                   className={cn(
@@ -113,7 +115,7 @@ export function AttendanceOutcomeChart({
                   style={{ width: `${width}%` }}
                 />
               </span>
-              <span className="w-12 shrink-0 text-end text-body font-semibold tabular-nums">
+              <span className="w-12 shrink-0 text-end text-[13px] font-semibold tabular-nums">
                 {view === "count" ? formatCount(status.count) : `${share}%`}
               </span>
             </li>

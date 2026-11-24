@@ -422,14 +422,14 @@ function AuditTrailPage() {
                 ))}
               </div>
               <form
-                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6"
                 onSubmit={(event) => {
                   event.preventDefault()
                   setMobileFiltersOpen(false)
                   void load(1)
                 }}
               >
-                <div className="owner-audit-date-range-field">
+                <div className="owner-audit-date-range-field 2xl:col-span-2">
                   <FieldLabel id="audit-range-label">
                     Rentang waktu (UTC)
                   </FieldLabel>

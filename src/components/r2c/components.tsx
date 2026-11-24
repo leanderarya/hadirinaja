@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Info,
+  type LucideIcon,
   RefreshCw,
   UserRound,
   X,
@@ -159,7 +160,9 @@ export function OperationalMetric({
   context,
   progress = null,
   action,
+  icon: Icon,
 }: {
+  icon?: LucideIcon
   label: string
   value: ReactNode
   context: string
@@ -174,11 +177,11 @@ export function OperationalMetric({
   const radius = 14
   const circumference = 2 * Math.PI * radius
   return (
-    <Card data-pen-origin="lTQMf" className="shadow-sm">
-      <CardContent className="flex items-center gap-6 p-6">
+    <Card data-pen-origin="lTQMf">
+      <CardContent className="flex min-w-0 items-center gap-4">
         {share === null ? null : (
           <div
-            className="relative size-16 shrink-0"
+            className="relative order-last size-14 shrink-0"
             role="img"
             aria-label={`${label} ${share} persen`}
           >
@@ -193,7 +196,7 @@ export function OperationalMetric({
                 cy="18"
                 fill="none"
                 r={radius}
-                strokeWidth="4"
+                strokeWidth="3.5"
               />
               <circle
                 className="stroke-primary"
@@ -204,20 +207,26 @@ export function OperationalMetric({
                 strokeDasharray={circumference}
                 strokeDashoffset={circumference * (1 - share / 100)}
                 strokeLinecap="round"
-                strokeWidth="4"
+                strokeWidth="3.5"
               />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-caption font-semibold text-foreground tabular-nums">
+            <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-foreground tabular-nums">
               {share}%
             </span>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-base font-semibold leading-6">{label}</p>
-          <p className="text-2xl font-bold leading-8 tracking-[-0.6px] tabular-nums">
-            {value}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-muted-foreground">
+            {Icon ? (
+              <Icon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-text-tertiary"
+              />
+            ) : null}
+            <span className="truncate">{label}</span>
           </p>
-          <p className="text-sm leading-5 text-muted-foreground">{context}</p>
+          <p className="text-display tabular-nums">{value}</p>
+          <p className="text-caption">{context}</p>
           {action ? <div className="pt-2">{action}</div> : null}
         </div>
       </CardContent>
@@ -265,21 +274,19 @@ export function ContextFilterBar({
   className?: string
 }) {
   return (
-    <Card data-pen-origin="fDh72" className={cn("gap-3", className)}>
-      <CardHeader className="sr-only">
-        <CardTitle>Filter laporan</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup className="grid gap-3 md:grid-cols-3">
-          {children}
-        </FieldGroup>
-      </CardContent>
-      {actions ? (
-        <CardFooter className="flex-wrap justify-end gap-3">
-          {actions}
-        </CardFooter>
-      ) : null}
-    </Card>
+    // Nexus toolbar row: pills with visually hidden labels (DESIGN.md §5).
+    <div
+      aria-label="Filter laporan"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-2 [&_[data-slot=field-label]]:sr-only [&_[data-slot=field]]:w-auto [&_[data-slot=field]]:gap-0 [&_[data-slot=native-select-wrapper]]:w-auto [&_[data-slot=native-select]]:min-w-36",
+        className
+      )}
+      data-pen-origin="fDh72"
+      role="group"
+    >
+      {children}
+      {actions}
+    </div>
   )
 }
 
@@ -366,21 +373,23 @@ export function EmployeeRosterRow({
 }) {
   const cells = [
     <div key="identity" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-base font-semibold leading-6">
+      <p className="break-words text-base font-semibold leading-6 nexus:text-[13px] nexus:leading-snug">
         {record.name}
       </p>
-      <p className="text-sm leading-5 text-muted-foreground">
+      <p className="text-sm leading-5 text-muted-foreground nexus:text-xs tabular-nums">
         {record.employeeId}
       </p>
     </div>,
     <div key="placement" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-sm leading-5">{record.placement}</p>
+      <p className="break-words text-sm leading-5 nexus:text-[13px]">
+        {record.placement}
+      </p>
       {record.effectiveFrom ? (
-        <p className="text-sm leading-5 text-muted-foreground">
+        <p className="text-sm leading-5 text-muted-foreground nexus:text-xs">
           Berlaku {record.effectiveFrom}
         </p>
       ) : record.placementContext ? (
-        <p className="text-sm leading-5 text-muted-foreground">
+        <p className="text-sm leading-5 text-muted-foreground nexus:text-xs">
           {record.placementContext}
         </p>
       ) : null}
@@ -401,7 +410,7 @@ export function EmployeeRosterRow({
         role="row"
         data-dashboard3-list-row
         data-pen-origin="QLaDT"
-        className="flex min-h-32 items-center gap-4 border-b border-border bg-surface p-4 last:border-b-0"
+        className="flex min-h-32 items-center gap-4 border-b border-border bg-surface p-4 last:border-b-0 nexus:min-h-0 nexus:px-4 nexus:py-3 nexus:transition-colors nexus:duration-150 nexus:hover:bg-surface-wash"
       >
         {cells.map((cell, index) => (
           <div
@@ -423,7 +432,10 @@ export function EmployeeRosterRow({
   return (
     <TableRow data-dashboard3-list-row data-pen-origin="QLaDT">
       {cells.map((cell) => (
-        <TableCell key={cell.key} className="whitespace-normal p-4">
+        <TableCell
+          key={cell.key}
+          className="whitespace-normal p-4 nexus:px-3 nexus:py-3"
+        >
           {cell}
         </TableCell>
       ))}

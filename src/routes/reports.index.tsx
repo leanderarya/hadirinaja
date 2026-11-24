@@ -1,8 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { FileText, History, Settings2, Users } from "lucide-react"
+import {
+  CalendarCheck,
+  ChartColumn,
+  ClipboardCheck,
+  ClipboardList,
+  FileText,
+  History,
+  Settings2,
+  Users,
+  UserX,
+  Zap,
+} from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AttendanceOutcomeChart } from "@/components/attendance-outcome-chart"
+import { PanelCard } from "@/components/backoffice-blocks"
 import {
   ManagementSidebar,
   ManagementTopbar,
@@ -19,13 +31,6 @@ import {
 } from "@/components/r2c/screen-blocks"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
@@ -283,138 +288,164 @@ function ReportsPage() {
                 : "Supervisor"
             }
             description="Pantau kehadiran dan tindak lanjut di organisasi aktif."
-          />
-          <ContextFilterBar className="overflow-visible">
-            <WorkDateRangeControl
-              from={from}
-              to={to}
-              maximumDays={maximumDays}
-              disabled={loading}
-              onApply={(range) => {
-                setFrom(range.from)
-                setTo(range.to)
-                void refresh({ ...range, businessUnitId, outletId })
-              }}
-            />
-            <LabeledControl
-              label="Unit bisnis"
-              control={
-                <NativeSelect
-                  id="report-unit"
-                  className="w-full"
-                  value={businessUnitId}
-                  onChange={(event) => updateBusinessUnit(event.target.value)}
-                >
-                  <NativeSelectOption value="">
-                    Semua unit bisnis
-                  </NativeSelectOption>
-                  {options?.business_units.map((unit) => (
-                    <NativeSelectOption key={unit.id} value={String(unit.id)}>
-                      {unit.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              }
-            />
-            <LabeledControl
-              label="Outlet"
-              control={
-                <NativeSelect
-                  id="report-outlet"
-                  className="w-full"
-                  value={outletId}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setOutletId(value)
-                    void refresh({ from, to, businessUnitId, outletId: value })
+            actions={
+              <ContextFilterBar className="overflow-visible">
+                <WorkDateRangeControl
+                  from={from}
+                  to={to}
+                  maximumDays={maximumDays}
+                  disabled={loading}
+                  onApply={(range) => {
+                    setFrom(range.from)
+                    setTo(range.to)
+                    void refresh({ ...range, businessUnitId, outletId })
                   }}
-                >
-                  <NativeSelectOption value="">Semua Outlet</NativeSelectOption>
-                  {visibleOutlets.map((outlet) => (
-                    <NativeSelectOption
-                      key={outlet.id}
-                      value={String(outlet.id)}
+                />
+                <LabeledControl
+                  label="Unit bisnis"
+                  control={
+                    <NativeSelect
+                      id="report-unit"
+                      className="w-full"
+                      value={businessUnitId}
+                      onChange={(event) =>
+                        updateBusinessUnit(event.target.value)
+                      }
                     >
-                      {outlet.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              }
-            />
-          </ContextFilterBar>
+                      <NativeSelectOption value="">
+                        Semua unit bisnis
+                      </NativeSelectOption>
+                      {options?.business_units.map((unit) => (
+                        <NativeSelectOption
+                          key={unit.id}
+                          value={String(unit.id)}
+                        >
+                          {unit.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  }
+                />
+                <LabeledControl
+                  label="Outlet"
+                  control={
+                    <NativeSelect
+                      id="report-outlet"
+                      className="w-full"
+                      value={outletId}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setOutletId(value)
+                        void refresh({
+                          from,
+                          to,
+                          businessUnitId,
+                          outletId: value,
+                        })
+                      }}
+                    >
+                      <NativeSelectOption value="">
+                        Semua Outlet
+                      </NativeSelectOption>
+                      {visibleOutlets.map((outlet) => (
+                        <NativeSelectOption
+                          key={outlet.id}
+                          value={String(outlet.id)}
+                        >
+                          {outlet.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  }
+                />
+              </ContextFilterBar>
+            }
+          />
           {loading ? (
-            <p className="text-caption" role="status">
+            <p className="sr-only" role="status">
               {data ? "Memperbarui ringkasan…" : "Memuat data organisasi…"}
             </p>
           ) : null}
           <section
             aria-label="Ringkasan kehadiran"
             aria-busy={loading}
-            className="grid min-w-0 grid-cols-1 gap-3 py-4 min-[390px]:grid-cols-2 xl:grid-cols-4"
+            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4"
             data-dashboard3-summary
           >
+            {/* Without data (loading or failed) values read "—", never a false 0. */}
             <OperationalMetric
+              icon={CalendarCheck}
               label="Tingkat kehadiran"
-              progress={attendanceRate}
-              value={`${attendanceRate}%`}
-              context={`${formatCount(recordedWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja tercatat`}
+              progress={data ? attendanceRate : null}
+              value={data ? `${attendanceRate}%` : "—"}
+              context={
+                data
+                  ? `${formatCount(recordedWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja tercatat`
+                  : "Data belum tersedia"
+              }
             />
             <OperationalMetric
+              icon={ClipboardCheck}
               label="Hari kerja tercatat"
-              value={`${formatCount(recordedWorkdays)} / ${formatCount(scheduledWorkdays)}`}
+              value={
+                data
+                  ? `${formatCount(recordedWorkdays)} / ${formatCount(scheduledWorkdays)}`
+                  : "—"
+              }
               context="Tanggal kerja lokal Outlet"
             />
             <OperationalMetric
+              icon={ClipboardList}
               label="Tinjauan tertunda"
-              value={formatCount(pendingReviewCount)}
+              value={data ? formatCount(pendingReviewCount) : "—"}
               context="Perlu ditinjau di Persetujuan"
             />
             <OperationalMetric
+              icon={UserX}
               label="Potensi tidak hadir"
-              progress={potentialAbsenceShare}
-              value={formatCount(potentialAbsenceWorkdays)}
-              context={`${formatCount(potentialAbsenceWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja terjadwal`}
+              progress={data ? potentialAbsenceShare : null}
+              value={data ? formatCount(potentialAbsenceWorkdays) : "—"}
+              context={
+                data
+                  ? `${formatCount(potentialAbsenceWorkdays)} dari ${formatCount(scheduledWorkdays)} hari kerja terjadwal`
+                  : "Data belum tersedia"
+              }
             />
           </section>
-          <Card className="min-w-0">
-            <CardHeader>
-              <CardTitle className="text-subtitle">Status kehadiran</CardTitle>
-              <CardDescription>
-                Dihitung per karyawan dan tanggal kerja dari jadwal, presensi,
-                permintaan, serta penetapan hasil.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+            <PanelCard
+              className="lg:col-span-7"
+              description="Dihitung per karyawan dan tanggal kerja dari jadwal, presensi, permintaan, serta penetapan hasil."
+              icon={ChartColumn}
+              title="Status kehadiran"
+            >
               <AttendanceOutcomeChart outcomes={data?.outcomes ?? {}} />
-            </CardContent>
-          </Card>
-          <Card className="min-w-0">
-            <CardHeader>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <CardTitle className="text-subtitle">
-                    Persetujuan dan tinjauan
-                  </CardTitle>
-                  <CardDescription>
-                    {data
-                      ? `${formatCount(totalRequests)} permintaan dalam periode.`
-                      : "Data belum tersedia."}
-                  </CardDescription>
-                </div>
+            </PanelCard>
+            <PanelCard
+              actions={
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="link"
+                  className="no-underline nexus:px-0 nexus:font-semibold nexus:text-primary nexus:hover:text-primary-hover"
                   render={<a href="/approvals" />}
                 >
                   Buka Persetujuan
                 </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="flex flex-col">
+              }
+              className="lg:col-span-5"
+              contentClassName="flex flex-col"
+              description={
+                data
+                  ? `${formatCount(totalRequests)} permintaan dalam periode.`
+                  : "Data belum tersedia."
+              }
+              icon={ClipboardList}
+              title="Persetujuan dan tinjauan"
+            >
               {approvalRows.length ? (
                 approvalRows.map((item) => (
                   <div
-                    className="flex min-h-14 flex-wrap items-center gap-3 border-b border-border-muted py-3 last:border-0"
+                    className="flex min-h-12 flex-wrap items-center gap-3 border-b border-border py-2.5 last:border-0"
                     key={`${item.type}-${item.status}`}
                   >
                     <span
@@ -428,15 +459,19 @@ function ReportsPage() {
                             : "bg-muted-foreground"
                       )}
                     />
-                    <span className="min-w-0 flex-1 text-body">
+                    <span className="min-w-0 flex-1 text-[13px] font-medium">
                       {approvalTypeLabel(item.type)}
                     </span>
-                    <span className="shrink-0 text-body font-semibold tabular-nums">
+                    <span className="shrink-0 text-[13px] font-semibold tabular-nums">
                       {formatCount(item.requests)}
                     </span>
                     <Badge
                       variant={
-                        item.status === "pending" ? "outline" : "secondary"
+                        item.status === "pending"
+                          ? "warning"
+                          : item.status === "approved"
+                            ? "success"
+                            : "neutral"
                       }
                     >
                       {approvalStatusLabel(item.status, item.type)}
@@ -448,10 +483,11 @@ function ReportsPage() {
                   Belum ada permintaan atau kasus tinjauan.
                 </p>
               )}
-            </CardContent>
-          </Card>
-          <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+            </PanelCard>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:gap-5 lg:grid-cols-12">
             <FollowupCard
+              className="lg:col-span-7"
               items={[
                 {
                   title: "Potensi tidak hadir",
@@ -470,56 +506,57 @@ function ReportsPage() {
                 },
               ]}
             />
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle className="text-subtitle">Akses langsung</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="grid grid-cols-2 gap-2">
-                  {[
-                    {
-                      href: "/workspace#people-devices",
-                      label: "Kelola tim",
-                      icon: Users,
-                    },
-                    {
-                      href: "/reports/attendance",
-                      label: "Laporan kehadiran",
-                      icon: FileText,
-                    },
-                    {
-                      href: "/reports/audit",
-                      label: "Audit aktivitas",
-                      icon: History,
-                    },
-                    {
-                      href: navigationSession?.active_membership?.roles.includes(
-                        "owner"
-                      )
-                        ? "/workspace#organization"
-                        : "/scheduling#kebijakan",
-                      label: "Pengaturan",
-                      icon: Settings2,
-                    },
-                  ].map((link) => {
-                    const Icon = link.icon
-                    return (
-                      <li className="min-w-0" key={link.label}>
-                        <a
-                          className="flex h-full min-h-24 flex-col justify-between gap-3 rounded-[var(--radius-panel-sm)] border border-border p-3 hover:bg-surface-wash focus-visible:outline-2 focus-visible:outline-primary"
-                          href={link.href}
-                        >
-                          <span className="flex size-9 items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
-                            <Icon aria-hidden="true" size={18} />
-                          </span>
-                          <span className="text-label">{link.label}</span>
-                        </a>
-                      </li>
+            <PanelCard
+              className="lg:col-span-5"
+              icon={Zap}
+              title="Akses langsung"
+            >
+              <ul className="grid grid-cols-2 gap-2.5">
+                {[
+                  {
+                    href: "/workspace#people-devices",
+                    label: "Kelola tim",
+                    icon: Users,
+                  },
+                  {
+                    href: "/reports/attendance",
+                    label: "Laporan kehadiran",
+                    icon: FileText,
+                  },
+                  {
+                    href: "/reports/audit",
+                    label: "Audit aktivitas",
+                    icon: History,
+                  },
+                  {
+                    href: navigationSession?.active_membership?.roles.includes(
+                      "owner"
                     )
-                  })}
-                </ul>
-              </CardContent>
-            </Card>
+                      ? "/workspace#organization"
+                      : "/scheduling#kebijakan",
+                    label: "Pengaturan",
+                    icon: Settings2,
+                  },
+                ].map((link) => {
+                  const Icon = link.icon
+                  return (
+                    <li className="min-w-0" key={link.label}>
+                      <a
+                        className="flex h-full min-h-12 items-center gap-2.5 rounded-lg border border-border p-2.5 transition-colors duration-150 ease-out hover:border-border-hover hover:bg-surface-wash focus-visible:outline-2 focus-visible:outline-primary"
+                        href={link.href}
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
+                          <Icon aria-hidden="true" size={16} />
+                        </span>
+                        <span className="min-w-0 text-[13px] font-medium leading-tight">
+                          {link.label}
+                        </span>
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            </PanelCard>
           </div>
           <p className="text-caption">
             {data
