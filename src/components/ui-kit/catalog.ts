@@ -158,6 +158,21 @@ export const catalogCategories: CatalogCategory[] = [
     label: "App Components",
     items: [
       {
+        id: "backoffice-stat-card",
+        label: "Stat card · Nexus KPI",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
+        id: "backoffice-panel-card",
+        label: "Panel card · Nexus bento header",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
+        id: "backoffice-rate-bar",
+        label: "Rate bar · Nexus table ratio",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
         id: "outlet-geofence-map",
         label: "Outlet Geofence Map · 44px zoom controls",
         importPath: "@/components/outlet-geofence-map",

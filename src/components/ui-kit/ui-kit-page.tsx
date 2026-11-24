@@ -1,6 +1,6 @@
 "use client"
 
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Toaster } from "@/components/ui/sonner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { catalogCategories } from "@/components/ui-kit/catalog"
 import { ActionsSection } from "@/components/ui-kit/sections/actions"
@@ -26,6 +27,9 @@ import { R2cOperationsSection } from "@/components/ui-kit/sections/r2c-operation
 import { R2cScreensSection } from "@/components/ui-kit/sections/r2c-screens"
 import { R2cSection } from "@/components/ui-kit/sections/r2c"
 import { UiKitSidebar } from "@/components/ui-kit/ui-kit-sidebar"
+import { UI_KIT_DEFAULT_THEME } from "@/lib/backoffice-theme"
+
+const THEME_NEXUS = "nexus"
 
 export function UiKitPage() {
   return (
@@ -56,6 +60,7 @@ function UiKitPageContent() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <UiKitThemeSwitch />
             <Button
               nativeButton={false}
               render={<Link to="/dashboard-1" />}
@@ -173,5 +178,34 @@ function UiKitPageContent() {
         </main>
       </div>
     </div>
+  )
+}
+
+/** Previews components in the backoffice (Nexus) or default employee theme. */
+function UiKitThemeSwitch() {
+  const search = useSearch({ from: "/ui-kit" })
+  const navigate = useNavigate({ from: "/ui-kit" })
+  const current = search.theme === UI_KIT_DEFAULT_THEME ? UI_KIT_DEFAULT_THEME : THEME_NEXUS
+
+  return (
+    <ToggleGroup
+      aria-label="Tema pratinjau"
+      onValueChange={(value: string[]) => {
+        const next = value[0]
+        if (!next || next === current) {
+          return
+        }
+        void navigate({
+          search: next === UI_KIT_DEFAULT_THEME ? { theme: UI_KIT_DEFAULT_THEME } : {},
+          replace: true,
+        })
+      }}
+      spacing={1}
+      value={[current]}
+      variant="outline"
+    >
+      <ToggleGroupItem value={THEME_NEXUS}>Backoffice · Nexus</ToggleGroupItem>
+      <ToggleGroupItem value={UI_KIT_DEFAULT_THEME}>Karyawan · default</ToggleGroupItem>
+    </ToggleGroup>
   )
 }
