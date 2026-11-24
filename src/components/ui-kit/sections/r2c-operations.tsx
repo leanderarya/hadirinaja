@@ -44,6 +44,7 @@ const days: ScheduleDaySummary[] = [
 export function R2cOperationsSection() {
   const [week, setWeek] = useState("2026-10-26"),
     [outletId, setOutletId] = useState("1"),
+    [businessUnitId, setBusinessUnitId] = useState("1"),
     [open, setOpen] = useState(false)
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -118,14 +119,19 @@ export function R2cOperationsSection() {
             weekStart={week}
             outletId={outletId}
             outlets={[{ id: 1, name: "Outlet contoh" }]}
+            units={[{ id: 1, name: "Operasional" }]}
+            businessUnitId={businessUnitId}
+            onBusinessUnitChange={setBusinessUnitId}
             onWeekChange={setWeek}
             onOutletChange={setOutletId}
-          />
-          <SchedulingActionsMenu
-            isOwner
-            onManageAssignments={() => setOpen(true)}
-            onViewExceptions={() => setOpen(true)}
-            onAddShift={() => setOpen(true)}
+            actions={
+              <SchedulingActionsMenu
+                isOwner
+                onManageAssignments={() => setOpen(true)}
+                onViewExceptions={() => setOpen(true)}
+                onAddShift={() => setOpen(true)}
+              />
+            }
           />
         </div>
       </UiKitSection>

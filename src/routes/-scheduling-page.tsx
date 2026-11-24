@@ -1283,7 +1283,9 @@ export function SchedulingPage({
                   }
                   className={
                     !configuration
-                      ? "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
+                      ? activeTab === "jadwal"
+                        ? "flex min-w-0 flex-col gap-3"
+                        : "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
                       : "flex min-w-0 flex-col gap-3"
                   }
                 >
@@ -1311,6 +1313,33 @@ export function SchedulingPage({
                           setBusinessUnitId(value)
                           setOutletId(outlet ? String(outlet.id) : "")
                         })
+                      }
+                      actions={
+                        canManage ? (
+                          <SchedulingActionsMenu
+                            disabled={plannerBusy}
+                            isOwner={isOwner}
+                            onManageAssignments={() => {
+                              scheduleTrigger.current =
+                                document.activeElement instanceof HTMLElement
+                                  ? document.activeElement
+                                  : null
+                              setScheduleEditor("rule")
+                            }}
+                            onViewExceptions={() => {
+                              scheduleTrigger.current =
+                                document.activeElement instanceof HTMLElement
+                                  ? document.activeElement
+                                  : null
+                              setScheduleEditor("exception")
+                            }}
+                            onAddShift={() =>
+                              window.dispatchEvent(
+                                new Event("hadirinaja:add-shift")
+                              )
+                            }
+                          />
+                        ) : undefined
                       }
                     />
                   ) : (
@@ -1559,7 +1588,7 @@ export function SchedulingPage({
                 </section>
               </>
             ) : null}
-            {canManage ? (
+            {canManage && (Boolean(configuration) || activeTab !== "jadwal") ? (
               <SchedulingActionsMenu
                 disabled={plannerBusy}
                 isOwner={isOwner}

@@ -14,7 +14,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { FieldGroup } from "@/components/ui/field"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
 type OutletChoice = { id: number; name: string }
@@ -29,6 +28,7 @@ export function SchedulingToolbar({
   onBusinessUnitChange,
   disabled = false,
   showTemplate = true,
+  layout = "header",
   onWeekChange,
   onOutletChange,
   actions,
@@ -41,6 +41,7 @@ export function SchedulingToolbar({
   onBusinessUnitChange?: (value: string) => void
   disabled?: boolean
   showTemplate?: boolean
+  layout?: "header" | "strip"
   onWeekChange: (value: string) => void
   onOutletChange: (value: string) => void
   actions?: ReactNode
@@ -48,48 +49,54 @@ export function SchedulingToolbar({
   return (
     <section
       aria-label="Pilihan jadwal dan konfigurasi"
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:gap-4 md:p-4"
+      data-toolbar-layout={layout}
+      className={
+        layout === "header"
+          ? "flex min-w-0 flex-col gap-3 border-b border-border pb-4 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-x-6"
+          : "flex min-w-0 flex-col gap-3 rounded-[var(--radius-card)] border border-border p-3 md:flex-row md:items-center md:gap-4 md:p-4"
+      }
     >
-      <div className="col-span-2 flex min-w-0 items-center border-b border-border pb-3 md:col-span-1 md:border-b-0 md:border-e md:pb-0 md:pe-4">
-        <FieldGroup className="w-full min-w-0 flex-row flex-wrap items-center gap-2">
-          <WorkWeekControl
-            weekStart={weekStart}
-            onChange={onWeekChange}
-            disabled={disabled}
-          />
-        </FieldGroup>
+      <div
+        className={
+          layout === "strip"
+            ? "min-w-0 border-b border-border pb-3 md:flex-1 md:border-b-0 md:pb-0"
+            : "min-w-0"
+        }
+      >
+        <WorkWeekControl
+          weekStart={weekStart}
+          onChange={onWeekChange}
+          disabled={disabled}
+        />
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-3 md:border-e md:pe-4">
-        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
-          <label htmlFor="scheduling-toolbar-outlet" className="sr-only">
-            Outlet
-          </label>
-          <NativeSelect
-            id="scheduling-toolbar-outlet"
-            className="!h-11 min-w-0 flex-1"
-            disabled={disabled}
-            value={outletId}
-            onChange={(event) => onOutletChange(event.target.value)}
-          >
-            <NativeSelectOption value="">Pilih Outlet</NativeSelectOption>
-            {outlets.map((outlet) => (
-              <NativeSelectOption key={outlet.id} value={String(outlet.id)}>
-                {outlet.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
+      <div
+        className={`flex min-w-0 flex-wrap items-center gap-2 ${layout === "strip" ? "border-b border-border pb-3 md:flex-1 md:border-b-0 md:border-s md:pb-0 md:ps-4" : "md:ms-auto"}`}
+      >
+        <label htmlFor="scheduling-toolbar-outlet" className="sr-only">
+          Outlet
+        </label>
+        <NativeSelect
+          id="scheduling-toolbar-outlet"
+          className="!h-11 min-w-0 flex-1"
+          disabled={disabled}
+          value={outletId}
+          onChange={(event) => onOutletChange(event.target.value)}
+        >
+          <NativeSelectOption value="">Pilih Outlet</NativeSelectOption>
+          {outlets.map((outlet) => (
+            <NativeSelectOption key={outlet.id} value={String(outlet.id)}>
+              {outlet.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
         {units.length > 0 && onBusinessUnitChange ? (
-          <div className="flex min-h-11 min-w-[9rem] flex-1 items-center gap-2">
-            <label
-              htmlFor="scheduling-toolbar-unit"
-              className="text-label shrink-0"
-            >
+          <>
+            <label htmlFor="scheduling-toolbar-unit" className="sr-only">
               Unit bisnis
             </label>
             <NativeSelect
               id="scheduling-toolbar-unit"
-              className="min-h-11 min-w-0 flex-1"
+              className="!h-11 min-w-0 flex-1"
               disabled={disabled}
               value={businessUnitId}
               onChange={(event) => onBusinessUnitChange(event.target.value)}
@@ -103,7 +110,7 @@ export function SchedulingToolbar({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </div>
+          </>
         ) : null}
         <nav aria-label="Pengaturan jadwal" className="flex min-w-0 gap-2">
           {showTemplate ? (
@@ -174,7 +181,9 @@ export function SchedulingToolbar({
           </Button>
         </nav>
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-2 md:ms-auto">
+      <div
+        className={`flex min-w-0 items-center gap-2 ${layout === "strip" ? "md:border-s md:ps-4" : "md:ms-auto"}`}
+      >
         {actions}
       </div>
     </section>

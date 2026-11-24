@@ -68,7 +68,9 @@ describe("R2C operational screen blocks", () => {
   it("keeps week selection explicit, closes on Escape and labels its native date input", () => {
     const change = vi.fn()
     render(<WorkWeekControl weekStart="2026-10-26" onChange={change} />)
-    const button = screen.getByRole("button", { name: /Minggu kerja/ })
+    const button = screen.getByRole("button", {
+      name: "Pilih tanggal minggu kerja",
+    })
     const details = button.closest("details")
     if (!details) throw new Error("Week control requires a disclosure")
     details.open = true

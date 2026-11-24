@@ -1,12 +1,12 @@
 import {
-  ChevronDown,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef } from "react"
 import { Button } from "@/components/ui/button"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -67,6 +67,7 @@ export function WorkWeekControl({
 }) {
   const id = useId()
   const details = useRef<HTMLDetailsElement>(null)
+  const dateInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const close = (event: PointerEvent) => {
       if (
@@ -81,36 +82,74 @@ export function WorkWeekControl({
   const end = new Date(`${weekStart}T12:00:00`)
   end.setDate(end.getDate() + 6)
   const endDate = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`
+  const today = new Date()
+  today.setHours(12, 0, 0, 0)
+  today.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+  const currentWeek = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+  const isCurrentWeek = weekStart === currentWeek
   return (
-    <Field
-      data-pen-origin="jr3jc"
-      orientation="horizontal"
-      className="min-w-0 flex-wrap items-center gap-1.5"
-    >
-      <FieldLabel id={`${id}-label`} className="!flex-none text-caption">
-        Minggu kerja
-      </FieldLabel>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        className="size-11 shrink-0"
-        aria-label="Minggu sebelumnya"
-        title="Minggu sebelumnya"
-        disabled={disabled}
-        onClick={() => {
-          const date = new Date(`${weekStart}T12:00:00`)
-          date.setDate(date.getDate() - 7)
-          onChange(
-            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-          )
-        }}
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex min-w-0 flex-col">
+        <FieldLabel className="text-caption">Minggu kerja</FieldLabel>
+        <span className="text-subtitle whitespace-nowrap">
+          {workDateLabel(weekStart, { day: "numeric", month: "short" })}–
+          {workDateLabel(endDate)}
+        </span>
+      </div>
+      <div
+        role="group"
+        aria-label="Navigasi minggu"
+        className="flex shrink-0 items-center"
       >
-        <ChevronLeft aria-hidden="true" />
-      </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-11 rounded-e-none"
+          aria-label="Minggu sebelumnya"
+          disabled={disabled}
+          onClick={() => {
+            const date = new Date(`${weekStart}T12:00:00`)
+            date.setDate(date.getDate() - 7)
+            onChange(
+              `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+            )
+          }}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        {!isCurrentWeek ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 rounded-none border-x-0 px-3"
+            disabled={disabled}
+            onClick={() => onChange(currentWeek)}
+          >
+            Minggu ini
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className={`size-11 ${isCurrentWeek ? "rounded-s-none" : "rounded-none"}`}
+          aria-label="Minggu berikutnya"
+          disabled={disabled}
+          onClick={() => {
+            const date = new Date(`${weekStart}T12:00:00`)
+            date.setDate(date.getDate() + 7)
+            onChange(
+              `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+            )
+          }}
+        >
+          <ChevronRight aria-hidden="true" />
+        </Button>
+      </div>
       <details
         ref={details}
-        className="relative min-w-[8.5rem] flex-1"
+        className="relative"
         onKeyDown={(event) => {
           if (event.key === "Escape" && details.current) {
             details.current.open = false
@@ -120,25 +159,21 @@ export function WorkWeekControl({
       >
         <summary
           role="button"
-          aria-labelledby={`${id}-label ${id}-value`}
+          aria-label="Pilih tanggal minggu kerja"
           aria-disabled={disabled}
           onClick={(event) => {
             if (disabled) event.preventDefault()
           }}
-          title="Pilih tanggal dalam minggu"
-          className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border-0 bg-transparent px-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          className="flex size-11 cursor-pointer list-none items-center justify-center rounded-[var(--radius-control)] border border-border text-foreground focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
         >
-          <span id={`${id}-value`}>
-            {workDateLabel(weekStart, { day: "numeric", month: "short" })}–
-            {workDateLabel(endDate)}
-          </span>
-          <ChevronDown aria-hidden="true" size={14} />
+          <CalendarDays aria-hidden="true" />
         </summary>
-        <div className="absolute start-0 top-[calc(100%+8px)] z-40 flex w-full flex-col gap-3 rounded-[16px] border border-border bg-surface p-4 shadow-[var(--shadow-overlay)]">
+        <div className="absolute start-0 top-[calc(100%+8px)] z-40 flex w-64 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-overlay)]">
           <label className="text-label" htmlFor={`${id}-date`}>
             Tanggal awal minggu
           </label>
           <Input
+            ref={dateInput}
             id={`${id}-date`}
             type="date"
             value={weekStart}
@@ -153,41 +188,7 @@ export function WorkWeekControl({
           />
         </div>
       </details>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        className="size-11 shrink-0"
-        aria-label="Minggu berikutnya"
-        title="Minggu berikutnya"
-        disabled={disabled}
-        onClick={() => {
-          const date = new Date(`${weekStart}T12:00:00`)
-          date.setDate(date.getDate() + 7)
-          onChange(
-            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-          )
-        }}
-      >
-        <ChevronRight aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        className="min-h-11 shrink-0 px-2"
-        title="Kembali ke minggu ini"
-        disabled={disabled}
-        onClick={() => {
-          const today = new Date()
-          today.setDate(today.getDate() - ((today.getDay() + 6) % 7))
-          onChange(
-            `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
-          )
-        }}
-      >
-        Minggu ini
-      </Button>
-    </Field>
+    </div>
   )
 }
 
