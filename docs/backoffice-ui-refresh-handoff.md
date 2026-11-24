@@ -8,6 +8,13 @@ Status: paused on 24 Nov 2026. Worktree `hadirinaja-wt/backoffice-p0`, branch
 `feat/backoffice-p0`, clean at `aef3719`. Everything is local. Nothing is
 pushed, merged or deployed.
 
+> **2026-11-24: superseded for visuals by [`DESIGN.md`](../DESIGN.md).** The
+> Owner adopted the Nexus design system for a total backoffice redesign. Its
+> tokens, sizes (28–36px controls instead of 44px) and layout rules replace the
+> visual rules in §1 and §3 below. Behaviour in §1 (dialog flows, one save, no
+> publish step, toast with `Coba lagi`) still holds unless DESIGN.md says
+> otherwise.
+
 ## 1. What is already approved (do not re-litigate)
 
 These were reviewed and accepted by the Owner. A redesign may refine them, but
