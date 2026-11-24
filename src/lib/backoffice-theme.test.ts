@@ -31,6 +31,7 @@ describe("themeForPath", () => {
     "/ui-kit",
     "/dev-backoffice-preview",
     "/dev-backoffice-approvals",
+    "/dev-backoffice-hari-ini",
     "/dev-scheduling-preview",
   ])("uses the Nexus theme on management path %s", (pathname) => {
     expect(themeForPath(pathname)).toBe("nexus")
