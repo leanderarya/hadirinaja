@@ -11,8 +11,9 @@ import {
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { apiRequest, router } = vi.hoisted(() => ({
+const { apiRequest, router, toastError } = vi.hoisted(() => ({
   apiRequest: vi.fn(),
+  toastError: vi.fn(),
   router: {
     location: {
       search: { outletId: 1, days: 7 } as Record<string, unknown>,
@@ -43,6 +44,7 @@ vi.mock("@tanstack/react-router", async () => {
   }
 })
 vi.mock("@/lib/api", () => ({ apiRequest, ApiError: class extends Error {} }))
+vi.mock("sonner", () => ({ toast: { error: toastError } }))
 vi.mock("@/components/management-sidebar", () => ({
   ManagementSidebar: () => null,
   ManagementTopbar: () => null,
@@ -217,6 +219,37 @@ describe("Outlet calendar loading and draft context", () => {
     await ready()
   })
 
+  it("reports calendar save failures with a retry toast", async () => {
+    const saving = deferred<unknown>()
+    saveResponse = saving.promise
+    render(<SchedulingPage configuration="kalender" />)
+    await ready()
+    fireEvent.click(editorButton())
+    fireEvent.change(screen.getByLabelText("Alasan perubahan"), {
+      target: { value: "QA calendar change" },
+    })
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Jadwalkan perubahan",
+      })
+    )
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Jadwalkan perubahan",
+      })
+    )
+    await waitFor(() => expect(mutations()).toHaveLength(1))
+    await act(async () => saving.reject(new Error("Save unavailable")))
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "Hasil perubahan belum dapat dipastikan.",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Coba lagi" }),
+        })
+      )
+    )
+  })
+
   it.each([
     "success",
     "failure",
@@ -298,7 +331,16 @@ describe("Outlet calendar loading and draft context", () => {
         pending.reject(new Error("Calendar unavailable"))
       else pending.resolve(calendar(1, "Asia/Jakarta"))
     })
-    await screen.findByText(/Jadwal dan kebijakan belum dapat dimuat/)
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        outcome === "failed"
+          ? "Calendar unavailable"
+          : "Calendar Outlet mismatch",
+        expect.objectContaining({
+          action: expect.objectContaining({ label: "Coba lagi" }),
+        })
+      )
+    )
     expect(editorButton().matches(":disabled")).toBe(true)
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(mutations()).toHaveLength(0)

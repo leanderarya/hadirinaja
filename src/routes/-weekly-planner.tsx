@@ -1,8 +1,8 @@
 import { Edit01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { OutletDayAssignment } from "@/components/outlet-day-assignment"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -53,7 +53,6 @@ function OutletShiftPatternEditor({
   shifts,
   loading,
   loadError,
-  onRetry,
   onShiftsChange,
 }: {
   outletId: number
@@ -61,7 +60,6 @@ function OutletShiftPatternEditor({
   shifts: OutletShiftPattern[]
   loading: boolean
   loadError: string
-  onRetry: () => void
   onShiftsChange: (shifts: OutletShiftPattern[]) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -72,7 +70,6 @@ function OutletShiftPatternEditor({
   const [target, setTarget] = useState("")
   const [weekdays, setWeekdays] = useState<number[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [serverError, setServerError] = useState("")
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [notice, setNotice] = useState("")
@@ -84,8 +81,6 @@ function OutletShiftPatternEditor({
   const daysInput = useRef<HTMLDivElement | null>(null)
   const path = `/management/scheduling/outlets/${outletId}/shift-pattern`
 
-  const reload = onRetry
-
   function openEditor(shift: OutletShiftPattern | null, element: HTMLElement) {
     opener.current = element
     setEditing(shift)
@@ -95,7 +90,6 @@ function OutletShiftPatternEditor({
     setTarget(shift?.target == null ? "" : String(shift.target))
     setWeekdays(shift?.weekdays ?? [])
     setErrors({})
-    setServerError("")
     setConfirmDelete(false)
     setOpen(true)
   }
@@ -129,7 +123,6 @@ function OutletShiftPatternEditor({
 
   async function save(nextShifts: OutletShiftPattern[]) {
     setSaving(true)
-    setServerError("")
     try {
       const response = await apiRequest<{ shifts: OutletShiftPattern[] }>(
         path,
@@ -152,7 +145,9 @@ function OutletShiftPatternEditor({
       closeEditor()
       setNotice("Pola shift tersimpan.")
     } catch (caught) {
-      setServerError(message(caught))
+      toast.error(message(caught), {
+        action: { label: "Coba lagi", onClick: () => void save(nextShifts) },
+      })
     } finally {
       setSaving(false)
     }
@@ -195,21 +190,7 @@ function OutletShiftPatternEditor({
         <div role="status" aria-label="Memuat pola shift">
           <Skeleton className="h-16 w-full" />
         </div>
-      ) : loadError ? (
-        <Alert variant="destructive">
-          <AlertTitle>Pola shift belum tersedia</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            <span>{loadError}</span>
-            <Button
-              variant="outline"
-              className="min-h-11"
-              onClick={() => reload()}
-            >
-              Coba lagi
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : shifts.length === 0 ? (
+      ) : loadError ? null : shifts.length === 0 ? (
         <p className="rounded-md border p-3 text-body">Belum ada pola shift.</p>
       ) : (
         <ul className="flex min-w-0 flex-col divide-y rounded-md border">
@@ -277,12 +258,6 @@ function OutletShiftPatternEditor({
                   : "Tambah shift"}
             </DialogTitle>
           </DialogHeader>
-          {serverError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Perubahan belum tersimpan</AlertTitle>
-              <AlertDescription>{serverError}</AlertDescription>
-            </Alert>
-          ) : null}
           {confirmDelete ? (
             <div className="flex flex-col gap-3">
               <p className="text-body">
@@ -475,7 +450,6 @@ function OutletShiftPatternEditor({
                     variant="destructive"
                     className="min-h-11"
                     onClick={() => {
-                      setServerError("")
                       setConfirmDelete(true)
                     }}
                   >
@@ -547,7 +521,13 @@ export function WeeklyPlanner({
         throw new Error("Data pola shift tidak sesuai. Coba lagi.")
       if (alive.current) setPatternShifts(response.shifts)
     } catch (caught) {
-      if (alive.current) setPatternError(message(caught))
+      if (alive.current) {
+        const failure = message(caught)
+        setPatternError(failure)
+        toast.error(failure, {
+          action: { label: "Coba lagi", onClick: () => void loadPattern() },
+        })
+      }
     } finally {
       if (alive.current) setPatternLoading(false)
     }
@@ -559,7 +539,30 @@ export function WeeklyPlanner({
     alive.current = true
     void refresh()
       .catch((caught) => {
-        if (alive.current) setError(message(caught))
+        if (alive.current) {
+          const failure = message(caught)
+          setError(failure)
+          toast.error(failure, {
+            action: {
+              label: "Coba lagi",
+              onClick: () => {
+                setLoading(true)
+                void refresh()
+                  .catch((error) => {
+                    const failure = message(error)
+                    setError(failure)
+                    toast.error(failure, {
+                      action: {
+                        label: "Coba lagi",
+                        onClick: () => window.location.reload(),
+                      },
+                    })
+                  })
+                  .finally(() => setLoading(false))
+              },
+            },
+          })
+        }
       })
       .finally(() => {
         if (alive.current) setLoading(false)
@@ -576,32 +579,13 @@ export function WeeklyPlanner({
         <Skeleton className="h-24 w-full" />
       </div>
     )
-  if (!data)
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Planner belum tersedia</AlertTitle>
-        <AlertDescription>
-          {error}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setLoading(true)
-              void refresh()
-                .then(() => setError(""))
-                .catch((caught) => setError(message(caught)))
-                .finally(() => setLoading(false))
-            }}
-          >
-            Coba lagi
-          </Button>
-        </AlertDescription>
-      </Alert>
-    )
+  if (!data) return null
 
   return (
     <section
       className="flex min-w-0 flex-col gap-4"
       aria-label={`Planner ${outletName}`}
+      data-load-error={error || undefined}
     >
       <OutletShiftPatternEditor
         outletId={outletId}
@@ -609,7 +593,6 @@ export function WeeklyPlanner({
         shifts={patternShifts}
         loading={patternLoading}
         loadError={patternError}
-        onRetry={() => void loadPattern()}
         onShiftsChange={setPatternShifts}
       />
       <OutletDayAssignment

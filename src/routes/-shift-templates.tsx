@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils"
 import {
   Link,
   useBlocker,
@@ -6,29 +5,31 @@ import {
   useNavigate,
 } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import {
   ManagementSidebar,
   ManagementTopbar,
 } from "@/components/management-sidebar"
 import { ConsequenceDialog } from "@/components/r2c/components"
-import { ShiftTemplateExplorer } from "@/components/r2c/shift-template-explorer"
 import { PageHeading, ScopeBanner } from "@/components/r2c/screen-blocks"
+import { ShiftTemplateExplorer } from "@/components/r2c/shift-template-explorer"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { SidebarProvider } from "@/components/ui/sidebar"
-import { ApiError, apiRequest, type AuthSession } from "@/lib/api"
+import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 import { getAuthRecoveryPath } from "@/lib/auth-navigation"
 import {
   canReadTemplates,
   defaultShiftSelection,
-  shiftSearch,
-  ShiftSaveError,
   type ShiftCommand,
   type ShiftContext,
+  ShiftSaveError,
   type ShiftSelection,
   type ShiftTemplate,
   type ShiftVersion,
+  shiftSearch,
 } from "@/lib/shift-templates"
+import { cn } from "@/lib/utils"
 
 export function ShiftTemplatesExperience({
   onContextChange,
@@ -134,13 +135,18 @@ export function ShiftTemplatesExperience({
           setDenied(true)
         }
         setSavedRefreshFailed(saved)
-        setError(
-          saved
-            ? "Perubahan sudah dikonfirmasi server, tetapi daftar terbaru belum dapat dimuat. Periksa kembali daftar; perubahan tidak akan dikirim ulang."
-            : caught instanceof ApiError
-              ? caught.message
-              : "Template belum dapat dimuat. Periksa konteks organisasi lalu coba lagi."
-        )
+        const failure = saved
+          ? "Perubahan sudah dikonfirmasi server, tetapi daftar terbaru belum dapat dimuat. Periksa kembali daftar; perubahan tidak akan dikirim ulang."
+          : caught instanceof ApiError
+            ? caught.message
+            : "Template belum dapat dimuat. Periksa konteks organisasi lalu coba lagi."
+        setError(failure)
+        toast.error(failure, {
+          action: {
+            label: "Coba lagi",
+            onClick: () => void load(saved),
+          },
+        })
       } finally {
         if (version === request.current) setLoading(false)
       }
@@ -363,30 +369,37 @@ export function ShiftTemplatesExperience({
         data-shift-page
       >
         <ManagementTopbar context={context} settingsBack={!legacy} />
-        <main className={cn("mx-auto flex w-full max-w-[1440px] flex-col p-4 md:p-6", legacy ? "gap-5 lg:p-8" : "gap-4 lg:p-6")}>
-          {legacy ? <div className="flex">
-            <Button
-              variant="ghost"
-              render={
-                <Link
-                  to={
-                    !legacy || search.from === "settings"
-                      ? "/settings"
-                      : "/scheduling"
-                  }
-                  search={
-                    legacy && search.from !== "settings"
-                      ? shiftSearch({})
-                      : undefined
-                  }
-                />
-              }
-            >
-              {!legacy || search.from === "settings"
-                ? "← Kembali ke Pengaturan"
-                : "← Kembali ke Jadwal"}
-            </Button>
-          </div> : null}
+        <main
+          className={cn(
+            "mx-auto flex w-full max-w-[1440px] flex-col p-4 md:p-6",
+            legacy ? "gap-5 lg:p-8" : "gap-4 lg:p-6"
+          )}
+        >
+          {legacy ? (
+            <div className="flex">
+              <Button
+                variant="ghost"
+                render={
+                  <Link
+                    to={
+                      !legacy || search.from === "settings"
+                        ? "/settings"
+                        : "/scheduling"
+                    }
+                    search={
+                      legacy && search.from !== "settings"
+                        ? shiftSearch({})
+                        : undefined
+                    }
+                  />
+                }
+              >
+                {!legacy || search.from === "settings"
+                  ? "← Kembali ke Pengaturan"
+                  : "← Kembali ke Jadwal"}
+              </Button>
+            </div>
+          ) : null}
           <PageHeading
             title="Template shift"
             minimal={!legacy}
@@ -397,7 +410,6 @@ export function ShiftTemplatesExperience({
                   : "Supervisor"
                 : "Pengaturan"
             }
-            description="Definisi jam kerja dan revisi template organisasi. Penugasan dikelola di Jadwal."
             className="[&_.text-body]:block"
           />
           {error ? (
@@ -449,16 +461,18 @@ export function ShiftTemplatesExperience({
           ) : null}
           {data && !denied ? (
             <>
-              {legacy ? <ScopeBanner
-                title={
-                  canManage
-                    ? "Template organisasi · kelola definisi"
-                    : "Hanya lihat · template organisasi"
-                }
-              >
-                Versi shift pada jadwal yang sudah tersimpan tetap
-                dipertahankan.
-              </ScopeBanner> : null}
+              {legacy ? (
+                <ScopeBanner
+                  title={
+                    canManage
+                      ? "Template organisasi · kelola definisi"
+                      : "Hanya lihat · template organisasi"
+                  }
+                >
+                  Versi shift pada jadwal yang sudah tersimpan tetap
+                  dipertahankan.
+                </ScopeBanner>
+              ) : null}
               <ShiftTemplateExplorer
                 key={`${data.context.tenant.id}:${editorVersion}`}
                 compact={!legacy}

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, apiRequest } from "@/lib/api"
-import type { PlannerEntry, PlannerWeek } from "@/lib/weekly-planner"
+import {
+  type PlannerEntry,
+  type PlannerWeek,
+  plannerDateLabel,
+  plannerDates,
+} from "@/lib/weekly-planner"
 
 type Shift = {
   id: number
@@ -28,25 +31,8 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Permintaan belum berhasil."
 }
 
-function datesInWeek(start: string) {
-  return Array.from({ length: 7 }, (_, offset) => {
-    const date = new Date(`${start}T12:00:00Z`)
-    date.setUTCDate(date.getUTCDate() + offset)
-    return date.toISOString().slice(0, 10)
-  })
-}
-
 function isoWeekday(date: string) {
   return new Date(`${date}T12:00:00Z`).getUTCDay() || 7
-}
-
-function selectedEntries(entries: PlannerEntry[]) {
-  const assignments = new Map<number, number>()
-  for (const entry of entries) {
-    if (entry.status === "work" && entry.shift_template_version_id != null)
-      assignments.set(entry.employee_id, entry.shift_template_version_id)
-  }
-  return assignments
 }
 
 export function OutletDayAssignment({
@@ -62,60 +48,65 @@ export function OutletDayAssignment({
   weekStart: string
   onSaved?: () => void
 }) {
-  const [date, setDate] = useState(weekStart)
-  const [assignments, setAssignments] = useState<Map<number, number>>(() =>
-    selectedEntries(
-      (week?.draft ?? week?.published)?.entries.filter(
-        (entry) => entry.work_date === weekStart
-      ) ?? []
-    )
-  )
-  const [error, setError] = useState("")
+  const [assignments, setAssignments] = useState<Map<string, number>>(() => {
+    const result = new Map<string, number>()
+    for (const entry of (week?.draft ?? week?.published)?.entries ?? []) {
+      if (entry.status === "work" && entry.shift_template_version_id != null)
+        result.set(
+          `${entry.work_date}:${entry.employee_id}`,
+          entry.shift_template_version_id
+        )
+    }
+    return result
+  })
   const [status, setStatus] = useState("")
   const [saving, setSaving] = useState(false)
   const lock = useRef(false)
   const attempt = useRef<{ draft: string; publish: string } | null>(null)
   const base = `/management/scheduling/planner/outlets/${outletId}/weeks/${weekStart}`
   useEffect(() => {
-    setAssignments(
-      selectedEntries(
-        (week?.draft ?? week?.published)?.entries.filter(
-          (entry) => entry.work_date === date
-        ) ?? []
-      )
-    )
-  }, [week, date])
+    const result = new Map<string, number>()
+    for (const entry of (week?.draft ?? week?.published)?.entries ?? []) {
+      if (entry.status === "work" && entry.shift_template_version_id != null)
+        result.set(
+          `${entry.work_date}:${entry.employee_id}`,
+          entry.shift_template_version_id
+        )
+    }
+    setAssignments(result)
+  }, [week])
 
   async function save() {
     if (!week || lock.current) return
     lock.current = true
     setSaving(true)
-    setError("")
     setStatus("")
     const reason = "Jadwal disimpan dari halaman Jadwal"
     const currentEntries = (week.draft ?? week.published)?.entries ?? []
-    const previousDateEntries = currentEntries.filter(
-      (entry) => entry.work_date === date
+    const dates = plannerDates(weekStart)
+    const dateEntries: PlannerEntry[] = dates.flatMap((workDate) =>
+      week.employees.map((employee) => {
+        const version = assignments.get(`${workDate}:${employee.id}`)
+        const previous = currentEntries.find(
+          (entry) =>
+            entry.employee_id === employee.id && entry.work_date === workDate
+        )
+        return version
+          ? {
+              employee_id: employee.id,
+              work_date: workDate,
+              status: "work",
+              shift_template_version_id: version,
+            }
+          : {
+              employee_id: employee.id,
+              work_date: workDate,
+              status:
+                previous?.status === "unscheduled" ? "unscheduled" : "rest",
+              shift_template_version_id: null,
+            }
+      })
     )
-    const dateEntries: PlannerEntry[] = week.employees.map((employee) => {
-      const assignedVersion = assignments.get(employee.id)
-      const previous = previousDateEntries.find(
-        (entry) => entry.employee_id === employee.id
-      )
-      return assignedVersion
-        ? {
-            employee_id: employee.id,
-            work_date: date,
-            status: "work",
-            shift_template_version_id: assignedVersion,
-          }
-        : {
-            employee_id: employee.id,
-            work_date: date,
-            status: previous?.status === "unscheduled" ? "unscheduled" : "rest",
-            shift_template_version_id: null,
-          }
-    })
     const keys = attempt.current ?? {
       draft: crypto.randomUUID(),
       publish: crypto.randomUUID(),
@@ -131,7 +122,9 @@ export function OutletDayAssignment({
           reason,
           ...(staffing ? { staffing } : {}),
           entries: [
-            ...currentEntries.filter((entry) => entry.work_date !== date),
+            ...currentEntries.filter(
+              (entry) => !dates.includes(entry.work_date)
+            ),
             ...dateEntries,
           ],
         },
@@ -149,20 +142,15 @@ export function OutletDayAssignment({
         },
       })
       attempt.current = null
-      const label = new Intl.DateTimeFormat("id-ID", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(`${date}T12:00:00Z`))
-      setStatus(`Jadwal ${label} tersimpan dan langsung berlaku.`)
+      setStatus("Jadwal tersimpan dan langsung berlaku.")
       onSaved?.()
     } catch (caught) {
       const uncertain = !(caught instanceof ApiError) || caught.status >= 500
-      setError(
-        uncertain
-          ? "Hasil simpan belum pasti. Muat ulang halaman dan periksa jadwal sebelum mencoba lagi."
-          : errorMessage(caught)
+      toast.error(
+        uncertain ? "Hasil simpan belum pasti." : errorMessage(caught),
+        {
+          action: { label: "Coba lagi", onClick: () => void save() },
+        }
       )
       if (!uncertain) attempt.current = null
     } finally {
@@ -178,116 +166,98 @@ export function OutletDayAssignment({
       </div>
     )
   if (!week) return null
-  const applicable = shifts.filter((shift) =>
-    shift.weekdays.includes(isoWeekday(date))
-  )
-  const entries = (week.draft ?? week.published)?.entries ?? []
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>Penugasan per tanggal</CardTitle>
       </CardHeader>
       <CardContent className="flex min-w-0 flex-col gap-4">
-        <Field>
-          <FieldLabel htmlFor="outlet-assignment-date">
-            Tanggal jadwal
-          </FieldLabel>
-          <NativeSelect
-            id="outlet-assignment-date"
-            value={date}
-            onChange={(event) => {
-              const nextDate = event.target.value
-              setDate(nextDate)
-              setAssignments(
-                selectedEntries(
-                  entries.filter((entry) => entry.work_date === nextDate)
-                )
-              )
-            }}
-          >
-            {datesInWeek(weekStart).map((day) => (
-              <NativeSelectOption key={day} value={day}>
-                {new Intl.DateTimeFormat("id-ID", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "short",
-                  timeZone: "UTC",
-                }).format(new Date(`${day}T12:00:00Z`))}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        {shifts.length === 0 || applicable.length === 0 ? (
-          <p className="text-body">Belum ada shift untuk tanggal ini.</p>
-        ) : (
-          applicable.map((shift) => {
-            const assigned = week.employees.filter(
-              (employee) => assignments.get(employee.id) === shift.version_id
-            )
-            return (
-              <section
-                key={shift.id}
-                className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
-                aria-label={`${shift.name} ${shift.start.slice(0, 5)}–${shift.end.slice(0, 5)}`}
-              >
-                <h3 className="text-label">
-                  {shift.name} · {shift.start.slice(0, 5)}–
-                  {shift.end.slice(0, 5)}
-                </h3>
-                <FieldGroup className="gap-1">
-                  {week.employees.map((employee) => {
-                    const checked =
-                      assignments.get(employee.id) === shift.version_id
-                    return (
-                      <Field
-                        key={employee.id}
-                        orientation="horizontal"
-                        className="min-h-11 items-center gap-3 rounded-md px-2 data-[checked=true]:bg-input/40"
-                        data-checked={checked ? "true" : "false"}
-                      >
-                        <input
-                          id={`assignment-${shift.id}-${employee.id}`}
-                          type="checkbox"
-                          className="size-5 shrink-0 accent-primary"
-                          checked={checked}
-                          aria-label={`${employee.name}, ${shift.name}`}
-                          onChange={() =>
-                            setAssignments((current) => {
-                              const next = new Map(current)
-                              if (checked) next.delete(employee.id)
-                              else next.set(employee.id, shift.version_id)
-                              return next
-                            })
-                          }
-                        />
-                        <FieldLabel
-                          htmlFor={`assignment-${shift.id}-${employee.id}`}
-                          className="min-h-11 flex-1 cursor-pointer items-center py-2 font-medium"
-                        >
-                          {employee.name}
-                        </FieldLabel>
-                      </Field>
-                    )
-                  })}
-                </FieldGroup>
-                {shift.target !== null ? (
-                  <p className="text-caption text-muted-foreground">
-                    {assigned.length} dari {shift.target} orang dijadwalkan
-                    {assigned.length < shift.target
-                      ? ` · kurang ${shift.target - assigned.length} orang`
-                      : ""}
-                  </p>
-                ) : null}
-              </section>
-            )
-          })
-        )}
-        {error ? (
-          <Alert variant="destructive">
-            <AlertTitle>Jadwal belum tersimpan</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
+        {plannerDates(weekStart).map((date) => {
+          const applicable = shifts.filter((shift) =>
+            shift.weekdays.includes(isoWeekday(date))
+          )
+          return (
+            <section
+              key={date}
+              aria-label={`Jadwal ${plannerDateLabel(date)}`}
+              className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
+            >
+              <h3 className="text-label">{plannerDateLabel(date)}</h3>
+              {applicable.length === 0 ? (
+                <p className="text-body">Belum ada shift.</p>
+              ) : (
+                applicable.map((shift) => {
+                  const assigned = week.employees.filter(
+                    (employee) =>
+                      assignments.get(`${date}:${employee.id}`) ===
+                      shift.version_id
+                  )
+                  return (
+                    <section
+                      key={shift.id}
+                      className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
+                      aria-label={`${shift.name} ${shift.start.slice(0, 5)}–${shift.end.slice(0, 5)}`}
+                    >
+                      <h4 className="text-label">
+                        {shift.name} · {shift.start.slice(0, 5)}–
+                        {shift.end.slice(0, 5)}
+                      </h4>
+                      <ul className="flex flex-col gap-1">
+                        {week.employees.map((employee) => {
+                          const key = `${date}:${employee.id}`
+                          const checked =
+                            assignments.get(key) === shift.version_id
+                          return (
+                            <li key={employee.id}>
+                              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2">
+                                <input
+                                  id={`assignment-${shift.id}-${employee.id}`}
+                                  type="checkbox"
+                                  className="size-5 shrink-0 accent-primary"
+                                  checked={checked}
+                                  aria-label={`${employee.name}, ${shift.name}`}
+                                  onChange={() =>
+                                    setAssignments((current) => {
+                                      const next = new Map(current)
+                                      if (checked) next.delete(key)
+                                      else {
+                                        for (const [assignedKey] of next)
+                                          if (
+                                            assignedKey.startsWith(
+                                              `${date}:`
+                                            ) &&
+                                            next.get(assignedKey) ===
+                                              shift.version_id
+                                          )
+                                            next.delete(assignedKey)
+                                        next.set(key, shift.version_id)
+                                      }
+                                      return next
+                                    })
+                                  }
+                                />
+                                {employee.name}
+                              </label>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                      {shift.target !== null ? (
+                        <p className="text-caption text-muted-foreground">
+                          {assigned.length} dari {shift.target} orang
+                          dijadwalkan
+                          {assigned.length < shift.target
+                            ? ` · kurang ${shift.target - assigned.length} orang`
+                            : ""}
+                        </p>
+                      ) : null}
+                    </section>
+                  )
+                })
+              )}
+            </section>
+          )
+        })}
         <p aria-live="polite" className="text-body">
           {status}
         </p>

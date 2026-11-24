@@ -114,6 +114,86 @@ const emptyDashboard: JsonBody = {
   provenance,
 }
 
+const sampleEmployees = [
+  { id: 901, name: "Karyawan Contoh A" },
+  { id: 902, name: "Karyawan Contoh B" },
+  { id: 903, name: "Karyawan Contoh C" },
+  { id: 904, name: "Karyawan Contoh D" },
+]
+const sampleShifts = [
+  {
+    id: 91,
+    version_id: 9101,
+    name: "Pagi contoh",
+    start: "07:30:00",
+    end: "15:30:00",
+    crosses_midnight: false,
+    target: 2,
+    weekdays: [1, 2, 3, 4],
+  },
+  {
+    id: 92,
+    version_id: 9201,
+    name: "Sore contoh",
+    start: "14:00:00",
+    end: "22:00:00",
+    crosses_midnight: false,
+    target: 1,
+    weekdays: [1, 2, 3, 4],
+  },
+  {
+    id: 93,
+    version_id: 9301,
+    name: "Weekend contoh",
+    start: "10:00:00",
+    end: "20:00:00",
+    crosses_midnight: false,
+    target: 3,
+    weekdays: [5, 6, 7],
+  },
+]
+const sampleDates = Array.from({ length: 7 }, (_, index) => {
+  const date = new Date("2026-11-23T12:00:00Z")
+  date.setUTCDate(date.getUTCDate() + index)
+  return date.toISOString().slice(0, 10)
+})
+const sampleEntries = sampleDates.flatMap((work_date, index) => {
+  if (index === 2 || index === 6) return []
+  const shiftId = index < 4 ? (index % 2 ? 9201 : 9101) : 9301
+  return [
+    {
+      employee_id: 901,
+      work_date,
+      status: "work",
+      shift_template_version_id: shiftId,
+    },
+    ...(index % 3 === 0
+      ? [
+          {
+            employee_id: 902,
+            work_date,
+            status: "work",
+            shift_template_version_id: shiftId,
+          },
+        ]
+      : []),
+  ]
+})
+const samplePlannerWeek: JsonBody = {
+  version: 1,
+  week_start: "2026-11-23",
+  draft: {
+    revision_id: 1,
+    entries: sampleEntries,
+    staffing: null,
+    publication_warnings: [],
+  },
+  published: null,
+  outlet: { id: 901, name: "Outlet Contoh", weekly_planner_start_on: null },
+  employees: sampleEmployees,
+  published_weeks: [],
+}
+
 export function offlineBackofficePreviewUrl(path: string) {
   return `/api/v1${path}`
 }
@@ -165,6 +245,45 @@ export function installOfflineBackofficeApi(
       if (mode === "loading") return new Promise<Response>(() => {})
       return Promise.resolve(
         respond(mode === "empty" ? emptyDashboard : filledDashboard)
+      )
+    }
+    if (path === "/api/v1/management/scheduling/outlets/901/shift-pattern") {
+      if (mode === "failed")
+        return Promise.resolve(
+          respond(
+            { message: "Pratinjau offline: permintaan sengaja digagalkan." },
+            500
+          )
+        )
+      if (mode === "loading") return new Promise<Response>(() => {})
+      return Promise.resolve(respond({ shifts: sampleShifts }))
+    }
+    if (
+      path ===
+      "/api/v1/management/scheduling/planner/outlets/901/weeks/2026-11-23"
+    ) {
+      if (mode === "failed")
+        return Promise.resolve(
+          respond(
+            { message: "Pratinjau offline: permintaan sengaja digagalkan." },
+            500
+          )
+        )
+      if (mode === "loading") return new Promise<Response>(() => {})
+      return Promise.resolve(
+        respond(
+          mode === "empty"
+            ? {
+                ...samplePlannerWeek,
+                draft: {
+                  revision_id: 1,
+                  entries: [],
+                  staffing: null,
+                  publication_warnings: [],
+                },
+              }
+            : samplePlannerWeek
+        )
       )
     }
 

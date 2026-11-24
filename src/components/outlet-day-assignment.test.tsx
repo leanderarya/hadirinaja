@@ -5,11 +5,12 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const apiRequest = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock("sonner", () => ({ toast: { error: toastError } }))
 vi.mock("@/lib/api", () => ({
   apiRequest,
   ApiError: class ApiErrorMock extends Error {
@@ -84,6 +85,7 @@ const saveResponse = {
 describe("OutletDayAssignment", () => {
   beforeEach(() => {
     apiRequest.mockReset()
+    toastError.mockReset()
     apiRequest.mockImplementation(
       (_path: string, options?: { method?: string }) => {
         if (options?.method === "PUT") return Promise.resolve(saveResponse)
@@ -103,27 +105,22 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
-    expect(screen.getByText(/Tengah · 11:00/)).toBeTruthy()
-    expect(screen.getByText(/Sore · 16:00/)).toBeTruthy()
+    await screen.findAllByText(/Pagi · 08:00/)
+    expect(screen.getAllByText(/Tengah · 11:00/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Sore · 16:00/).length).toBeGreaterThan(0)
     expect(
-      screen.getByText("0 dari 2 orang dijadwalkan · kurang 2 orang")
+      screen.getAllByText("0 dari 2 orang dijadwalkan · kurang 2 orang").length
+    ).toBeGreaterThan(0)
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Ayu, Pagi" })[0])
+    expect(
+      screen.getAllByText("1 dari 2 orang dijadwalkan · kurang 1 orang").length
     ).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: "Ayu, Pagi" }))
     expect(
-      screen.getByText("1 dari 2 orang dijadwalkan · kurang 1 orang")
+      screen.getByRole("region", { name: /Jadwal Sen, 23 Nov/ })
     ).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Tanggal jadwal"), {
-      target: { value: "2026-11-27" },
-    })
-    await waitFor(() => expect(screen.queryByText(/Tengah · 11:00/)).toBeNull())
-    expect(screen.getByText(/Pagi · 08:00/)).toBeTruthy()
-    expect(screen.getByText(/Sore · 16:00/)).toBeTruthy()
     expect(
-      within(screen.getByRole("region", { name: /Sore 16:00/ })).queryByText(
-        /dijadwalkan/
-      )
-    ).toBeNull()
+      screen.getByRole("region", { name: /Jadwal Min, 29 Nov/ })
+    ).toBeTruthy()
   })
 
   it("omits staffing when the week has no configuration and sends idempotency keys", async () => {
@@ -135,7 +132,7 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
+    await screen.findAllByText(/Pagi · 08:00/)
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
     await waitFor(() =>
       expect(
@@ -159,8 +156,8 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
-    fireEvent.click(screen.getByRole("checkbox", { name: "Ayu, Pagi" }))
+    await screen.findAllByText(/Pagi · 08:00/)
+    fireEvent.click(screen.getAllByRole("checkbox", { name: "Ayu, Pagi" })[0])
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
     await waitFor(() =>
       expect(
@@ -220,7 +217,7 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
+    await screen.findAllByText(/Pagi · 08:00/)
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
     await waitFor(() =>
       expect(
@@ -254,13 +251,11 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
+    await screen.findAllByText(/Pagi · 08:00/)
     const saveButton = screen.getByRole("button", { name: "Simpan jadwal" })
     fireEvent.click(saveButton)
-    await waitFor(() =>
-      expect(screen.getByText(/Hasil simpan belum pasti/)).toBeTruthy()
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    toastError.mock.calls[0][1].action.onClick()
     await waitFor(() => expect(publishAttempts).toBe(2))
     const draftKeys = apiRequest.mock.calls
       .filter(([, options]) => options?.method === "PUT")
@@ -297,11 +292,9 @@ describe("OutletDayAssignment", () => {
         weekStart="2026-11-23"
       />
     )
-    await screen.findByText(/Pagi · 08:00/)
+    await screen.findAllByText(/Pagi · 08:00/)
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
-    await waitFor(() =>
-      expect(screen.getByText(/Jadwal ditolak server\./)).toBeTruthy()
-    )
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
     fireEvent.click(screen.getByRole("button", { name: "Simpan jadwal" }))
     await waitFor(() => expect(draftAttempts).toBe(2))
     const draftKeys = apiRequest.mock.calls

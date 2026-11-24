@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 export interface PageHeadingProps {
   title: string
   mobileTitle?: string
-  description: string
+  description?: string
   role?: string
   actions?: ReactNode
   compact?: boolean
@@ -62,7 +62,7 @@ export function PageHeading({
             title
           )}
         </h1>
-        {!minimal ? (
+        {!minimal && description ? (
           <p className="hidden text-sm leading-5 text-muted-foreground md:block">
             {description}
           </p>

@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 import { id } from "date-fns/locale"
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
 import { EmployeeShell } from "@/components/employee-shell"
 import {
   ManagementSidebar,
@@ -38,7 +39,6 @@ import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -626,10 +626,21 @@ export function SchedulingPage({
         setError(
           afterSave
             ? "Perubahan tersimpan, tetapi data terbaru belum dapat dimuat. Muat ulang data tanpa mengirim ulang perubahan."
-            : caught instanceof ApiError
+            : caught instanceof Error
               ? caught.message
               : "Jadwal dan kebijakan belum dapat dimuat. Coba muat ulang halaman."
         )
+        const failure = afterSave
+          ? "Perubahan tersimpan, tetapi data terbaru belum dapat dimuat."
+          : caught instanceof Error
+            ? caught.message
+            : "Jadwal dan kebijakan belum dapat dimuat."
+        toast.error(failure, {
+          action: {
+            label: "Coba lagi",
+            onClick: () => window.location.reload(),
+          },
+        })
       } finally {
         if (isCurrent()) setLoading(false)
       }
@@ -687,8 +698,15 @@ export function SchedulingPage({
           window.location.assign("/login?expired=1")
           return
         }
-        if (!cancelled)
+        if (!cancelled) {
           setError("Sesi atau organisasi aktif belum dapat dimuat.")
+          toast.error("Sesi atau organisasi aktif belum dapat dimuat.", {
+            action: {
+              label: "Coba lagi",
+              onClick: () => window.location.reload(),
+            },
+          })
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -880,15 +898,26 @@ export function SchedulingPage({
         setError("Perubahan tersimpan, tetapi data terbaru belum dapat dimuat.")
       }
     } catch (caught) {
-      if (
-        activeTab === "kalender" &&
-        (!(caught instanceof ApiError) || caught.status >= 500)
-      )
-        setUncertainCalendar(true)
-      setError(
+      const uncertain = !(caught instanceof ApiError) || caught.status >= 500
+      if (activeTab === "kalender" && uncertain) setUncertainCalendar(true)
+      const failure =
         caught instanceof ApiError
           ? caught.message
-          : "Perubahan tidak dapat disimpan. Periksa akses dan data yang dimasukkan."
+          : caught instanceof Error
+            ? caught.message
+            : "Perubahan tidak dapat disimpan. Periksa akses dan data yang dimasukkan."
+      setError(failure)
+      toast.error(
+        uncertain ? "Hasil perubahan belum dapat dipastikan." : failure,
+        {
+          action: {
+            label: "Coba lagi",
+            onClick: () => {
+              if (uncertain) window.location.reload()
+              else void runAction(action, success, refreshContext)
+            },
+          },
+        }
       )
     } finally {
       actionLock.current = false
@@ -1234,34 +1263,9 @@ export function SchedulingPage({
                   role={
                     context.roles.includes("owner") ? "Owner" : "Supervisor"
                   }
-                  description={
-                    activeTab === "shift"
-                      ? "Template shift organisasi dan revisi bertanggal berlaku."
-                      : activeTab === "kebijakan"
-                        ? "Nilai yang berlaku, sumbernya, dan perubahan mendatang."
-                        : activeTab === "kalender"
-                          ? "Hari buka/tutup dan zona waktu Outlet."
-                          : "Jadwal mingguan, penugasan shift, dan pengecualian tanggal."
-                  }
+                  description=""
                 />
-                {!configuration ? (
-                  <ContextAlert
-                    title={`${context.roles.includes("owner") ? "Owner" : "Supervisor"} · ${context.outlets.map((outlet) => outlet.name).join(" & ") || "Belum ada Outlet"}`}
-                  >
-                    {context.roles.includes("owner")
-                      ? activeTab === "jadwal"
-                        ? "Kelola jadwal organisasi aktif."
-                        : "Perubahan disimpan sebagai versi baru. Penugasan mingguan dan jadwal lama tetap mengikuti versi yang dipilih."
-                      : "Jadwal hanya menampilkan Outlet yang dapat Anda akses."}
-                  </ContextAlert>
-                ) : null}
 
-                {error && !scheduleEditor ? (
-                  <Alert variant="destructive">
-                    <AlertTitle>Permintaan belum berhasil</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                ) : null}
                 {notice && !scheduleEditor ? (
                   <Alert>
                     <AlertTitle>Perubahan tersimpan</AlertTitle>
@@ -1901,10 +1905,6 @@ export function SchedulingPage({
                           <DialogTitle>
                             Jadwalkan perubahan kalender
                           </DialogTitle>
-                          <DialogDescription>
-                            Perubahan berlaku mulai tanggal UTC yang dipilih.
-                            Status untuk satu tanggal diatur terpisah.
-                          </DialogDescription>
                         </DialogHeader>
                         {uncertainCalendar ? calendarRecoveryAlert : null}
                         <form
@@ -2051,10 +2051,6 @@ export function SchedulingPage({
                       >
                         <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
                           <DialogTitle>Catat hari libur</DialogTitle>
-                          <DialogDescription>
-                            Referensi ini hanya catatan; Outlet tidak otomatis
-                            tutup.
-                          </DialogDescription>
                         </DialogHeader>
                         {uncertainCalendar ? calendarRecoveryAlert : null}
                         <form
@@ -2167,10 +2163,6 @@ export function SchedulingPage({
                       >
                         <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
                           <DialogTitle>Atur status tanggal</DialogTitle>
-                          <DialogDescription>
-                            Tanggal mengikuti waktu lokal Outlet. Referensi
-                            libur tidak mengubah status.
-                          </DialogDescription>
                         </DialogHeader>
                         {uncertainCalendar ? calendarRecoveryAlert : null}
                         <form
