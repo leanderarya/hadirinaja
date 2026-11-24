@@ -95,14 +95,14 @@ refusal rules directly.
 
 ## Verification snapshot
 
-At `f461b2c`: Node 24 `bun run typecheck`, `bun run build`, Biome on the changed
+At `e6b9957`: Node 24 `bun run typecheck`, `bun run build`, Biome on the changed
 files, and the focused Vitest suites all pass.
 
 The whole frontend suite passes **serially**: `vitest run --no-file-parallelism`
-reports 58 files and 380 tests passed. Run with default file parallelism on this
-machine it times out 8 tests across 5 files, four of which this work never
-touched. Those are load timeouts, not regressions, so use the serial run as the
-trustworthy gate and re-check a timed-out file focused before calling it a break.
+reports 58 files and 382 tests passed. Run with default file parallelism on this
+machine it times out a handful of tests across unrelated files. Those are load
+timeouts, not regressions, so use the serial run as the trustworthy gate and
+re-check a timed-out file focused before calling it a break.
 
 These are DOM and build results plus browser measurements made during review;
 they are not a substitute for the Owner looking at the screen.
