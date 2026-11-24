@@ -2,12 +2,12 @@ import { Dialog } from "@base-ui/react/dialog"
 import { Link } from "@tanstack/react-router"
 import {
   ArrowLeft,
+  Building2,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   LogOut,
   Menu,
-  Repeat2,
-  UserRound,
   X,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -35,8 +35,21 @@ export type OwnerMobilePage =
   | "employees"
   | "outlet"
   | "settings"
+// Nexus nav item (DESIGN.md §5): 36px, 13px medium, 8px radius.
 const navLink =
-  "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-[11px] px-3 text-body text-muted-foreground hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_svg]:size-[18px] [&_svg]:shrink-0"
+  "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium leading-tight text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_svg]:size-4 [&_svg]:shrink-0"
+const navLinkActive =
+  "bg-canvas text-foreground hover:bg-canvas [&>svg:first-child]:text-primary"
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return (
+    parts
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  )
+}
 
 function useLogout() {
   const [busy, setBusy] = useState(false)
@@ -70,12 +83,11 @@ function roleLabel(roles: readonly string[]) {
 
 function NavigationBrand() {
   return (
-    <div className="flex items-center gap-2.5">
-      <LogoIcon className="size-[34px] shrink-0 rounded-[9px]" />
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-label font-bold leading-[1.2]">HadirinAja</p>
-        <p className="text-caption">Ruang kerja</p>
-      </div>
+    <div className="flex items-center gap-2.5 px-2 pt-1 pb-2">
+      <LogoIcon className="size-[26px] shrink-0 rounded-[7px]" />
+      <p className="text-[19px] font-bold leading-none tracking-tight text-foreground">
+        HadirinAja
+      </p>
     </div>
   )
 }
@@ -84,18 +96,24 @@ export function OrganizationSwitcher({ tenantName }: { tenantName: string }) {
   return (
     <a
       href="/select-tenant"
-      className="flex min-w-0 items-center gap-2 rounded-[12px] bg-canvas px-[11px] py-2.5 focus-visible:outline-2 focus-visible:outline-primary"
+      aria-label={`Organisasi aktif: ${tenantName}. Ganti organisasi`}
+      className="flex min-w-0 items-center justify-between gap-2.5 rounded-[10px] bg-canvas p-2 transition-colors duration-150 ease-out hover:bg-[#eceef3] focus-visible:outline-2 focus-visible:outline-primary"
       data-pen-origin="Dl2p0"
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <span className="text-caption font-bold tracking-[0.5px]">
-          Organisasi aktif
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-chart-4 text-white">
+          <Building2 aria-hidden="true" className="size-4" />
         </span>
-        <span className="break-words text-label leading-[1.2]">
-          {tenantName}
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[10px] font-medium leading-tight text-muted-foreground">
+            Organisasi aktif
+          </span>
+          <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
+            {tenantName}
+          </span>
         </span>
-      </div>
-      <ChevronDown aria-hidden="true" size={14} />
+      </span>
+      <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
     </a>
   )
 }
@@ -167,10 +185,7 @@ function NavigationLinks({
                 href={item.href}
                 onClick={onNavigate}
                 aria-current={selected ? "page" : undefined}
-                className={cn(
-                  navLink,
-                  selected && "bg-brand-50 font-semibold text-brand-700"
-                )}
+                className={cn(navLink, selected && navLinkActive)}
               >
                 {content}
               </a>
@@ -179,22 +194,19 @@ function NavigationLinks({
                 aria-label={`Submenu ${item.label}`}
                 aria-expanded={open}
                 onClick={() => setExpanded(open ? null : item.id)}
-                className="flex size-11 shrink-0 items-center justify-center rounded-[11px] focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {open ? (
-                  <ChevronDown aria-hidden="true" size={18} />
+                  <ChevronDown aria-hidden="true" size={14} />
                 ) : (
-                  <ChevronRight aria-hidden="true" size={18} />
+                  <ChevronRight aria-hidden="true" size={14} />
                 )}
               </button>
             </div>
           ) : (
             <button
               type="button"
-              className={cn(
-                navLink,
-                selected && "bg-brand-50 font-semibold text-brand-700"
-              )}
+              className={cn(navLink, selected && navLinkActive)}
               aria-expanded={open}
               onClick={() => setExpanded(open ? null : item.id)}
             >
@@ -207,7 +219,7 @@ function NavigationLinks({
             </button>
           )}
           {open ? (
-            <div className="ps-5">
+            <div className="ms-[18px] flex flex-col gap-0.5 border-s border-border ps-2 pt-0.5">
               {item.children.map((entry) => renderItem(entry, true))}
             </div>
           ) : null}
@@ -220,69 +232,58 @@ function NavigationLinks({
         href={item.href}
         onClick={onNavigate}
         aria-current={selected ? "page" : undefined}
-        className={cn(
-          navLink,
-          selected && "bg-brand-50 font-semibold text-brand-700"
-        )}
+        className={cn(navLink, selected && navLinkActive)}
       >
         {content}
       </a>
     )
   }
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col gap-4 p-4">
-      <div className="flex shrink-0 flex-col gap-4">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-4">
         <NavigationBrand />
-        <OrganizationSwitcher tenantName={context.tenantName} />
+        <nav aria-label="Navigasi manajemen" className="flex flex-col gap-5">
+          {groups.map((group) => (
+            <div key={group.label} className="flex flex-col gap-1">
+              <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted-foreground">
+                {group.label}
+              </p>
+              {group.items.map((item) => renderItem(item))}
+            </div>
+          ))}
+        </nav>
       </div>
-      <nav
-        aria-label="Navigasi manajemen"
-        className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto overscroll-contain"
-      >
-        {groups.map((group) => (
-          <div key={group.label} className="flex flex-col gap-1">
-            <p className="text-caption text-[11px] font-semibold">
-              {group.label}
+      <div className="flex shrink-0 flex-col gap-2.5 border-t border-border bg-surface p-4">
+        <OrganizationSwitcher tenantName={context.tenantName} />
+        <div className="flex min-w-0 items-center gap-2.5 px-1">
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-chart-1 to-chart-2 text-[12px] font-semibold text-white"
+          >
+            {initials(context.userName ?? roleLabel(context.roles))}
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            {context.userName ? (
+              <p className="truncate text-[13px] font-semibold leading-tight text-foreground">
+                {context.userName}
+              </p>
+            ) : null}
+            <p className="truncate text-[11px] leading-tight text-muted-foreground">
+              {roleLabel(context.roles)}
             </p>
-            {group.items.map((item) => renderItem(item))}
           </div>
-        ))}
-      </nav>
-      <div className="flex shrink-0 flex-col gap-1.5 border-t border-border pt-3">
-        <div className="min-w-0 px-3 pb-1">
-          {context.userName ? (
-            <p className="break-words text-body font-semibold text-foreground">
-              {context.userName}
-            </p>
-          ) : null}
-          <p className="break-words text-caption">{roleLabel(context.roles)}</p>
         </div>
-        <a href="/select-tenant" className={navLink} onClick={onNavigate}>
-          <Repeat2 aria-hidden="true" />
-          <span>Ganti organisasi</span>
-        </a>
-        <details>
-          <summary className={cn(navLink, "cursor-pointer list-none")}>
-            <UserRound aria-hidden="true" />
-            <span>Akun dan peran</span>
-          </summary>
-          <div className="flex flex-col gap-1 rounded-[12px] bg-canvas p-3">
-            <p className="text-caption">
-              Peran mengikuti akses ke organisasi aktif.
-            </p>
-          </div>
-        </details>
-        <button
-          type="button"
-          className={navLink}
+        <Button
+          className="w-full"
           disabled={busy}
           onClick={() => {
             if (!preview) void logout()
           }}
+          variant="outline"
         >
-          <LogOut aria-hidden="true" />
-          <span>{busy ? "Keluar dari akun…" : "Keluar dari akun"}</span>
-        </button>
+          <LogOut aria-hidden="true" data-icon="inline-start" />
+          {busy ? "Keluar dari akun…" : "Keluar dari akun"}
+        </Button>
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -309,7 +310,7 @@ export function OwnerMobileNavigation({
       data-pen-origin="F93YV"
       data-r2c-owner-dock={!preview || undefined}
       className={cn(
-        "flex h-20 w-full items-center rounded-t-[20px] border border-border bg-surface p-2",
+        "flex h-20 w-full items-center rounded-t-xl border border-border bg-surface p-2",
         preview
           ? "relative"
           : "fixed inset-x-0 bottom-0 z-40 h-[calc(80px+env(safe-area-inset-bottom))] pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
@@ -325,22 +326,20 @@ export function OwnerMobileNavigation({
               href={item.href}
               key={item.id}
               aria-current={selected ? "page" : undefined}
-              className="flex h-[60px] min-w-0 flex-1 flex-col items-center justify-start gap-1 rounded-[12px] focus-visible:outline-2 focus-visible:outline-primary"
+              className="flex h-[60px] min-w-0 flex-1 flex-col items-center justify-start gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
             >
               <span
                 className={cn(
-                  "flex h-[30px] w-[34px] items-center justify-center rounded-[11px]",
-                  selected
-                    ? "bg-brand-50 text-primary"
-                    : "text-muted-foreground"
+                  "flex h-[30px] w-[34px] items-center justify-center rounded-md",
+                  selected ? "bg-canvas text-primary" : "text-muted-foreground"
                 )}
               >
                 <Icon aria-hidden="true" size={18} />
               </span>
               <span
                 className={cn(
-                  "break-words text-center text-caption text-[11px] font-normal leading-tight text-muted-foreground",
-                  selected && "font-semibold text-brand-700"
+                  "break-words text-center text-[10px] font-medium leading-tight text-muted-foreground",
+                  selected && "font-semibold text-foreground"
                 )}
               >
                 {item.label}
@@ -368,16 +367,17 @@ export function ManagementTopbar({
   const manager = Boolean(
     context?.roles.some((role) => role === "owner" || role === "supervisor")
   )
+  const userName = context?.userName
   return (
     <header
       data-pen-origin="wJiZF"
       data-dashboard3-management-shell
-      className="r2c-management-topbar sticky top-0 z-30 flex h-14 min-w-0 shrink-0 flex-nowrap items-center gap-2 border-b border-border bg-surface px-3 md:h-[60px] md:gap-4 md:px-6"
+      className="r2c-management-topbar sticky top-0 z-30 flex h-16 min-w-0 shrink-0 flex-nowrap items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <Button
           variant="outline"
-          size="icon-xl"
+          size="icon"
           className="hidden md:inline-flex xl:hidden"
           aria-label="Buka menu lengkap"
           aria-haspopup="dialog"
@@ -392,45 +392,75 @@ export function ManagementTopbar({
             to="/settings"
             aria-label="Kembali ke Pengaturan"
             title="Kembali ke Pengaturan"
-            className={cn(
-              buttonVariants({ variant: "ghost", size: "icon" }),
-              "rounded-[10px]"
-            )}
+            className={buttonVariants({ variant: "ghost", size: "icon" })}
           >
             <ArrowLeft aria-hidden="true" />
           </Link>
         ) : null}
-        <span className="min-w-0 truncate text-label font-semibold">
+        <span className="min-w-0 truncate text-[15px] font-bold tracking-tight text-foreground xl:hidden">
           HadirinAja
         </span>
+        {context?.tenantName ? (
+          <span className="hidden min-w-0 items-center gap-2 text-[13px] text-muted-foreground xl:flex">
+            <Building2 aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">{context.tenantName}</span>
+          </span>
+        ) : null}
       </div>
-      <Button
-        variant="secondary"
-        className="md:hidden"
-        disabled={!manager}
-        aria-haspopup="dialog"
-        aria-expanded={openMobile}
-        onClick={() => setOpenMobile(true)}
-      >
-        <Menu aria-hidden="true" data-icon="inline-start" />
-        Menu
-      </Button>
-      <Button
-        variant="outline"
-        className="hidden md:inline-flex"
-        render={<a href="/select-tenant" />}
-      >
-        Ganti organisasi
-        <ChevronDown aria-hidden="true" data-icon="inline-end" />
-      </Button>
-      <Button
-        variant="ghost"
-        className="hidden md:inline-flex"
-        disabled={busy || externalBusy}
-        onClick={onLogout ?? (() => void logout())}
-      >
-        Keluar dari akun
-      </Button>
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <Button
+          variant="outline"
+          className="md:hidden"
+          disabled={!manager}
+          aria-haspopup="dialog"
+          aria-expanded={openMobile}
+          onClick={() => setOpenMobile(true)}
+        >
+          <Menu aria-hidden="true" data-icon="inline-start" />
+          Menu
+        </Button>
+        {/* From xl the sidebar carries the organization switch and logout. */}
+        <Button
+          variant="ghost"
+          className="hidden md:inline-flex xl:hidden"
+          render={<a href="/select-tenant" />}
+        >
+          Ganti organisasi
+          <ChevronDown aria-hidden="true" data-icon="inline-end" />
+        </Button>
+        <Button
+          variant="ghost"
+          className="hidden md:inline-flex xl:hidden"
+          disabled={busy || externalBusy}
+          onClick={onLogout ?? (() => void logout())}
+        >
+          Keluar dari akun
+        </Button>
+        {userName ? (
+          <>
+            <div
+              aria-hidden="true"
+              className="mx-1 hidden h-5 w-px bg-border md:block xl:hidden"
+            />
+            <div className="hidden items-center gap-2.5 md:flex">
+              <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-chart-1 to-chart-2 text-[12px] font-semibold text-white"
+              >
+                {initials(userName)}
+              </span>
+              <div className="hidden min-w-0 flex-col lg:flex">
+                <p className="truncate text-[13px] font-semibold leading-tight text-foreground">
+                  {userName}
+                </p>
+                <p className="truncate text-[11px] leading-tight text-muted-foreground">
+                  {roleLabel(context?.roles ?? [])}
+                </p>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </div>
       {error ? (
         <span role="alert" className="text-caption text-danger-strong">
           {error}
@@ -475,7 +505,7 @@ export function ManagementSidebar({
     return (
       <aside
         data-dashboard3-management-shell
-        className="h-[min(640px,calc(100vh-8rem))] min-h-0 w-[248px] bg-surface"
+        className="h-[min(720px,calc(100vh-8rem))] min-h-0 w-[240px] border-e border-border bg-surface"
       >
         {body()}
       </aside>
@@ -483,14 +513,14 @@ export function ManagementSidebar({
   return (
     <>
       <div
-        className="hidden w-[100px] shrink-0 lg:block xl:w-[248px]"
+        className="hidden w-[76px] shrink-0 lg:block xl:w-[240px]"
         aria-hidden="true"
       />
       <aside
         data-r2c-sidebar
         data-dashboard3-management-shell
         data-pen-origin="KPrbP"
-        className="fixed inset-y-0 start-0 z-40 hidden w-[248px] flex-col overflow-hidden border-e border-border bg-surface xl:flex"
+        className="fixed inset-y-0 start-0 z-40 hidden w-[240px] flex-col overflow-hidden border-e border-border bg-surface xl:flex"
       >
         <div className="min-h-0 flex-1">{body()}</div>
       </aside>
@@ -498,19 +528,19 @@ export function ManagementSidebar({
         data-r2c-rail
         data-pen-origin="u2s8MD"
         aria-label="Navigasi manajemen ringkas"
-        className="fixed inset-y-0 start-0 z-40 hidden w-[100px] flex-col items-center gap-3.5 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
+        className="fixed inset-y-0 start-0 z-40 hidden w-[76px] flex-col items-center gap-1 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
       >
-        <LogoIcon className="size-[34px] shrink-0 rounded-[9px]" />
+        <LogoIcon className="mb-3 size-[26px] shrink-0 rounded-[7px]" />
         {getManagementNavigation(context.roles).map((item) => {
           const Icon = item.icon
           const classes = cn(
-            "flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-[12px] px-0 py-2 text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary",
-            active === item.id && "bg-brand-50 text-brand-700"
+            "flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md px-0 py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+            active === item.id && "bg-canvas text-foreground [&>svg]:text-primary"
           )
           const content = (
             <>
-              <Icon aria-hidden="true" size={18} />
-              <span className="text-caption text-[11px] text-inherit">
+              <Icon aria-hidden="true" size={16} />
+              <span className="text-[10px] font-medium leading-tight text-inherit">
                 {item.label}
               </span>
             </>
@@ -541,15 +571,15 @@ export function ManagementSidebar({
         })}
         <button
           type="button"
-          className="flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-[12px] py-2 text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          className="flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           aria-haspopup="dialog"
           onClick={() => {
             setMenuSection(undefined)
             setOpenMobile(true)
           }}
         >
-          <Menu aria-hidden="true" size={18} />
-          <span className="text-caption text-[11px]">Menu lengkap</span>
+          <Menu aria-hidden="true" size={16} />
+          <span className="text-[10px] font-medium leading-tight">Menu lengkap</span>
         </button>
       </nav>
       <Dialog.Root open={openMobile} onOpenChange={setOpenMobile}>
@@ -557,13 +587,13 @@ export function ManagementSidebar({
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-[var(--owner-drawer-scrim)]" />
           <Dialog.Popup
             data-pen-origin="YI0zC"
-            className="fixed inset-y-0 start-0 z-50 flex w-full max-w-[390px] flex-col overflow-hidden bg-surface text-foreground shadow-[var(--shadow-overlay)] outline-none"
+            className="fixed inset-y-0 start-0 z-50 flex w-full max-w-[320px] flex-col overflow-hidden border-e border-border bg-surface text-foreground shadow-[var(--shadow-overlay)] outline-none"
           >
-            <div className="flex h-[54px] shrink-0 items-center gap-3 border-b border-border px-4">
-              <Dialog.Title className="flex-1 text-subtitle">
+            <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
+              <Dialog.Title className="flex-1 text-heading">
                 Menu lengkap
               </Dialog.Title>
-              <Dialog.Close render={<Button variant="outline" />}>
+              <Dialog.Close render={<Button size="sm" variant="outline" />}>
                 <X aria-hidden="true" data-icon="inline-start" />
                 Tutup
               </Dialog.Close>
