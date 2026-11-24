@@ -4,11 +4,12 @@ import type * as React from "react"
 import { cn } from "@/lib/utils"
 
 const alertVariants = cva(
-  "group/alert relative grid w-full content-start gap-1.5 rounded-[12px] border border-transparent p-3.5 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-[18px]",
+  "group/alert relative grid w-full content-start gap-1.5 rounded-[12px] border border-transparent p-3.5 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-[18px] nexus:rounded-lg nexus:px-4 nexus:py-3 nexus:text-[13px] nexus:*:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-brand-50 text-brand-700",
+        default:
+          "bg-brand-50 text-brand-700 nexus:border-border nexus:bg-surface-wash nexus:text-foreground nexus:*:data-[slot=alert-description]:text-muted-foreground",
         success: "bg-success-soft text-success-strong",
         warning: "bg-warning-soft text-warning-strong",
         neutral: "bg-canvas text-muted-foreground",

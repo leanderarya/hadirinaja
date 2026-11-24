@@ -1907,26 +1907,28 @@ label:has(input:disabled) {
 .hadirin-notification-confirm:hover, .hadirin-notification-cancel:hover { filter: brightness(.96); }
 .hadirin-notification-confirm:active, .hadirin-notification-cancel:active { filter: brightness(.9); }
 
-/* Dashboard 3's measured surface values are applied only inside real management routes. */
+/*
+ * Management screen surfaces follow DESIGN.md (Nexus): 24px gutter, 20px rows,
+ * 14px bento cards with 20px padding, 36px table heads and 13px rows.
+ */
 [data-r2c-screen="approvals"],
 [data-r2c-screen="organization"],
 [data-r2c-screen="team"],
-[data-r2c-screen="scheduling"] {
-  gap: 24px;
-  padding: 16px;
-}
+[data-r2c-screen="scheduling"],
+[data-r2c-screen="overview"],
 [data-r2c-screen="settings"] .b1-settings,
 [data-r2c-screen="access"] .b2-access,
 [data-r2c-screen="attendance-report"] .owner-report-page,
 [data-r2c-screen="audit-report"] .owner-audit-layout {
-  gap: 24px;
+  gap: 20px;
   padding: 16px;
 }
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   [data-r2c-screen="approvals"],
   [data-r2c-screen="organization"],
   [data-r2c-screen="team"],
   [data-r2c-screen="scheduling"],
+  [data-r2c-screen="overview"],
   [data-r2c-screen="settings"] .b1-settings,
   [data-r2c-screen="access"] .b2-access,
   [data-r2c-screen="attendance-report"] .owner-report-page,
@@ -1934,10 +1936,21 @@ label:has(input:disabled) {
     padding: 24px;
   }
 }
+[data-r2c-screen] {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
 [data-r2c-screen] [data-slot="card"] {
-  --card-spacing: 16px;
+  --card-spacing: 20px;
+  gap: 16px;
+  border-color: var(--border);
   border-radius: var(--radius-card);
-  @apply shadow-sm;
+  box-shadow: var(--shadow-surface);
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+[data-r2c-screen] [data-slot="card"]:hover {
+  border-color: var(--border-hover);
 }
 [data-dashboard3-management-shell] {
   border-color: var(--border);
@@ -1950,39 +1963,53 @@ label:has(input:disabled) {
   box-shadow: none;
 }
 [data-r2c-screen] [data-slot="card-title"] {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
+  font-size: var(--type-heading-size);
+  font-weight: var(--type-heading-weight);
+  line-height: var(--type-heading-leading);
 }
 [data-r2c-screen] [data-slot="card-description"] {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 400;
-  line-height: 20px;
+  line-height: 1.5;
 }
 [data-r2c-screen] [data-slot="table-head"],
-body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) [data-slot="table-head"] {
-  height: 2.75rem;
-  font-size: 13px;
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"]))
+  [data-slot="table-head"] {
+  height: 36px;
+  font-size: 10px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 [data-r2c-screen] [data-slot="table-cell"],
-body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) [data-slot="table-cell"] {
-  height: 76px;
-  font-size: 14px;
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"]))
+  [data-slot="table-cell"] {
+  height: auto;
+  padding-block: 12px;
+  font-size: 13px;
 }
 [data-r2c-screen] [data-dashboard3-list-row] {
-  min-height: 76px;
+  min-height: 52px;
   border-bottom: 1px solid var(--border);
+}
+[data-r2c-screen] [data-dashboard3-list-row]:last-child {
+  border-bottom: 0;
 }
 [data-r2c-screen] [data-dashboard3-panel] {
   border-radius: var(--radius-card);
-  @apply shadow-sm;
+  box-shadow: var(--shadow-surface);
 }
 body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) :is(
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"],
   [data-slot="sheet-content"],
-  [data-slot="drawer-content"],
+  [data-slot="drawer-content"]
+) {
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--shadow-overlay);
+}
+body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) :is(
   [data-slot="popover-content"],
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
@@ -1995,7 +2022,45 @@ body:has([data-r2c-screen]:not([data-r2c-screen="kit-demo"])) :is(
   [data-slot="menubar-sub-content"],
   [data-slot="navigation-menu-content"]
 ) {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--popover);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px -1px rgb(0 0 0 / 0.05);
+  box-shadow: var(--shadow-overlay);
+}
+
+/*
+ * Nexus overrides for page-specific classes (DESIGN.md). Kept last so they win
+ * over the earlier responsive rules without !important.
+ */
+:root[data-theme="nexus"] .r2c-report-navigation {
+  display: inline-flex;
+  width: fit-content;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  padding: 2px;
+}
+:root[data-theme="nexus"] .r2c-report-navigation-item {
+  width: auto;
+  min-width: 5.5rem;
+  min-height: 0;
+  height: 28px;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-theme="nexus"] .r2c-report-navigation-item:hover {
+  background: transparent;
+  color: var(--foreground);
+}
+:root[data-theme="nexus"] .r2c-report-navigation-item.is-active {
+  border-color: transparent;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-surface), 0 0 0 1px var(--border);
+}
+:root[data-theme="nexus"] .owner-audit-date-range-values input {
+  min-width: 8.5rem;
 }
