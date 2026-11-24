@@ -48,26 +48,25 @@ export function SchedulingToolbar({
   return (
     <section
       aria-label="Pilihan jadwal dan konfigurasi"
-      className="flex min-w-0 flex-row flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 md:p-4"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:gap-4 md:p-4"
     >
-      <FieldGroup className="w-auto min-w-[20rem] flex-1 flex-row flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="col-span-2 flex min-w-0 items-center border-b border-border pb-3 md:col-span-1 md:border-b-0 md:border-e md:pb-0 md:pe-4">
+        <FieldGroup className="w-full min-w-0 flex-row flex-wrap items-center gap-2">
           <WorkWeekControl
             weekStart={weekStart}
             onChange={onWeekChange}
             disabled={disabled}
           />
-        </div>
-        <div className="flex min-h-11 w-36 min-w-0 flex-none items-center gap-2">
-          <label
-            htmlFor="scheduling-toolbar-outlet"
-            className="text-label shrink-0"
-          >
+        </FieldGroup>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-3 md:border-e md:pe-4">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
+          <label htmlFor="scheduling-toolbar-outlet" className="sr-only">
             Outlet
           </label>
           <NativeSelect
             id="scheduling-toolbar-outlet"
-            className="!h-11 !w-24 min-w-0 flex-none"
+            className="!h-11 min-w-0 flex-1"
             disabled={disabled}
             value={outletId}
             onChange={(event) => onOutletChange(event.target.value)}
@@ -81,7 +80,7 @@ export function SchedulingToolbar({
           </NativeSelect>
         </div>
         {units.length > 0 && onBusinessUnitChange ? (
-          <div className="flex min-h-11 min-w-[9rem] items-center gap-2">
+          <div className="flex min-h-11 min-w-[9rem] flex-1 items-center gap-2">
             <label
               htmlFor="scheduling-toolbar-unit"
               className="text-label shrink-0"
@@ -106,79 +105,78 @@ export function SchedulingToolbar({
             </NativeSelect>
           </div>
         ) : null}
-      </FieldGroup>
-      <nav
-        aria-label="Pengaturan jadwal"
-        className="flex min-w-0 flex-wrap gap-2"
-      >
-        {showTemplate ? (
+        <nav aria-label="Pengaturan jadwal" className="flex min-w-0 gap-2">
+          {showTemplate ? (
+            <Button
+              className="size-11"
+              size="icon"
+              variant="outline"
+              aria-label="Template shift"
+              title="Template shift"
+              render={
+                <Link
+                  to="/settings/shift-templates"
+                  search={{
+                    templateId: undefined,
+                    versionId: undefined,
+                    q: undefined,
+                    from: undefined,
+                  }}
+                />
+              }
+            >
+              <Timer aria-hidden="true" />
+            </Button>
+          ) : null}
           <Button
             className="size-11"
             size="icon"
             variant="outline"
-            aria-label="Template shift"
-            title="Template shift"
+            aria-label="Kebijakan presensi"
+            title="Kebijakan presensi"
             render={
               <Link
-                to="/settings/shift-templates"
+                to="/settings/attendance-policy"
                 search={{
-                  templateId: undefined,
-                  versionId: undefined,
-                  q: undefined,
+                  outletId: Number(outletId) || undefined,
+                  deviceId: undefined,
+                  scope: "outlet",
+                  date: weekStart,
+                  days: 7,
                   from: undefined,
                 }}
               />
             }
           >
-            <Timer aria-hidden="true" />
+            <ClipboardCheck aria-hidden="true" />
           </Button>
-        ) : null}
-        <Button
-          className="size-11"
-          size="icon"
-          variant="outline"
-          aria-label="Kebijakan presensi"
-          title="Kebijakan presensi"
-          render={
-            <Link
-              to="/settings/attendance-policy"
-              search={{
-                outletId: Number(outletId) || undefined,
-                deviceId: undefined,
-                scope: "outlet",
-                date: weekStart,
-                days: 7,
-                from: undefined,
-              }}
-            />
-          }
-        >
-          <ClipboardCheck aria-hidden="true" />
-        </Button>
-        <Button
-          className="size-11"
-          size="icon"
-          variant="outline"
-          aria-label="Kalender Outlet"
-          title="Kalender Outlet"
-          render={
-            <Link
-              to="/settings/outlet-calendar"
-              search={{
-                outletId: Number(outletId) || undefined,
-                deviceId: undefined,
-                scope: "outlet",
-                date: weekStart,
-                days: 7,
-                from: undefined,
-              }}
-            />
-          }
-        >
-          <CalendarRange aria-hidden="true" />
-        </Button>
-      </nav>
-      {actions}
+          <Button
+            className="size-11"
+            size="icon"
+            variant="outline"
+            aria-label="Kalender Outlet"
+            title="Kalender Outlet"
+            render={
+              <Link
+                to="/settings/outlet-calendar"
+                search={{
+                  outletId: Number(outletId) || undefined,
+                  deviceId: undefined,
+                  scope: "outlet",
+                  date: weekStart,
+                  days: 7,
+                  from: undefined,
+                }}
+              />
+            }
+          >
+            <CalendarRange aria-hidden="true" />
+          </Button>
+        </nav>
+      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2 md:ms-auto">
+        {actions}
+      </div>
     </section>
   )
 }
@@ -204,6 +202,7 @@ export function SchedulingActionsMenu({
         <Button
           type="button"
           className="min-h-11"
+          variant="outline"
           disabled={disabled}
           onClick={onAddShift}
         >
@@ -215,7 +214,7 @@ export function SchedulingActionsMenu({
           render={
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
               className="size-11"
               aria-label="Aksi jadwal"

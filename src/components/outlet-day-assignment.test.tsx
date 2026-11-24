@@ -156,10 +156,11 @@ describe("OutletDayAssignment", () => {
       screen.getByRole("columnheader", { name: /Min, 29 Nov/ })
     ).toBeTruthy()
     const cell = screen.getByRole("button", {
-      name: /Sen, 23 Nov.*Pagi.*0\/2 kurang 2/,
+      name: "Sen, 23 Nov, Pagi, 0/2. Ubah penugasan",
     })
     expect(within(cell).getByText("0/2")).toBeTruthy()
-    expect(within(cell).getByText("kurang 2")).toBeTruthy()
+    expect(within(cell).queryByText(/kurang/)).toBeNull()
+    expect(cell.getAttribute("aria-label")).not.toMatch(/kurang/)
     fireEvent.click(cell)
     const dialog = await screen.findByRole("dialog")
     expect(

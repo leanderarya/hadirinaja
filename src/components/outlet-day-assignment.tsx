@@ -245,13 +245,6 @@ export function OutletDayAssignment({
                               shift.version_id
                           ).length
                         : null
-                      const deficit =
-                        assigned !== null &&
-                        shift.target !== null &&
-                        assigned < shift.target
-                      const deficitCount = deficit
-                        ? (shift.target ?? 0) - (assigned ?? 0)
-                        : 0
                       return (
                         <td key={date} className="p-1 text-center">
                           {applicable ? (
@@ -259,7 +252,7 @@ export function OutletDayAssignment({
                               type="button"
                               variant="outline"
                               className="min-h-11 w-full whitespace-normal"
-                              aria-label={`${plannerDateLabel(date)}, ${shift.name}, ${assigned}/${shift.target ?? "—"}${deficit ? ` kurang ${deficitCount}` : ""}. Ubah penugasan`}
+                              aria-label={`${plannerDateLabel(date)}, ${shift.name}, ${assigned}/${shift.target ?? "—"}. Ubah penugasan`}
                               onClick={(event) => {
                                 dayTrigger.current = event.currentTarget
                                 setDayDraft(new Map(assignments))
@@ -270,11 +263,6 @@ export function OutletDayAssignment({
                               {shift.target === null
                                 ? `${assigned} orang`
                                 : `${assigned}/${shift.target}`}
-                              {deficit ? (
-                                <span className="block">
-                                  kurang {deficitCount}
-                                </span>
-                              ) : null}
                             </Button>
                           ) : (
                             <span>—</span>

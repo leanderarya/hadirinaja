@@ -126,7 +126,7 @@ export function WorkWeekControl({
             if (disabled) event.preventDefault()
           }}
           title="Pilih tanggal dalam minggu"
-          className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border border-border bg-canvas px-2 text-caption whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border-0 bg-transparent px-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
         >
           <span id={`${id}-value`}>
             {workDateLabel(weekStart, { day: "numeric", month: "short" })}–
@@ -173,7 +173,7 @@ export function WorkWeekControl({
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         className="min-h-11 shrink-0 px-2"
         title="Kembali ke minggu ini"
         disabled={disabled}
