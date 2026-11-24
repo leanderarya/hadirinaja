@@ -154,12 +154,11 @@ Use the semantic utilities. Under the Nexus theme they resolve to:
 | `text-display` | KPI value | 28 / 1.15 / 700 / -0.025em |
 | `text-title` | Page title (H1) | 24 / 1.25 / 600 / -0.02em |
 | `text-subtitle` | Section title (H2) | 18 / 1.35 / 600 / -0.01em |
-| `text-lead` | Emphasised paragraph (H3) | 15 / 1.4 |
-| `text-heading` | Card title | 14 / 1.4 / 500 |
-| `text-body` | Body | 13 / 1.5 / 400 |
-| `text-label` | Labels, nav items | 13 / 1.4 / 500 |
-| `text-caption` | Hints, helper text (muted) | 12 / 1.5 / 400 |
-| `text-overline` | Nav groups, table heads (muted, uppercase) | 11 / 1.4 / 600 / 0.05em |
+| `text-lead` | Card and panel titles (pen h3) | 15 / 1.4 / 500 |
+| `text-body` | Nav, table cells, controls, paragraphs | 13 / 1.5 / 400 |
+| `text-label` | Buttons, field labels, helper text | 12 / 1.5 / 500 |
+| `text-caption` | Secondary metadata under a name (muted) | 11 / 1.4 / 400 |
+| `text-overline` | Nav groups, section labels (pen caption-xs) | 11 / 1.4 / 600 / 0.05em, uppercase |
 
 Table heads are the one exception at 10px with `0.06em` tracking, built into
 `TableHead`.
@@ -168,6 +167,10 @@ Table heads are the one exception at 10px with `0.06em` tracking, built into
 
 ### Shell
 
+- Breakpoints: `xl` (≥1280) full 240px sidebar; `lg` (1024–1279) 100px icon
+  rail with a "Menu lengkap" drawer; below `lg` a 64px top bar with a menu
+  drawer and, below `md`, the 80px bottom dock plus safe area. Page content
+  keeps bottom padding so the dock never covers a primary action.
 - Sidebar 240px, white, hairline right border, sticky full height. Brand at the
   top, navigation groups with `text-overline` labels, the organization switcher
   and account block pinned at the bottom.
@@ -267,3 +270,110 @@ widths take 200ms. Respect `prefers-reduced-motion`.
 | 2026-11-24 | Scope the theme to the backoffice; employee and kiosk keep the default tokens. | Owner |
 | 2026-11-24 | Use the reference control sizes (28–36px), replacing the 44px backoffice target. | Owner |
 | 2026-11-24 | Danger text uses `#BE123C` and decorative gray stays off informational text, because the reference pairs measure below AA. | Measured |
+
+## 10. Pen foundations map (locked 2026-11-24)
+
+Source: `backoffice-hadirinaja.pen`, frame `CXaxv` "Nexus — Design Foundations"
+(read-only). After this lock no new tokens are added; app blocks use only the
+semantic utilities in §4.
+
+| Pen token | `src/styles.css` (`[data-theme="nexus"]`) | Component target |
+| --- | --- | --- |
+| `primary` #5347CE | `--primary`, `--ring`, `--brand-500` | Button default, focus ring, active tab underline, selected page |
+| `primary-hover` #4338CA | `--primary-hover`, `--brand-600/700` | Button default hover, text on primary-soft |
+| `primary-soft` #EEF2FF | `--secondary`, `--brand-50` | Selected row, filter chip, icon tiles |
+| chip stroke #C7C2F5 (literal) | `--brand-200` | Filter chip border |
+| `bg` #F4F5F8 | `--background`, `--canvas`, `--muted` | Page canvas, table head band, segmented track |
+| `surface` #FFFFFF | `--card`, `--popover`, `--surface` | Cards, inputs, dropdowns |
+| `surface-subtle` #F9FAFB | `--surface-wash`, `--accent` | Hover, dialog footer |
+| `text-primary` #111827 | `--foreground` | Text, dark toast |
+| `text-secondary` #6B7280 | `--muted-foreground` | Secondary text, table heads |
+| `text-muted` #9CA3AF | `--text-tertiary` | Placeholders, decorative icons, toast description |
+| `border` #E6E8EE | `--border`, `--input` | Hairlines |
+| hover stroke #D5D9E4 (literal) | `--border-hover` | Outline button and card hover |
+| `border-strong` #D1D5DB | `--border-strong` | Switch off track |
+| `secondary` / `accent-blue` / `accent-teal` / `accent-teal-soft` | `--chart-2..5` | Charts, avatars, toast action |
+| `success-bg` / `success-text` | `--success-soft` / `--success-strong` | Badge success |
+| `error-bg` / `error-text` #E11D48 | `--danger-soft` / `--destructive`; text `--danger-strong` #BE123C | Badge destructive, destructive menu items (contrast, §3) |
+| pending pill #FFF7E6 (literal) | `--warning-soft` (#FFF4E6) | Badge warning |
+| scrim #11182766 | `--owner-drawer-scrim` | Dialog and drawer overlay |
+| `font-sans` Inter, `font-mono` JetBrains Mono | `--font-sans`; mono stays `ui-monospace` [BELUM PASTI: JetBrains Mono not bundled] | All text |
+| kpi-lg / h1 / h2 / h3 / body / label / caption-xs | `text-display` / `text-title` / `text-subtitle` / `text-lead` / `text-body` / `text-label` / `text-overline` | §4 |
+| `space-xs..3xl` 4–32 | Tailwind `1, 2, 3, 4, 5, 6, 8` | Gaps and padding |
+| `radius-sm/md/lg/xl` 6/8/12/14 | `--radius-sm/md/lg/xl`, `--ui-radius-*` | Badge / control / swatch / card |
+| dialog radius 16 (literal) | `--radius-xl` 14 | Dialog — kept on the token scale |
+| shadow card / dropdown | `--shadow-surface` / `--shadow-overlay` | Card / menu, dialog |
+| motion 150ms ease-out; drawer 200ms ease-out | `--motion-duration-fast`, `--motion-ease-out`; `--motion-duration-normal` | Hover, focus; drawers |
+
+Component lock (pen value → primitive): Button 32/10px/8r/12px, primary 600
+(`ui/button`); Input 36/12px/8r (`ui/input`); search 32px (`ui/input-group`
+via `FilterSearch`); Select 32px (`ui/native-select`, `ui/select`); Table head
+34px canvas band, rows 48px (`ui/table`, `DataTable`); Card 14r/20px
+(`ui/card`); Badge 6r/11px (`ui/badge`); Tabs segmented 32 track/26 items and
+underline tabs 13px with 2px primary (`ui/tabs`); Dialog header icon tile,
+footer on surface-subtle (`ui/dialog`); Dropdown 10r, items 12px/6r
+(`ui/dropdown-menu`); Empty icon tile 40/10r primary-soft (`ui/empty`,
+`EmptyState`); Toast dark with teal action (`ui/sonner`, CSS); Skeleton
+(`ui/skeleton`); Tooltip, Popover, Sheet, Spinner unchanged except tokens.
+
+## 11. Page blueprints
+
+Every backoffice route uses one of four types. Rules shared by all types:
+
+- Header: `PageHeader` with title, optional count, one-line description, and
+  the toolbar (secondary actions, then exactly one primary action).
+- Reading details never navigates away: on `xl` a detail panel beside the list
+  (pen "Split": list 480px + panel), below `xl` a right `Sheet`, below `md` a
+  full-height sheet. Editing always opens a `Dialog` (pen "Edit Dialog").
+- Destructive actions sit at the left of the dialog footer or at the bottom of
+  an overflow menu in danger text, and always confirm with `AlertDialog`.
+- States: loading uses skeletons in place (no layout shift); empty, error and
+  no-access use `EmptyState`; failures also raise a toast with `Coba lagi`.
+- Mobile: one column; the toolbar wraps under the title; tables scroll
+  horizontally inside their card (pen mobile rule); the bottom dock never
+  covers the primary action.
+
+### Type A · Dashboard (`/reports`)
+
+Job: Owner and Supervisor see today's attendance health and what needs action.
+Skeleton: header with period pill and scope selects in the toolbar → KPI row
+(4 `StatCard`, 12-col 3/3/3/3, `sm` 2-col, mobile 1-col) → 7/5 row: status
+breakdown chart + approvals queue → 5/7 row: follow-ups + quick links.
+States: KPIs show "—" without data.
+
+### Type B · List + action (`/workspace`, `/approvals`, `/reports/attendance`, `/reports/audit`, `/access`)
+
+Job: find a record, read it, act on it. Skeleton: header (count = total) →
+`FilterBar` (search, segmented status tabs with counts, filter selects, chips,
+clear all) → list as `DataTable` inside a card with `DataTablePagination` →
+detail panel/sheet with identity header, underline tabs, facts, and the
+record's actions (overflow menu for rare and destructive ones). Bulk actions
+appear in the table head only where the API supports them [BELUM PASTI per
+route until each API is read].
+
+### Type C · Calendar / matrix (`/scheduling`)
+
+Job: plan staffing for a week and fix gaps. Skeleton: header with week
+navigation and outlet select in the toolbar, primary "Tambah shift" → coverage
+strip (filled / short per day) → matrix card (shifts × days, ratio cells, gap
+state colored with tokens) as the dominant region → day or cell opens the
+assignment dialog; one save applies the schedule. Mobile: day list instead of
+the matrix.
+
+### Type D · Settings (`/settings`, `/settings/*`)
+
+Job: read the configuration first, change it deliberately. Skeleton: header →
+on `/settings` a grouped list of sections (icon tile, title, one-line effect,
+chevron) → each settings page shows read-only section cards (label/value
+rows) with one "Ubah" per section that opens a dialog; changes that affect
+attendance show their effective date and require confirmation.
+
+### Decisions for the pen lock
+
+| Date | Decision | By |
+| --- | --- | --- |
+| 2026-11-24 | Pen file `backoffice-hadirinaja.pen` (frames `CXaxv`, `U84nK`, `inJ4z`, `U4ITk`, `iW02y`) is the design source; tokens locked in §10. | Owner |
+| 2026-11-24 | Controls keep pen sizes (28–36px) with no 44px hit-area expansion; brief §7's 44px rule does not apply to the backoffice. | Owner |
+| 2026-11-24 | Tablet `lg` uses the 100px rail from the brief, not the pen's drawer-only tablet; the drawer stays for "Menu lengkap". | Brief over pen |
+| 2026-11-24 | Card titles follow pen Foundations h3 (15px), not the 14px used inside the pen's Payment frame. | Foundations over reference |
+| 2026-11-24 | Read = detail panel/sheet, edit = dialog, so the pen's split view and edit dialog form one rule. | Design |
