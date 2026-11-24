@@ -14,6 +14,32 @@ export type CatalogCategory = {
 
 export const catalogCategories: CatalogCategory[] = [
   {
+    id: "backoffice-nexus",
+    label: "Backoffice · Nexus",
+    items: [
+      {
+        id: "backoffice-page-header",
+        label: "Page header",
+        importPath: "@/components/backoffice/page-header",
+      },
+      {
+        id: "backoffice-filter-bar",
+        label: "Filter bar · search and chips",
+        importPath: "@/components/backoffice/filter-bar",
+      },
+      {
+        id: "backoffice-data-table",
+        label: "Data table · selection and pagination",
+        importPath: "@/components/backoffice/data-table",
+      },
+      {
+        id: "backoffice-empty-state",
+        label: "Empty, error and no-access state",
+        importPath: "@/components/backoffice/empty-state",
+      },
+    ],
+  },
+  {
     id: "r2c-operations",
     label: "R2C · Slice 02B",
     items: [

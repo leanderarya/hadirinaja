@@ -1,0 +1,231 @@
+"use client"
+
+import { CircleAlert, Download, Inbox, Plus, SearchX } from "lucide-react"
+import { useMemo, useState } from "react"
+import {
+  DataTable,
+  type DataTableColumn,
+  DataTablePagination,
+} from "@/components/backoffice/data-table"
+import { EmptyState } from "@/components/backoffice/empty-state"
+import {
+  FilterBar,
+  FilterChip,
+  FilterSearch,
+} from "@/components/backoffice/filter-bar"
+import { PageHeader } from "@/components/backoffice/page-header"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
+
+/* Sample data for the catalog only; never rendered by product routes. */
+type SampleRow = {
+  id: string
+  name: string
+  outlet: string
+  status: "pending" | "approved" | "rejected"
+}
+
+const sampleRows: SampleRow[] = [
+  {
+    id: "s1",
+    name: "Karyawan Contoh A",
+    outlet: "Outlet Contoh",
+    status: "pending",
+  },
+  {
+    id: "s2",
+    name: "Karyawan Contoh B",
+    outlet: "Outlet Contoh",
+    status: "approved",
+  },
+  {
+    id: "s3",
+    name: "Karyawan Contoh C",
+    outlet: "Outlet Contoh 2",
+    status: "rejected",
+  },
+]
+
+const statusBadge = {
+  pending: <Badge variant="warning">Menunggu</Badge>,
+  approved: <Badge variant="success">Disetujui</Badge>,
+  rejected: <Badge variant="destructive">Ditolak</Badge>,
+}
+
+const sampleColumns: DataTableColumn<SampleRow>[] = [
+  {
+    id: "name",
+    header: "Karyawan",
+    cell: (row) => row.name,
+    className: "font-medium",
+  },
+  {
+    id: "outlet",
+    header: "Outlet",
+    cell: (row) => row.outlet,
+    className: "text-muted-foreground",
+  },
+  {
+    id: "status",
+    header: "Status",
+    cell: (row) => statusBadge[row.status],
+    align: "end",
+  },
+]
+
+export function BackofficeSection() {
+  const [query, setQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState<string | null>("Menunggu")
+  const [selected, setSelected] = useState<string | null>("s1")
+  const [page, setPage] = useState(1)
+  const [state, setState] = useState<"filled" | "loading" | "empty">("filled")
+
+  const rows = useMemo(
+    () =>
+      state === "filled"
+        ? sampleRows.filter((row) =>
+            row.name.toLowerCase().includes(query.trim().toLowerCase())
+          )
+        : [],
+    [query, state]
+  )
+
+  return (
+    <div className="flex flex-col gap-6">
+      <UiKitSection
+        description="Title, count chip, description and the page toolbar. Sample data."
+        id="backoffice-page-header"
+        importPath="@/components/backoffice/page-header"
+        title="Page header"
+      >
+        <PageHeader
+          actions={
+            <>
+              <Button variant="outline">
+                <Download data-icon="inline-start" />
+                Ekspor
+              </Button>
+              <Button>
+                <Plus data-icon="inline-start" />
+                Tambah karyawan
+              </Button>
+            </>
+          }
+          count={128}
+          description="Profil, penempatan, dan akses karyawan."
+          title="Tim"
+        />
+      </UiKitSection>
+
+      <UiKitSection
+        description="Search, filter controls, removable chips and clear-all in one row."
+        id="backoffice-filter-bar"
+        importPath="@/components/backoffice/filter-bar"
+        title="Filter bar"
+      >
+        <FilterBar
+          onClearAll={statusFilter ? () => setStatusFilter(null) : undefined}
+        >
+          <FilterSearch
+            label="Cari karyawan"
+            onChange={setQuery}
+            placeholder="Cari nama atau ID…"
+            value={query}
+          />
+          {statusFilter ? (
+            <FilterChip
+              label="Status"
+              onRemove={() => setStatusFilter(null)}
+              value={statusFilter}
+            />
+          ) : null}
+          <Button variant="outline">
+            <Plus data-icon="inline-start" />
+            Tambah filter
+          </Button>
+        </FilterBar>
+      </UiKitSection>
+
+      <UiKitSection
+        description="Selectable rows open detail in a drawer. Switch the state to review loading and empty. Sample data."
+        id="backoffice-data-table"
+        importPath="@/components/backoffice/data-table"
+        title="Data table"
+      >
+        <div className="flex flex-wrap gap-2">
+          {(["filled", "loading", "empty"] as const).map((value) => (
+            <Button
+              aria-pressed={state === value}
+              key={value}
+              onClick={() => setState(value)}
+              size="sm"
+              variant={state === value ? "secondary" : "outline"}
+            >
+              {{ filled: "Terisi", loading: "Memuat", empty: "Kosong" }[value]}
+            </Button>
+          ))}
+        </div>
+        <Card>
+          <CardContent className="flex flex-col gap-4">
+            <DataTable
+              caption="Contoh daftar permintaan"
+              columns={sampleColumns}
+              empty={
+                <EmptyState
+                  description="Ubah atau hapus filter untuk melihat permintaan lain."
+                  icon={SearchX}
+                  title="Tidak ada permintaan pada filter ini"
+                />
+              }
+              getRowId={(row) => row.id}
+              loading={state === "loading"}
+              onRowSelect={(row) => setSelected(row.id)}
+              rowLabel={(row) => `Buka detail ${row.name}`}
+              rows={rows}
+              selectedRowId={selected}
+            />
+            <DataTablePagination
+              onPageChange={setPage}
+              page={page}
+              pageCount={12}
+              rangeLabel={`${(page - 1) * 3 + 1}–${page * 3} dari 36 permintaan (contoh)`}
+            />
+          </CardContent>
+        </Card>
+      </UiKitSection>
+
+      <UiKitSection
+        description="One surface for empty, error and no-access states."
+        id="backoffice-empty-state"
+        importPath="@/components/backoffice/empty-state"
+        title="Empty state"
+      >
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card>
+            <CardContent>
+              <EmptyState
+                action={<Button variant="outline">Hapus filter</Button>}
+                description="Belum ada permintaan yang menunggu persetujuan."
+                icon={Inbox}
+                title="Semua permintaan sudah ditinjau"
+              />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent>
+              <EmptyState
+                action={<Button variant="outline">Coba lagi</Button>}
+                description="Periksa koneksi, lalu coba lagi."
+                icon={CircleAlert}
+                title="Data belum dapat dimuat"
+                tone="error"
+              />
+            </CardContent>
+          </Card>
+        </div>
+      </UiKitSection>
+    </div>
+  )
+}

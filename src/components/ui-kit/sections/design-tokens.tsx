@@ -131,12 +131,7 @@ const typographyScale = [
   {
     label: "Lead",
     className: "text-lead text-muted-foreground",
-    token: "text-lead · --type-lead-* (+ color utility)",
-  },
-  {
-    label: "Heading",
-    className: "text-heading",
-    token: "text-heading · --type-heading-* (card titles)",
+    token: "text-lead · --type-lead-* · pen h3, card titles",
   },
   {
     label: "Body",

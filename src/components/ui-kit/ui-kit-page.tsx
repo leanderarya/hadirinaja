@@ -16,6 +16,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { catalogCategories } from "@/components/ui-kit/catalog"
 import { ActionsSection } from "@/components/ui-kit/sections/actions"
 import { AppComponentsSection } from "@/components/ui-kit/sections/app-components"
+import { BackofficeSection } from "@/components/ui-kit/sections/backoffice"
 import { DataDisplaySection } from "@/components/ui-kit/sections/data-display"
 import { DesignTokensSection } from "@/components/ui-kit/sections/design-tokens"
 import { FeedbackSection } from "@/components/ui-kit/sections/feedback"
@@ -125,6 +126,10 @@ function UiKitPageContent() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col gap-16">
+          <section className="flex flex-col gap-6">
+            <h2 className="text-subtitle">Backoffice · Nexus</h2>
+            <BackofficeSection />
+          </section>
           <section className="flex flex-col gap-6"><h2 className="text-subtitle">R2C · Jadwal & Persetujuan</h2><R2cOperationsSection /></section>
           <section className="flex flex-col gap-6"><h2 className="text-subtitle">R2C · Blok layar Ringkasan & Tim</h2><R2cScreensSection /></section>
           <section className="flex flex-col gap-6" id="r2c-foundations">
