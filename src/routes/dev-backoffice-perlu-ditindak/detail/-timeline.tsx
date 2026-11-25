@@ -11,66 +11,71 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
   )
 
   return (
-    <div
-      aria-label="Timeline presensi"
-      className="shrink-0 space-y-1.5"
-      role="img"
-    >
-      <div className="flex justify-between text-caption text-muted-foreground">
-        <span>Timeline</span>
-        <span>06.00–24.00</span>
-      </div>
-      <div className="relative h-6 rounded-[6px] bg-muted">
-        <span className="absolute top-0 bottom-0 left-[12%] border-l border-dashed border-border-strong" />
-        <span className="absolute top-0 bottom-0 left-[50%] border-l border-dashed border-border-strong" />
-        <span className="absolute top-0 bottom-0 left-[88%] border-l border-dashed border-border-strong" />
-        {recordedStart !== null && (
-          <span
-            aria-hidden="true"
-            className="absolute top-[4px] h-2 rounded-sm bg-muted-foreground"
-            style={{
-              left: `${recordedStart}%`,
-              width: `${Math.max(0, (recordedEnd ?? openEnd ?? recordedStart) - recordedStart)}%`,
-            }}
-          />
-        )}
-        {recordedStart !== null && recordedEnd === null && openEnd !== null && (
-          <span
-            aria-hidden="true"
-            className="absolute top-[3px] h-2.5 w-2 border border-dashed border-muted-foreground bg-card"
-            style={{ left: `${openEnd}%` }}
-          />
-        )}
-        {proposedStart !== null && proposedEnd !== null && (
-          <span
-            aria-hidden="true"
-            className="absolute bottom-[4px] h-2 rounded-sm bg-primary"
-            style={{
-              left: `${proposedStart}%`,
-              width: `${Math.max(0, proposedEnd - proposedStart)}%`,
-            }}
-          />
-        )}
-      </div>
-      <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground">
-        <span>06.00</span>
-        <span>12.00</span>
-        <span>18.00</span>
-        <span>24.00</span>
-      </div>
-      <div className="flex gap-4 text-caption">
-        <span className="flex items-center gap-1.5">
-          <i
-            aria-hidden="true"
-            className="size-2 rounded-sm bg-muted-foreground"
-          />
+    <section aria-label="Timeline presensi" className="shrink-0" role="img">
+      <h3 className="mb-2 text-label uppercase">Timeline</h3>
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
+        <span className="text-caption leading-none text-muted-foreground">
           Tercatat
         </span>
-        <span className="flex items-center gap-1.5">
-          <i aria-hidden="true" className="size-2 rounded-sm bg-primary" />
+        <div className="relative h-3 rounded-sm bg-muted">
+          <span className="absolute top-0 bottom-0 left-0 border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 left-[33.333%] border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 left-[66.667%] border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 right-0 border-r border-dashed border-border-strong" />
+          {recordedStart !== null && recordedEnd !== null && (
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 h-2 rounded-full bg-muted-foreground"
+              style={{
+                left: `${recordedStart}%`,
+                width: `${Math.max(0, recordedEnd - recordedStart)}%`,
+              }}
+            />
+          )}
+          {recordedStart !== null &&
+            recordedEnd === null &&
+            openEnd !== null && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0.5 h-2 rounded-r-full border-t border-r border-b border-dashed border-muted-foreground"
+                style={{
+                  left: `${recordedStart}%`,
+                  width: `${Math.max(0, openEnd - recordedStart)}%`,
+                }}
+              />
+            )}
+        </div>
+        <span className="text-caption leading-none text-muted-foreground">
           Usulan
         </span>
+        <div className="relative h-3 rounded-sm bg-muted">
+          <span className="absolute top-0 bottom-0 left-0 border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 left-[33.333%] border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 left-[66.667%] border-l border-dashed border-border-strong" />
+          <span className="absolute top-0 bottom-0 right-0 border-r border-dashed border-border-strong" />
+          {proposedStart !== null && proposedEnd !== null && (
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 h-2 rounded-full bg-primary"
+              style={{
+                left: `${proposedStart}%`,
+                width: `${Math.max(0, proposedEnd - proposedStart)}%`,
+              }}
+            />
+          )}
+        </div>
+        <span />
+        <div className="relative h-3 text-[10px] leading-none tabular-nums text-muted-foreground">
+          <span className="absolute left-0">06.00</span>
+          <span className="absolute left-[33.333%] -translate-x-1/2">
+            12.00
+          </span>
+          <span className="absolute left-[66.667%] -translate-x-1/2">
+            18.00
+          </span>
+          <span className="absolute right-0">24.00</span>
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

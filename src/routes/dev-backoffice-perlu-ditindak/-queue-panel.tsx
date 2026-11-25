@@ -68,76 +68,34 @@ export function QueuePanel({
       aria-label="Antrean Perlu ditindak"
       className="min-h-0 min-w-0 lg:col-span-5"
     >
-      <Card className="flex h-full min-h-0 flex-col gap-0 py-0">
-        <CardHeader className="shrink-0 gap-1 border-b border-border px-3 py-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="flex flex-wrap gap-1">
-              <button
-                aria-pressed={type === "all"}
-                className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
-                onClick={() => onTypeChange("all")}
-                type="button"
-              >
-                Semua <span className="tabular-nums">{baseCount}</span>
-              </button>
-              {TYPE_ORDER.map((caseType) =>
-                visibleTypeCounts[caseType] > 0 ? (
-                  <button
-                    aria-pressed={type === caseType}
-                    className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === caseType ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
-                    key={caseType}
-                    onClick={() =>
-                      onTypeChange(type === caseType ? "all" : caseType)
-                    }
-                    type="button"
-                  >
-                    {TYPE_LABELS[caseType]}{" "}
-                    <span className="tabular-nums">
-                      {visibleTypeCounts[caseType]}
-                    </span>
-                  </button>
-                ) : null
-              )}
-            </div>
-            {activeFilters && (
-              <div className="flex flex-wrap items-center gap-1 text-caption">
-                {type !== "all" && (
-                  <button
-                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                    onClick={() => onTypeChange("all")}
-                    type="button"
-                  >
-                    {TYPE_LABELS[type]}{" "}
-                    <X aria-hidden="true" className="inline size-3" />
-                  </button>
-                )}
-                {outletFilter !== "all" && (
-                  <button
-                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                    onClick={onRemoveOutlet}
-                    type="button"
-                  >
-                    {outletFilter}{" "}
-                    <X aria-hidden="true" className="inline size-3" />
-                  </button>
-                )}
-                {query && (
-                  <button
-                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                    onClick={onRemoveQuery}
-                    type="button"
-                  >
-                    “{query}” <X aria-hidden="true" className="inline size-3" />
-                  </button>
-                )}
+      <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0">
+        <CardHeader className="shrink-0 gap-2 border-b border-border px-5 py-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              aria-pressed={type === "all"}
+              className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
+              onClick={() => onTypeChange("all")}
+              type="button"
+            >
+              Semua <span className="tabular-nums">{baseCount}</span>
+            </button>
+            {TYPE_ORDER.map((caseType) =>
+              visibleTypeCounts[caseType] > 0 ? (
                 <button
-                  className="min-h-8 px-2 text-primary hover:underline"
-                  onClick={onResetFilters}
+                  aria-pressed={type === caseType}
+                  className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === caseType ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
+                  key={caseType}
+                  onClick={() =>
+                    onTypeChange(type === caseType ? "all" : caseType)
+                  }
                   type="button"
                 >
-                  Reset
+                  {TYPE_LABELS[caseType]}{" "}
+                  <span className="tabular-nums">
+                    {visibleTypeCounts[caseType]}
+                  </span>
                 </button>
-              </div>
+              ) : null
             )}
           </div>
           <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
@@ -168,6 +126,46 @@ export function QueuePanel({
               />
             </label>
           </div>
+          {activeFilters && (
+            <div className="flex flex-wrap items-center gap-1.5 text-caption">
+              {type !== "all" && (
+                <button
+                  className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                  onClick={() => onTypeChange("all")}
+                  type="button"
+                >
+                  {TYPE_LABELS[type]}{" "}
+                  <X aria-hidden="true" className="inline size-3" />
+                </button>
+              )}
+              {outletFilter !== "all" && (
+                <button
+                  className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                  onClick={onRemoveOutlet}
+                  type="button"
+                >
+                  {outletFilter}{" "}
+                  <X aria-hidden="true" className="inline size-3" />
+                </button>
+              )}
+              {query && (
+                <button
+                  className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                  onClick={onRemoveQuery}
+                  type="button"
+                >
+                  “{query}” <X aria-hidden="true" className="inline size-3" />
+                </button>
+              )}
+              <button
+                className="min-h-8 px-2 text-primary hover:underline"
+                onClick={onResetFilters}
+                type="button"
+              >
+                Reset
+              </button>
+            </div>
+          )}
         </CardHeader>
         {simulation === "memuat" ? (
           <div
@@ -228,54 +226,78 @@ export function QueuePanel({
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="grid grid-cols-[minmax(0,1fr)_84px_70px] bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            <div className="sticky top-0 z-20 grid h-8 grid-cols-[minmax(0,1fr)_84px_70px] items-center bg-muted px-5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
               <span>Kasus</span>
               <span>Outlet · tgl</span>
               <span>{stage === "decision" ? "Usia" : "Status"}</span>
             </div>
-            {visibleItems.map((item) => (
-              <button
-                aria-current={selectedId === item.id ? "true" : undefined}
-                aria-label={`${item.employee}, ${item.title}, ${item.age}`}
-                className={`grid w-full grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-border px-4 py-2 text-left transition-[opacity,transform,max-height,min-height,padding] duration-200 ease-out hover:bg-muted/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${leavingId === item.id ? "min-h-0 max-h-0 origin-top scale-y-0 overflow-hidden py-0 opacity-0" : "min-h-[56px]"} ${selectedId === item.id ? "border-l-[3px] border-l-primary bg-muted/50 pl-[13px]" : "bg-card"}`}
-                key={item.id}
-                onClick={() => onChooseCase(item.id)}
-                type="button"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-label">
-                    {item.employee}
-                  </span>
-                  <span className="block truncate text-caption text-muted-foreground">
-                    {TYPE_LABELS[item.type]}
-                    {item.mixedUnscheduled && " + tanpa jadwal"}
-                  </span>
-                </span>
-                <span className="truncate text-caption text-muted-foreground">
-                  {item.outlet}
-                  <br />
-                  {item.date}
-                </span>
-                <span className="text-caption text-muted-foreground">
-                  {stage === "decision"
-                    ? item.age
-                    : item.status === "rejected"
-                      ? "Ditolak"
-                      : item.finalized
-                        ? "Diperbarui"
-                        : "Disetujui"}
-                </span>
-              </button>
-            ))}
+            {(["employeeRequest", "systemFinding"] as const).map((group) => {
+              const groupItems = visibleItems.filter((item) =>
+                group === "employeeRequest"
+                  ? item.employeeRequest
+                  : !item.employeeRequest
+              )
+              if (!groupItems.length) return null
+              return (
+                <div key={group}>
+                  <div className="sticky top-8 z-10 bg-card px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    {group === "employeeRequest"
+                      ? "Permintaan karyawan"
+                      : "Temuan sistem"}
+                  </div>
+                  {groupItems.map((item) => (
+                    <div
+                      className="review-row-collapse overflow-hidden transition-[height,opacity] duration-180 ease-in motion-reduce:transition-none"
+                      key={item.id}
+                      style={{
+                        height: leavingId === item.id ? 0 : 48,
+                        opacity: leavingId === item.id ? 0 : 1,
+                      }}
+                    >
+                      <button
+                        aria-current={
+                          selectedId === item.id ? "true" : undefined
+                        }
+                        aria-label={`${item.employee}, ${item.title}, ${item.age}`}
+                        className={`grid h-full min-h-0 w-full grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-border px-5 py-1 text-left transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-muted/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary ${selectedId === item.id ? "border-l-[3px] border-l-primary bg-muted/50 pl-[17px]" : "bg-card"}`}
+                        onClick={() => onChooseCase(item.id)}
+                        type="button"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-label">
+                            {item.employee}
+                          </span>
+                          <span className="block truncate text-caption text-muted-foreground">
+                            {TYPE_LABELS[item.type]}
+                            {item.mixedUnscheduled && " + tanpa jadwal"}
+                          </span>
+                        </span>
+                        <span className="truncate text-caption text-muted-foreground">
+                          {item.outlet}
+                          <br />
+                          {item.date}
+                        </span>
+                        <span className="text-caption text-muted-foreground">
+                          {stage === "decision"
+                            ? item.age
+                            : item.status === "rejected"
+                              ? "Ditolak"
+                              : item.finalized
+                                ? "Diperbarui"
+                                : "Disetujui"}
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         )}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-caption text-muted-foreground">
-          <span>
-            {unscheduledCount} sesi hanya “tanpa jadwal” tidak perlu ditindak
-          </span>
-          <span className="sr-only">
-            Pilih kasus · <kbd>↑</kbd>/<kbd>↓</kbd> atau <kbd>J</kbd>/
-            <kbd>K</kbd>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-2 text-[12px] text-muted-foreground">
+          <span>{unscheduledCount} sesi tanpa jadwal dikecualikan</span>
+          <span className="shrink-0">
+            Pilih · <kbd>↑</kbd>/<kbd>↓</kbd> · <kbd>J</kbd>/<kbd>K</kbd>
           </span>
         </div>
       </Card>

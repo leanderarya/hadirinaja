@@ -30,43 +30,41 @@ export function EvidenceRow({
 }) {
   const evidence = evidenceFor(item)
 
-  if (!evidence.length) {
-    return (
-      <p className="shrink-0 text-caption text-muted-foreground">
-        Tidak ada bukti
-      </p>
-    )
-  }
-
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <span className="text-label">Bukti</span>
-      {evidence.map(({ title, icon }) => (
-        <button
-          aria-label={`${title} · 18 m dari outlet`}
-          className="flex min-h-14 min-w-0 items-center gap-2 rounded-[8px] border border-border px-2 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
-          key={title}
-          onClick={() => onOpen(title)}
-          type="button"
-        >
-          <span
-            aria-hidden="true"
-            className="grid size-12 shrink-0 place-items-center rounded-[6px] bg-muted text-muted-foreground"
-          >
-            {icon === "photo" ? (
-              <Image aria-hidden="true" className="size-4" />
-            ) : (
-              <MapPin aria-hidden="true" className="size-4" />
-            )}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-caption font-medium">{title}</span>
-            <span className="block text-caption text-muted-foreground">
-              18 m dari outlet
-            </span>
-          </span>
-        </button>
-      ))}
-    </div>
+    <section aria-label="Bukti" className="shrink-0">
+      <h3 className="mb-2 text-label uppercase">Bukti</h3>
+      {evidence.length ? (
+        <div className="flex items-center gap-2">
+          {evidence.map(({ title, icon }) => (
+            <button
+              aria-label={`${title} · 18 m dari outlet`}
+              className="flex min-h-12 min-w-0 flex-1 basis-0 items-center gap-1.5 rounded-[8px] border border-border px-1.5 py-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
+              key={title}
+              onClick={() => onOpen(title)}
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-[6px] bg-muted text-muted-foreground"
+              >
+                {icon === "photo" ? (
+                  <Image aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <MapPin aria-hidden="true" className="size-3.5" />
+                )}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[10px] leading-tight font-medium">
+                  {icon === "photo" ? "Foto" : "Lokasi"} ·{" "}
+                  {title.split(" · ")[1]}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-caption text-muted-foreground">Tidak ada bukti</p>
+      )}
+    </section>
   )
 }

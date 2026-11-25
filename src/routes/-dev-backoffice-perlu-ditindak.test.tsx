@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+
+import { readFileSync } from "node:fs"
 import {
   act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
 import type { ComponentType } from "react"
@@ -30,7 +33,7 @@ describe("development Perlu ditindak workspace", () => {
     expect(
       screen.getByRole("tab", { name: /Menunggu penetapan 2/ })
     ).toBeTruthy()
-    expect(screen.getByText(/4 sesi hanya “tanpa jadwal”/)).toBeTruthy()
+    expect(screen.getByText(/4 sesi tanpa jadwal dikecualikan/)).toBeTruthy()
     expect(screen.queryByText("Karyawan Contoh 18")).toBeNull()
     expect(screen.getByText("Lupa keluar + tanpa jadwal")).toBeTruthy()
     expect(screen.getByRole("button", { name: /Koreksi 3/ })).toBeTruthy()
@@ -128,10 +131,14 @@ describe("development Perlu ditindak workspace", () => {
     expect(
       screen.getByRole("tab", { name: /Menunggu penetapan 3/ })
     ).toBeTruthy()
-    expect(screen.getAllByText("Karyawan Contoh 01").length).toBeGreaterThan(1)
-    expect(screen.getByRole("status").textContent).toContain(
-      "Disetujui · menunggu penetapan"
-    )
+    await waitFor(() => {
+      expect(screen.getAllByText("Karyawan Contoh 01").length).toBeGreaterThan(
+        1
+      )
+    })
+    expect(
+      await screen.findByText("Disetujui · menunggu penetapan")
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole("tab", { name: /Menunggu penetapan/ }))
     expect(
       screen.getByText("Alasan keputusan: Bukti mendukung koreksi.")
@@ -257,6 +264,8 @@ describe("development Perlu ditindak workspace", () => {
     expect(screen.getByText("24 Nov")).toBeTruthy()
     expect(screen.getByText("Izin keluarga")).toBeTruthy()
     expect(screen.getByText("Keperluan keluarga.")).toBeTruthy()
+    expect(screen.getByText("Presensi pada tanggal itu")).toBeTruthy()
+    expect(screen.getByText("Tidak ada presensi")).toBeTruthy()
     expect(screen.queryByRole("img", { name: "Timeline presensi" })).toBeNull()
     expect(screen.queryByText("Bandingkan")).toBeNull()
     expect(screen.getByText("Tidak ada bukti")).toBeTruthy()
@@ -277,5 +286,45 @@ describe("development Perlu ditindak workspace", () => {
     ).toBeTruthy()
     expect(screen.getByRole("img", { name: "Timeline presensi" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Tetapkan hasil" })).toBeTruthy()
+    expect(screen.getAllByText("+5j 00m")).toHaveLength(2)
+  })
+
+  it("shows the leave request context and recorded session for conflicts", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?case=rev-302"
+    )
+    render(<Page />)
+    expect(screen.getByText(/Izin keluarga · 22 Nov/)).toBeTruthy()
+    expect(screen.getByRole("img", { name: "Timeline presensi" })).toBeTruthy()
+    expect(screen.getByText("16.58")).toBeTruthy()
+  })
+
+  it("uses opacity-only detail entry and disables it for reduced motion", async () => {
+    render(<Page />)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Karyawan Contoh 01, Permintaan izin keluarga/,
+      })
+    )
+    await waitFor(() => {
+      const card = screen.getByRole("region", {
+        name: "Rincian kasus",
+      }).firstElementChild
+      expect(card?.className).toContain("dev-review-motion-card")
+      expect(card?.className).not.toMatch(/translate|transform/)
+    })
+    const queueRow = screen.getByRole("button", {
+      name: /Karyawan Contoh 04, Koreksi presensi keluar/,
+    })
+    expect(queueRow.className).toContain("motion-reduce:transition-none")
+    const stylesheet = readFileSync("src/styles.css", "utf8")
+    expect(stylesheet).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.case-detail-enter\s*\{\s*animation: case-detail-enter 120ms ease-out/s
+    )
+    expect(stylesheet).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dev-review-motion-card,\s*\.review-row-collapse\s*\{\s*transition: none/s
+    )
   })
 })

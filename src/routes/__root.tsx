@@ -83,7 +83,6 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  const showDevtools = pathname !== "/dev-backoffice-perlu-ditindak"
   const theme = employeeShellMounted ? undefined : pathTheme
   return (
     <html
@@ -98,23 +97,23 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body>
         <ClientOnly fallback={null}>{children}</ClientOnly>
         <Toaster />
-        {import.meta.env.DEV && showDevtools && (
-          <Agentation className="employee-review-feedback" />
-        )}
-        {showDevtools && (
-          <TanStackDevtools
-            config={{
-              position: "bottom-left",
-              triggerHidden: true,
-            }}
-            plugins={[
-              {
-                name: "Tanstack Router",
-                render: <TanStackRouterDevtoolsPanel />,
-              },
-            ]}
+        {import.meta.env.DEV && (
+          <Agentation
+            className={`employee-review-feedback ${pathname.startsWith("/dev-backoffice-") ? "dev-backoffice-review-feedback" : ""}`}
           />
         )}
+        <TanStackDevtools
+          config={{
+            position: "bottom-left",
+            triggerHidden: true,
+          }}
+          plugins={[
+            {
+              name: "Tanstack Router",
+              render: <TanStackRouterDevtoolsPanel />,
+            },
+          ]}
+        />
         <Scripts />
       </body>
     </html>

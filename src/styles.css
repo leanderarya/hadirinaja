@@ -447,12 +447,77 @@
 
 @keyframes case-detail-enter {
   from {
-    opacity: 0.6;
-    transform: translateY(3px);
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.review-toast-enter {
+  animation: review-toast-enter 160ms ease-out;
+}
+
+.review-toast-exit {
+  animation: review-toast-exit 120ms ease-in;
+}
+
+@keyframes review-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes review-toast-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .case-detail-enter {
+    animation: case-detail-enter 120ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-review-motion-card,
+  .review-row-collapse {
+    transition: none;
+  }
+
+  .review-toast-enter {
+    animation-duration: 100ms;
+  }
+
+  .review-toast-exit {
+    animation-duration: 100ms;
+  }
+
+  .review-toast-enter {
+    animation-name: review-toast-fade;
+  }
+
+  .review-toast-exit {
+    animation-name: review-toast-fade;
+    animation-direction: reverse;
+  }
+}
+
+@keyframes review-toast-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -750,6 +815,11 @@
   agentation-toolbar.employee-review-feedback {
     display: none;
   }
+}
+agentation-toolbar.dev-backoffice-review-feedback {
+  right: auto !important;
+  bottom: 16px !important;
+  left: 16px !important;
 }
 .employee-today-content,
 .employee-today-details {

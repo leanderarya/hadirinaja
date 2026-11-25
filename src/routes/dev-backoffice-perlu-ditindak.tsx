@@ -437,6 +437,7 @@ function OfflinePerluDitindakPreview() {
   const [finalReason, setFinalReason] = useState("")
   const [evidenceView, setEvidenceView] = useState("")
   const [toast, setToast] = useState("")
+  const [toastClosing, setToastClosing] = useState(false)
   const [discovery, setDiscovery] = useState<
     "idle" | "loading" | "done" | "empty" | "error"
   >("idle")
@@ -447,7 +448,12 @@ function OfflinePerluDitindakPreview() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [undoItem, setUndoItem] = useState<QueueItem | null>(null)
   const [leavingId, setLeavingId] = useState("")
+  const [leavingItem, setLeavingItem] = useState<QueueItem | null>(null)
+  const [leavingIndex, setLeavingIndex] = useState(-1)
+  const [detailAnimationDoneId, setDetailAnimationDoneId] = useState("")
+  const previousDetailId = useRef("")
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const toastExitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const discoveryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const decisionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -475,6 +481,7 @@ function OfflinePerluDitindakPreview() {
   useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current)
+      if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
       if (discoveryTimer.current) clearTimeout(discoveryTimer.current)
       if (decisionTimer.current) clearTimeout(decisionTimer.current)
     },
@@ -506,16 +513,46 @@ function OfflinePerluDitindakPreview() {
       }),
     [outletFilter, query, stageRows]
   )
-  const visibleItems = useMemo(
-    () =>
-      baseFiltered.filter(
-        (item) => urlState.type === "all" || item.type === urlState.type
-      ),
-    [baseFiltered, urlState.type]
-  )
+  const visibleItems = useMemo(() => {
+    const visible = baseFiltered.filter(
+      (item) => urlState.type === "all" || item.type === urlState.type
+    )
+    if (
+      leavingItem &&
+      urlState.stage === "decision" &&
+      !visible.some((item) => item.id === leavingItem.id) &&
+      (urlState.type === "all" || leavingItem.type === urlState.type) &&
+      (outletFilter === "all" || leavingItem.outlet === outletFilter) &&
+      `${leavingItem.employee} ${leavingItem.title} ${leavingItem.outlet}`
+        .toLocaleLowerCase("id-ID")
+        .includes(query.toLocaleLowerCase("id-ID"))
+    ) {
+      const withLeaving = [...visible]
+      withLeaving.splice(
+        Math.min(Math.max(leavingIndex, 0), visible.length),
+        0,
+        leavingItem
+      )
+      return withLeaving
+    }
+    return visible
+  }, [
+    baseFiltered,
+    leavingIndex,
+    leavingItem,
+    outletFilter,
+    query,
+    urlState.stage,
+    urlState.type,
+  ])
   const selected =
     visibleItems.find((item) => item.id === selectedId) ?? visibleItems[0]
 
+  const selectedIdValue = selected?.id
+  useEffect(() => {
+    if (!previousDetailId.current)
+      previousDetailId.current = selectedIdValue ?? ""
+  }, [selectedIdValue])
   useEffect(() => {
     if (selected && selected.id !== selectedId) {
       setSelectedId(selected.id)
@@ -552,39 +589,48 @@ function OfflinePerluDitindakPreview() {
 
   function showToast(message: string, previous?: QueueItem) {
     if (toastTimer.current) clearTimeout(toastTimer.current)
+    if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
+    setToastClosing(false)
     setToast(message)
     setUndoItem(previous ?? null)
     toastTimer.current = setTimeout(() => {
-      setToast("")
-      setUndoItem(null)
-    }, 5000)
+      setToastClosing(true)
+      toastExitTimer.current = setTimeout(() => {
+        setToast("")
+        setUndoItem(null)
+      }, 120)
+    }, 4880)
   }
 
   function decide(decision: "approved" | "rejected") {
-    if (!selected?.permission) return
+    if (!selected?.permission || leavingId) return
     const previous = selected
-    setLeavingId(selected.id)
-    decisionTimer.current = setTimeout(() => {
-      setItems((current) =>
-        current.map((item) =>
-          item.id === selected.id
-            ? { ...item, status: decision, decisionNote: decisionReason.trim() }
-            : item
-        )
-      )
-      setLeavingId("")
-    }, 200)
     const next = visibleItems.find((item) => item.id !== selected.id)
-    setSelectedId(next?.id ?? "")
-    setUrl({ caseId: next?.id ?? "" }, true)
+    setLeavingId(selected.id)
+    setLeavingItem(previous)
+    setLeavingIndex(visibleItems.findIndex((item) => item.id === selected.id))
+    setItems((current) =>
+      current.map((item) =>
+        item.id === selected.id
+          ? { ...item, status: decision, decisionNote: decisionReason.trim() }
+          : item
+      )
+    )
+    decisionTimer.current = setTimeout(() => {
+      setLeavingId("")
+      setLeavingItem(null)
+      setLeavingIndex(-1)
+      setSelectedId(next?.id ?? "")
+      setUrl({ caseId: next?.id ?? "" }, true)
+      showToast(
+        decision === "approved"
+          ? "Disetujui · menunggu penetapan"
+          : "Ditolak · masuk riwayat",
+        previous
+      )
+    }, 180)
     setDecisionReason("")
     setApproveReasonOpen(false)
-    showToast(
-      decision === "approved"
-        ? "Disetujui · menunggu penetapan"
-        : "Ditolak · masuk riwayat",
-      previous
-    )
   }
 
   function undoDecision() {
@@ -593,10 +639,14 @@ function OfflinePerluDitindakPreview() {
       current.map((item) => (item.id === undoItem.id ? undoItem : item))
     )
     setSelectedId(undoItem.id)
+    setLeavingItem(null)
+    setLeavingIndex(-1)
     setUrl({ stage: "decision", caseId: undoItem.id }, true)
     setToast("")
+    setToastClosing(false)
     setUndoItem(null)
     if (toastTimer.current) clearTimeout(toastTimer.current)
+    if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
     if (decisionTimer.current) clearTimeout(decisionTimer.current)
     setLeavingId("")
   }
@@ -679,7 +729,7 @@ function OfflinePerluDitindakPreview() {
       )}
       <aside
         aria-label="Navigasi utama"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 transition-none lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-6">
           <a
@@ -763,7 +813,7 @@ function OfflinePerluDitindakPreview() {
             </div>
           </details>
         </header>
-        <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
+        <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden lg:pb-4">
           <div className="flex shrink-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div>
               <h1 className="text-title">Perlu ditindak</h1>
@@ -783,7 +833,7 @@ function OfflinePerluDitindakPreview() {
 
           <div
             aria-label="Tahap tinjauan"
-            className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-3"
+            className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
             onKeyDown={(event) => {
               const currentIndex = STAGES.findIndex(
                 ({ id }) => id === urlState.stage
@@ -810,7 +860,7 @@ function OfflinePerluDitindakPreview() {
               <button
                 aria-label={`${id === "history" ? "Riwayat" : label} ${stageCounts[id]}`}
                 aria-selected={urlState.stage === id}
-                className={`rounded-[10px] text-left transition-shadow duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "ring-2 ring-primary" : ""}`}
+                className={`rounded-[10px] border transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "border-primary" : "border-transparent"}`}
                 id={`stage-${id}`}
                 key={id}
                 onClick={() => chooseStage(id)}
@@ -818,8 +868,8 @@ function OfflinePerluDitindakPreview() {
                 tabIndex={urlState.stage === id ? 0 : -1}
                 type="button"
               >
-                <Card className="h-full py-0 transition-colors duration-150 ease-out hover:border-border-hover motion-reduce:transition-none">
-                  <CardContent className="flex min-h-[92px] flex-col justify-between px-4 py-3">
+                <Card className="h-full py-0 dev-review-motion-card">
+                  <CardContent className="flex min-h-[92px] flex-col justify-between p-5">
                     <span className="text-[13px] font-medium text-muted-foreground">
                       {id === "history" ? "Selesai minggu ini" : label}
                     </span>
@@ -848,30 +898,32 @@ function OfflinePerluDitindakPreview() {
             ))}
           </div>
 
-          <div aria-live="polite" className="h-4 shrink-0 text-caption">
-            {discovery === "loading" && (
-              <p className="text-caption text-muted-foreground" role="status">
-                Sedang mencari tinjauan baru…
-              </p>
-            )}
-            {discovery === "done" && (
-              <p className="text-caption text-success-strong" role="status">
-                2 kasus baru ditemukan
-              </p>
-            )}
-            {discovery === "empty" && (
-              <p className="text-caption text-muted-foreground" role="status">
-                Tidak ada kasus baru
-              </p>
-            )}
-            {discovery === "error" && (
-              <p className="text-caption text-danger-strong" role="alert">
-                Pencarian gagal. Coba lagi.
-              </p>
-            )}
-          </div>
+          {discovery !== "idle" && (
+            <div aria-live="polite" className="shrink-0 text-caption">
+              {discovery === "loading" && (
+                <p className="text-caption text-muted-foreground" role="status">
+                  Sedang mencari tinjauan baru…
+                </p>
+              )}
+              {discovery === "done" && (
+                <p className="text-caption text-success-strong" role="status">
+                  2 kasus baru ditemukan
+                </p>
+              )}
+              {discovery === "empty" && (
+                <p className="text-caption text-muted-foreground" role="status">
+                  Tidak ada kasus baru
+                </p>
+              )}
+              {discovery === "error" && (
+                <p className="text-caption text-danger-strong" role="alert">
+                  Pencarian gagal. Coba lagi.
+                </p>
+              )}
+            </div>
+          )}
 
-          <div className="grid min-h-0 min-w-0 flex-1 gap-3 lg:grid-cols-12">
+          <div className="grid min-h-0 min-w-0 flex-1 gap-5 lg:grid-cols-12">
             <QueuePanel
               activeFilters={activeFilters}
               baseCount={baseFiltered.length}
@@ -922,16 +974,20 @@ function OfflinePerluDitindakPreview() {
             >
               {simulation === "memuat" ? (
                 <Card aria-label="Rincian sedang dimuat" className="gap-4 p-5">
-                  <Skeleton className="h-8 w-1/2" />
-                  <Skeleton className="h-32" />
-                  <Skeleton className="h-24" />
+                  <Skeleton className="h-8 w-1/2 motion-reduce:animate-none" />
+                  <Skeleton className="h-32 motion-reduce:animate-none" />
+                  <Skeleton className="h-24 motion-reduce:animate-none" />
                 </Card>
               ) : selected && simulation === "berisi" ? (
                 <Card
-                  className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0"
+                  className={`flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 dev-review-motion-card ${previousDetailId.current && previousDetailId.current !== selected.id && detailAnimationDoneId !== selected.id ? "case-detail-enter" : ""}`}
                   key={selected.id}
+                  onAnimationEnd={() => {
+                    previousDetailId.current = selected.id
+                    setDetailAnimationDoneId(selected.id)
+                  }}
                 >
-                  <CardHeader className="shrink-0 border-b border-border px-4 py-2 animate-[case-detail-enter_140ms_ease-out] motion-reduce:animate-none">
+                  <CardHeader className="shrink-0 border-b border-border px-5 py-5">
                     <div className="flex items-start gap-3">
                       <span
                         aria-hidden="true"
@@ -943,11 +999,13 @@ function OfflinePerluDitindakPreview() {
                         <CardTitle className="text-subtitle leading-tight">
                           {selected.employee}
                         </CardTitle>
-                        <p className="mt-0.5 text-label text-foreground">
+                        <p className="mt-1 text-label text-foreground">
                           {selected.title}
                         </p>
                         <p className="mt-0.5 text-caption text-muted-foreground">
-                          {selected.outlet} · {selected.date} · {selected.age}
+                          {selected.type === "conflict"
+                            ? `${selected.leaveType ?? "Izin"} · ${selected.requestedRange ?? selected.date} · ${selected.outlet} · ${selected.age}`
+                            : `${selected.outlet} · ${selected.date} · ${selected.age}`}
                         </p>
                       </div>
                       <Badge
@@ -960,22 +1018,9 @@ function OfflinePerluDitindakPreview() {
                     </div>
                   </CardHeader>
                   <CardContent
-                    className={`flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden px-4 py-2 ${urlState.stage === "history" ? "overflow-y-auto" : "overflow-y-hidden"}`}
+                    className={`flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden px-5 py-5 lg:grid lg:content-start ${selected.type === "leave" ? "lg:grid-cols-1" : "lg:grid-cols-2"} ${urlState.stage === "history" ? "overflow-y-auto" : "overflow-y-hidden"}`}
                   >
                     {selected.type === "leave" && (
-                      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
-                        <span>
-                          Tanggal izin:{" "}
-                          <strong>
-                            {selected.requestedRange ?? selected.date}
-                          </strong>
-                        </span>
-                        <span>
-                          Jenis: <strong>{selected.leaveType ?? "Izin"}</strong>
-                        </span>
-                      </div>
-                    )}
-                    {selected.type === "conflict" && (
                       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
                         <span>
                           Tanggal izin:{" "}
@@ -994,18 +1039,41 @@ function OfflinePerluDitindakPreview() {
                     {selected.type !== "leave" && (
                       <AttendanceComparison item={selected} />
                     )}
-                    <p className="shrink-0 text-caption">{selected.reason}</p>
+                    {selected.type === "leave" && (
+                      <section className="shrink-0">
+                        <h3 className="mb-2 text-label uppercase">
+                          Presensi pada tanggal itu
+                        </h3>
+                        <p className="text-caption text-muted-foreground">
+                          {selected.recordedIn === "—" &&
+                          selected.recordedOut === "—"
+                            ? "Tidak ada presensi"
+                            : `${selected.recordedIn}–${selected.recordedOut}`}
+                        </p>
+                      </section>
+                    )}
+                    <section className="shrink-0">
+                      <h3 className="mb-2 text-label uppercase">
+                        Alasan karyawan
+                      </h3>
+                      <p className="text-caption">{selected.reason}</p>
+                    </section>
                     <EvidenceRow item={selected} onOpen={setEvidenceView} />
-                    <details className="border-b border-border pb-2">
-                      <summary className="min-h-9 cursor-pointer py-2 text-label">
-                        Riwayat karyawan: 1 koreksi / 30 hari
-                      </summary>
-                      <p className="text-caption text-muted-foreground">
-                        Fixture riwayat untuk pratinjau offline.
-                      </p>
-                    </details>
+                    {urlState.stage !== "finalization" && (
+                      <details
+                        className={`shrink-0 border-b border-border pb-2 ${selected.type === "leave" ? "" : "lg:col-span-2"}`}
+                      >
+                        <summary className="cursor-pointer text-label uppercase">
+                          Riwayat karyawan
+                        </summary>
+                        <p className="mt-2 text-caption text-muted-foreground">
+                          1 koreksi / 30 hari. Fixture riwayat untuk pratinjau
+                          offline.
+                        </p>
+                      </details>
+                    )}
                   </CardContent>
-                  <div className="z-10 shrink-0 border-t border-border bg-card p-3">
+                  <div className="z-10 shrink-0 border-t border-border bg-card p-5">
                     {urlState.stage === "decision" && (
                       <div className="flex flex-col gap-2">
                         {!selected.permission && (
@@ -1015,7 +1083,7 @@ function OfflinePerluDitindakPreview() {
                         )}
                         {approveReasonOpen && (
                           <label
-                            className="flex flex-col gap-1 text-label"
+                            className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
                             htmlFor="decision-reason"
                           >
                             Alasan persetujuan{" "}
@@ -1029,29 +1097,10 @@ function OfflinePerluDitindakPreview() {
                             />
                           </label>
                         )}
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button
-                            disabled={!selected.permission}
-                            onClick={() => decide("rejected")}
-                            type="button"
-                            variant="outline"
-                          >
-                            Tolak
-                          </Button>
-                          <Button
-                            disabled={!selected.permission}
-                            onClick={() => decide("approved")}
-                            type="button"
-                          >
-                            <Check
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                            />
-                            Setujui
-                          </Button>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <button
                             aria-expanded={approveReasonOpen}
-                            className="min-h-8 px-2 text-caption text-muted-foreground hover:text-foreground"
+                            className="min-h-8 px-0 text-caption text-muted-foreground hover:text-foreground"
                             onClick={() =>
                               setApproveReasonOpen((open) => !open)
                             }
@@ -1061,21 +1110,43 @@ function OfflinePerluDitindakPreview() {
                               ? "Tutup alasan"
                               : "Tambah alasan"}
                           </button>
+                          <div className="flex gap-2">
+                            <Button
+                              disabled={
+                                !selected.permission || Boolean(leavingId)
+                              }
+                              onClick={() => decide("rejected")}
+                              type="button"
+                              variant="outline"
+                            >
+                              Tolak
+                            </Button>
+                            <Button
+                              disabled={
+                                !selected.permission || Boolean(leavingId)
+                              }
+                              onClick={() => decide("approved")}
+                              type="button"
+                            >
+                              <Check
+                                aria-hidden="true"
+                                data-icon="inline-start"
+                              />
+                              Setujui
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     )}
                     {urlState.stage === "finalization" && (
                       <div className="space-y-2">
-                        <p className="text-label">
-                          Disetujui, catatan presensi belum diperbarui
-                        </p>
                         {selected.decisionNote && (
                           <p className="text-caption text-muted-foreground">
                             Alasan keputusan: {selected.decisionNote}
                           </p>
                         )}
                         <label
-                          className="flex flex-col gap-1 text-label"
+                          className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
                           htmlFor="final-reason"
                         >
                           Alasan penetapan{" "}
@@ -1085,6 +1156,7 @@ function OfflinePerluDitindakPreview() {
                               setFinalReason(event.target.value)
                             }
                             placeholder="Jelaskan hasil yang ditetapkan"
+                            className="h-10 min-h-10 flex-1 resize-none"
                             value={finalReason}
                           />
                         </label>
@@ -1160,7 +1232,7 @@ function OfflinePerluDitindakPreview() {
       {toast && (
         <div
           aria-live="polite"
-          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm"
+          className={`fixed top-20 left-1/2 z-50 flex max-w-[calc(100vw-2.5rem)] -translate-x-1/2 items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm ${toastClosing ? "review-toast-exit animate-[review-toast-exit_120ms_ease-in]" : "review-toast-enter animate-[review-toast-enter_160ms_ease-out]"}`}
           role="status"
         >
           <span className="text-label">{toast}</span>
