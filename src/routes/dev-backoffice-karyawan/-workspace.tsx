@@ -1,5 +1,9 @@
 import { UserPlus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -25,7 +29,6 @@ import {
 } from "./-fixture"
 import { type KpiSummary, KpiTabs } from "./-kpi-tabs"
 import { EmployeeList, type ListFilters } from "./-list"
-import { Toast, useToast } from "./-toast"
 import type {
   Employee,
   EmployeeDraft,
@@ -111,7 +114,7 @@ export function KaryawanWorkspace({
   const [saveError, setSaveError] = useState("")
   const [addOpen, setAddOpen] = useState(false)
   const [deactivateId, setDeactivateId] = useState("")
-  const { toast, show } = useToast()
+  const { toast, show, dismiss, hold } = useBackofficeToast()
   const sequence = useRef(0)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -564,7 +567,7 @@ export function KaryawanWorkspace({
         onOpenChange={(open) => !open && setDeactivateId("")}
         open={Boolean(deactivating)}
       />
-      <Toast toast={toast} />
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )
 }

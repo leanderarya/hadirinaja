@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react"
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { TOAST_ACTION_VISIBLE_MS } from "@/components/backoffice/toast"
 import { OWNER_UPDATED, Route } from "./dev-backoffice-rekap"
 import {
   correctionPayload,
@@ -19,7 +20,6 @@ import {
   reconstructionPayload,
   teamTotals,
 } from "./dev-backoffice-rekap/-data"
-import { TOAST_VISIBLE_MS } from "./dev-backoffice-rekap/-toast"
 
 const Page = Route.options.component as ComponentType
 const scrollIntoView = vi.fn()
@@ -246,7 +246,7 @@ describe("offline Rekap preview", () => {
     )
   })
 
-  it("dismisses the toast after 4 s", () => {
+  it("keeps an undo toast for 6 s", () => {
     vi.useFakeTimers()
     render(<Page />)
     fireEvent.click(issuesButton())
@@ -256,7 +256,7 @@ describe("offline Rekap preview", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Simpan koreksi" }))
     expect(screen.getByText(OWNER_UPDATED)).toBeTruthy()
-    act(() => vi.advanceTimersByTime(TOAST_VISIBLE_MS - 10))
+    act(() => vi.advanceTimersByTime(TOAST_ACTION_VISIBLE_MS - 10))
     expect(screen.getByText(OWNER_UPDATED)).toBeTruthy()
     act(() => vi.advanceTimersByTime(200))
     expect(screen.queryByText(OWNER_UPDATED)).toBeNull()

@@ -8,6 +8,10 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -422,8 +426,6 @@ function stageItems(items: QueueItem[], stage: Stage) {
 const ROW_COLLAPSE_MS = 180
 /** Unmounts the leaving row if its `transitionend` never arrives. */
 const ROW_COLLAPSE_FALLBACK_MS = ROW_COLLAPSE_MS + 120
-const TOAST_VISIBLE_MS = 4880
-const TOAST_EXIT_MS = 120
 
 function matchesFilters(item: QueueItem, outlet: string, query: string) {
   return (
@@ -462,20 +464,16 @@ function OfflinePerluDitindakPreview() {
   const [decisionReason, setDecisionReason] = useState("")
   const [finalReason, setFinalReason] = useState("")
   const [evidenceView, setEvidenceView] = useState("")
-  const [toast, setToast] = useState("")
-  const [toastClosing, setToastClosing] = useState(false)
+  const { toast, show, dismiss, hold } = useBackofficeToast()
   const [discovery, setDiscovery] = useState<
     "idle" | "loading" | "done" | "empty" | "error"
   >("idle")
   const [lastSearch, setLastSearch] = useState("08.40")
   const [simulation, setSimulation] = useDevState(DEV_STATES, "berisi")
-  const [undoItem, setUndoItem] = useState<QueueItem | null>(null)
   const [leavingId, setLeavingId] = useState("")
   const [leavingItem, setLeavingItem] = useState<QueueItem | null>(null)
   const [leavingIndex, setLeavingIndex] = useState(-1)
   const [shownDetailId, setShownDetailId] = useState("")
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const toastExitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const discoveryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingLeave = useRef<{
     nextId: string
@@ -506,8 +504,6 @@ function OfflinePerluDitindakPreview() {
 
   useEffect(
     () => () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current)
-      if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
       if (discoveryTimer.current) clearTimeout(discoveryTimer.current)
     },
     []
@@ -605,18 +601,10 @@ function OfflinePerluDitindakPreview() {
   }
 
   function showToast(message: string, previous?: QueueItem) {
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
-    setToastClosing(false)
-    setToast(message)
-    setUndoItem(previous ?? null)
-    toastTimer.current = setTimeout(() => {
-      setToastClosing(true)
-      toastExitTimer.current = setTimeout(() => {
-        setToast("")
-        setUndoItem(null)
-      }, TOAST_EXIT_MS)
-    }, TOAST_VISIBLE_MS)
+    show(
+      message,
+      previous ? { onClick: () => undoDecision(previous) } : undefined
+    )
   }
 
   function decide(decision: "approved" | "rejected") {
@@ -671,8 +659,7 @@ function OfflinePerluDitindakPreview() {
     return () => clearTimeout(timer)
   }, [leavingId])
 
-  function undoDecision() {
-    if (!undoItem) return
+  function undoDecision(undoItem: QueueItem) {
     setItems((current) =>
       current.map((item) => (item.id === undoItem.id ? undoItem : item))
     )
@@ -680,11 +667,6 @@ function OfflinePerluDitindakPreview() {
     setLeavingItem(null)
     setLeavingIndex(-1)
     setUrl({ stage: "decision", caseId: undoItem.id }, true)
-    setToast("")
-    setToastClosing(false)
-    setUndoItem(null)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
     pendingLeave.current = null
     setLeavingId("")
   }
@@ -1180,31 +1162,14 @@ function OfflinePerluDitindakPreview() {
           </p>
         </DialogContent>
       </Dialog>
-      {/* Mounted empty so screen readers register the live region before the
-          first message. bottom-44 keeps it 12px above the tallest decision footer
+      {/* bottom-44 keeps the toast 12px above the tallest decision footer
           (stage 2, 164px including the page padding). */}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed bottom-44 left-1/2 z-50 flex max-w-[calc(100vw-2.5rem)] -translate-x-1/2 justify-center"
-        role="status"
-      >
-        {toast && (
-          <div
-            className={`pointer-events-auto flex items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm ${toastClosing ? "review-toast-exit" : "review-toast-enter"}`}
-          >
-            <span className="text-label">{toast}</span>
-            {undoItem && (
-              <button
-                className="min-h-8 font-semibold text-primary hover:underline"
-                onClick={undoDecision}
-                type="button"
-              >
-                Batalkan
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <BackofficeToast
+        className="bottom-44"
+        onDismiss={dismiss}
+        onHold={hold}
+        toast={toast}
+      />
     </BackofficePreviewShell>
   )
 }

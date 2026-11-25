@@ -1,6 +1,10 @@
 import { Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -33,7 +37,6 @@ import {
   whenLabel,
 } from "./-fixture"
 import { OutletList } from "./-list"
-import { Toast, useToast } from "./-toast"
 import type {
   Outlet,
   Overrides,
@@ -78,7 +81,7 @@ export function OutletWorkspace({
   const [pending, setPending] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [cancelling, setCancelling] = useState<PolicyChange | null>(null)
-  const { toast, show } = useToast()
+  const { toast, show, dismiss, hold } = useBackofficeToast()
   const sequence = useRef(0)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -331,7 +334,7 @@ export function OutletWorkspace({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Toast toast={toast} />
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )
 }

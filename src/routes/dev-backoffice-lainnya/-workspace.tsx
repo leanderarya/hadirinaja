@@ -1,5 +1,8 @@
 import { useCallback, useState } from "react"
-import { Toast, useToast } from "../dev-backoffice-outlet/-toast"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
 import { ActivityPanel } from "./-activity"
 import { EntryCards } from "./-entries"
 import {
@@ -57,7 +60,7 @@ export function LainnyaWorkspace({
   const empty = simulation === "kosong"
   const [tab, setTab] = useState<Tab>(readTab)
   const [devices, setDevices] = useState<KioskDevice[]>(empty ? [] : KIOSKS)
-  const { toast, show } = useToast()
+  const { toast, show, dismiss, hold } = useBackofficeToast()
 
   const select = useCallback((next: Tab) => {
     setTab(next)
@@ -140,7 +143,7 @@ export function LainnyaWorkspace({
         )}
       </section>
 
-      <Toast toast={toast} />
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )
 }

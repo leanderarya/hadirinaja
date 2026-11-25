@@ -21,6 +21,10 @@ import {
   FilterSearch,
 } from "@/components/backoffice/filter-bar"
 import { PageHeader } from "@/components/backoffice/page-header"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -89,6 +93,7 @@ export function BackofficeSection() {
   const [page, setPage] = useState(1)
   const [state, setState] = useState<"filled" | "loading" | "empty">("filled")
   const [devState, setDevState] = useState<DevState>("berisi")
+  const toast = useBackofficeToast()
 
   const rows = useMemo(
     () =>
@@ -122,6 +127,40 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Single toast slot: bottom-center, polite live region, 4 s (6 s with Batalkan), pauses on hover/focus."
+        id="backoffice-toast"
+        importPath="@/components/backoffice/toast"
+        title="Toast"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            onClick={() => toast.show("Perubahan disimpan")}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Tampilkan toast
+          </Button>
+          <Button
+            onClick={() =>
+              toast.show("Disetujui · menunggu penetapan", {
+                onClick: () => toast.show("Keputusan dibatalkan"),
+              })
+            }
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Toast dengan Batalkan
+          </Button>
+        </div>
+        <BackofficeToast
+          onDismiss={toast.dismiss}
+          onHold={toast.hold}
+          toast={toast.toast}
+        />
       </UiKitSection>
       <UiKitSection
         description="Header DEV control: outline badge trigger, fixture-state select synced to ?state= by useDevState, optional extra toggles."

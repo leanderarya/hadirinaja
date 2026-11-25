@@ -8,6 +8,10 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -40,7 +44,6 @@ import {
   StripLegend,
   sortEmployees,
 } from "./dev-backoffice-rekap/-table"
-import { Toast, useToast } from "./dev-backoffice-rekap/-toast"
 import { RekapFilters, RekapHeader } from "./dev-backoffice-rekap/-toolbar"
 
 export type Simulation =
@@ -113,7 +116,7 @@ function RekapPreview() {
   const [editing, setEditing] = useState<Editing>(null)
   const [scrollToDate, setScrollToDate] = useState("")
   const [lastPayload, setLastPayload] = useState("")
-  const { toast, show, dismiss } = useToast()
+  const { toast, show, dismiss, hold } = useBackofficeToast()
 
   function setSimulation(next: Simulation) {
     setSimulationState(next)
@@ -244,9 +247,11 @@ function RekapPreview() {
     )
     setEditing(null)
     setScrollToDate(`${date}#${Date.now()}`)
-    show(OWNER_UPDATED, () => {
-      setEmployees(snapshot)
-      show("Koreksi dibatalkan")
+    show(OWNER_UPDATED, {
+      onClick: () => {
+        setEmployees(snapshot)
+        show("Koreksi dibatalkan")
+      },
     })
   }
 
@@ -450,7 +455,7 @@ function RekapPreview() {
           )}
         </div>
       </main>
-      <Toast onDismiss={dismiss} toast={toast} />
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </BackofficePreviewShell>
   )
 }
