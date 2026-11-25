@@ -19,6 +19,7 @@ const BACKOFFICE_PREFIXES = [
   "/dev-backoffice-hari-ini",
   "/dev-backoffice-perlu-ditindak",
   "/dev-backoffice-karyawan",
+  "/dev-backoffice-outlet",
   "/dev-backoffice-jadwal",
   "/dev-scheduling-preview",
 ] as const
