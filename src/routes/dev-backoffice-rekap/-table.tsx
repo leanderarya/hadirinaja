@@ -1,5 +1,4 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -79,7 +78,7 @@ const BAND_CLASS = [
 ]
 
 /** Diagonal amber hatch for a session with no checkout. */
-const HATCH =
+export const HATCH =
   "bg-warning-soft bg-[repeating-linear-gradient(135deg,var(--color-warning)_0_2px,transparent_2px_5px)]"
 
 export function dayLabel(employee: Employee, date: string) {
@@ -187,7 +186,7 @@ export function RekapTable({
   days: string[]
   sort: SortState
   selectedId: string
-  /** Detail panel open: fold Rata-rata and Catatan into other cells. */
+  /** Detail panel open: the detail lists the days, so drop Rata-rata and the strip. */
   compact: boolean
   onSort: (key: SortKey) => void
   onSelect: (id: string) => void
@@ -201,12 +200,12 @@ export function RekapTable({
         containerProps={{ className: "overflow-visible" }}
       >
         <colgroup>
-          <col className={compact ? "w-[180px]" : "w-[196px]"} />
-          <col className={compact ? "w-[104px]" : "w-[96px]"} />
-          <col className={compact ? "w-[104px]" : "w-[96px]"} />
+          {/* Closed: the strip takes the slack. Open: Nama takes it. */}
+          <col className={compact ? undefined : "w-[184px]"} />
+          <col className="w-[104px]" />
+          <col className="w-[104px]" />
           {!compact && <col className="w-[124px]" />}
-          <col />
-          {!compact && <col className="w-[128px]" />}
+          {!compact && <col />}
         </colgroup>
         <TableHeader className="sticky top-0 z-10">
           <TableRow className="hover:bg-transparent">
@@ -216,8 +215,7 @@ export function RekapTable({
             {!compact && (
               <SortHeader onSort={onSort} sort={sort} sortKey="average" />
             )}
-            <TableHead>Harian · {days.length} hari</TableHead>
-            {!compact && <TableHead>Catatan</TableHead>}
+            {!compact && <TableHead>Harian · {days.length} hari</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -252,13 +250,17 @@ export function RekapTable({
                     </span>
                     <span className="block truncate text-caption">
                       {outletOf(employee.outletId).name}
-                      {compact && issueLabel && (
-                        <span className="text-warning-strong">
-                          {" "}
-                          · {issueLabel}
-                        </span>
-                      )}
                     </span>
+                    {issueLabel && (
+                      // The issue caption has priority: own line, never truncated.
+                      <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-caption text-warning-strong">
+                        <span
+                          aria-hidden="true"
+                          className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
+                        />
+                        {issueLabel}
+                      </span>
+                    )}
                   </button>
                 </TableCell>
                 <TableCell className="tabular-nums">{totals.days}</TableCell>
@@ -270,16 +272,9 @@ export function RekapTable({
                     {totals.days ? formatDuration(averageMinutes(totals)) : "—"}
                   </TableCell>
                 )}
-                <TableCell>
-                  <DayStrip days={days} employee={employee} />
-                </TableCell>
                 {!compact && (
                   <TableCell>
-                    {issueLabel ? (
-                      <Badge variant="warning">{issueLabel}</Badge>
-                    ) : (
-                      <span className="text-caption">—</span>
-                    )}
+                    <DayStrip days={days} employee={employee} />
                   </TableCell>
                 )}
               </TableRow>

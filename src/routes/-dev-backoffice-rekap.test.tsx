@@ -182,6 +182,13 @@ describe("offline Rekap preview", () => {
     ).toBeTruthy()
     const target = scrollIntoView.mock.contexts.at(-1) as HTMLElement
     expect(target.getAttribute("data-date")).toBe("2026-11-24")
+    expect(target.getAttribute("data-highlighted")).toBe("true")
+    // Detail open: the strip column is hidden and the issue caption stays whole.
+    expect(screen.queryByText(/^Harian ·/)).toBeNull()
+    expect(
+      screen.queryAllByRole("img", { name: /^Strip harian/ })
+    ).toHaveLength(0)
+    expect(screen.getAllByText("1 lupa keluar").length).toBeGreaterThan(0)
     fireEvent.click(issuesButton())
     expect(rowNames()).toHaveLength(8)
   })

@@ -19,7 +19,7 @@ import {
   sessionMinutes,
   TODAY,
 } from "./-data"
-import { averageMinutes } from "./-table"
+import { averageMinutes, HATCH } from "./-table"
 
 export type Editing = { date: string; kind: CorrectionKind } | null
 
@@ -52,6 +52,7 @@ export function RekapDetail({
   // The day list stops at today: future days hold nothing to review or record.
   const listed = days.filter((date) => date <= TODAY)
   const listRef = useRef<HTMLOListElement>(null)
+  const targetDate = scrollToDate.split("#")[0]
 
   useEffect(() => {
     if (!scrollToDate) return
@@ -121,18 +122,29 @@ export function RekapDetail({
           const session = employee.sessions.find((item) => item.date === date)
           const status = dayStatus(session, date)
           const active = editing?.date === date
+          // The day brought into view (e.g. from "Perlu dicek") stays marked while it is incomplete.
+          const highlighted =
+            date === targetDate && status === "missing-checkout" && !active
           const time = session
             ? `${session.checkIn}–${session.checkOut ?? ""}`
             : ""
           return (
             <li
-              className={`group/day border-b border-border px-5 py-1.5 transition-colors duration-150 ease-out motion-reduce:transition-none ${status === "missing-checkout" && !active ? "bg-warning-soft/40" : ""}`}
+              className={`group/day border-b border-border px-5 py-1.5 transition-colors duration-150 ease-out motion-reduce:transition-none ${status === "missing-checkout" && !active ? "bg-warning-soft/40" : ""} ${highlighted ? "shadow-[inset_3px_0_0_var(--color-warning)] bg-warning-soft/70" : ""}`}
               data-date={date}
+              data-highlighted={highlighted || undefined}
               data-rekap-motion=""
               key={date}
             >
-              <div className="grid min-h-8 grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-2">
-                <span className="text-label tabular-nums">
+              <div className="grid min-h-8 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
+                <span className="flex items-center gap-1.5 text-label tabular-nums">
+                  {status === "missing-checkout" && (
+                    // Same amber hatch as the strip cell for this day.
+                    <span
+                      aria-hidden="true"
+                      className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
+                    />
+                  )}
                   {formatDay(date)}
                 </span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -173,7 +185,7 @@ export function RekapDetail({
                 )}
               </div>
               {!readOnly && !active && status === "missing-checkout" && (
-                <div className="pb-1 pl-[92px]">
+                <div className="pb-1 pl-[104px]">
                   <Button
                     onClick={() => onEdit(date, "close")}
                     size="sm"
@@ -185,7 +197,7 @@ export function RekapDetail({
                 </div>
               )}
               {session?.ownerCorrection && (
-                <p className="mt-1 pl-[92px] text-caption">
+                <p className="mt-1 pl-[104px] text-caption">
                   Alasan: {session.ownerCorrection.reason}
                 </p>
               )}

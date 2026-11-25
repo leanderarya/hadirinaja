@@ -31,12 +31,7 @@ export function RekapHeader({
 }) {
   return (
     <div className="flex shrink-0 items-center justify-between gap-5">
-      <div>
-        <h1 className="text-title">Rekap</h1>
-        <p className="mt-1 text-caption text-muted-foreground">
-          Hari masuk dan total jam per karyawan
-        </p>
-      </div>
+      <h1 className="text-title">Rekap</h1>
       <Button
         disabled={!canDownload}
         onClick={onDownload}
