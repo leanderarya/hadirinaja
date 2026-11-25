@@ -55,13 +55,6 @@ export type Simulation =
 
 export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
 
-/**
- * Route-local reduced-motion guard (runtime): every animated element in this
- * preview carries `data-rekap-motion`, including tooltip-free containers.
- */
-const REDUCED_MOTION_CSS =
-  "@media (prefers-reduced-motion: reduce){[data-rekap-motion]{animation:none!important;transition:none!important}}"
-
 function applyCorrection(
   employees: Employee[],
   employeeId: string,
@@ -296,7 +289,6 @@ function RekapPreview() {
         </DevStatePopover>
       }
     >
-      <style>{REDUCED_MOTION_CSS}</style>
       <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
         <RekapHeader
           canDownload={ready && hasAttendance}

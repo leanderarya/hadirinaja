@@ -24,6 +24,7 @@ import {
 } from "@/components/backoffice/filter-bar"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
+import { BACKOFFICE_REDUCED_MOTION_CSS } from "@/components/backoffice/reduced-motion"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
@@ -134,6 +135,16 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Reduced-motion guard rendered once by the shell. Mark animated elements (incl. Sheet/Dialog/Popover content) with data-backoffice-motion; their portaled overlay is covered too."
+        id="backoffice-reduced-motion"
+        importPath="@/components/backoffice/reduced-motion"
+        title="Reduced motion"
+      >
+        <pre className="max-w-full overflow-x-auto rounded-[8px] bg-muted p-3 text-caption whitespace-pre-wrap">
+          {BACKOFFICE_REDUCED_MOTION_CSS}
+        </pre>
       </UiKitSection>
       <UiKitSection
         description="Status as text + colour. Modules keep a Record<Status, StatusTone>; muted = outline + muted text."

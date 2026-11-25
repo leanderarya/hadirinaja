@@ -230,7 +230,7 @@ export function RekapTable({
               <TableRow
                 aria-selected={selected}
                 className={`cursor-pointer transition-colors duration-150 ease-out motion-reduce:transition-none ${selectableRowTone(selected)} ${selected ? "shadow-[inset_3px_0_0_var(--color-primary)]" : ""}`}
-                data-rekap-motion=""
+                data-backoffice-motion=""
                 key={employee.id}
                 onClick={() => onSelect(employee.id)}
               >

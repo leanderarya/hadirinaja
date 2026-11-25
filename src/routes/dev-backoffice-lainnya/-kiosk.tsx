@@ -320,7 +320,7 @@ export function PairingDialog({
       }}
       open={open}
     >
-      <DialogContent className="sm:max-w-[440px]" data-lainnya-motion="">
+      <DialogContent className="sm:max-w-[440px]" data-backoffice-motion="">
         <DialogHeader>
           <DialogTitle>
             {renewal ? `Perbarui akses ${renewal.name}` : "Pasang kiosk"}
@@ -514,7 +514,7 @@ export function RevokeDialog({
       onOpenChange={(open) => !open && close()}
       open={device !== null}
     >
-      <AlertDialogContent data-lainnya-motion="">
+      <AlertDialogContent data-backoffice-motion="">
         <AlertDialogHeader>
           <AlertDialogTitle>
             {device ? `Cabut akses ${device.name}?` : "Cabut akses"}

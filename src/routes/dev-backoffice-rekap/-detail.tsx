@@ -66,7 +66,7 @@ export function RekapDetail({
     <Card
       aria-labelledby="rekap-detail-title"
       className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 transition-opacity duration-120 ease-out starting:opacity-0 motion-reduce:transition-none nexus:transition-opacity nexus:duration-120 nexus:motion-reduce:transition-none"
-      data-rekap-motion=""
+      data-backoffice-motion=""
       key={employee.id}
       role="region"
     >
@@ -133,7 +133,7 @@ export function RekapDetail({
               className={`group/day border-b border-border px-5 py-1.5 transition-colors duration-150 ease-out motion-reduce:transition-none ${status === "missing-checkout" && !active ? "bg-warning-soft/40" : ""} ${highlighted ? "shadow-[inset_3px_0_0_var(--color-warning)] bg-warning-soft/70" : ""}`}
               data-date={date}
               data-highlighted={highlighted || undefined}
-              data-rekap-motion=""
+              data-backoffice-motion=""
               key={date}
             >
               <div className="grid min-h-8 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
@@ -177,7 +177,7 @@ export function RekapDetail({
                 {!readOnly && !active && status === "empty" && (
                   <Button
                     className="opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-                    data-rekap-motion=""
+                    data-backoffice-motion=""
                     onClick={() => onEdit(date, "record")}
                     size="sm"
                     type="button"

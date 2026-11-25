@@ -21,7 +21,6 @@ function LainnyaPreviewPage() {
       activeRoute="lainnya"
       devControls={
         <DevStatePopover
-          contentProps={{ "data-lainnya-motion": "" } as Record<string, string>}
           id="lainnya-simulation"
           onChange={changeSimulation}
           options={devStateOptions(DEV_STATES)}

@@ -11,6 +11,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
+import { backofficeMotion } from "./reduced-motion"
+
 /** Fixture states every DEV backoffice preview can simulate. */
 export type DevState =
   | "berisi"
@@ -117,7 +119,12 @@ export function DevStatePopover<T extends string>({
       >
         <Badge variant="outline">Pratinjau DEV</Badge>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-3" {...contentProps}>
+      <PopoverContent
+        align="end"
+        className="w-64 gap-3"
+        {...backofficeMotion}
+        {...contentProps}
+      >
         <PopoverHeader>
           <PopoverTitle className="text-label">Pratinjau DEV</PopoverTitle>
           <PopoverDescription className="text-caption">

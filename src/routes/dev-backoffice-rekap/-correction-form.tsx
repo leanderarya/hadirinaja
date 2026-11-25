@@ -93,7 +93,7 @@ export function CorrectionForm({
     // Height + opacity expand, 180 ms ease-out; reduced motion: none.
     <div
       className="grid grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity] duration-180 ease-out starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
-      data-rekap-motion=""
+      data-backoffice-motion=""
     >
       <div className="min-h-0 overflow-hidden">
         <form

@@ -17,13 +17,6 @@ import {
 import { KioskPanel } from "./-kiosk"
 import type { KioskDevice, Simulation, Tab } from "./-types"
 
-/**
- * Route-local reduced-motion guard for the shared Dialog/AlertDialog/Sheet/
- * Popover popups and their portaled overlays (same spec as Karyawan/Outlet).
- */
-const REDUCED_MOTION_CSS =
-  "@media (prefers-reduced-motion: reduce){[data-lainnya-motion],[data-slot$='-overlay']:has(~ [data-lainnya-motion]){animation:none!important;transition:none!important}}"
-
 export function readTab(): Tab {
   if (typeof window === "undefined") return "kiosk"
   return new URLSearchParams(window.location.search).get("tab") === "riwayat"
@@ -99,7 +92,6 @@ export function LainnyaWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <style>{REDUCED_MOTION_CSS}</style>
       <div className="flex h-8 shrink-0 items-center">
         <h1 className="text-title">Lainnya</h1>
       </div>

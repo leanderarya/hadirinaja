@@ -139,7 +139,7 @@ export function AddOutletSheet({
       >
         <SheetContent
           className="w-[420px] gap-0 sm:max-w-[420px]"
-          data-outlet-motion=""
+          data-backoffice-motion=""
           side="right"
         >
           <SheetHeader className="border-b border-border p-5">
@@ -185,7 +185,7 @@ export function AddOutletSheet({
         </SheetContent>
       </Sheet>
       <AlertDialog onOpenChange={setConfirmDiscard} open={confirmDiscard}>
-        <AlertDialogContent data-outlet-motion="">
+        <AlertDialogContent data-backoffice-motion="">
           <AlertDialogHeader>
             <AlertDialogTitle>Buang data outlet baru?</AlertDialogTitle>
             <AlertDialogDescription>

@@ -87,13 +87,6 @@ function inviteFields(id: string, sequence: number) {
   }
 }
 
-/**
- * Route-local reduced-motion guard for the shared Sheet/AlertDialog popups and
- * their portaled overlays, which do not expose a reduced-motion override.
- */
-const REDUCED_MOTION_CSS =
-  "@media (prefers-reduced-motion: reduce){[data-karyawan-motion],[data-slot$='-overlay']:has(~ [data-karyawan-motion]){animation:none!important;transition:none!important}}"
-
 export function KaryawanWorkspace({
   simulation,
   usesKiosk,
@@ -445,7 +438,6 @@ export function KaryawanWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <style>{REDUCED_MOTION_CSS}</style>
       <div className="flex shrink-0 items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-title">Karyawan</h1>

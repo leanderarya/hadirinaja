@@ -10,6 +10,8 @@ import {
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
+import { BackofficeReducedMotion } from "./reduced-motion"
+
 /** Every DEV backoffice preview module the shell can mark as current. */
 export type BackofficeRoute =
   | "hari-ini"
@@ -111,6 +113,7 @@ export function BackofficePreviewShell({
 
   return (
     <div className="flex min-h-screen overflow-x-hidden bg-canvas text-foreground lg:h-dvh lg:min-h-0 lg:overflow-hidden">
+      <BackofficeReducedMotion />
       {sidebarOpen ? (
         <button
           aria-label="Tutup navigasi"

@@ -362,7 +362,7 @@ function GpsInfo() {
       >
         <Info aria-hidden="true" className="size-3.5" />
       </TooltipTrigger>
-      <TooltipContent data-outlet-motion="" side="top">
+      <TooltipContent data-backoffice-motion="" side="top">
         Akurasi GPS ponsel ikut dihitung saat memeriksa radius absen.
       </TooltipContent>
     </Tooltip>

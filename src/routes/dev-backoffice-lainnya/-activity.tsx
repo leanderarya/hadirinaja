@@ -219,7 +219,7 @@ export function ActivityDetail({
     <Sheet onOpenChange={(open) => !open && onClose()} open={entry !== null}>
       <SheetContent
         className="w-[440px] gap-0 sm:max-w-[440px]"
-        data-lainnya-motion=""
+        data-backoffice-motion=""
         side="right"
       >
         {entry && (
