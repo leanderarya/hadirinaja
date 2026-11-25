@@ -1,0 +1,68 @@
+/**
+ * Offline fixture shapes for the Karyawan preview. They merge the real
+ * `/management/employees` profile (name, outlet, effective_from) with the
+ * `/management/access` member/invitation records (email, roles, outlet scope,
+ * expires_at). Profile and account stay separate concepts: `account` is the
+ * account state of the profile, not a property of the profile itself.
+ */
+export type Role = "employee" | "supervisor" | "owner"
+
+export type AccountStatus =
+  /** Linked user account that can sign in. */
+  | "active"
+  /** Invitation sent, not accepted yet, not past expires_at. */
+  | "invited"
+  /** Invitation past expires_at. */
+  | "expired"
+  /** Employee profile without account or invitation. */
+  | "none"
+  /** Account deactivated (is_active = false); history kept. */
+  | "deactivated"
+
+export type KpiTab = "active" | "pending" | "none" | "deactivated"
+
+export type Outlet = { id: string; name: string }
+
+export type Employee = {
+  id: string
+  name: string
+  email: string | null
+  phone: string | null
+  outletId: string
+  /** Placement effective date (YYYY-MM-DD). */
+  effectiveFrom: string
+  role: Role
+  /** Supervisor outlet scope; empty for other roles. */
+  scopeOutletIds: string[]
+  account: AccountStatus
+  invitedAt?: string
+  expiresAt?: string
+  activeSince?: string
+  deactivatedReason?: string
+  lastAttendanceAt: string | null
+  monthDays: number
+  monthMinutes: number
+  /**
+   * The real API returns an activation token only once, right after creating
+   * or reissuing an invitation. The preview keeps it for the session only.
+   */
+  activationToken?: string
+}
+
+/** Fields that are drafted on screen and saved once. */
+export type EmployeeDraft = {
+  role: Role
+  scopeOutletIds: string[]
+  outletId: string
+  effectiveFrom: string
+  phone: string
+}
+
+export type Simulation =
+  | "berisi"
+  | "memuat"
+  | "kosong"
+  | "gagal"
+  | "tidak-berwenang"
+
+export type Tenant = { name: string; usesKiosk: boolean }

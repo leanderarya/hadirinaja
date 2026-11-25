@@ -1,0 +1,570 @@
+import { UserPlus } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { AddEmployeeSheet, type NewEmployeeInput } from "./-add-sheet"
+import { DeactivateDialog } from "./-deactivate-dialog"
+import { EmployeeDetail } from "./-detail"
+import {
+  ageInDays,
+  draftOf,
+  effectiveStatus,
+  fixtureToken,
+  INITIAL_EMPLOYEES,
+  INVITATION_DAYS,
+  isDraftDirty,
+  KPI_TABS,
+  maskEmail,
+  NOW,
+  outletName,
+  ROLE_LABELS,
+  SUPERVISOR_OUTLET_IDS,
+  TODAY,
+  tabOf,
+} from "./-fixture"
+import { type KpiSummary, KpiTabs } from "./-kpi-tabs"
+import { EmployeeList, type ListFilters } from "./-list"
+import { Toast, useToast } from "./-toast"
+import type {
+  Employee,
+  EmployeeDraft,
+  KpiTab,
+  Role,
+  Simulation,
+} from "./-types"
+
+/** Simulated network latency for sends and saves (400–600ms). */
+export const SEND_DELAY_MS = 500
+export const SAVE_DELAY_MS = 400
+
+type UrlState = ListFilters & { tab: KpiTab; id: string }
+
+const DEFAULT_URL: UrlState = {
+  tab: "active",
+  q: "",
+  outlet: "all",
+  role: "all",
+  id: "",
+}
+
+function readUrlState(): UrlState {
+  if (typeof window === "undefined") return DEFAULT_URL
+  const params = new URLSearchParams(window.location.search)
+  const tab = params.get("tab")
+  const role = params.get("role")
+  return {
+    tab: KPI_TABS.some(({ id }) => id === tab) ? (tab as KpiTab) : "active",
+    q: params.get("q") ?? "",
+    outlet: params.get("outlet") ?? "all",
+    role: role && role in ROLE_LABELS ? (role as Role) : "all",
+    id: params.get("id") ?? "",
+  }
+}
+
+function writeUrlState(state: UrlState, replace: boolean) {
+  const url = new URL(window.location.href)
+  for (const key of Object.keys(DEFAULT_URL) as (keyof UrlState)[]) {
+    const value = state[key]
+    if (value && value !== DEFAULT_URL[key]) url.searchParams.set(key, value)
+    else url.searchParams.delete(key)
+  }
+  window.history[replace ? "replaceState" : "pushState"]({}, "", url)
+}
+
+function inviteFields(id: string, sequence: number) {
+  return {
+    account: "invited" as const,
+    invitedAt: NOW.toISOString(),
+    expiresAt: new Date(
+      NOW.getTime() + INVITATION_DAYS * 86_400_000
+    ).toISOString(),
+    activationToken: fixtureToken(`${id}-${sequence}`),
+  }
+}
+
+/**
+ * Route-local reduced-motion guard for the shared Sheet/AlertDialog popups and
+ * their portaled overlays, which do not expose a reduced-motion override.
+ */
+const REDUCED_MOTION_CSS =
+  "@media (prefers-reduced-motion: reduce){[data-karyawan-motion],[data-slot$='-overlay']:has(~ [data-karyawan-motion]){animation:none!important;transition:none!important}}"
+
+export function KaryawanWorkspace({
+  simulation,
+  usesKiosk,
+  onRetry,
+}: {
+  simulation: Simulation
+  usesKiosk: boolean
+  onRetry: () => void
+}) {
+  const [employees, setEmployees] = useState<Employee[]>(INITIAL_EMPLOYEES)
+  const [url, setUrlState] = useState<UrlState>(() => readUrlState())
+  const [selection, setSelection] = useState<string[]>([])
+  const [drafts, setDrafts] = useState<Record<string, EmployeeDraft>>({})
+  const [pending, setPending] = useState<{
+    id: string
+    kind: "resend" | "invite" | "save"
+  } | null>(null)
+  const [bulkPending, setBulkPending] = useState<"" | "invite" | "resend">("")
+  const [saveError, setSaveError] = useState("")
+  const [addOpen, setAddOpen] = useState(false)
+  const [deactivateId, setDeactivateId] = useState("")
+  const { toast, show } = useToast()
+  const sequence = useRef(0)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const later = useCallback((fn: () => void, ms: number) => {
+    timers.current.push(setTimeout(fn, ms))
+  }, [])
+
+  // Latest URL state, so history writes stay outside React state updaters.
+  const urlRef = useRef(url)
+  urlRef.current = url
+  const setUrl = useCallback((next: Partial<UrlState>, replace = false) => {
+    const updated = { ...urlRef.current, ...next }
+    urlRef.current = updated
+    writeUrlState(updated, replace)
+    setUrlState(updated)
+  }, [])
+
+  useEffect(() => {
+    const onPop = () => {
+      urlRef.current = readUrlState()
+      setUrlState(urlRef.current)
+    }
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [])
+
+  const readOnly = simulation === "tidak-berwenang"
+  const ready = simulation === "berisi" || simulation === "kosong" || readOnly
+
+  const scoped = useMemo(() => {
+    if (simulation === "kosong")
+      return employees.filter((employee) => employee.id.startsWith("new-"))
+    if (readOnly)
+      return employees.filter((employee) =>
+        SUPERVISOR_OUTLET_IDS.includes(employee.outletId)
+      )
+    return employees
+  }, [employees, readOnly, simulation])
+
+  const summary = useMemo<KpiSummary>(() => {
+    const byTab = (tab: KpiTab) =>
+      scoped.filter((employee) => tabOf(effectiveStatus(employee)) === tab)
+    const pendingRows = byTab("pending")
+    const oldest = pendingRows.reduce(
+      (max, employee) =>
+        Math.max(max, employee.invitedAt ? ageInDays(employee.invitedAt) : 0),
+      0
+    )
+    const noEmail = byTab("none").filter((employee) => !employee.email).length
+    const count = (tab: KpiTab) => (ready ? byTab(tab).length : null)
+    return {
+      active: { count: count("active"), hint: "" },
+      pending: {
+        count: count("pending"),
+        hint: ready && pendingRows.length ? `tertua ${oldest} hari` : "",
+      },
+      none: {
+        count: count("none"),
+        hint: ready && noEmail ? `${noEmail} tanpa email` : "",
+      },
+      deactivated: { count: count("deactivated"), hint: "" },
+    }
+  }, [ready, scoped])
+
+  const rows = useMemo(() => {
+    if (!ready) return []
+    const query = url.q.trim().toLocaleLowerCase("id-ID")
+    return scoped.filter((employee) => {
+      if (tabOf(effectiveStatus(employee)) !== url.tab) return false
+      if (url.outlet !== "all" && employee.outletId !== url.outlet) return false
+      if (url.role !== "all" && employee.role !== url.role) return false
+      if (!query) return true
+      return [
+        employee.name,
+        employee.email ?? "",
+        employee.phone ?? "",
+        (employee.phone ?? "").replace(/\D/g, ""),
+      ]
+        .join(" ")
+        .toLocaleLowerCase("id-ID")
+        .includes(query)
+    })
+  }, [ready, scoped, url])
+
+  const selected = rows.find((employee) => employee.id === url.id) ?? rows[0]
+
+  useEffect(() => {
+    const id = selected?.id ?? ""
+    if (id !== url.id) setUrl({ id }, true)
+  }, [selected, setUrl, url.id])
+
+  useEffect(() => {
+    // Selection never survives rows leaving the visible list.
+    setSelection((current) =>
+      current.filter((id) => rows.some((row) => row.id === id))
+    )
+  }, [rows])
+
+  function chooseTab(tab: KpiTab) {
+    setSelection([])
+    setSaveError("")
+    setUrl({ tab, id: "" })
+  }
+
+  function select(id: string) {
+    setSaveError("")
+    setUrl({ id })
+  }
+
+  const moveSelection = useCallback(
+    (direction: 1 | -1) => {
+      if (!rows.length) return
+      const index = rows.findIndex((row) => row.id === selected?.id)
+      const next = rows[(index + direction + rows.length) % rows.length]
+      setSaveError("")
+      setUrl({ id: next.id })
+      document
+        .getElementById(`karyawan-row-${next.id}`)
+        ?.scrollIntoView?.({ block: "nearest" })
+    },
+    [rows, selected?.id, setUrl]
+  )
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (
+        target instanceof Element &&
+        target.closest(
+          "input, textarea, select, [role=dialog], [role=alertdialog], [role=tablist]"
+        )
+      )
+        return
+      const key = event.key.toLowerCase()
+      if (key === "arrowdown" || key === "j") {
+        event.preventDefault()
+        moveSelection(1)
+      } else if (key === "arrowup" || key === "k") {
+        event.preventDefault()
+        moveSelection(-1)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [moveSelection])
+
+  function patch(id: string, changes: Partial<Employee>) {
+    setEmployees((current) =>
+      current.map((employee) =>
+        employee.id === id ? { ...employee, ...changes } : employee
+      )
+    )
+  }
+
+  function resend(employee: Employee) {
+    setPending({ id: employee.id, kind: "resend" })
+    sequence.current += 1
+    const fields = inviteFields(employee.id, sequence.current)
+    later(() => {
+      patch(employee.id, fields)
+      setPending(null)
+      show(`Undangan dikirim ulang ke ${maskEmail(employee.email ?? "")}`)
+    }, SEND_DELAY_MS)
+  }
+
+  function invite(employee: Employee, email: string) {
+    setPending({ id: employee.id, kind: "invite" })
+    sequence.current += 1
+    const fields = inviteFields(employee.id, sequence.current)
+    later(() => {
+      patch(employee.id, { ...fields, email })
+      setPending(null)
+      show(`Undangan terkirim ke ${maskEmail(email)}`)
+    }, SEND_DELAY_MS)
+  }
+
+  async function copyLink(employee: Employee) {
+    if (!employee.activationToken) return
+    const link = `${window.location.origin}/activate#${employee.activationToken}`
+    try {
+      await navigator.clipboard?.writeText(link)
+    } catch {
+      // Clipboard can be blocked in previews; the toast still confirms intent.
+    }
+    show("Tautan disalin")
+  }
+
+  function bulk(kind: "invite" | "resend") {
+    const targets = rows.filter((employee) => {
+      if (!selection.includes(employee.id)) return false
+      const status = effectiveStatus(employee)
+      return kind === "invite"
+        ? status === "none" && Boolean(employee.email)
+        : status === "invited" || status === "expired"
+    })
+    if (!targets.length) return
+    setBulkPending(kind)
+    later(() => {
+      setEmployees((current) =>
+        current.map((employee) => {
+          if (!targets.some((target) => target.id === employee.id))
+            return employee
+          sequence.current += 1
+          return { ...employee, ...inviteFields(employee.id, sequence.current) }
+        })
+      )
+      setBulkPending("")
+      setSelection([])
+      show(
+        kind === "invite"
+          ? `Undangan terkirim ke ${targets.length} karyawan`
+          : `Undangan dikirim ulang ke ${targets.length} karyawan`
+      )
+    }, SEND_DELAY_MS)
+  }
+
+  function draftFor(employee: Employee) {
+    return drafts[employee.id] ?? draftOf(employee)
+  }
+
+  function changeDraft(employee: Employee, next: Partial<EmployeeDraft>) {
+    setSaveError("")
+    setDrafts((current) => {
+      const merged = { ...(current[employee.id] ?? draftOf(employee)), ...next }
+      if (next.outletId !== undefined)
+        // A new placement starts today by default; reverting restores the original date.
+        merged.effectiveFrom =
+          next.outletId === employee.outletId ? employee.effectiveFrom : TODAY
+      if (next.role && next.role !== "supervisor") merged.scopeOutletIds = []
+      if (next.role === "supervisor" && merged.scopeOutletIds.length === 0)
+        merged.scopeOutletIds = employee.scopeOutletIds.length
+          ? employee.scopeOutletIds
+          : [merged.outletId]
+      return { ...current, [employee.id]: merged }
+    })
+  }
+
+  function discard(employee: Employee) {
+    setSaveError("")
+    setDrafts(({ [employee.id]: _removed, ...rest }) => rest)
+  }
+
+  function save(employee: Employee) {
+    const draft = draftFor(employee)
+    if (draft.role === "supervisor" && draft.scopeOutletIds.length === 0) {
+      setSaveError("Pilih setidaknya satu Outlet untuk Supervisor.")
+      return
+    }
+    if (!draft.effectiveFrom) {
+      setSaveError("Isi tanggal berlaku mulai.")
+      return
+    }
+    setPending({ id: employee.id, kind: "save" })
+    later(() => {
+      patch(employee.id, {
+        role: draft.role,
+        scopeOutletIds: draft.role === "supervisor" ? draft.scopeOutletIds : [],
+        outletId: draft.outletId,
+        effectiveFrom: draft.effectiveFrom,
+        phone: draft.phone.trim() || null,
+      })
+      discard(employee)
+      setPending(null)
+      show("Perubahan tersimpan")
+    }, SAVE_DELAY_MS)
+  }
+
+  function deactivate(employee: Employee, reason: string) {
+    patch(employee.id, {
+      account: "deactivated",
+      deactivatedReason: reason,
+      activationToken: undefined,
+    })
+    setDeactivateId("")
+    show(`Akses ${employee.name} dinonaktifkan`)
+  }
+
+  function reactivate(employee: Employee) {
+    patch(employee.id, { account: "active", deactivatedReason: undefined })
+    show(`Akses ${employee.name} diaktifkan kembali`)
+  }
+
+  function addEmployee(input: NewEmployeeInput) {
+    sequence.current += 1
+    const id = `new-${sequence.current}`
+    const employee: Employee = {
+      id,
+      name: input.name.trim(),
+      email: input.email.trim() || null,
+      phone: input.phone.trim() || null,
+      outletId: input.outletId,
+      effectiveFrom: input.effectiveFrom,
+      role: input.role,
+      scopeOutletIds: input.role === "supervisor" ? input.scopeOutletIds : [],
+      account: "none",
+      lastAttendanceAt: null,
+      monthDays: 0,
+      monthMinutes: 0,
+      ...(input.sendInvite ? inviteFields(id, sequence.current) : {}),
+    }
+    setEmployees((current) => [employee, ...current])
+    setAddOpen(false)
+    setSelection([])
+    setUrl({
+      tab: tabOf(employee.account),
+      id,
+      q: "",
+      outlet: "all",
+      role: "all",
+    })
+    show(
+      input.sendInvite
+        ? "Karyawan ditambahkan · undangan terkirim"
+        : "Karyawan ditambahkan"
+    )
+  }
+
+  const deactivating = employees.find(
+    (employee) => employee.id === deactivateId
+  )
+  const selectedDraft = selected ? draftFor(selected) : null
+  const dirty = Boolean(
+    selected && selectedDraft && isDraftDirty(selected, selectedDraft)
+  )
+
+  return (
+    <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
+      <style>{REDUCED_MOTION_CSS}</style>
+      <div className="flex shrink-0 items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-title">Karyawan</h1>
+          {readOnly && (
+            <p className="mt-0.5 truncate text-caption">
+              {`Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`}
+            </p>
+          )}
+        </div>
+        {!readOnly && (
+          <Button
+            disabled={simulation === "memuat" || simulation === "gagal"}
+            onClick={() => setAddOpen(true)}
+            type="button"
+          >
+            <UserPlus aria-hidden="true" data-icon="inline-start" />
+            Tambah karyawan
+          </Button>
+        )}
+      </div>
+
+      <KpiTabs
+        loading={simulation === "memuat"}
+        onChange={chooseTab}
+        summary={summary}
+        tab={url.tab}
+      />
+
+      <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
+        <EmployeeList
+          bulkPending={bulkPending}
+          canAdd={!readOnly}
+          canBulk={!readOnly}
+          filters={url}
+          rows={rows}
+          selectedId={selected?.id ?? ""}
+          selection={selection}
+          simulation={simulation}
+          tab={url.tab}
+          totalCount={ready ? scoped.length : -1}
+          onAdd={() => setAddOpen(true)}
+          onBulkInvite={() => bulk("invite")}
+          onBulkResend={() => bulk("resend")}
+          onClearSelection={() => setSelection([])}
+          onFiltersChange={(next) => setUrl({ ...next, id: "" }, "q" in next)}
+          onResetFilters={() =>
+            setUrl({ q: "", outlet: "all", role: "all", id: "" })
+          }
+          onRetry={onRetry}
+          onSelect={select}
+          onToggle={(id) =>
+            setSelection((current) =>
+              current.includes(id)
+                ? current.filter((value) => value !== id)
+                : [...current, id]
+            )
+          }
+          onToggleAll={(checked) =>
+            setSelection(checked ? rows.map((row) => row.id) : [])
+          }
+        />
+        <section
+          aria-label="Rincian karyawan"
+          className="col-span-5 min-h-0 min-w-0"
+        >
+          {simulation === "memuat" ? (
+            <Card
+              aria-label="Memuat rincian…"
+              className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
+            >
+              <Skeleton className="h-10 w-2/3 motion-reduce:animate-none" />
+              <Skeleton className="h-28 motion-reduce:animate-none" />
+              <Skeleton className="h-24 motion-reduce:animate-none" />
+              <Skeleton className="h-14 motion-reduce:animate-none" />
+            </Card>
+          ) : selected && selectedDraft ? (
+            <EmployeeDetail
+              actions={{
+                onResend: () => resend(selected),
+                onInvite: (email) => invite(selected, email),
+                onCopyLink: () => void copyLink(selected),
+                onDeactivate: () => setDeactivateId(selected.id),
+                onReactivate: () => reactivate(selected),
+                onDraftChange: (next) => changeDraft(selected, next),
+                onSave: () => save(selected),
+                onDiscard: () => discard(selected),
+              }}
+              dirty={dirty}
+              draft={selectedDraft}
+              employee={selected}
+              pending={pending?.id === selected.id ? pending.kind : ""}
+              readOnly={readOnly}
+              saveError={saveError}
+              usesKiosk={usesKiosk}
+            />
+          ) : (
+            <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
+              <p className="text-caption">
+                {simulation === "gagal"
+                  ? "Rincian tersedia setelah data dimuat."
+                  : scoped.length === 0
+                    ? "Rincian karyawan tampil di sini."
+                    : "Pilih karyawan untuk melihat rinciannya."}
+              </p>
+            </Card>
+          )}
+        </section>
+      </div>
+
+      {!readOnly && (
+        <AddEmployeeSheet
+          onOpenChange={setAddOpen}
+          onSubmit={addEmployee}
+          open={addOpen}
+        />
+      )}
+      <DeactivateDialog
+        name={deactivating?.name ?? ""}
+        onConfirm={(reason) => deactivating && deactivate(deactivating, reason)}
+        onOpenChange={(open) => !open && setDeactivateId("")}
+        open={Boolean(deactivating)}
+      />
+      <Toast toast={toast} />
+    </main>
+  )
+}

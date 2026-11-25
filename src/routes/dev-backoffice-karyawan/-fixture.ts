@@ -1,0 +1,289 @@
+import type {
+  AccountStatus,
+  Employee,
+  EmployeeDraft,
+  KpiTab,
+  Outlet,
+  Role,
+  Tenant,
+} from "./-types"
+
+/** Fixed clock so relative copy is stable in tests and screenshots. */
+export const NOW = new Date("2026-11-25T09:00:00+07:00")
+export const TODAY = "2026-11-25"
+/** [BELUM PASTI] Real invitation lifetime is decided by the server. */
+export const INVITATION_DAYS = 7
+
+export const TENANT: Tenant = { name: "Organisasi Contoh", usesKiosk: false }
+
+export const OUTLETS: Outlet[] = [
+  { id: "utara", name: "Outlet Utara" },
+  { id: "selatan", name: "Outlet Selatan" },
+  { id: "timur", name: "Outlet Timur" },
+]
+
+/** Outlets the Supervisor viewer can access in the read-only state. */
+export const SUPERVISOR_OUTLET_IDS = ["utara"]
+
+export const ROLE_LABELS: Record<Role, string> = {
+  employee: "Karyawan",
+  supervisor: "Supervisor",
+  owner: "Owner",
+}
+
+export const KPI_TABS: { id: KpiTab; label: string }[] = [
+  { id: "active", label: "Aktif" },
+  { id: "pending", label: "Menunggu aktivasi" },
+  { id: "none", label: "Belum punya akun" },
+  { id: "deactivated", label: "Nonaktif" },
+]
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+function ago(ms: number) {
+  return new Date(NOW.getTime() - ms).toISOString()
+}
+
+function invite(daysAgo: number) {
+  return {
+    invitedAt: ago(daysAgo * DAY),
+    expiresAt: ago((daysAgo - INVITATION_DAYS) * DAY),
+  }
+}
+
+function base(
+  index: number,
+  outletId: string,
+  overrides: Partial<Employee>
+): Employee {
+  const number = String(index).padStart(2, "0")
+  return {
+    id: `emp-${number}`,
+    name: `Karyawan Contoh ${number}`,
+    email: `karyawan${number}@contoh.id`,
+    phone: `0812-0000-01${number}`,
+    outletId,
+    effectiveFrom: "2026-09-01",
+    role: "employee",
+    scopeOutletIds: [],
+    account: "active",
+    activeSince: "2026-09-03",
+    lastAttendanceAt: ago(((index * 7) % 20) * HOUR + HOUR),
+    monthDays: 14 + (index % 6),
+    monthMinutes: (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
+    ...overrides,
+  }
+}
+
+export const INITIAL_EMPLOYEES: Employee[] = [
+  base(1, "utara", {
+    name: "Pemilik Contoh",
+    email: "pemilik@contoh.id",
+    role: "owner",
+    activeSince: "2026-06-01",
+  }),
+  base(2, "utara", { role: "supervisor", scopeOutletIds: ["utara"] }),
+  base(3, "selatan", {
+    role: "supervisor",
+    scopeOutletIds: ["selatan", "timur"],
+  }),
+  base(4, "utara", {}),
+  base(5, "utara", {}),
+  base(6, "selatan", {}),
+  base(7, "selatan", { phone: null }),
+  base(8, "timur", {}),
+  base(9, "timur", { lastAttendanceAt: ago(3 * DAY) }),
+  // Pending invitations: expired first, then oldest.
+  base(10, "utara", {
+    account: "expired",
+    activeSince: undefined,
+    lastAttendanceAt: null,
+    monthDays: 0,
+    monthMinutes: 0,
+    ...invite(10),
+  }),
+  base(11, "utara", {
+    account: "invited",
+    activeSince: undefined,
+    lastAttendanceAt: null,
+    monthDays: 0,
+    monthMinutes: 0,
+    ...invite(2),
+  }),
+  base(12, "selatan", {
+    account: "invited",
+    activeSince: undefined,
+    lastAttendanceAt: null,
+    monthDays: 0,
+    monthMinutes: 0,
+    ...invite(1),
+  }),
+  // Profiles without account.
+  base(13, "timur", {
+    account: "none",
+    activeSince: undefined,
+    lastAttendanceAt: null,
+    monthDays: 0,
+    monthMinutes: 0,
+  }),
+  base(14, "selatan", {
+    account: "none",
+    email: null,
+    activeSince: undefined,
+    lastAttendanceAt: null,
+    monthDays: 0,
+    monthMinutes: 0,
+  }),
+  // Deactivated accounts keep attendance history.
+  base(15, "utara", {
+    account: "deactivated",
+    deactivatedReason: "Kontrak selesai.",
+    lastAttendanceAt: ago(21 * DAY),
+    monthDays: 0,
+    monthMinutes: 0,
+  }),
+  base(16, "timur", {
+    account: "deactivated",
+    deactivatedReason: "Pindah ke organisasi lain.",
+    lastAttendanceAt: ago(40 * DAY),
+    monthDays: 0,
+    monthMinutes: 0,
+  }),
+]
+
+export function tabOf(status: AccountStatus): KpiTab {
+  if (status === "invited" || status === "expired") return "pending"
+  if (status === "none") return "none"
+  if (status === "deactivated") return "deactivated"
+  return "active"
+}
+
+/** Treats an invitation past its expiry as expired. */
+export function effectiveStatus(employee: Employee): AccountStatus {
+  if (
+    employee.account === "invited" &&
+    employee.expiresAt &&
+    new Date(employee.expiresAt).getTime() <= NOW.getTime()
+  )
+    return "expired"
+  return employee.account
+}
+
+export function outletName(id: string) {
+  return OUTLETS.find((outlet) => outlet.id === id)?.name ?? "—"
+}
+
+export function maskEmail(email: string) {
+  const [local, domain] = email.split("@")
+  return `${local.slice(0, 1)}***@${domain}`
+}
+
+export function relativeTime(iso: string) {
+  const diff = NOW.getTime() - new Date(iso).getTime()
+  if (diff < 5 * 60_000) return "baru saja"
+  if (diff < HOUR) return `${Math.floor(diff / 60_000)} menit lalu`
+  if (diff < DAY) return `${Math.floor(diff / HOUR)} jam lalu`
+  const days = Math.floor(diff / DAY)
+  return days === 1 ? "kemarin" : `${days} hari lalu`
+}
+
+const WIB_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" })
+const WIB_TIME = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Jakarta",
+})
+const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Asia/Jakarta",
+})
+
+/** "Terakhir absen kemarin 17.02" style label, calendar days in WIB. */
+export function lastAttendanceLabel(iso: string | null) {
+  if (!iso) return "Belum pernah absen"
+  const at = new Date(iso)
+  const dayDiff = Math.round(
+    (Date.parse(WIB_DAY.format(NOW)) - Date.parse(WIB_DAY.format(at))) / DAY
+  )
+  const time = WIB_TIME.format(at).replace(":", ".")
+  const day =
+    dayDiff === 0 ? "hari ini" : dayDiff === 1 ? "kemarin" : WIB_DATE.format(at)
+  return `Terakhir absen ${day} ${time}`
+}
+
+export function relativeFuture(iso: string) {
+  const diff = new Date(iso).getTime() - NOW.getTime()
+  const days = Math.ceil(diff / DAY)
+  if (days <= 1) return "berlaku sampai besok"
+  return `berlaku ${days} hari lagi`
+}
+
+export function ageInDays(iso: string) {
+  return Math.floor((NOW.getTime() - new Date(iso).getTime()) / DAY)
+}
+
+export function formatDate(date: string) {
+  return new Date(`${date}T00:00:00+07:00`).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  })
+}
+
+export function formatMinutes(total: number) {
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  return minutes ? `${hours} j ${minutes} m` : `${hours} j`
+}
+
+export function initials(name: string) {
+  const parts = name.split(" ").filter(Boolean)
+  const letters = parts
+    .filter((part) => !/^\d+$/.test(part))
+    .slice(0, 2)
+    .map((part) => part[0])
+  return letters.join("").toUpperCase()
+}
+
+export function draftOf(employee: Employee): EmployeeDraft {
+  return {
+    role: employee.role,
+    scopeOutletIds: employee.scopeOutletIds,
+    outletId: employee.outletId,
+    effectiveFrom: employee.effectiveFrom,
+    phone: employee.phone ?? "",
+  }
+}
+
+export function isDraftDirty(employee: Employee, draft: EmployeeDraft) {
+  const original = draftOf(employee)
+  return (
+    original.role !== draft.role ||
+    original.outletId !== draft.outletId ||
+    original.effectiveFrom !== draft.effectiveFrom ||
+    original.phone !== draft.phone.trim() ||
+    [...original.scopeOutletIds].sort().join() !==
+      [...draft.scopeOutletIds].sort().join()
+  )
+}
+
+/** Fixture tokens follow the 64-char alphanumeric shape of real tokens. */
+export function fixtureToken(seed: string) {
+  const alphabet = "abcdef0123456789"
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return Array.from(
+    { length: 64 },
+    (_, index) => alphabet[(hash + index * 7) % alphabet.length]
+  ).join("")
+}
+
+export function maskedLink(token: string) {
+  return `…/activate#••••${token.slice(-4)}`
+}
+
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
