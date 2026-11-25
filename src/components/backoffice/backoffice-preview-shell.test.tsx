@@ -80,21 +80,12 @@ describe("BackofficePreviewShell", () => {
     expect(within(nav()).getByRole("link", { name: "Karyawan" })).toBeTruthy()
   })
 
-  it("renders custom DEV controls instead of the built-in disclosure", () => {
+  it("renders the DEV controls slot and the organization name", () => {
     renderShell({
       devControls: <button type="button">Atur pratinjau</button>,
       organization: "Toko Contoh",
     })
     expect(screen.getByRole("button", { name: "Atur pratinjau" })).toBeTruthy()
-    expect(screen.queryByText("Pratinjau DEV")).toBeNull()
     expect(screen.getAllByText("Toko Contoh")).toHaveLength(2)
-  })
-
-  it("keeps the built-in disclosure when only popover content is given", () => {
-    renderShell({ popover: <span>Keadaan</span> })
-    expect(screen.getByText("Pratinjau DEV")).toBeTruthy()
-    expect(
-      screen.getByText("Organisasi Contoh", { selector: "header p" })
-    ).toBeTruthy()
   })
 })

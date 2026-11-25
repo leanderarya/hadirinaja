@@ -8,6 +8,12 @@ import {
   type DataTableColumn,
   DataTablePagination,
 } from "@/components/backoffice/data-table"
+import {
+  DEV_STATES,
+  type DevState,
+  DevStatePopover,
+  devStateOptions,
+} from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import {
   FilterBar,
@@ -82,6 +88,7 @@ export function BackofficeSection() {
   const [selected, setSelected] = useState<string | null>("s1")
   const [page, setPage] = useState(1)
   const [state, setState] = useState<"filled" | "loading" | "empty">("filled")
+  const [devState, setDevState] = useState<DevState>("berisi")
 
   const rows = useMemo(
     () =>
@@ -104,10 +111,33 @@ export function BackofficeSection() {
         <BackofficePreviewShell
           activeRoute="hari-ini"
           counts={{ "perlu-ditindak": 4 }}
-          popover={<span className="text-[12px]">Keadaan pratinjau</span>}
+          devControls={
+            <DevStatePopover
+              id="ui-kit-shell-state"
+              onChange={setDevState}
+              options={devStateOptions(DEV_STATES)}
+              value={devState}
+            />
+          }
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Header DEV control: outline badge trigger, fixture-state select synced to ?state= by useDevState, optional extra toggles."
+        id="backoffice-dev-state-popover"
+        importPath="@/components/backoffice/dev-state-popover"
+        title="DEV state popover"
+      >
+        <div className="flex items-center gap-3">
+          <DevStatePopover
+            id="ui-kit-dev-state"
+            onChange={setDevState}
+            options={devStateOptions(DEV_STATES)}
+            value={devState}
+          />
+          <span className="text-caption">Keadaan: {devState}</span>
+        </div>
       </UiKitSection>
       <UiKitSection
         description="Title, count chip, description and the page toolbar. Sample data."

@@ -2,6 +2,12 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { Check, FileSearch, UserRound } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
+import {
+  DEV_STATES,
+  DevStatePopover,
+  devStateOptions,
+  useDevState,
+} from "@/components/backoffice/dev-state-popover"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -462,9 +468,7 @@ function OfflinePerluDitindakPreview() {
     "idle" | "loading" | "done" | "empty" | "error"
   >("idle")
   const [lastSearch, setLastSearch] = useState("08.40")
-  const [simulation, setSimulation] = useState<
-    "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
-  >("berisi")
+  const [simulation, setSimulation] = useDevState(DEV_STATES, "berisi")
   const [undoItem, setUndoItem] = useState<QueueItem | null>(null)
   const [leavingId, setLeavingId] = useState("")
   const [leavingItem, setLeavingItem] = useState<QueueItem | null>(null)
@@ -755,26 +759,13 @@ function OfflinePerluDitindakPreview() {
     <BackofficePreviewShell
       activeRoute="perlu-ditindak"
       counts={{ "perlu-ditindak": stageCounts.decision }}
-      popover={
-        <>
-          <label className="text-label" htmlFor="simulation-state">
-            Keadaan antrean
-          </label>
-          <select
-            className="h-8 min-w-0 flex-1 rounded-[8px] border border-border bg-card px-2 text-caption"
-            id="simulation-state"
-            onChange={(event) =>
-              setSimulation(event.target.value as typeof simulation)
-            }
-            value={simulation}
-          >
-            <option value="berisi">Berisi</option>
-            <option value="memuat">Memuat</option>
-            <option value="kosong">Kosong</option>
-            <option value="gagal">Gagal</option>
-            <option value="tidak-berwenang">Tidak berwenang</option>
-          </select>
-        </>
+      devControls={
+        <DevStatePopover
+          id="simulation-state"
+          onChange={setSimulation}
+          options={devStateOptions(DEV_STATES)}
+          value={simulation}
+        />
       }
     >
       <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden lg:pb-4">
@@ -1220,6 +1211,8 @@ function OfflinePerluDitindakPreview() {
 
 // Nexus spacing and typography anchor the operations workspace; the queue/detail split keeps decisions scannable, while short motion clarifies stage and row changes. Fixture names and counts are illustrative offline data.
 export const Route = createFileRoute("/dev-backoffice-perlu-ditindak")({
+  // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
+  ssr: false,
   validateSearch: (search: Record<string, unknown>) => ({
     stage: typeof search.stage === "string" ? search.stage : "decision",
     type: typeof search.type === "string" ? search.type : "all",

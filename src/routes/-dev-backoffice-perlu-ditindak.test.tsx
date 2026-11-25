@@ -241,16 +241,28 @@ describe("development Perlu ditindak workspace", () => {
 
   it("renders all offline simulation states and retry", () => {
     render(<Page />)
-    fireEvent.click(screen.getByText("Pratinjau DEV"))
-    const state = screen.getByLabelText("Keadaan antrean")
-    fireEvent.change(state, { target: { value: "memuat" } })
+    // Clicking the page closes the popover, so reopen it for each change.
+    const setState = (value: string) => {
+      if (!screen.queryByLabelText("Keadaan pratinjau")) {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+        )
+      }
+      fireEvent.change(screen.getByLabelText("Keadaan pratinjau"), {
+        target: { value },
+      })
+    }
+    setState("memuat")
     expect(screen.getByLabelText("Antrean sedang dimuat")).toBeTruthy()
-    fireEvent.change(state, { target: { value: "kosong" } })
+    expect(new URL(window.location.href).searchParams.get("state")).toBe(
+      "memuat"
+    )
+    setState("kosong")
     expect(screen.getByText("Semua beres")).toBeTruthy()
-    fireEvent.change(state, { target: { value: "gagal" } })
+    setState("gagal")
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
     expect(screen.getByRole("button", { name: "Setujui" })).toBeTruthy()
-    fireEvent.change(state, { target: { value: "tidak-berwenang" } })
+    setState("tidak-berwenang")
     expect(screen.getByText("Tidak berwenang melihat antrean ini")).toBeTruthy()
   })
 

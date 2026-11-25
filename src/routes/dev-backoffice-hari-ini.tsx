@@ -9,19 +9,19 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
+import {
+  type DevState,
+  DevStatePopover,
+  devStateOptions,
+  useDevState,
+} from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
-type PreviewMode =
-  | "complete"
-  | "empty"
-  | "partial"
-  | "loading"
-  | "failed"
-  | "unauthorized"
+type PreviewMode = DevState
 
 type StatusFilter = "all" | "working" | "finished"
 
@@ -70,14 +70,14 @@ const OUTLETS: OutletFixture[] = [
   },
 ]
 
-const PREVIEW_MODES: Array<{ value: PreviewMode; label: string }> = [
-  { value: "complete", label: "Data lengkap" },
-  { value: "empty", label: "Data lengkap, kosong" },
-  { value: "partial", label: "Sebagian dimuat" },
-  { value: "loading", label: "Memuat" },
-  { value: "failed", label: "Gagal" },
-  { value: "unauthorized", label: "Tidak berizin" },
-]
+const PREVIEW_MODES = [
+  "berisi",
+  "sebagian",
+  "memuat",
+  "kosong",
+  "gagal",
+  "tidak-berwenang",
+] as const satisfies readonly PreviewMode[]
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "Semua" },
@@ -173,19 +173,23 @@ function SessionRows({
 // Design rationale: ENERGY 2 / RHYTHM 2 / MOTION 1 follows the supplied dashboard's KPI row and 7/5 chart layout; its Inter type, indigo/teal palette, 14px cards and 64px header are reused, with clock/check/chart glyphs identifying session and chart roles.
 function HariIniPreview() {
   const [outletId, setOutletId] = useState("all")
-  const [mode, setMode] = useState<PreviewMode>("complete")
+  const [mode, setModeState] = useDevState<PreviewMode>(PREVIEW_MODES, "berisi")
+  function setMode(next: PreviewMode) {
+    setModeState(next)
+    setStatusFilter("all")
+  }
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const outlets = displayedOutlets(outletId)
   const loadedOutlets =
-    mode === "partial"
+    mode === "sebagian"
       ? outlets.filter((outlet) => outlet.id !== "jayapura")
       : outlets
   const allSessions =
-    mode === "empty" ? [] : loadedOutlets.flatMap((outlet) => outlet.sessions)
+    mode === "kosong" ? [] : loadedOutlets.flatMap((outlet) => outlet.sessions)
   const sessions = sessionsForStatus(allSessions, statusFilter)
   const sessionsByOutlet = (outlet: OutletFixture) =>
     sessionsForStatus(
-      mode === "empty" || (mode === "partial" && outlet.id === "jayapura")
+      mode === "kosong" || (mode === "sebagian" && outlet.id === "jayapura")
         ? []
         : outlet.sessions,
       statusFilter
@@ -196,16 +200,26 @@ function HariIniPreview() {
     1,
     ...loadedOutlets.map((outlet) => sessionsByOutlet(outlet).length)
   )
-  const metricsAvailable = mode === "complete" && sessions.length > 0
+  const metricsAvailable = mode === "berisi" && sessions.length > 0
   const clearFilters = () => {
     setOutletId("all")
     setStatusFilter("all")
   }
   const isPartialOutlet = (outlet: OutletFixture) =>
-    mode === "partial" && outlet.id === "jayapura"
+    mode === "sebagian" && outlet.id === "jayapura"
 
   return (
-    <BackofficePreviewShell activeRoute="hari-ini">
+    <BackofficePreviewShell
+      activeRoute="hari-ini"
+      devControls={
+        <DevStatePopover
+          id="preview-state"
+          onChange={setMode}
+          options={devStateOptions(PREVIEW_MODES)}
+          value={mode}
+        />
+      }
+    >
       <main
         className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-6"
         id="hari-ini"
@@ -258,29 +272,6 @@ function HariIniPreview() {
                 ))}
               </select>
             </div>
-            <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
-              <label
-                className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6B7280]"
-                htmlFor="preview-state"
-              >
-                Keadaan pratinjau
-              </label>
-              <select
-                className="h-11 min-w-0 rounded-[8px] border border-[#E6E8EE] bg-white px-2.5 text-[12px] font-medium shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:h-8"
-                id="preview-state"
-                onChange={(event) => {
-                  setMode(event.target.value as PreviewMode)
-                  setStatusFilter("all")
-                }}
-                value={mode}
-              >
-                {PREVIEW_MODES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
             {outletId !== "all" || statusFilter !== "all" ? (
               <Button
                 className="col-span-2 h-11 rounded-[8px] border-[#E6E8EE] px-3 text-[12px] sm:col-span-1 sm:h-8"
@@ -295,7 +286,7 @@ function HariIniPreview() {
           </div>
         </div>
 
-        {mode === "loading" ? (
+        {mode === "memuat" ? (
           <section
             aria-busy="true"
             aria-label="Memuat catatan sesi"
@@ -305,12 +296,12 @@ function HariIniPreview() {
             <Skeleton className="h-[360px] rounded-[14px]" />
             <span className="sr-only">Memuat catatan sesi.</span>
           </section>
-        ) : mode === "failed" ? (
+        ) : mode === "gagal" ? (
           <EmptyState
             action={
               <Button
                 className="min-h-11 rounded-[8px]"
-                onClick={() => setMode("complete")}
+                onClick={() => setMode("berisi")}
                 size="sm"
                 type="button"
               >
@@ -322,7 +313,7 @@ function HariIniPreview() {
             title="Gagal memuat catatan sesi"
             tone="error"
           />
-        ) : mode === "unauthorized" ? (
+        ) : mode === "tidak-berwenang" ? (
           <EmptyState
             description="Akses ke catatan sesi tidak tersedia."
             icon={ShieldAlert}
@@ -330,7 +321,7 @@ function HariIniPreview() {
           />
         ) : (
           <>
-            {mode === "partial" ? (
+            {mode === "sebagian" ? (
               <Alert role="status" variant="warning">
                 <AlertTitle>Data belum lengkap</AlertTitle>
                 <AlertDescription>
@@ -385,7 +376,7 @@ function HariIniPreview() {
               </section>
             ) : null}
 
-            {mode === "complete" && sessions.length > 0 ? (
+            {mode === "berisi" && sessions.length > 0 ? (
               <>
                 <section className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
                   <article className="flex min-w-0 flex-col justify-between rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none lg:col-span-7">
@@ -609,7 +600,7 @@ function HariIniPreview() {
                                 </h3>
                                 <Button
                                   className="min-h-11 rounded-[8px] text-[12px] sm:h-8"
-                                  onClick={() => setMode("complete")}
+                                  onClick={() => setMode("berisi")}
                                   size="sm"
                                   type="button"
                                   variant="outline"
@@ -648,18 +639,18 @@ function HariIniPreview() {
                   )}
                 </article>
               </>
-            ) : mode === "partial" ||
-              mode === "empty" ||
-              mode === "complete" ? (
+            ) : mode === "sebagian" ||
+              mode === "kosong" ||
+              mode === "berisi" ? (
               <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)]">
                 <h2 className="mb-4 text-[14px] font-medium">Catatan sesi</h2>
-                {mode === "empty" ? (
+                {mode === "kosong" ? (
                   <EmptyState
                     description="Belum ada sesi pada tanggal kerja ini."
                     icon={Clock3}
                     title="Tidak ada catatan sesi"
                   />
-                ) : mode === "complete" ? (
+                ) : mode === "berisi" ? (
                   <EmptyState
                     action={
                       <Button
@@ -691,7 +682,7 @@ function HariIniPreview() {
                             </h3>
                             <Button
                               className="min-h-11 rounded-[8px] text-[12px] sm:h-8"
-                              onClick={() => setMode("complete")}
+                              onClick={() => setMode("berisi")}
                               size="sm"
                               type="button"
                               variant="outline"
@@ -730,6 +721,8 @@ function HariIniPreview() {
 }
 
 export const Route = createFileRoute("/dev-backoffice-hari-ini")({
+  // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
+  ssr: false,
   beforeLoad: () => {
     if (import.meta.env.PROD) throw notFound()
   },

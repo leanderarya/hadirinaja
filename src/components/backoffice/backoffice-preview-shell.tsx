@@ -98,17 +98,14 @@ export function BackofficePreviewShell({
   counts,
   devControls,
   organization = "Organisasi Contoh",
-  popover,
 }: {
   activeRoute: BackofficeRoute
   children: ReactNode
   /** Badge counts per nav item, e.g. `{ "perlu-ditindak": 4 }`. */
   counts?: Partial<Record<BackofficeRoute, number>>
-  /** Header DEV controls that bring their own trigger (e.g. a Popover). */
+  /** Header DEV controls, normally a `<DevStatePopover>`. */
   devControls?: ReactNode
   organization?: string
-  /** Legacy content for the built-in "Pratinjau DEV" disclosure. */
-  popover?: ReactNode
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -216,22 +213,7 @@ export function BackofficePreviewShell({
           <p className="truncate text-[13px] font-semibold text-foreground lg:hidden">
             HadirinAja
           </p>
-          {devControls ?? (
-            <details className="relative">
-              <summary
-                className={`list-none cursor-pointer rounded ${focusRing}`}
-              >
-                <span className="rounded-full border border-border px-2.5 py-1 text-[12px] font-medium text-primary">
-                  Pratinjau DEV
-                </span>
-              </summary>
-              {popover ? (
-                <div className="absolute top-9 right-0 z-30 flex min-w-48 items-center gap-2 rounded-[8px] border border-border bg-card p-3 shadow-sm">
-                  {popover}
-                </div>
-              ) : null}
-            </details>
-          )}
+          {devControls}
         </header>
         {children}
       </div>

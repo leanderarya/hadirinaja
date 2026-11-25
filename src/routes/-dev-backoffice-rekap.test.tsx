@@ -43,10 +43,16 @@ const rowNames = () =>
   screen
     .getAllByRole("button", { name: /lihat rincian harian/ })
     .map((button) => button.getAttribute("aria-label")?.split(",")[0])
-const setState = (value: string) =>
-  fireEvent.change(screen.getByLabelText("Keadaan halaman"), {
+function setState(value: string) {
+  if (!screen.queryByLabelText("Keadaan pratinjau")) {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+    )
+  }
+  fireEvent.change(screen.getByLabelText("Keadaan pratinjau"), {
     target: { value },
   })
+}
 
 function expectTotals(period: keyof typeof PRESET_PERIODS) {
   const { from, to } = PRESET_PERIODS[period]
@@ -314,7 +320,14 @@ describe("offline Rekap preview", () => {
       screen.queryByRole("button", { name: "Tutup absen keluar" })
     ).toBeNull()
     expect(screen.queryByRole("button", { name: /Catat presensi/ })).toBeNull()
-    fireEvent.click(screen.getByRole("checkbox"))
+    if (!screen.queryByLabelText("Keadaan pratinjau")) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+      )
+    }
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Supervisor boleh melihat rekap" })
+    )
     expect(screen.getByText("Rekap hanya dapat dibuka Owner")).toBeTruthy()
     expect(issuesButton().getAttribute("aria-pressed")).toBe("false")
   })

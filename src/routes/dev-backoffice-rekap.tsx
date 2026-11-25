@@ -2,10 +2,15 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { Lock, RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
+import {
+  DEV_STATES,
+  DevStatePopover,
+  devStateOptions,
+  useDevState,
+} from "@/components/backoffice/dev-state-popover"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import type {
   CorrectionInput,
@@ -45,14 +50,6 @@ export type Simulation =
   | "gagal"
   | "tidak-berwenang"
 
-const SIMULATIONS: { id: Simulation; label: string }[] = [
-  { id: "berisi", label: "Berisi" },
-  { id: "memuat", label: "Memuat" },
-  { id: "kosong", label: "Kosong" },
-  { id: "gagal", label: "Gagal" },
-  { id: "tidak-berwenang", label: "Tidak berwenang (Supervisor)" },
-]
-
 export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
 
 /**
@@ -61,14 +58,6 @@ export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
  */
 const REDUCED_MOTION_CSS =
   "@media (prefers-reduced-motion: reduce){[data-rekap-motion]{animation:none!important;transition:none!important}}"
-
-function readSimulation(): Simulation {
-  if (typeof window === "undefined") return "berisi"
-  const value = new URLSearchParams(window.location.search).get("state")
-  return SIMULATIONS.some(({ id }) => id === value)
-    ? (value as Simulation)
-    : "berisi"
-}
 
 function applyCorrection(
   employees: Employee[],
@@ -102,7 +91,10 @@ function applyCorrection(
 }
 
 function RekapPreview() {
-  const [simulation, setSimulationState] = useState<Simulation>(readSimulation)
+  const [simulation, setSimulationState] = useDevState<Simulation>(
+    DEV_STATES,
+    "berisi"
+  )
   const [supervisorCanView, setSupervisorCanView] = useState(true)
   const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
   const [period, setPeriod] = useState<Period>("month")
@@ -126,10 +118,6 @@ function RekapPreview() {
   function setSimulation(next: Simulation) {
     setSimulationState(next)
     setEditing(null)
-    const url = new URL(window.location.href)
-    if (next === "berisi") url.searchParams.delete("state")
-    else url.searchParams.set("state", next)
-    window.history.replaceState({}, "", url)
   }
 
   const range =
@@ -278,31 +266,13 @@ function RekapPreview() {
   return (
     <BackofficePreviewShell
       activeRoute="rekap"
-      popover={
-        <div className="flex w-60 flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <p className="text-label">Pratinjau DEV</p>
-            <p className="text-caption">
-              Data contoh offline. Tidak ada data produksi.
-            </p>
-          </div>
-          <label className="flex flex-col gap-1" htmlFor="rekap-simulation">
-            <span className="text-caption">Keadaan halaman</span>
-            <NativeSelect
-              className="w-full"
-              id="rekap-simulation"
-              onChange={(event) =>
-                setSimulation(event.target.value as Simulation)
-              }
-              value={simulation}
-            >
-              {SIMULATIONS.map(({ id, label }) => (
-                <NativeSelectOption key={id} value={id}>
-                  {label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
+      devControls={
+        <DevStatePopover
+          id="rekap-simulation"
+          onChange={setSimulation}
+          options={devStateOptions(DEV_STATES)}
+          value={simulation}
+        >
           <label className="flex items-center gap-2 text-[12px]">
             <Checkbox
               checked={supervisorCanView}
@@ -318,7 +288,7 @@ function RekapPreview() {
               </pre>
             </details>
           )}
-        </div>
+        </DevStatePopover>
       }
     >
       <style>{REDUCED_MOTION_CSS}</style>
