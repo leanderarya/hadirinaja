@@ -11,7 +11,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
-type RouteKey = "hari-ini" | "perlu-ditindak"
+type RouteKey = "hari-ini" | "perlu-ditindak" | "rekap"
 
 type NavItem = {
   label: string
@@ -45,7 +45,13 @@ const NAV_SECTIONS: { label?: string; items: NavItem[] }[] = [
         icon: AlertTriangle,
         enabled: true,
       },
-      { label: "Rekap", route: null, icon: FileBarChart, enabled: false },
+      {
+        label: "Rekap",
+        route: "rekap",
+        href: "/dev-backoffice-rekap",
+        icon: FileBarChart,
+        enabled: true,
+      },
     ],
   },
   {
