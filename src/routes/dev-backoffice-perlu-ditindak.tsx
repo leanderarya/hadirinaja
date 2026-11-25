@@ -17,6 +17,7 @@ type QueueKind = "request" | "review"
 type QueueItem = {
   id: string
   kind: QueueKind
+  requestType?: "attendance_correction" | "leave"
   group: "request" | "priority" | "other"
   title: string
   employee: string
@@ -36,6 +37,7 @@ const INITIAL_ITEMS: QueueItem[] = [
   {
     id: "req-204",
     kind: "request",
+    requestType: "attendance_correction",
     group: "request",
     title: "Koreksi presensi keluar",
     employee: "Karyawan Contoh 04",
@@ -53,6 +55,7 @@ const INITIAL_ITEMS: QueueItem[] = [
   {
     id: "req-205",
     kind: "request",
+    requestType: "leave",
     group: "request",
     title: "Permintaan izin",
     employee: "Karyawan Contoh 01",
@@ -205,8 +208,7 @@ function OfflinePerluDitindakPreview() {
         const matchesKind =
           kindFilter === "all" ||
           (kindFilter === "correction" &&
-            item.kind === "request" &&
-            item.title.toLocaleLowerCase("id-ID").includes("koreksi")) ||
+            item.requestType === "attendance_correction") ||
           (kindFilter === "request" && item.kind === "request") ||
           (kindFilter === "review" && item.kind === "review")
         const matchesSearch = `${item.employee} ${item.title} ${item.outlet}`
@@ -511,7 +513,7 @@ function OfflinePerluDitindakPreview() {
                       {groupItems.map((item, index) => (
                         <button
                           aria-pressed={selected?.id === item.id}
-                          className={`grid min-h-[62px] w-full grid-cols-[minmax(0,1fr)_100px] gap-2 px-3 py-3 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:grid-cols-[minmax(0,1fr)_minmax(110px,0.45fr)_100px] sm:items-center sm:px-4 ${index ? "border-t border-[#E6E8EE]" : ""} ${selected?.id === item.id ? "bg-[#F9FAFB]" : "bg-white"}`}
+                          className={`grid min-h-[62px] w-full grid-cols-[minmax(0,1fr)_100px] gap-2 px-3 py-3 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-[#5347CE] motion-reduce:transition-none sm:grid-cols-[minmax(0,1fr)_minmax(110px,0.45fr)_100px] sm:items-center sm:px-4 ${index ? "border-t border-[#E6E8EE]" : ""} ${selected?.id === item.id ? "bg-[#F9FAFB]" : "bg-white"}`}
                           key={item.id}
                           onClick={() => {
                             if (
@@ -743,7 +745,7 @@ function OfflinePerluDitindakPreview() {
   )
 }
 
-// Design rationale: ENERGY 2 / RHYTHM 2 / MOTION 1 follows the Owner-approved Nexus and Hari ini preview. Queue groups reflect action priority, a split detail pane supports desktop scanning, and status color is paired with text.
+// Design rationale: ENERGY 1 / RHYTHM 2 / MOTION 1 follows the Nexus dashboard hierarchy. Queue groups prioritize employee requests; the detail pane supports desktop scanning; selected-row color and a short transition signal selection, with reduced motion respected.
 export const Route = createFileRoute("/dev-backoffice-perlu-ditindak")({
   beforeLoad: () => {
     if (import.meta.env.PROD) throw notFound()
