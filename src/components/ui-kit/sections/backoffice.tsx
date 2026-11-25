@@ -8,6 +8,7 @@ import {
   type DataTableColumn,
   DataTablePagination,
 } from "@/components/backoffice/data-table"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import {
   DEV_STATES,
   type DevState,
@@ -127,6 +128,25 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Titled block in a detail pane: overline heading, 8 px to content, 20 px between sections. Optional heading action or collapsible disclosure."
+        id="backoffice-detail-section"
+        importPath="@/components/backoffice/detail-section"
+        title="Detail section"
+      >
+        <div className="flex max-w-md flex-col gap-5 rounded-[8px] border border-border bg-card p-5">
+          <DetailSection id="kit-profil" title="Profil kerja">
+            <p className="text-caption">Outlet Contoh Jakarta · Staf</p>
+          </DetailSection>
+          <DetailSection
+            collapsible
+            id="kit-riwayat"
+            title="Riwayat perubahan · 2"
+          >
+            <p className="text-caption">Fixture riwayat untuk pratinjau.</p>
+          </DetailSection>
+        </div>
       </UiKitSection>
       <UiKitSection
         description="Single toast slot: bottom-center, polite live region, 4 s (6 s with Batalkan), pauses on hover/focus."

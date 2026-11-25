@@ -28,6 +28,11 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/backoffice/dev-state-popover",
       },
       {
+        id: "backoffice-detail-section",
+        label: "Detail section",
+        importPath: "@/components/backoffice/detail-section",
+      },
+      {
         id: "backoffice-toast",
         label: "Toast",
         importPath: "@/components/backoffice/toast",

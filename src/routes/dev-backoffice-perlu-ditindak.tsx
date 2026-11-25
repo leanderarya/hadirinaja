@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { Check, FileSearch, UserRound } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import {
   DEV_STATES,
   DevStatePopover,
@@ -975,37 +976,40 @@ function OfflinePerluDitindakPreview() {
                     <AttendanceComparison item={selected} />
                   )}
                   {selected.type === "leave" && (
-                    <section className="shrink-0">
-                      <h3 className="mb-2 text-label uppercase">
-                        Presensi pada tanggal itu
-                      </h3>
+                    <DetailSection
+                      className="shrink-0"
+                      id="presensi"
+                      title="Presensi pada tanggal itu"
+                    >
                       <p className="text-caption text-muted-foreground">
                         {selected.recordedIn === "—" &&
                         selected.recordedOut === "—"
                           ? "Tidak ada presensi"
                           : `${selected.recordedIn}–${selected.recordedOut}`}
                       </p>
-                    </section>
+                    </DetailSection>
                   )}
-                  <section className="shrink-0">
-                    <h3 className="mb-2 text-label uppercase">
-                      Alasan karyawan
-                    </h3>
+                  <DetailSection
+                    className="shrink-0"
+                    id="alasan"
+                    title="Alasan karyawan"
+                  >
                     <p className="text-caption">{selected.reason}</p>
-                  </section>
+                  </DetailSection>
                   <EvidenceRow item={selected} onOpen={setEvidenceView} />
                   {urlState.stage !== "finalization" && (
-                    <details
+                    <DetailSection
                       className={`shrink-0 border-b border-border pb-2 ${selected.type === "leave" ? "" : "lg:col-span-2"}`}
+                      collapsible
+                      id="riwayat"
+                      key={selected.id}
+                      title="Riwayat karyawan"
                     >
-                      <summary className="cursor-pointer text-label uppercase">
-                        Riwayat karyawan
-                      </summary>
-                      <p className="mt-2 text-caption text-muted-foreground">
+                      <p className="text-caption text-muted-foreground">
                         1 koreksi / 30 hari. Fixture riwayat untuk pratinjau
                         offline.
                       </p>
-                    </details>
+                    </DetailSection>
                   )}
                 </CardContent>
                 <div className="z-10 shrink-0 border-t border-border bg-card p-5">

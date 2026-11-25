@@ -1,5 +1,6 @@
 import { Copy, KeyRound, Send, UserPlus, UserRound } from "lucide-react"
 import { type ReactNode, useState } from "react"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -437,29 +438,6 @@ function AccountBlock({
         </div>
       )}
     </div>
-  )
-}
-
-function DetailSection({
-  children,
-  id,
-  title,
-}: {
-  children: ReactNode
-  id: string
-  title: string
-}) {
-  return (
-    <section
-      aria-labelledby={`detail-${id}`}
-      className="flex flex-col gap-2"
-      data-detail-section={id}
-    >
-      <h3 className="text-overline" id={`detail-${id}`}>
-        {title}
-      </h3>
-      {children}
-    </section>
   )
 }
 

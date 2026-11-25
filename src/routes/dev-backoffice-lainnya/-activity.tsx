@@ -1,5 +1,6 @@
 import { RefreshCw } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { useState } from "react"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -205,29 +206,6 @@ function key(entry: AuditEntry) {
   return `${entry.source_type}-${entry.source_id}`
 }
 
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-labelledby={`activity-${id}`}
-      className="flex flex-col gap-2"
-      data-detail-section={id}
-    >
-      <h3 className="text-overline" id={`activity-${id}`}>
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
-}
-
 /** Side detail, read-only: who, when, where, why, and before/after values. */
 export function ActivityDetail({
   entry,
@@ -252,7 +230,7 @@ export function ActivityDetail({
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5 pb-20">
-              <Section id="rincian" title="Rincian">
+              <DetailSection idPrefix="activity" id="rincian" title="Rincian">
                 <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2">
                   <Field label="Oleh" value={entry.actor_name ?? "Sistem"} />
                   <Field label="Karyawan" value={entry.employee_name ?? "—"} />
@@ -262,13 +240,17 @@ export function ActivityDetail({
                   />
                   <Field label="Jenis" value={KIND_LABEL[entry.kind]} />
                 </dl>
-              </Section>
+              </DetailSection>
               {entry.reason && (
-                <Section id="alasan" title="Alasan">
+                <DetailSection idPrefix="activity" id="alasan" title="Alasan">
                   <p className="text-body">{entry.reason}</p>
-                </Section>
+                </DetailSection>
               )}
-              <Section id="perubahan" title="Sebelum dan sesudah">
+              <DetailSection
+                idPrefix="activity"
+                id="perubahan"
+                title="Sebelum dan sesudah"
+              >
                 {entry.changes.length === 0 ? (
                   <p className="text-caption">
                     Tidak ada nilai yang berubah pada catatan ini.
@@ -306,7 +288,7 @@ export function ActivityDetail({
                     </tbody>
                   </table>
                 )}
-              </Section>
+              </DetailSection>
               <p className="mt-auto text-caption">
                 Waktu mengikuti catatan sumber. Aktivitas sebelum pencatatan
                 dimulai tidak ditampilkan.

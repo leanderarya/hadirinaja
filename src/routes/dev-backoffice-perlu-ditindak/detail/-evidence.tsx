@@ -1,4 +1,5 @@
 import { Image, MapPin } from "lucide-react"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import type { QueueItem } from "../-types"
 
 type EvidenceItem = {
@@ -31,8 +32,7 @@ export function EvidenceRow({
   const evidence = evidenceFor(item)
 
   return (
-    <section aria-label="Bukti" className="shrink-0">
-      <h3 className="mb-2 text-label uppercase">Bukti</h3>
+    <DetailSection className="shrink-0" id="bukti" title="Bukti">
       {evidence.length ? (
         <div className="flex items-center gap-2">
           {evidence.map(({ title, icon }) => (
@@ -65,6 +65,6 @@ export function EvidenceRow({
       ) : (
         <p className="text-caption text-muted-foreground">Tidak ada bukti</p>
       )}
-    </section>
+    </DetailSection>
   )
 }

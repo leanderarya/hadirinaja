@@ -1,5 +1,6 @@
-import { Building2, ChevronDown, Info, MapPin } from "lucide-react"
+import { Building2, Info, MapPin } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { DetailSection } from "@/components/backoffice/detail-section"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -575,86 +576,91 @@ function History({
   readOnly: boolean
   scope: Scope
 }) {
-  const [open, setOpen] = useState(false)
   const items = changes
     .filter((change) => change.scope === scope)
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))
   return (
-    <section
-      aria-labelledby="detail-riwayat"
-      className="flex flex-col gap-2"
-      data-detail-section="riwayat"
+    <DetailSection
+      collapsible
+      contentId="outlet-history"
+      id="riwayat"
+      title={`Riwayat perubahan · ${items.length}`}
     >
-      <h3 className="text-overline" id="detail-riwayat">
-        <button
-          aria-controls="outlet-history"
-          aria-expanded={open}
-          className="inline-flex items-center gap-1 rounded-sm uppercase focus-visible:outline-2 focus-visible:outline-primary"
-          onClick={() => setOpen((value) => !value)}
-          type="button"
-        >
-          Riwayat perubahan · {items.length}
-          <ChevronDown
-            aria-hidden="true"
-            className={`size-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-          />
-        </button>
-      </h3>
-      {open && (
-        <ol
-          className="flex flex-col divide-y divide-border rounded-[8px] border border-border"
-          id="outlet-history"
-        >
-          {items.length === 0 && (
-            <li className="px-4 py-3 text-caption">
-              Belum ada perubahan. Outlet ini mengikuti aturan organisasi.
-            </li>
-          )}
-          {items.map((change) => {
-            const status = changeStatus(change, changes)
-            const previous = effectiveRules(
-              changes.filter((item) => item.id !== change.id),
-              scope,
-              change.effectiveFrom
-            )
-            return (
-              <li
-                className="flex items-start gap-3 px-4 py-3"
-                data-change-status={status}
-                key={change.id}
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant={STATUS_VARIANT[status]}>
-                      {STATUS_LABEL[status]}
-                    </Badge>
-                    <span className="text-label">
-                      berlaku {formatDate(change.effectiveFrom)}
-                    </span>
-                  </span>
-                  <span className="text-[12px] leading-4">
-                    {changeSummary(change.values, previous)}
-                  </span>
-                  <span className="truncate text-caption">
-                    {change.actor} · {change.reason}
-                  </span>
-                </div>
-                {status === "scheduled" && !readOnly && (
-                  <Button
-                    onClick={() => actions.onCancelScheduled(change)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Batalkan perubahan
-                  </Button>
-                )}
-              </li>
-            )
-          })}
-        </ol>
+      <HistoryList
+        actions={actions}
+        changes={changes}
+        items={items}
+        readOnly={readOnly}
+        scope={scope}
+      />
+    </DetailSection>
+  )
+}
+
+/** Rendered only while Riwayat is open: building rows resolves past rules. */
+function HistoryList({
+  actions,
+  changes,
+  items,
+  readOnly,
+  scope,
+}: {
+  actions: DetailActions
+  changes: PolicyChange[]
+  items: PolicyChange[]
+  readOnly: boolean
+  scope: Scope
+}) {
+  return (
+    <ol className="flex flex-col divide-y divide-border rounded-[8px] border border-border">
+      {items.length === 0 && (
+        <li className="px-4 py-3 text-caption">
+          Belum ada perubahan. Outlet ini mengikuti aturan organisasi.
+        </li>
       )}
-    </section>
+      {items.map((change) => {
+        const status = changeStatus(change, changes)
+        const previous = effectiveRules(
+          changes.filter((item) => item.id !== change.id),
+          scope,
+          change.effectiveFrom
+        )
+        return (
+          <li
+            className="flex items-start gap-3 px-4 py-3"
+            data-change-status={status}
+            key={change.id}
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <Badge variant={STATUS_VARIANT[status]}>
+                  {STATUS_LABEL[status]}
+                </Badge>
+                <span className="text-label">
+                  berlaku {formatDate(change.effectiveFrom)}
+                </span>
+              </span>
+              <span className="text-[12px] leading-4">
+                {changeSummary(change.values, previous)}
+              </span>
+              <span className="truncate text-caption">
+                {change.actor} · {change.reason}
+              </span>
+            </div>
+            {status === "scheduled" && !readOnly && (
+              <Button
+                onClick={() => actions.onCancelScheduled(change)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Batalkan perubahan
+              </Button>
+            )}
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
@@ -766,28 +772,5 @@ function SaveBar({
         </Button>
       </div>
     </div>
-  )
-}
-
-function DetailSection({
-  children,
-  id,
-  title,
-}: {
-  children: ReactNode
-  id: string
-  title: string
-}) {
-  return (
-    <section
-      aria-labelledby={`detail-${id}`}
-      className="flex flex-col gap-2"
-      data-detail-section={id}
-    >
-      <h3 className="text-overline" id={`detail-${id}`}>
-        {title}
-      </h3>
-      {children}
-    </section>
   )
 }

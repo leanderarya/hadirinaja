@@ -1,3 +1,4 @@
+import { DetailSection } from "@/components/backoffice/detail-section"
 import type { QueueItem } from "../-types"
 import { timePosition } from "./-time"
 
@@ -19,13 +20,12 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
   )
 
   return (
-    <section
-      aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut)}.`}
-      className="shrink-0"
-      role="img"
-    >
-      <h3 className="mb-2 text-label uppercase">Timeline</h3>
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
+    <DetailSection className="shrink-0" id="timeline" title="Timeline">
+      <div
+        aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut)}.`}
+        className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5"
+        role="img"
+      >
         <span className="text-caption leading-none text-muted-foreground">
           Tercatat
         </span>
@@ -88,6 +88,6 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
           <span className="absolute right-0">24.00</span>
         </div>
       </div>
-    </section>
+    </DetailSection>
   )
 }

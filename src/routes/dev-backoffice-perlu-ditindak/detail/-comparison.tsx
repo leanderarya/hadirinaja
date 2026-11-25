@@ -1,3 +1,4 @@
+import { DetailSection } from "@/components/backoffice/detail-section"
 import type { QueueItem } from "../-types"
 import { durationLabel } from "./-time"
 
@@ -37,8 +38,7 @@ export function AttendanceComparison({ item }: { item: QueueItem }) {
   ] as const
 
   return (
-    <section aria-label="Bandingkan" className="shrink-0">
-      <h3 className="mb-2 text-label uppercase">Bandingkan</h3>
+    <DetailSection className="shrink-0" id="bandingkan" title="Bandingkan">
       <div className="overflow-hidden rounded-[8px] border border-border">
         <div className="grid h-9 grid-cols-[25%_25%_25%_25%] bg-muted px-3 text-caption font-medium text-muted-foreground">
           <span />
@@ -84,6 +84,6 @@ export function AttendanceComparison({ item }: { item: QueueItem }) {
           )
         })}
       </div>
-    </section>
+    </DetailSection>
   )
 }
