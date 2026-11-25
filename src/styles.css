@@ -459,7 +459,7 @@
 }
 
 .review-toast-exit {
-  animation: review-toast-exit 120ms ease-in;
+  animation: review-toast-exit 120ms ease-in forwards;
 }
 
 @keyframes review-toast-enter {
@@ -494,20 +494,15 @@
     transition: none;
   }
 
+  /* Opacity only, at most 100ms. */
   .review-toast-enter {
+    animation-name: review-toast-fade;
     animation-duration: 100ms;
   }
 
   .review-toast-exit {
+    animation-name: review-toast-fade;
     animation-duration: 100ms;
-  }
-
-  .review-toast-enter {
-    animation-name: review-toast-fade;
-  }
-
-  .review-toast-exit {
-    animation-name: review-toast-fade;
     animation-direction: reverse;
   }
 }
@@ -816,10 +811,14 @@
     display: none;
   }
 }
+/* Backoffice previews: dock the collapsed feedback button in the empty band of
+   the 64px header, left of "Pratinjau DEV", so it covers no workspace content.
+   Document rules override the toolbar's :host defaults without !important;
+   the 337px toolbar expands leftward over the same empty band. */
 agentation-toolbar.dev-backoffice-review-feedback {
-  right: auto !important;
-  bottom: 16px !important;
-  left: 16px !important;
+  top: 10px;
+  right: 152px;
+  bottom: auto;
 }
 .employee-today-content,
 .employee-today-details {

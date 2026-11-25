@@ -412,6 +412,33 @@ function stageItems(items: QueueItem[], stage: Stage) {
   )
 }
 
+/** Row collapse duration; matches `duration-180` on the queue row wrapper. */
+const ROW_COLLAPSE_MS = 180
+/** Unmounts the leaving row if its `transitionend` never arrives. */
+const ROW_COLLAPSE_FALLBACK_MS = ROW_COLLAPSE_MS + 120
+const TOAST_VISIBLE_MS = 4880
+const TOAST_EXIT_MS = 120
+
+function matchesFilters(item: QueueItem, outlet: string, query: string) {
+  return (
+    (outlet === "all" || item.outlet === outlet) &&
+    `${item.employee} ${item.title} ${item.outlet}`
+      .toLocaleLowerCase("id-ID")
+      .includes(query.toLocaleLowerCase("id-ID"))
+  )
+}
+
+function matchesType(item: QueueItem, type: string) {
+  return type === "all" || item.type === type
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+}
+
 export function actionableQueue<T extends { onlyUnscheduled?: boolean }>(
   items: T[]
 ) {
@@ -442,12 +469,15 @@ function OfflinePerluDitindakPreview() {
   const [leavingId, setLeavingId] = useState("")
   const [leavingItem, setLeavingItem] = useState<QueueItem | null>(null)
   const [leavingIndex, setLeavingIndex] = useState(-1)
-  const [detailAnimationDoneId, setDetailAnimationDoneId] = useState("")
-  const previousDetailId = useRef("")
+  const [shownDetailId, setShownDetailId] = useState("")
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const toastExitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const discoveryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const decisionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingLeave = useRef<{
+    nextId: string
+    message: string
+    previous: QueueItem
+  } | null>(null)
 
   const setUrl = useCallback(
     (next: Partial<typeof urlState>, replace = false) => {
@@ -475,7 +505,6 @@ function OfflinePerluDitindakPreview() {
       if (toastTimer.current) clearTimeout(toastTimer.current)
       if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
       if (discoveryTimer.current) clearTimeout(discoveryTimer.current)
-      if (decisionTimer.current) clearTimeout(decisionTimer.current)
     },
     []
   )
@@ -494,30 +523,22 @@ function OfflinePerluDitindakPreview() {
     [actionable, urlState.stage]
   )
   const baseFiltered = useMemo(
-    () =>
-      stageRows.filter((item) => {
-        const outletMatch =
-          outletFilter === "all" || item.outlet === outletFilter
-        const queryMatch = `${item.employee} ${item.title} ${item.outlet}`
-          .toLocaleLowerCase("id-ID")
-          .includes(query.toLocaleLowerCase("id-ID"))
-        return outletMatch && queryMatch
-      }),
+    () => stageRows.filter((item) => matchesFilters(item, outletFilter, query)),
     [outletFilter, query, stageRows]
   )
   const visibleItems = useMemo(() => {
-    const visible = baseFiltered.filter(
-      (item) => urlState.type === "all" || item.type === urlState.type
-    )
+    // Same order as the grouped queue (employee requests first), so keyboard
+    // navigation and auto-advance follow what is on screen.
+    const visible = baseFiltered
+      .filter((item) => matchesType(item, urlState.type))
+      .sort((a, b) => Number(b.employeeRequest) - Number(a.employeeRequest))
+    // The decided row has already left its stage; keep it in place while it collapses.
     if (
       leavingItem &&
       urlState.stage === "decision" &&
       !visible.some((item) => item.id === leavingItem.id) &&
-      (urlState.type === "all" || leavingItem.type === urlState.type) &&
-      (outletFilter === "all" || leavingItem.outlet === outletFilter) &&
-      `${leavingItem.employee} ${leavingItem.title} ${leavingItem.outlet}`
-        .toLocaleLowerCase("id-ID")
-        .includes(query.toLocaleLowerCase("id-ID"))
+      matchesType(leavingItem, urlState.type) &&
+      matchesFilters(leavingItem, outletFilter, query)
     ) {
       const withLeaving = [...visible]
       withLeaving.splice(
@@ -542,9 +563,9 @@ function OfflinePerluDitindakPreview() {
 
   const selectedIdValue = selected?.id
   useEffect(() => {
-    if (!previousDetailId.current)
-      previousDetailId.current = selectedIdValue ?? ""
-  }, [selectedIdValue])
+    // The first case shown needs no entry fade.
+    if (!shownDetailId && selectedIdValue) setShownDetailId(selectedIdValue)
+  }, [selectedIdValue, shownDetailId])
   useEffect(() => {
     if (selected && selected.id !== selectedId) {
       setSelectedId(selected.id)
@@ -590,17 +611,26 @@ function OfflinePerluDitindakPreview() {
       toastExitTimer.current = setTimeout(() => {
         setToast("")
         setUndoItem(null)
-      }, 120)
-    }, 4880)
+      }, TOAST_EXIT_MS)
+    }, TOAST_VISIBLE_MS)
   }
 
   function decide(decision: "approved" | "rejected") {
     if (!selected?.permission || leavingId) return
-    const previous = selected
-    const next = visibleItems.find((item) => item.id !== selected.id)
+    const index = visibleItems.findIndex((item) => item.id === selected.id)
+    // Advance to the row that slides into place; fall back to the one above.
+    const next = visibleItems[index + 1] ?? visibleItems[index - 1]
+    pendingLeave.current = {
+      nextId: next?.id ?? "",
+      message:
+        decision === "approved"
+          ? "Disetujui · menunggu penetapan"
+          : "Ditolak · masuk riwayat",
+      previous: selected,
+    }
     setLeavingId(selected.id)
-    setLeavingItem(previous)
-    setLeavingIndex(visibleItems.findIndex((item) => item.id === selected.id))
+    setLeavingItem(selected)
+    setLeavingIndex(index)
     setItems((current) =>
       current.map((item) =>
         item.id === selected.id
@@ -608,22 +638,34 @@ function OfflinePerluDitindakPreview() {
           : item
       )
     )
-    decisionTimer.current = setTimeout(() => {
-      setLeavingId("")
-      setLeavingItem(null)
-      setLeavingIndex(-1)
-      setSelectedId(next?.id ?? "")
-      setUrl({ caseId: next?.id ?? "" }, true)
-      showToast(
-        decision === "approved"
-          ? "Disetujui · menunggu penetapan"
-          : "Ditolak · masuk riwayat",
-        previous
-      )
-    }, 180)
     setDecisionReason("")
     setApproveReasonOpen(false)
   }
+
+  function finishLeaving() {
+    const pending = pendingLeave.current
+    if (!pending) return
+    pendingLeave.current = null
+    setLeavingId("")
+    setLeavingItem(null)
+    setLeavingIndex(-1)
+    setSelectedId(pending.nextId)
+    setUrl({ caseId: pending.nextId }, true)
+    showToast(pending.message, pending.previous)
+  }
+  const finishLeavingRef = useRef(finishLeaving)
+  finishLeavingRef.current = finishLeaving
+
+  useEffect(() => {
+    if (!leavingId) return
+    // Started after the collapse style is committed, so it cannot cut the
+    // transition short. The row's transitionend normally finishes first.
+    const timer = setTimeout(
+      () => finishLeavingRef.current(),
+      prefersReducedMotion() ? 0 : ROW_COLLAPSE_FALLBACK_MS
+    )
+    return () => clearTimeout(timer)
+  }, [leavingId])
 
   function undoDecision() {
     if (!undoItem) return
@@ -639,7 +681,7 @@ function OfflinePerluDitindakPreview() {
     setUndoItem(null)
     if (toastTimer.current) clearTimeout(toastTimer.current)
     if (toastExitTimer.current) clearTimeout(toastExitTimer.current)
-    if (decisionTimer.current) clearTimeout(decisionTimer.current)
+    pendingLeave.current = null
     setLeavingId("")
   }
 
@@ -780,9 +822,9 @@ function OfflinePerluDitindakPreview() {
         >
           {STAGES.map(({ id, label }) => (
             <button
-              aria-label={`${id === "history" ? "Riwayat" : label} ${stageCounts[id]}`}
+              aria-controls="review-workspace"
               aria-selected={urlState.stage === id}
-              className={`rounded-[10px] border transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "border-primary" : "border-transparent"}`}
+              className={`flex min-h-[92px] flex-col justify-between rounded-[var(--radius-card)] border bg-card p-5 text-left text-card-foreground shadow-(--shadow-surface) transition-[border-color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "border-primary" : "border-border hover:border-border-hover"}`}
               id={`stage-${id}`}
               key={id}
               onClick={() => chooseStage(id)}
@@ -790,32 +832,21 @@ function OfflinePerluDitindakPreview() {
               tabIndex={urlState.stage === id ? 0 : -1}
               type="button"
             >
-              <Card className="h-full py-0 dev-review-motion-card">
-                <CardContent className="flex min-h-[92px] flex-col justify-between p-5">
-                  <span className="text-[13px] font-medium text-muted-foreground">
-                    {id === "history" ? "Selesai minggu ini" : label}
-                  </span>
-                  <span className="flex items-end justify-between gap-3">
-                    <strong className="text-[27px] leading-none font-bold tabular-nums">
-                      {id === "history" ? 14 : stageCounts[id]}
-                    </strong>
-                    <span className="text-caption text-muted-foreground">
-                      {id === "decision" ? (
-                        waitingOldest
-                      ) : id === "finalization" ? (
-                        "Catatan belum diperbarui"
-                      ) : (
-                        <span className="flex items-center gap-2">
-                          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                            <span className="block h-full w-[56%] bg-primary" />
-                          </span>
-                          14/25
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                </CardContent>
-              </Card>
+              <span className="text-[13px] font-medium text-muted-foreground">
+                {label}
+              </span>{" "}
+              <span className="flex items-end justify-between gap-3">
+                <strong className="text-[27px] leading-none font-bold tabular-nums">
+                  {stageCounts[id]}
+                </strong>{" "}
+                <span className="text-caption text-muted-foreground">
+                  {id === "decision"
+                    ? waitingOldest
+                    : id === "finalization"
+                      ? "Catatan belum diperbarui"
+                      : "Ditolak atau ditetapkan"}
+                </span>
+              </span>
             </button>
           ))}
         </div>
@@ -845,12 +876,18 @@ function OfflinePerluDitindakPreview() {
           </div>
         )}
 
-        <div className="grid min-h-0 min-w-0 flex-1 gap-5 lg:grid-cols-12">
+        <div
+          aria-labelledby={`stage-${urlState.stage}`}
+          className="grid min-h-0 min-w-0 flex-1 gap-5 lg:grid-cols-12"
+          id="review-workspace"
+          role="tabpanel"
+        >
           <QueuePanel
             activeFilters={activeFilters}
             baseCount={baseFiltered.length}
             lastSearch={lastSearch}
             leavingId={leavingId}
+            onLeaveEnd={finishLeaving}
             outletFilter={outletFilter}
             query={query}
             selectedId={selected?.id ?? ""}
@@ -902,11 +939,14 @@ function OfflinePerluDitindakPreview() {
               </Card>
             ) : selected && simulation === "berisi" ? (
               <Card
-                className={`flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 dev-review-motion-card ${previousDetailId.current && previousDetailId.current !== selected.id && detailAnimationDoneId !== selected.id ? "case-detail-enter" : ""}`}
+                className={`flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 dev-review-motion-card ${shownDetailId && shownDetailId !== selected.id ? "case-detail-enter" : ""}`}
                 key={selected.id}
-                onAnimationEnd={() => {
-                  previousDetailId.current = selected.id
-                  setDetailAnimationDoneId(selected.id)
+                onAnimationEnd={(event) => {
+                  if (
+                    event.target === event.currentTarget &&
+                    event.animationName === "case-detail-enter"
+                  )
+                    setShownDetailId(selected.id)
                 }}
               >
                 <CardHeader className="shrink-0 border-b border-border px-5 py-5">
@@ -1058,6 +1098,9 @@ function OfflinePerluDitindakPreview() {
                   )}
                   {urlState.stage === "finalization" && (
                     <div className="space-y-2">
+                      <p className="text-label">
+                        Disetujui — catatan presensi belum diperbarui
+                      </p>
                       {selected.decisionNote && (
                         <p className="text-caption text-muted-foreground">
                           Alasan keputusan: {selected.decisionNote}
@@ -1146,24 +1189,31 @@ function OfflinePerluDitindakPreview() {
           </p>
         </DialogContent>
       </Dialog>
-      {toast && (
-        <div
-          aria-live="polite"
-          className={`fixed top-20 left-1/2 z-50 flex max-w-[calc(100vw-2.5rem)] -translate-x-1/2 items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm ${toastClosing ? "review-toast-exit animate-[review-toast-exit_120ms_ease-in]" : "review-toast-enter animate-[review-toast-enter_160ms_ease-out]"}`}
-          role="status"
-        >
-          <span className="text-label">{toast}</span>
-          {undoItem && (
-            <button
-              className="min-h-8 font-semibold text-primary hover:underline"
-              onClick={undoDecision}
-              type="button"
-            >
-              Batalkan
-            </button>
-          )}
-        </div>
-      )}
+      {/* Mounted empty so screen readers register the live region before the
+          first message. bottom-44 keeps it 12px above the tallest decision footer
+          (stage 2, 164px including the page padding). */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-44 left-1/2 z-50 flex max-w-[calc(100vw-2.5rem)] -translate-x-1/2 justify-center"
+        role="status"
+      >
+        {toast && (
+          <div
+            className={`pointer-events-auto flex items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm ${toastClosing ? "review-toast-exit" : "review-toast-enter"}`}
+          >
+            <span className="text-label">{toast}</span>
+            {undoItem && (
+              <button
+                className="min-h-8 font-semibold text-primary hover:underline"
+                onClick={undoDecision}
+                type="button"
+              >
+                Batalkan
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </BackofficePreviewShell>
   )
 }

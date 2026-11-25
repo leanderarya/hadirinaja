@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs"
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -210,7 +211,7 @@ describe("development Perlu ditindak workspace", () => {
     render(<Page />)
     expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
-    expect(screen.getByRole("status").textContent).toContain("Sedang mencari")
+    expect(screen.getByText("Sedang mencari tinjauan baru…")).toBeTruthy()
     expect(await screen.findByText("2 kasus baru ditemukan")).toBeTruthy()
     expect(screen.getByRole("tab", { name: /Perlu keputusan 11/ })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
@@ -266,7 +267,7 @@ describe("development Perlu ditindak workspace", () => {
     expect(screen.getByText("Keperluan keluarga.")).toBeTruthy()
     expect(screen.getByText("Presensi pada tanggal itu")).toBeTruthy()
     expect(screen.getByText("Tidak ada presensi")).toBeTruthy()
-    expect(screen.queryByRole("img", { name: "Timeline presensi" })).toBeNull()
+    expect(screen.queryByRole("img", { name: /^Timeline presensi/ })).toBeNull()
     expect(screen.queryByText("Bandingkan")).toBeNull()
     expect(screen.getByText("Tidak ada bukti")).toBeTruthy()
   })
@@ -284,7 +285,14 @@ describe("development Perlu ditindak workspace", () => {
       comparison.compareDocumentPosition(form) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(screen.getByRole("img", { name: "Timeline presensi" })).toBeTruthy()
+    expect(
+      screen.getByRole("img", {
+        name: "Timeline presensi. Tercatat 08.20–12.00; usulan 08.20–17.00.",
+      })
+    ).toBeTruthy()
+    expect(
+      screen.getByText("Disetujui — catatan presensi belum diperbarui")
+    ).toBeTruthy()
     expect(screen.getByRole("button", { name: "Tetapkan hasil" })).toBeTruthy()
     expect(screen.getAllByText("+5j 00m")).toHaveLength(2)
   })
@@ -297,34 +305,110 @@ describe("development Perlu ditindak workspace", () => {
     )
     render(<Page />)
     expect(screen.getByText(/Izin keluarga · 22 Nov/)).toBeTruthy()
-    expect(screen.getByRole("img", { name: "Timeline presensi" })).toBeTruthy()
+    expect(screen.getByRole("img", { name: /^Timeline presensi/ })).toBeTruthy()
     expect(screen.getByText("16.58")).toBeTruthy()
   })
 
-  it("uses opacity-only detail entry and disables it for reduced motion", async () => {
+  it("labels stage tabs by their visible text and wires them to the workspace panel", () => {
     render(<Page />)
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Karyawan Contoh 01, Permintaan izin keluarga/,
+    const history = screen.getByRole("tab", { name: /^Riwayat 3/ })
+    const panel = screen.getByRole("tabpanel", { name: /^Perlu keputusan 9/ })
+    expect(history.getAttribute("aria-controls")).toBe(panel.id)
+    fireEvent.click(history)
+    expect(screen.getByRole("tabpanel", { name: /^Riwayat 3/ })).toBeTruthy()
+    const queue = screen.getByRole("region", { name: "Antrean Perlu ditindak" })
+    expect(
+      within(queue).getAllByRole("button", { name: /^Karyawan Contoh/ })
+    ).toHaveLength(3)
+  })
+
+  it("collapses the decided row first, then advances to the following row and announces", () => {
+    vi.useFakeTimers()
+    render(<Page />)
+    const liveRegion = screen
+      .getAllByRole("status")
+      .find((node) => node.getAttribute("aria-live") === "polite")
+    expect(liveRegion?.textContent).toBe("")
+    const row = () =>
+      screen.queryByRole("button", {
+        name: /Karyawan Contoh 04, Koreksi presensi keluar/,
       })
+    const wrapper = row()?.parentElement as HTMLElement
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
+
+    // Counts move at once; the row stays until its collapse ends.
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 8/ })).toBeTruthy()
+    expect(row()).toBeTruthy()
+    expect(wrapper.style.height).toBe("0px")
+    expect(liveRegion?.textContent).toBe("")
+
+    const transitionEnd = (propertyName: string) => {
+      const event = createEvent.transitionEnd(wrapper)
+      Object.defineProperty(event, "propertyName", { value: propertyName })
+      fireEvent(wrapper, event)
+    }
+    transitionEnd("opacity")
+    expect(row()).toBeTruthy()
+    transitionEnd("height")
+
+    expect(row()).toBeNull()
+    expect(
+      screen
+        .getByRole("button", {
+          name: /Karyawan Contoh 01, Permintaan izin keluarga/,
+        })
+        .getAttribute("aria-current")
+    ).toBe("true")
+    expect(liveRegion?.textContent).toContain("Disetujui · menunggu penetapan")
+  })
+
+  it("falls back to a timer started after the collapse begins when transitionend is missing", () => {
+    vi.useFakeTimers()
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
+    act(() => vi.advanceTimersByTime(299))
+    expect(
+      screen.queryByRole("button", { name: /Karyawan Contoh 04, Koreksi/ })
+    ).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1))
+    expect(
+      screen.queryByRole("button", { name: /Karyawan Contoh 04, Koreksi/ })
+    ).toBeNull()
+  })
+
+  it("advances to the previous row when the last row is decided", () => {
+    vi.useFakeTimers()
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?case=rev-305"
     )
-    await waitFor(() => {
-      const card = screen.getByRole("region", {
-        name: "Rincian kasus",
-      }).firstElementChild
-      expect(card?.className).toContain("dev-review-motion-card")
-      expect(card?.className).not.toMatch(/translate|transform/)
-    })
-    const queueRow = screen.getByRole("button", {
-      name: /Karyawan Contoh 04, Koreksi presensi keluar/,
-    })
-    expect(queueRow.className).toContain("motion-reduce:transition-none")
-    const stylesheet = readFileSync("src/styles.css", "utf8")
-    expect(stylesheet).toMatch(
-      /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.case-detail-enter\s*\{\s*animation: case-detail-enter 120ms ease-out/s
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Tolak" }))
+    act(() => vi.advanceTimersByTime(300))
+    expect(window.location.search).toContain("case=rev-304")
+    expect(
+      screen.getByRole("button", { current: true }).getAttribute("aria-label")
+    ).toMatch(/^Karyawan Contoh 02, /)
+  })
+
+  it("skips the collapse wait when reduced motion is requested", () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
     )
-    expect(stylesheet).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.dev-review-motion-card,\s*\.review-row-collapse\s*\{\s*transition: none/s
-    )
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
+    act(() => vi.advanceTimersByTime(0))
+    expect(
+      screen.queryByRole("button", { name: /Karyawan Contoh 04, Koreksi/ })
+    ).toBeNull()
+    expect(screen.getByText("Disetujui · menunggu penetapan")).toBeTruthy()
   })
 })

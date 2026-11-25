@@ -1,17 +1,29 @@
 import type { QueueItem } from "../-types"
 import { timePosition } from "./-time"
 
+/** Where an open (not yet clocked-out) proposed segment is drawn to end. */
+const OPEN_SESSION_DISPLAY_END = "17.00"
+
+function rangeLabel(start: string, end: string) {
+  if (start === "—" && end === "—") return "tidak ada"
+  return `${start === "—" ? "tidak ada" : start}–${end === "—" ? "belum keluar" : end}`
+}
+
 export function AttendanceTimeline({ item }: { item: QueueItem }) {
   const recordedStart = timePosition(item.recordedIn)
   const recordedEnd = timePosition(item.recordedOut)
   const proposedStart = timePosition(item.proposedIn)
   const proposedEnd = timePosition(item.proposedOut)
   const openEnd = timePosition(
-    item.proposedOut === "—" ? "17.00" : item.proposedOut
+    item.proposedOut === "—" ? OPEN_SESSION_DISPLAY_END : item.proposedOut
   )
 
   return (
-    <section aria-label="Timeline presensi" className="shrink-0" role="img">
+    <section
+      aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut)}.`}
+      className="shrink-0"
+      role="img"
+    >
       <h3 className="mb-2 text-label uppercase">Timeline</h3>
       <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
         <span className="text-caption leading-none text-muted-foreground">

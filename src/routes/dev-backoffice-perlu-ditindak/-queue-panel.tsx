@@ -11,6 +11,8 @@ const TYPE_LABELS: Record<CaseType, string> = {
   conflict: "Konflik",
 }
 const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
+/** Queue row height; the leaving row's wrapper collapses from this to 0. */
+const ROW_HEIGHT = 48
 
 type Simulation = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
 
@@ -19,6 +21,8 @@ type QueuePanelProps = {
   baseCount: number
   lastSearch: string
   leavingId: string
+  /** Called once the leaving row has finished collapsing. */
+  onLeaveEnd: () => void
   outletFilter: string
   query: string
   selectedId: string
@@ -44,6 +48,7 @@ export function QueuePanel({
   baseCount,
   lastSearch,
   leavingId,
+  onLeaveEnd,
   outletFilter,
   query,
   selectedId,
@@ -68,7 +73,7 @@ export function QueuePanel({
       aria-label="Antrean Perlu ditindak"
       className="min-h-0 min-w-0 lg:col-span-5"
     >
-      <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0">
+      <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 dev-review-motion-card">
         <CardHeader className="shrink-0 gap-2 border-b border-border px-5 py-5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -249,8 +254,16 @@ export function QueuePanel({
                     <div
                       className="review-row-collapse overflow-hidden transition-[height,opacity] duration-180 ease-in motion-reduce:transition-none"
                       key={item.id}
+                      onTransitionEnd={(event) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          event.propertyName === "height" &&
+                          leavingId === item.id
+                        )
+                          onLeaveEnd()
+                      }}
                       style={{
-                        height: leavingId === item.id ? 0 : 48,
+                        height: leavingId === item.id ? 0 : ROW_HEIGHT,
                         opacity: leavingId === item.id ? 0 : 1,
                       }}
                     >
