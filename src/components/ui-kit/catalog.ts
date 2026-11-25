@@ -18,6 +18,11 @@ export const catalogCategories: CatalogCategory[] = [
     label: "Backoffice · Nexus",
     items: [
       {
+        id: "backoffice-preview-shell",
+        label: "DEV preview shell",
+        importPath: "@/components/backoffice/backoffice-preview-shell",
+      },
+      {
         id: "backoffice-page-header",
         label: "Page header",
         importPath: "@/components/backoffice/page-header",

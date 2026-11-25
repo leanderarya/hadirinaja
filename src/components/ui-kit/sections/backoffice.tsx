@@ -2,6 +2,7 @@
 
 import { CircleAlert, Download, Inbox, Plus, SearchX } from "lucide-react"
 import { useMemo, useState } from "react"
+import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
   DataTable,
   type DataTableColumn,
@@ -94,6 +95,19 @@ export function BackofficeSection() {
 
   return (
     <div className="flex flex-col gap-6">
+      <UiKitSection
+        description="Shared navigation and DEV-state popover used by Backoffice previews."
+        id="backoffice-preview-shell"
+        importPath="@/components/backoffice/backoffice-preview-shell"
+        title="DEV preview shell"
+      >
+        <BackofficePreviewShell
+          activeRoute="hari-ini"
+          popover={<span className="text-[12px]">Keadaan pratinjau</span>}
+        >
+          <div className="p-6 text-[13px]">Area konten pratinjau</div>
+        </BackofficePreviewShell>
+      </UiKitSection>
       <UiKitSection
         description="Title, count chip, description and the page toolbar. Sample data."
         id="backoffice-page-header"
