@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,10 +8,14 @@ import {
   within,
 } from "@testing-library/react"
 import type { ComponentType } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Route } from "./dev-backoffice-perlu-ditindak"
 
 const Page = Route.options.component as ComponentType
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/dev-backoffice-perlu-ditindak")
+})
 
 afterEach(() => {
   cleanup()
@@ -18,173 +23,213 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("development Perlu ditindak preview", () => {
-  it("omits only unscheduled_work alone and preserves it when mixed", () => {
+describe("development Perlu ditindak workspace", () => {
+  it("shows the three stages, counts by visible type, and excludes unscheduled-only cases", () => {
     render(<Page />)
-    expect(screen.getByText("6 item")).toBeTruthy()
-    expect(screen.queryByText("Kerja di luar jadwal")).toBeNull()
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Presensi keluar dan kerja tanpa jadwal/,
-      })
-    )
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
     expect(
-      screen.getAllByText("Presensi keluar belum tercatat", {
-        selector: "span",
-      }).length
-    ).toBeGreaterThan(0)
-    expect(screen.getAllByText("Kerja di luar jadwal").length).toBeGreaterThan(
-      0
-    )
-
-    const groups = screen
-      .getAllByRole("region")
-      .filter((region) =>
-        [
-          "Permintaan karyawan",
-          "Presensi keluar dan konflik izin",
-          "Indikator lain",
-        ].includes(region.getAttribute("aria-label") ?? "")
-      )
-    expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
-      "Permintaan karyawan",
-      "Presensi keluar dan konflik izin",
-      "Indikator lain",
-    ])
-  })
-
-  it("keeps refresh read-only, adds discoveries only on explicit action, and deduplicates", () => {
-    render(<Page />)
-    fireEvent.click(screen.getByRole("button", { name: "Perbarui daftar" }))
-    expect(screen.getByText("6 item")).toBeTruthy()
-    expect(screen.getByText(/Tidak ada tinjauan baru yang dicari/)).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
-    expect(screen.getByText("7 item")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
-    expect(screen.getByText("7 item")).toBeTruthy()
-    expect(
-      screen.getByText("Tidak ada tinjauan baru pada simulasi ini.")
+      screen.getByRole("tab", { name: /Menunggu penetapan 2/ })
     ).toBeTruthy()
+    expect(screen.getByText(/4 sesi hanya “tanpa jadwal”/)).toBeTruthy()
+    expect(screen.queryByText("Karyawan Contoh 18")).toBeNull()
+    expect(screen.getByText("Lupa keluar + tanpa jadwal")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Koreksi 3/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Izin 2/ })).toBeTruthy()
   })
 
-  it("counts only items remaining in the active search and status filter", () => {
+  it("filters type counts by outlet and search, with removable filters and reset", () => {
     render(<Page />)
-    fireEvent.change(screen.getByLabelText("Cari karyawan atau kasus"), {
-      target: { value: "Karyawan Contoh 03" },
+    fireEvent.change(screen.getByLabelText("Outlet"), {
+      target: { value: "Outlet Utara" },
     })
-    expect(screen.getByText("1 item")).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Status antrean"), {
-      target: { value: "approved" },
+    fireEvent.change(screen.getByLabelText("Cari tinjauan"), {
+      target: { value: "Karyawan Contoh 04" },
     })
-    expect(screen.getByText("0 item")).toBeTruthy()
-    expect(screen.getByText("Tidak ada item pada filter ini.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Koreksi 1/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Izin 0/ })).toBeTruthy()
+    expect(window.location.search).toContain("outlet=Outlet+Utara")
+    expect(window.location.search).toContain("q=Karyawan")
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }))
+    expect(screen.getByLabelText("Cari tinjauan")).toHaveProperty("value", "")
+    expect(screen.getByLabelText("Outlet")).toHaveProperty("value", "all")
   })
 
-  it("preserves the queue on refresh and discovery failure", () => {
-    render(<Page />)
-    fireEvent.click(screen.getByLabelText("Simulasikan refresh gagal"))
-    fireEvent.click(screen.getByRole("button", { name: "Perbarui daftar" }))
-    expect(screen.getByText("6 item")).toBeTruthy()
-    expect(
-      screen.getByText(/Antrean yang sudah tampil tetap dipertahankan/)
-    ).toBeTruthy()
-
-    fireEvent.click(screen.getByLabelText("Simulasikan pencarian gagal"))
-    fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
-    expect(screen.getByText("6 item")).toBeTruthy()
-    expect(
-      screen.getByText(/Antrean yang sudah ada tetap tersedia/)
-    ).toBeTruthy()
-  })
-
-  it("filters Koreksi and renders recorded and proposed times side by side", () => {
-    render(<Page />)
-    fireEvent.change(screen.getByLabelText("Jenis antrean"), {
-      target: { value: "correction" },
-    })
-    expect(screen.getByText("1 item")).toBeTruthy()
-    fireEvent.click(
-      screen.getByRole("button", { name: /Koreksi presensi keluar/ })
+  it("restores stage, filter, outlet, query, and case from URL state", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?stage=finalization&type=correction&outlet=Outlet+Utara&case=req-209"
     )
-    const detail = screen.getByRole("region", { name: "Rincian kasus" })
-    expect(within(detail).getByText("Tercatat")).toBeTruthy()
-    expect(within(detail).getByText("Usulan")).toBeTruthy()
-    expect(
-      within(detail).getByText("Masuk 08.12 · Keluar belum tercatat")
-    ).toBeTruthy()
-    expect(within(detail).getByText("Masuk 08.12 · Keluar 17.06")).toBeTruthy()
-    expect(
-      within(detail).queryByRole("region", { name: "Bukti kasus" })
-    ).toBeNull()
-    fireEvent.click(within(detail).getByRole("button", { name: "Buka bukti" }))
-    expect(
-      within(detail).getByRole("region", { name: "Bukti kasus" })
-    ).toBeTruthy()
-  })
-
-  it("returns from mobile detail with the selected filter and queue scroll position", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({
-        matches: true,
-        media: "(max-width: 1023px)",
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })
-    )
-    const scrollTo = vi.fn()
-    vi.stubGlobal("scrollTo", scrollTo)
-    Object.defineProperty(window, "scrollY", { configurable: true, value: 184 })
     render(<Page />)
-    fireEvent.change(screen.getByLabelText("Jenis antrean"), {
-      target: { value: "correction" },
-    })
-    fireEvent.click(
-      screen.getByRole("button", { name: /Koreksi presensi keluar/ })
-    )
     expect(
-      screen.getByRole("button", { name: "Kembali ke antrean" })
-    ).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Kembali ke antrean" }))
-    expect(screen.getByLabelText("Jenis antrean")).toHaveProperty(
+      screen
+        .getByRole("tab", { name: /Menunggu penetapan/ })
+        .getAttribute("aria-selected")
+    ).toBe("true")
+    expect(screen.getByLabelText("Outlet")).toHaveProperty(
       "value",
-      "correction"
+      "Outlet Utara"
     )
-    expect(screen.getByText("1 item")).toBeTruthy()
-    expect(scrollTo).toHaveBeenLastCalledWith({ top: 184 })
-    vi.restoreAllMocks()
+    expect(
+      screen.getByText("Karyawan Contoh 05 · Koreksi presensi masuk")
+    ).toBeTruthy()
+    expect(window.location.search).toContain("case=req-209")
   })
 
-  it("keeps decision status separate from finalization and enforces per-case permission", () => {
+  it("restores the previous queue state after a browser back navigation", () => {
     render(<Page />)
-    fireEvent.change(screen.getByLabelText("Alasan keputusan"), {
-      target: { value: "Waktu sesuai keterangan karyawan." },
+    fireEvent.click(screen.getByRole("button", { name: /Koreksi 3/ }))
+    const previousSearch = window.location.search
+    fireEvent.click(screen.getByRole("tab", { name: /Menunggu penetapan/ }))
+    expect(window.location.search).toContain("stage=finalization")
+    act(() => {
+      window.history.replaceState(
+        {},
+        "",
+        `/dev-backoffice-perlu-ditindak${previousSearch}`
+      )
+      window.dispatchEvent(new PopStateEvent("popstate"))
     })
-    fireEvent.click(screen.getByRole("button", { name: "Setujui permintaan" }))
-    expect(screen.getByText(/Keputusan disetujui tersimpan/)).toBeTruthy()
     expect(
-      screen.getByText("Keputusan tersimpan, hasil masih menunggu penetapan.")
-    ).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Tetapkan hasil" }))
-    expect(screen.getByText("Hasil ditetapkan dalam simulasi.")).toBeTruthy()
-    expect(screen.getByText("Hasil ditetapkan dalam simulasi.")).toBeTruthy()
+      screen
+        .getByRole("tab", { name: /Perlu keputusan/ })
+        .getAttribute("aria-selected")
+    ).toBe("true")
+    expect(
+      screen
+        .getByRole("button", { name: /Koreksi 3/ })
+        .getAttribute("aria-pressed")
+    ).toBe("true")
+  })
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /Izin berbenturan dengan presensi/,
-      })
-    )
-    expect(screen.getByText("Perlu pengelola lain")).toBeTruthy()
+  it("approves with optional reason, auto-advances, updates stages, and supports undo", async () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Tambah alasan" }))
+    fireEvent.change(screen.getByLabelText("Alasan persetujuan"), {
+      target: { value: "Bukti mendukung koreksi." },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
     expect(
-      within(screen.getByRole("region", { name: "Rincian kasus" }))
-        .getByRole("button", { name: "Terima tinjauan" })
-        .hasAttribute("disabled")
-    ).toBe(true)
+      await screen.findByRole("tab", { name: /Perlu keputusan 8/ })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("tab", { name: /Menunggu penetapan 3/ })
+    ).toBeTruthy()
+    expect(
+      screen.getByText("Karyawan Contoh 01 · Permintaan izin keluarga")
+    ).toBeTruthy()
+    expect(screen.getByRole("status").textContent).toContain(
+      "Disetujui · menunggu penetapan"
+    )
+    fireEvent.click(screen.getByRole("tab", { name: /Menunggu penetapan/ }))
+    expect(
+      screen.getByText("Alasan keputusan: Bukti mendukung koreksi.")
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }))
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
+    expect(
+      screen.getByRole("tab", { name: /Menunggu penetapan 2/ })
+    ).toBeTruthy()
+    expect(
+      screen.getByText("Karyawan Contoh 04 · Koreksi presensi keluar")
+    ).toBeTruthy()
+  })
+
+  it("requires a finalization reason and moves finalized decisions to read-only history", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?stage=finalization&case=req-208"
+    )
+    render(<Page />)
+    const finalize = screen.getByRole("button", { name: "Tetapkan hasil" })
+    expect(finalize).toHaveProperty("disabled", true)
+    fireEvent.change(screen.getByLabelText("Alasan penetapan"), {
+      target: { value: "Catatan sesuai bukti yang ditinjau." },
+    })
+    fireEvent.click(finalize)
+    expect(
+      screen.getByRole("tab", { name: /Menunggu penetapan 1/ })
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: /Riwayat/ }))
+    expect(
+      screen.getAllByText("Catatan presensi sudah diperbarui").length
+    ).toBeGreaterThan(0)
+    expect(
+      screen.getByText("Alasan penetapan: Catatan sesuai bukti yang ditinjau.")
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Tetapkan hasil" })).toBeNull()
+  })
+
+  it("rejects to read-only history", async () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: "Tolak" }))
+    expect(
+      await screen.findByRole("tab", { name: /Perlu keputusan 8/ })
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: /Riwayat/ }))
+    expect(screen.getAllByText("Ditolak").length).toBeGreaterThan(0)
+  })
+
+  it("opens evidence progressively and launches a titled dialog", () => {
+    render(<Page />)
+    const detail = screen.getByRole("region", { name: "Rincian kasus" })
+    expect(within(detail).queryByText("Foto presensi · 17.06")).toBeNull()
+    fireEvent.click(within(detail).getByRole("button", { name: "Bukti (2)" }))
+    fireEvent.click(
+      within(detail).getByRole("button", { name: /Foto presensi/ })
+    )
+    expect(screen.getByRole("dialog")).toBeTruthy()
+    expect(
+      screen.getByRole("heading", { name: "Foto presensi · 17.06" })
+    ).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("keeps discovery explicit and idempotent", async () => {
+    render(<Page />)
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
+    expect(screen.getByRole("status").textContent).toContain("Sedang mencari")
+    expect(await screen.findByText("2 kasus baru ditemukan")).toBeTruthy()
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 11/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Cari tinjauan baru" }))
+    expect(await screen.findByText("Tidak ada kasus baru")).toBeTruthy()
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 11/ })).toBeTruthy()
+  })
+
+  it("supports keyboard queue navigation", () => {
+    render(<Page />)
+    fireEvent.keyDown(window, { key: "j" })
+    expect(
+      screen
+        .getByRole("button", {
+          name: /Karyawan Contoh 01, Permintaan izin keluarga/,
+        })
+        .getAttribute("aria-current")
+    ).toBe("true")
+    fireEvent.keyDown(window, { key: "ArrowUp" })
+    expect(
+      screen
+        .getByRole("button", {
+          name: /Karyawan Contoh 04, Koreksi presensi keluar/,
+        })
+        .getAttribute("aria-current")
+    ).toBe("true")
+  })
+
+  it("renders all offline simulation states and retry", () => {
+    render(<Page />)
+    const state = screen.getByLabelText("Keadaan antrean")
+    fireEvent.change(state, { target: { value: "memuat" } })
+    expect(screen.getByLabelText("Antrean sedang dimuat")).toBeTruthy()
+    fireEvent.change(state, { target: { value: "kosong" } })
+    expect(screen.getByText("Semua beres")).toBeTruthy()
+    fireEvent.change(state, { target: { value: "gagal" } })
+    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
+    expect(screen.getByRole("button", { name: "Setujui" })).toBeTruthy()
+    fireEvent.change(state, { target: { value: "tidak-berwenang" } })
+    expect(screen.getByText("Tidak berwenang melihat antrean ini")).toBeTruthy()
   })
 })
