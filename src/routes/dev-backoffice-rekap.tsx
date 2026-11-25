@@ -1,748 +1,494 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { Download, Search, Undo2 } from "lucide-react"
+import { Lock, RefreshCw } from "lucide-react"
 import { useMemo, useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { AttendanceTimeline } from "./dev-backoffice-perlu-ditindak/detail/-timeline"
+import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Skeleton } from "@/components/ui/skeleton"
+import type {
+  CorrectionInput,
+  CorrectionKind,
+} from "./dev-backoffice-rekap/-correction-form"
 import {
+  correctionPayload,
+  dayStatus,
+  daysBetween,
   type Employee,
   employeeTotals,
+  formatRange,
   INITIAL_EMPLOYEES,
+  type Period,
+  PRESET_PERIODS,
+  reconstructionPayload,
+  rekapCsv,
   type Session,
-  sessionMinutes,
+  teamTotals,
 } from "./dev-backoffice-rekap/-data"
+import { type Editing, RekapDetail } from "./dev-backoffice-rekap/-detail"
+import { RekapKpis } from "./dev-backoffice-rekap/-kpi"
+import {
+  nextSort,
+  RekapTable,
+  type SortState,
+  StripLegend,
+  sortEmployees,
+} from "./dev-backoffice-rekap/-table"
+import { Toast, useToast } from "./dev-backoffice-rekap/-toast"
+import { RekapFilters, RekapHeader } from "./dev-backoffice-rekap/-toolbar"
 
-type Period = "week" | "month" | "last-month" | "custom"
-type PreviewState = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
-const PERIODS: Record<
-  Exclude<Period, "custom">,
-  { label: string; from: string; to: string }
-> = {
-  week: { label: "Minggu ini", from: "2026-11-23", to: "2026-11-29" },
-  month: { label: "Bulan ini", from: "2026-11-01", to: "2026-11-30" },
-  "last-month": { label: "Bulan lalu", from: "2026-10-01", to: "2026-10-31" },
+export type Simulation =
+  | "berisi"
+  | "memuat"
+  | "kosong"
+  | "gagal"
+  | "tidak-berwenang"
+
+const SIMULATIONS: { id: Simulation; label: string }[] = [
+  { id: "berisi", label: "Berisi" },
+  { id: "memuat", label: "Memuat" },
+  { id: "kosong", label: "Kosong" },
+  { id: "gagal", label: "Gagal" },
+  { id: "tidak-berwenang", label: "Tidak berwenang (Supervisor)" },
+]
+
+export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
+
+/**
+ * Route-local reduced-motion guard (runtime): every animated element in this
+ * preview carries `data-rekap-motion`, including tooltip-free containers.
+ */
+const REDUCED_MOTION_CSS =
+  "@media (prefers-reduced-motion: reduce){[data-rekap-motion]{animation:none!important;transition:none!important}}"
+
+function readSimulation(): Simulation {
+  if (typeof window === "undefined") return "berisi"
+  const value = new URLSearchParams(window.location.search).get("state")
+  return SIMULATIONS.some(({ id }) => id === value)
+    ? (value as Simulation)
+    : "berisi"
 }
-const fmtHours = (minutes: number) =>
-  `${Math.floor(minutes / 60)}j ${String(minutes % 60).padStart(2, "0")}m`
-const fmtDate = (value: string) =>
-  new Intl.DateTimeFormat("id-ID", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  }).format(new Date(`${value}T12:00:00`))
+
+function applyCorrection(
+  employees: Employee[],
+  employeeId: string,
+  date: string,
+  kind: CorrectionKind,
+  input: CorrectionInput
+) {
+  return employees.map((employee) => {
+    if (employee.id !== employeeId) return employee
+    const existing = employee.sessions.find((item) => item.date === date)
+    const ownerCorrection = { kind, reason: input.reason }
+    const updated: Session =
+      kind === "close" && existing
+        ? { ...existing, checkOut: input.checkOut, ownerCorrection }
+        : {
+            id: `${employee.id}-${date}`,
+            date,
+            checkIn: input.checkIn,
+            checkOut: input.checkOut,
+            ownerCorrection,
+          }
+    return {
+      ...employee,
+      sessions: [
+        ...employee.sessions.filter((item) => item.date !== date),
+        updated,
+      ].sort((a, b) => a.date.localeCompare(b.date)),
+    }
+  })
+}
 
 function RekapPreview() {
+  const [simulation, setSimulationState] = useState<Simulation>(readSimulation)
+  const [supervisorCanView, setSupervisorCanView] = useState(true)
   const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
   const [period, setPeriod] = useState<Period>("month")
-  const [customFrom, setCustomFrom] = useState("2026-11-01")
-  const [customTo, setCustomTo] = useState("2026-11-30")
+  const [customRange, setCustomRange] = useState({
+    from: "2026-11-01",
+    to: "2026-11-25",
+  })
   const [outlet, setOutlet] = useState("all")
   const [query, setQuery] = useState("")
   const [issuesOnly, setIssuesOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState("vita")
-  const [sort, setSort] = useState<"name" | "days" | "minutes">("name")
-  const [preview, setPreview] = useState<PreviewState>("berisi")
-  const [role, setRole] = useState<"owner" | "supervisor">("owner")
-  const [editing, setEditing] = useState<{
-    employeeId: string
-    sessionId: string
-    kind: "close" | "record"
-  } | null>(null)
-  const [timeIn, setTimeIn] = useState("08:00")
-  const [timeOut, setTimeOut] = useState("17:00")
-  const [reason, setReason] = useState("")
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [undo, setUndo] = useState<{
-    employeeId: string
-    before: Session[]
-  } | null>(null)
-  const currentPeriod =
-    period === "custom" ? { from: customFrom, to: customTo } : PERIODS[period]
-  const days = useMemo(() => {
-    const start = new Date(`${currentPeriod.from}T12:00:00`)
-    const end = new Date(`${currentPeriod.to}T12:00:00`)
-    const result: string[] = []
-    for (
-      const date = new Date(start);
-      date <= end;
-      date.setDate(date.getDate() + 1)
-    )
-      result.push(date.toISOString().slice(0, 10))
-    return result
-  }, [currentPeriod.from, currentPeriod.to])
-  const filtered = useMemo(
-    () =>
-      employees
-        .filter((employee) => outlet === "all" || employee.outlet === outlet)
-        .filter((employee) =>
-          employee.name.toLowerCase().includes(query.toLowerCase())
-        )
-        .filter(
-          (employee) =>
-            !issuesOnly ||
-            employeeTotals(employee, currentPeriod.from, currentPeriod.to)
-              .issues > 0
-        )
-        .sort((a, b) =>
-          sort === "name"
-            ? a.name.localeCompare(b.name)
-            : sort === "days"
-              ? employeeTotals(b, currentPeriod.from, currentPeriod.to).days -
-                employeeTotals(a, currentPeriod.from, currentPeriod.to).days
-              : employeeTotals(b, currentPeriod.from, currentPeriod.to)
-                  .minutes -
-                employeeTotals(a, currentPeriod.from, currentPeriod.to).minutes
-        ),
-    [employees, outlet, query, issuesOnly, sort, currentPeriod]
-  )
-  const selected = filtered.find(({ id }) => id === selectedId) ?? filtered[0]
-  const totals = employees.reduce(
-    (acc, employee) => {
-      const value = employeeTotals(
-        employee,
-        currentPeriod.from,
-        currentPeriod.to
-      )
-      return {
-        days: acc.days + value.days,
-        minutes: acc.minutes + value.minutes,
-        issues: acc.issues + value.issues,
-      }
-    },
-    { days: 0, minutes: 0, issues: 0 }
-  )
-  const selectedTotals = selected
-    ? employeeTotals(selected, currentPeriod.from, currentPeriod.to)
-    : { days: 0, minutes: 0, issues: 0 }
+  const [sort, setSort] = useState<SortState>({
+    key: "name",
+    direction: "ascending",
+  })
+  const [selectedId, setSelectedId] = useState("")
+  const [editing, setEditing] = useState<Editing>(null)
+  const [scrollToDate, setScrollToDate] = useState("")
+  const [lastPayload, setLastPayload] = useState("")
+  const { toast, show, dismiss } = useToast()
 
-  function openEditor(employee: Employee, day: string, session?: Session) {
-    const kind = session ? "close" : "record"
-    setEditing({
-      employeeId: employee.id,
-      sessionId: session?.id ?? `${employee.id}-${day}`,
-      kind,
-    })
-    setTimeIn(session?.checkIn ?? "08:00")
-    setTimeOut(session?.checkOut || "17:00")
-    setReason("")
-    setError("")
+  function setSimulation(next: Simulation) {
+    setSimulationState(next)
+    setEditing(null)
+    const url = new URL(window.location.href)
+    if (next === "berisi") url.searchParams.delete("state")
+    else url.searchParams.set("state", next)
+    window.history.replaceState({}, "", url)
   }
-  function saveCorrection(session: Session) {
-    if (!reason.trim()) {
-      setError("Alasan wajib diisi.")
-      return
-    }
-    if (timeOut <= timeIn) {
-      setError("Waktu keluar harus setelah waktu masuk.")
-      return
-    }
-    const owner = employees.find(({ id }) => id === editing?.employeeId)
-    if (!owner || !editing) return
-    setUndo({ employeeId: owner.id, before: owner.sessions })
-    const updated: Session = {
-      ...session,
-      checkIn: timeIn,
-      checkOut: timeOut,
-      reason: reason.trim(),
-    }
-    setEmployees((current) =>
-      current.map((employee) =>
-        employee.id !== owner.id
-          ? employee
-          : {
-              ...employee,
-              sessions: [
-                ...employee.sessions.filter(({ id }) => id !== session.id),
-                updated,
-              ].sort((a, b) => a.date.localeCompare(b.date)),
-            }
+
+  const range =
+    period === "custom"
+      ? customRange
+      : { from: PRESET_PERIODS[period].from, to: PRESET_PERIODS[period].to }
+  const days = useMemo(
+    () => daysBetween(range.from, range.to),
+    [range.from, range.to]
+  )
+
+  const readOnly = simulation === "tidak-berwenang"
+  const blocked = simulation === "gagal" || (readOnly && !supervisorCanView)
+  const loading = simulation === "memuat"
+  const ready = !loading && !blocked
+
+  // Outlet scope drives the KPIs; search and the issue filter only narrow the table.
+  const scoped = useMemo(() => {
+    const source =
+      simulation === "kosong"
+        ? employees.map((employee) => ({ ...employee, sessions: [] }))
+        : employees
+    return source.filter(
+      (employee) => outlet === "all" || employee.outletId === outlet
+    )
+  }, [employees, outlet, simulation])
+
+  const totals = useMemo(
+    () => teamTotals(scoped, range.from, range.to),
+    [scoped, range.from, range.to]
+  )
+
+  const rows = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase("id-ID")
+    const filtered = scoped.filter((employee) => {
+      if (needle && !employee.name.toLocaleLowerCase("id-ID").includes(needle))
+        return false
+      if (!issuesOnly) return true
+      // Keep the employee being corrected visible after the issue is resolved.
+      return (
+        employee.id === selectedId ||
+        employeeTotals(employee, range.from, range.to).issues > 0
       )
+    })
+    return sortEmployees(filtered, sort, range.from, range.to)
+  }, [scoped, query, issuesOnly, selectedId, sort, range.from, range.to])
+
+  const hasAttendance = totals.days > 0
+  const selected = ready
+    ? rows.find((employee) => employee.id === selectedId)
+    : undefined
+
+  function select(id: string) {
+    setSelectedId(id)
+    setEditing(null)
+    setScrollToDate("")
+  }
+
+  function changePeriod(
+    next: Period,
+    nextRange?: { from: string; to: string }
+  ) {
+    setPeriod(next)
+    if (nextRange) setCustomRange(nextRange)
+    setIssuesOnly(false)
+    setEditing(null)
+    setScrollToDate("")
+  }
+
+  function toggleIssues() {
+    if (issuesOnly) {
+      setIssuesOnly(false)
+      return
+    }
+    setIssuesOnly(true)
+    setEditing(null)
+    const withIssues = sortEmployees(
+      scoped.filter(
+        (employee) => employeeTotals(employee, range.from, range.to).issues > 0
+      ),
+      sort,
+      range.from,
+      range.to
+    )
+    const first = withIssues[0]
+    if (!first) return
+    setSelectedId(first.id)
+    const firstIssue = first.sessions.find(
+      (session) =>
+        session.date >= range.from &&
+        session.date <= range.to &&
+        dayStatus(session, session.date) === "missing-checkout"
+    )
+    setScrollToDate(firstIssue?.date ?? "")
+  }
+
+  function saveCorrection(
+    employee: Employee,
+    date: string,
+    kind: CorrectionKind,
+    input: CorrectionInput
+  ) {
+    const snapshot = employees
+    const session = employee.sessions.find((item) => item.date === date)
+    const payload =
+      kind === "close" && session
+        ? {
+            endpoint: `POST /management/attendance/sessions/${session.id}/corrections`,
+            body: correctionPayload(session, input.checkOut, input.reason),
+          }
+        : {
+            endpoint: "POST /management/attendance/reconstructions",
+            body: reconstructionPayload(
+              employee,
+              date,
+              input.checkIn,
+              input.checkOut,
+              input.reason
+            ),
+          }
+    setLastPayload(JSON.stringify(payload, null, 2))
+    setEmployees((current) =>
+      applyCorrection(current, employee.id, date, kind, input)
     )
     setEditing(null)
-    setToast("Catatan presensi diperbarui oleh Owner")
-    window.setTimeout(() => setToast(""), 5000)
+    setScrollToDate(`${date}#${Date.now()}`)
+    show(OWNER_UPDATED, () => {
+      setEmployees(snapshot)
+      show("Koreksi dibatalkan")
+    })
   }
+
   function downloadCsv() {
-    const rows = [
-      ["Nama", "Outlet", "Hari masuk", "Total menit"],
-      ...filtered.map((employee) => {
-        const value = employeeTotals(
-          employee,
-          currentPeriod.from,
-          currentPeriod.to
-        )
-        return [
-          employee.name,
-          employee.outlet,
-          String(value.days),
-          String(value.minutes),
-        ]
-      }),
-    ]
-    const csv = rows
-      .map((row) =>
-        row.map((value) => `"${value.replaceAll('"', '""')}"`).join(",")
-      )
-      .join("\r\n")
+    const csv = rekapCsv(rows, range.from, range.to)
     const link = document.createElement("a")
     link.href = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" })
+      new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" })
     )
-    link.download = "rekap-presensi.csv"
+    link.download = `rekap-presensi-${range.from}-${range.to}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
-  const issueEmployees = filtered.filter(
-    (employee) =>
-      employeeTotals(employee, currentPeriod.from, currentPeriod.to).issues
-  )
+
+  const filtersActive = query.trim() !== "" || outlet !== "all"
 
   return (
     <BackofficePreviewShell
       activeRoute="rekap"
       popover={
-        <>
-          <label className="text-label" htmlFor="rekap-state">
-            Keadaan rekap
-          </label>
-          <select
-            className="h-8 rounded-md border bg-card px-2 text-caption"
-            id="rekap-state"
-            value={preview}
-            onChange={(event) => setPreview(event.target.value as PreviewState)}
-          >
-            <option value="berisi">Berisi</option>
-            <option value="memuat">Memuat</option>
-            <option value="kosong">Kosong</option>
-            <option value="gagal">Gagal</option>
-            <option value="tidak-berwenang">Tidak berwenang</option>
-          </select>
-          <label className="text-label" htmlFor="rekap-role">
-            Peran pratinjau
-          </label>
-          <select
-            className="h-8 rounded-md border bg-card px-2 text-caption"
-            id="rekap-role"
-            value={role}
-            onChange={(event) => setRole(event.target.value as typeof role)}
-          >
-            <option value="owner">Owner</option>
-            <option value="supervisor">Supervisor</option>
-          </select>
-        </>
-      }
-    >
-      <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-4 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
-        <header className="flex shrink-0 items-center justify-between gap-4">
-          <div>
-            <h1 className="text-title">Rekap</h1>
-            <p className="mt-1 text-caption text-muted-foreground">
-              Hari masuk dan total jam per karyawan
+        <div className="flex w-60 flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <p className="text-label">Pratinjau DEV</p>
+            <p className="text-caption">
+              Data contoh offline. Tidak ada data produksi.
             </p>
           </div>
-          <Button onClick={downloadCsv} variant="outline">
-            <Download data-icon="inline-start" />
-            Unduh CSV
-          </Button>
-        </header>
-        <section
-          aria-label="Filter rekap"
-          className="flex shrink-0 flex-wrap items-center gap-2"
-        >
-          {(["week", "month", "last-month"] as const).map((item) => (
-            <Button
-              key={item}
-              onClick={() => {
-                setPeriod(item)
-                setIssuesOnly(false)
-              }}
-              size="sm"
-              variant={period === item ? "default" : "outline"}
+          <label className="flex flex-col gap-1" htmlFor="rekap-simulation">
+            <span className="text-caption">Keadaan halaman</span>
+            <NativeSelect
+              className="w-full"
+              id="rekap-simulation"
+              onChange={(event) =>
+                setSimulation(event.target.value as Simulation)
+              }
+              value={simulation}
             >
-              {PERIODS[item].label}
-            </Button>
-          ))}
-          <Button
-            onClick={() => setPeriod("custom")}
-            size="sm"
-            variant={period === "custom" ? "default" : "outline"}
-          >
-            Pilih tanggal
-          </Button>
-          {period === "custom" && (
-            <>
-              <Input
-                aria-label="Dari tanggal"
-                className="w-36"
-                type="date"
-                value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
-              />
-              <Input
-                aria-label="Sampai tanggal"
-                className="w-36"
-                type="date"
-                value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
-              />
-            </>
-          )}
-          <select
-            aria-label="Outlet"
-            className="h-9 rounded-md border border-input bg-background px-3 text-body"
-            value={outlet}
-            onChange={(event) => setOutlet(event.target.value)}
-          >
-            <option value="all">Semua outlet</option>
-            <option>Kaliceret</option>
-            <option>Karangawen</option>
-          </select>
-          <label className="relative ml-auto flex min-w-48 items-center">
-            <Search
-              aria-hidden="true"
-              className="absolute left-3 size-4 text-muted-foreground"
-            />
-            <Input
-              aria-label="Cari karyawan"
-              className="pl-9"
-              placeholder="Cari karyawan"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
+              {SIMULATIONS.map(({ id, label }) => (
+                <NativeSelectOption key={id} value={id}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
           </label>
-        </section>
-        <section
-          aria-label="Ringkasan periode"
-          className="grid shrink-0 grid-cols-3 gap-4"
-        >
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-caption text-muted-foreground">Hari masuk</p>
-              <p className="mt-1 text-title tabular-nums">{totals.days}</p>
-              <p className="text-caption text-muted-foreground">
-                akumulasi karyawan
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-caption text-muted-foreground">Total jam</p>
-              <p className="mt-1 text-title tabular-nums">
-                {Math.floor(totals.minutes / 60).toLocaleString("id-ID")}j
-              </p>
-              <p className="text-caption text-muted-foreground">
-                durasi tercatat
-              </p>
-            </CardContent>
-          </Card>
-          <button
-            aria-pressed={issuesOnly}
-            className={`rounded-lg text-left ${issuesOnly ? "ring-2 ring-primary" : ""}`}
-            onClick={() => {
-              const next = !issuesOnly
-              setIssuesOnly(next)
-              if (next && issueEmployees.length)
-                setSelectedId(issueEmployees[0].id)
-            }}
-            type="button"
+          <label className="flex items-center gap-2 text-[12px]">
+            <Checkbox
+              checked={supervisorCanView}
+              onCheckedChange={(checked) => setSupervisorCanView(checked)}
+            />
+            Supervisor boleh melihat rekap
+          </label>
+          {lastPayload && (
+            <details className="text-caption">
+              <summary className="cursor-pointer">Payload terakhir</summary>
+              <pre className="mt-1 max-h-40 overflow-auto rounded-[6px] bg-muted p-2 text-[10px] leading-snug">
+                {lastPayload}
+              </pre>
+            </details>
+          )}
+        </div>
+      }
+    >
+      <style>{REDUCED_MOTION_CSS}</style>
+      <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
+        <RekapHeader
+          canDownload={ready && hasAttendance}
+          onDownload={downloadCsv}
+        />
+        <RekapFilters
+          disabled={!ready}
+          onCustomRange={(from, to) => changePeriod("custom", { from, to })}
+          onOutletChange={(value) => {
+            setOutlet(value)
+            setEditing(null)
+          }}
+          onPeriodChange={(value) => changePeriod(value)}
+          onQueryChange={setQuery}
+          outlet={outlet}
+          period={period}
+          query={query}
+          range={range}
+        />
+        <RekapKpis
+          employeeCount={scoped.length}
+          issuesOnly={issuesOnly && ready}
+          loading={loading}
+          onToggleIssues={toggleIssues}
+          totals={totals}
+          unavailable={blocked}
+        />
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-5">
+          <Card
+            aria-label="Kehadiran karyawan"
+            className={`flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 ${selected ? "col-span-7" : "col-span-12"}`}
+            role="region"
           >
-            <Card className="h-full">
-              <CardContent className="p-4">
-                <p className="text-caption text-muted-foreground">
-                  Perlu dicek
-                </p>
-                <p className="mt-1 text-title tabular-nums">{totals.issues}</p>
-                <p className="text-caption text-muted-foreground">
-                  sesi belum absen keluar · pilih untuk saring
-                </p>
-              </CardContent>
-            </Card>
-          </button>
-        </section>
-        {preview === "memuat" ? (
-          <Card>
-            <CardContent className="p-8 text-caption text-muted-foreground">
-              Memuat rekap…
-            </CardContent>
-          </Card>
-        ) : preview !== "berisi" ? (
-          <Card>
-            <CardContent className="p-10 text-center text-body">
-              {preview === "kosong"
-                ? "Belum ada presensi di periode ini"
-                : preview === "gagal"
-                  ? "Rekap gagal dimuat. Coba lagi."
-                  : "Supervisor dapat melihat rekap, tetapi tidak dapat melakukan koreksi."}
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
-            <Card
-              className={`${selected ? "lg:col-span-7" : "lg:col-span-12"} flex min-h-0 flex-col overflow-hidden`}
-            >
-              <CardHeader className="border-b py-3">
-                <CardTitle className="text-label">
-                  Kehadiran karyawan{" "}
-                  <span className="font-normal text-muted-foreground">
-                    · {currentPeriod.from}—{currentPeriod.to}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h2 className="text-label">Kehadiran karyawan</h2>
+                <span className="truncate text-caption">
+                  {formatRange(range.from, range.to)}
+                  {issuesOnly && ready ? " · perlu dicek" : ""}
+                </span>
+                {readOnly && ready && (
+                  <span className="flex items-center gap-1 text-caption">
+                    <Lock aria-hidden="true" className="size-3" />
+                    Hanya melihat
                   </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-                {!filtered.some(
-                  (employee) =>
-                    employeeTotals(
-                      employee,
-                      currentPeriod.from,
-                      currentPeriod.to
-                    ).days > 0
-                ) && (
-                  <p className="p-8 text-center text-caption text-muted-foreground">
+                )}
+              </div>
+              {ready && hasAttendance && !selected && <StripLegend />}
+            </div>
+            {loading ? (
+              <div className="flex flex-col gap-3 p-5" role="status">
+                <span className="sr-only">Memuat rekap…</span>
+                {[0, 1, 2, 3, 4, 5].map((key) => (
+                  <Skeleton
+                    className="h-11 motion-reduce:animate-none"
+                    key={key}
+                  />
+                ))}
+              </div>
+            ) : blocked ? (
+              <div className="grid flex-1 place-items-center p-6 text-center">
+                {simulation === "gagal" ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <p className="text-label">
+                      Rekap belum dapat dimuat. Coba lagi.
+                    </p>
+                    <Button
+                      onClick={() => setSimulation("berisi")}
+                      type="button"
+                      variant="outline"
+                    >
+                      <RefreshCw aria-hidden="true" data-icon="inline-start" />
+                      Coba lagi
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2">
+                    <Lock
+                      aria-hidden="true"
+                      className="size-5 text-muted-foreground"
+                    />
+                    <p className="text-label">Rekap hanya dapat dibuka Owner</p>
+                    <p className="max-w-sm text-caption">
+                      Minta Owner memberi akses bila Supervisor perlu melihat
+                      rekap.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : !hasAttendance ? (
+              <div className="grid flex-1 place-items-center p-6 text-center">
+                <div className="flex flex-col items-center gap-2">
+                  <p className="text-subtitle">
                     Belum ada presensi di periode ini
                   </p>
-                )}
-                <table className="w-full min-w-[880px] text-left text-caption">
-                  <thead className="sticky top-0 bg-card">
-                    <tr className="border-b text-muted-foreground">
-                      {(["name", "days", "minutes"] as const).map((key) => (
-                        <th
-                          aria-sort={sort === key ? "ascending" : "none"}
-                          className="px-3 py-3"
-                          key={key}
-                        >
-                          <button onClick={() => setSort(key)} type="button">
-                            {key === "name"
-                              ? "Nama"
-                              : key === "days"
-                                ? "Hari masuk"
-                                : "Total jam"}
-                            {sort === key ? " ↑" : ""}
-                          </button>
-                        </th>
-                      ))}
-                      <th className="px-3 py-3">Rata-rata/hari</th>
-                      <th className="px-3 py-3">Harian · {days.length} hari</th>
-                      <th className="px-3 py-3">Catatan</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((employee) => {
-                      const value = employeeTotals(
-                        employee,
-                        currentPeriod.from,
-                        currentPeriod.to
-                      )
-                      return (
-                        <tr
-                          className={`cursor-pointer border-b transition-colors duration-150 hover:bg-muted/50 ${selected?.id === employee.id ? "bg-primary/5" : ""}`}
-                          key={employee.id}
-                          onClick={() => setSelectedId(employee.id)}
-                        >
-                          <td className="px-3 py-3">
-                            <span className="font-medium">{employee.name}</span>
-                            <span className="block text-muted-foreground">
-                              {employee.outlet}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3 tabular-nums">
-                            {value.days}
-                          </td>
-                          <td className="px-3 py-3 tabular-nums">
-                            {fmtHours(value.minutes)}
-                          </td>
-                          <td className="px-3 py-3 tabular-nums">
-                            {value.days
-                              ? fmtHours(Math.round(value.minutes / value.days))
-                              : "—"}
-                          </td>
-                          <td className="px-3 py-3">
-                            <div
-                              className="flex gap-0.5"
-                              aria-label={`Strip presensi ${employee.name}`}
-                              role="group"
-                            >
-                              {days.map((day) => {
-                                const session = employee.sessions.find(
-                                  (item) => item.date === day
-                                )
-                                return (
-                                  <button
-                                    aria-label={
-                                      session
-                                        ? `${fmtDate(day)} · ${session.checkIn}–${session.checkOut || "belum absen keluar"} · ${fmtHours(sessionMinutes(session))}`
-                                        : `${fmtDate(day)} · tidak ada sesi`
-                                    }
-                                    className={`h-5 min-w-1.5 flex-1 rounded-[2px] ${session && !session.checkOut ? "bg-warning/50" : session ? "bg-primary/60" : "bg-muted/50"}`}
-                                    key={day}
-                                    onClick={(event) => {
-                                      event.stopPropagation()
-                                      setSelectedId(employee.id)
-                                    }}
-                                    title={
-                                      session
-                                        ? `${fmtDate(day)} · ${session.checkIn}–${session.checkOut || "belum absen keluar"} · ${fmtHours(sessionMinutes(session))}`
-                                        : `${fmtDate(day)} · tidak ada sesi`
-                                    }
-                                    type="button"
-                                  />
-                                )
-                              })}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3">
-                            {value.issues ? (
-                              <Badge variant="outline">
-                                {value.issues} lupa keluar
-                              </Badge>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
-            {selected && (
-              <Card
-                aria-label="Rincian harian"
-                className="flex min-h-0 flex-col overflow-hidden lg:col-span-5"
-                role="region"
-              >
-                <CardHeader className="border-b py-4">
-                  <CardTitle className="text-subtitle">
-                    {selected.name}
-                  </CardTitle>
-                  <p className="text-caption text-muted-foreground">
-                    {selected.outlet} · {currentPeriod.from}—{currentPeriod.to}{" "}
-                    · {selectedTotals.days} hari ·{" "}
-                    {fmtHours(selectedTotals.minutes)}
+                  <p className="text-caption">
+                    Hari masuk dan total jam muncul setelah karyawan absen.
                   </p>
-                </CardHeader>
-                <CardContent className="min-h-0 flex-1 overflow-auto p-0">
-                  {days.map((day) => {
-                    const session = selected.sessions.find(
-                      (item) => item.date === day
-                    )
-                    const active =
-                      editing?.employeeId === selected.id &&
-                      editing.sessionId ===
-                        (session?.id ?? `${selected.id}-${day}`)
-                    return (
-                      <div className="border-b px-4 py-3" key={day}>
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-label">{fmtDate(day)}</p>
-                            <p className="mt-1 text-caption text-muted-foreground">
-                              {session
-                                ? `${session.checkIn} · ${session.checkOut || "Belum absen keluar"} · ${fmtHours(sessionMinutes(session))}`
-                                : "Tidak ada sesi"}
-                            </p>
-                            {session?.reason && (
-                              <p className="mt-1 text-caption text-primary">
-                                Diperbarui oleh Owner
-                              </p>
-                            )}
-                          </div>
-                          {role === "owner" &&
-                            (session && !session.checkOut ? (
-                              <Button
-                                onClick={() =>
-                                  openEditor(selected, day, session)
-                                }
-                                size="sm"
-                                variant="outline"
-                              >
-                                Tutup absen keluar
-                              </Button>
-                            ) : !session ? (
-                              <Button
-                                className="opacity-70 hover:opacity-100 focus-visible:opacity-100"
-                                onClick={() => openEditor(selected, day)}
-                                size="sm"
-                                variant="ghost"
-                              >
-                                Catat presensi
-                              </Button>
-                            ) : null)}
-                        </div>
-                        {active && (
-                          <form
-                            className="mt-3 flex flex-col gap-2 rounded-md bg-muted/40 p-3"
-                            onSubmit={(event) => {
-                              event.preventDefault()
-                              if (!reason.trim()) {
-                                setError("Alasan wajib diisi.")
-                                return
-                              }
-                              if (!session && timeOut <= timeIn) {
-                                setError(
-                                  "Waktu keluar harus setelah waktu masuk."
-                                )
-                                return
-                              }
-                              const proposed = session ?? {
-                                id: `${selected.id}-${day}`,
-                                date: day,
-                                checkIn: timeIn,
-                                checkOut: "",
-                              }
-                              if (!session) {
-                                setEmployees((current) =>
-                                  current.map((employee) =>
-                                    employee.id === selected.id
-                                      ? {
-                                          ...employee,
-                                          sessions: [
-                                            ...employee.sessions,
-                                            {
-                                              ...proposed,
-                                              checkOut: timeOut,
-                                              reason: reason.trim(),
-                                            },
-                                          ],
-                                        }
-                                      : employee
-                                  )
-                                )
-                                setUndo({
-                                  employeeId: selected.id,
-                                  before: selected.sessions,
-                                })
-                                setEditing(null)
-                                setToast(
-                                  "Catatan presensi diperbarui oleh Owner"
-                                )
-                                window.setTimeout(() => setToast(""), 5000)
-                              } else saveCorrection(proposed)
-                            }}
-                          >
-                            <div className="flex gap-2">
-                              <label className="flex flex-1 flex-col gap-1 text-caption">
-                                Masuk
-                                <Input
-                                  aria-label="Waktu masuk"
-                                  type="time"
-                                  value={timeIn}
-                                  onChange={(event) =>
-                                    setTimeIn(event.target.value)
-                                  }
-                                />
-                              </label>
-                              <label className="flex flex-1 flex-col gap-1 text-caption">
-                                Keluar
-                                <Input
-                                  aria-label="Waktu keluar"
-                                  type="time"
-                                  value={timeOut}
-                                  onChange={(event) =>
-                                    setTimeOut(event.target.value)
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <AttendanceTimeline
-                              item={{
-                                id: session?.id ?? `${selected.id}-${day}`,
-                                type: "correction",
-                                title: "Koreksi administratif Owner",
-                                employee: selected.name,
-                                outlet: selected.outlet,
-                                date: fmtDate(day),
-                                age: "",
-                                reason: reason,
-                                recordedIn: session?.checkIn ?? "—",
-                                recordedOut: session?.checkOut || "—",
-                                proposedIn: timeIn,
-                                proposedOut: timeOut,
-                                permission: true,
-                                employeeRequest: false,
-                                status: "pending",
-                                finalized: false,
-                              }}
-                            />
-                            <label className="flex flex-col gap-1 text-caption">
-                              Alasan wajib
-                              <Input
-                                aria-label="Alasan koreksi"
-                                value={reason}
-                                onChange={(event) =>
-                                  setReason(event.target.value)
-                                }
-                              />
-                            </label>
-                            {error && (
-                              <p
-                                className="text-caption text-danger-strong"
-                                role="alert"
-                              >
-                                {error}
-                              </p>
-                            )}
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                onClick={() => setEditing(null)}
-                                size="sm"
-                                type="button"
-                                variant="ghost"
-                              >
-                                Batal
-                              </Button>
-                              <Button size="sm" type="submit">
-                                Simpan koreksi
-                              </Button>
-                            </div>
-                          </form>
-                        )}
-                      </div>
-                    )
-                  })}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="grid flex-1 place-items-center p-6 text-center">
+                <div className="flex flex-col items-center gap-3">
+                  <p className="text-label">
+                    Tidak ada karyawan pada filter ini
+                  </p>
+                  {filtersActive && (
+                    <Button
+                      onClick={() => {
+                        setQuery("")
+                        setOutlet("all")
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Reset filter
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                <RekapTable
+                  compact={Boolean(selected)}
+                  days={days}
+                  employees={rows}
+                  onSelect={select}
+                  onSort={(key) => setSort((current) => nextSort(current, key))}
+                  selectedId={selected?.id ?? ""}
+                  sort={sort}
+                />
+              </div>
             )}
-          </div>
-        )}
-        {toast && (
-          <div
-            aria-live="polite"
-            className="fixed top-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-md border bg-card px-4 py-3 shadow-sm"
-            role="status"
-          >
-            <span className="text-label">{toast}</span>
-            {undo && (
-              <Button
-                onClick={() => {
-                  setEmployees((current) =>
-                    current.map((employee) =>
-                      employee.id === undo.employeeId
-                        ? { ...employee, sessions: undo.before }
-                        : employee
-                    )
-                  )
-                  setUndo(null)
-                  setToast("")
+          </Card>
+          {selected && (
+            <div className="col-span-5 min-h-0 min-w-0">
+              <RekapDetail
+                days={days}
+                editing={editing}
+                employee={selected}
+                onCancelEdit={() => setEditing(null)}
+                onClose={() => {
+                  setSelectedId("")
+                  setEditing(null)
+                  document.getElementById(`rekap-row-${selected.id}`)?.focus()
                 }}
-                size="sm"
-                variant="ghost"
-              >
-                <Undo2 data-icon="inline-start" />
-                Batalkan
-              </Button>
-            )}
-          </div>
-        )}
+                onEdit={(date, kind) => setEditing({ date, kind })}
+                onSave={(date, kind, input) =>
+                  saveCorrection(selected, date, kind, input)
+                }
+                readOnly={readOnly}
+                scrollToDate={scrollToDate}
+              />
+            </div>
+          )}
+        </div>
       </main>
+      <Toast onDismiss={dismiss} toast={toast} />
     </BackofficePreviewShell>
   )
 }
 
+// Offline DEV preview: Absensi → Rekap + Owner administrative corrections. Fixture data only.
 export const Route = createFileRoute("/dev-backoffice-rekap")({
+  // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
+  ssr: false,
   beforeLoad: () => {
     if (import.meta.env.PROD) throw notFound()
   },
