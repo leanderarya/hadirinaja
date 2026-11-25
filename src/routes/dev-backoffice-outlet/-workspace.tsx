@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -220,27 +221,27 @@ export function OutletWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <div className="flex shrink-0 items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-title">Outlet</h1>
-          {readOnly && (
-            <p className="mt-0.5 truncate text-caption">
-              {`Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`}
-            </p>
-          )}
-        </div>
-        {!readOnly && (
-          <Button
-            disabled={loading || failed}
-            onClick={() => setAddOpen(true)}
-            type="button"
-            variant="outline"
-          >
-            <Plus aria-hidden="true" data-icon="inline-start" />
-            Tambah outlet
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        actions={
+          readOnly ? undefined : (
+            <Button
+              disabled={loading || failed}
+              onClick={() => setAddOpen(true)}
+              type="button"
+            >
+              <Plus aria-hidden="true" data-icon="inline-start" />
+              Tambah outlet
+            </Button>
+          )
+        }
+        className="shrink-0 md:min-h-8 md:items-center"
+        description={
+          readOnly
+            ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`
+            : undefined
+        }
+        title="Outlet"
+      />
 
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
         <OutletList

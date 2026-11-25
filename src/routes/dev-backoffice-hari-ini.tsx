@@ -16,10 +16,12 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
+import { PageHeader } from "@/components/backoffice/page-header"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import { StatCard } from "@/components/backoffice-blocks"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 
 type PreviewMode = DevState
@@ -222,69 +224,53 @@ function HariIniPreview() {
       }
     >
       <main
-        className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-6"
+        className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5"
         id="hari-ini"
       >
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] sm:text-[24px]">
-            Hari ini
-          </h1>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <div className="flex min-w-0 flex-col gap-1">
-              <label
-                className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6B7280]"
-                htmlFor="outlet-filter"
-              >
-                Outlet
-              </label>
-              <select
-                className="h-11 min-w-0 rounded-[8px] border border-[#E6E8EE] bg-white px-2.5 text-[12px] font-medium shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:h-8"
-                id="outlet-filter"
-                onChange={(event) => setOutletId(event.target.value)}
-                value={outletId}
-              >
-                <option value="all">Semua Outlet</option>
-                {OUTLETS.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <label
-                className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6B7280]"
-                htmlFor="status-filter"
-              >
-                Status sesi
-              </label>
-              <select
-                className="h-11 min-w-0 rounded-[8px] border border-[#E6E8EE] bg-white px-2.5 text-[12px] font-medium shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:h-8"
-                id="status-filter"
-                onChange={(event) =>
-                  setStatusFilter(event.target.value as StatusFilter)
-                }
-                value={statusFilter}
-              >
-                {STATUS_FILTERS.map((filter) => (
-                  <option key={filter.value} value={filter.value}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {outletId !== "all" || statusFilter !== "all" ? (
-              <Button
-                className="col-span-2 h-11 rounded-[8px] border-[#E6E8EE] px-3 text-[12px] sm:col-span-1 sm:h-8"
-                onClick={clearFilters}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Atur ulang
-              </Button>
-            ) : null}
-          </div>
+        <PageHeader className="md:min-h-8 md:items-center" title="Hari ini" />
+
+        <div
+          aria-label="Filter sesi"
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+        >
+          <NativeSelect
+            aria-label="Outlet"
+            id="outlet-filter"
+            onChange={(event) => setOutletId(event.target.value)}
+            value={outletId}
+          >
+            <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
+            {OUTLETS.map((outlet) => (
+              <NativeSelectOption key={outlet.id} value={outlet.id}>
+                {outlet.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Status sesi"
+            id="status-filter"
+            onChange={(event) =>
+              setStatusFilter(event.target.value as StatusFilter)
+            }
+            value={statusFilter}
+          >
+            {STATUS_FILTERS.map((filter) => (
+              <NativeSelectOption key={filter.value} value={filter.value}>
+                {filter.value === "all" ? "Semua status" : filter.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          {outletId !== "all" || statusFilter !== "all" ? (
+            <Button
+              onClick={clearFilters}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Atur ulang
+            </Button>
+          ) : null}
         </div>
 
         {mode === "memuat" ? (
@@ -293,8 +279,8 @@ function HariIniPreview() {
             aria-label="Memuat catatan sesi"
             className="flex flex-col gap-3"
           >
-            <Skeleton className="h-28 rounded-[14px]" />
-            <Skeleton className="h-[360px] rounded-[14px]" />
+            <Skeleton className="h-28 rounded-[var(--radius-card)] motion-reduce:animate-none" />
+            <Skeleton className="h-[360px] rounded-[var(--radius-card)] motion-reduce:animate-none" />
             <span className="sr-only">Memuat catatan sesi.</span>
           </section>
         ) : mode === "gagal" ? (
@@ -349,16 +335,16 @@ function HariIniPreview() {
             {mode === "berisi" && sessions.length > 0 ? (
               <>
                 <section className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
-                  <article className="flex min-w-0 flex-col justify-between rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none lg:col-span-7">
+                  <article className="flex min-w-0 flex-col justify-between rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none lg:col-span-7">
                     <div className="mb-3 flex items-center justify-between gap-2">
-                      <h2 className="flex items-center gap-2 text-[14px] font-medium text-[#111827]">
+                      <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
                         <BarChart2
                           aria-hidden="true"
-                          className="size-4 text-[#6B7280]"
+                          className="size-4 text-muted-foreground"
                         />
                         Sesi per Outlet
                       </h2>
-                      <span className="text-[11px] text-[#6B7280]">
+                      <span className="text-[11px] text-muted-foreground">
                         {dateLabel(
                           outlets[0]?.workDate ?? "2026-11-24",
                           outlets[0]?.timezone ?? "Asia/Jakarta"
@@ -382,7 +368,7 @@ function HariIniPreview() {
                           <button
                             aria-label={`${outlet.name}: ${outletSessions.length} sesi`}
                             aria-pressed={outletId === outlet.id}
-                            className="group flex h-full min-w-0 flex-col items-center justify-end rounded-[8px] focus-visible:outline-2 focus-visible:outline-[#5347CE] aria-pressed:bg-[#F9FAFB] aria-pressed:ring-2 aria-pressed:ring-[#5347CE]/20"
+                            className="group flex h-full min-w-0 flex-col items-center justify-end rounded-[8px] focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted/60 aria-pressed:ring-2 aria-pressed:ring-primary/20"
                             key={outlet.id}
                             onClick={() =>
                               setOutletId(
@@ -391,13 +377,13 @@ function HariIniPreview() {
                             }
                             type="button"
                           >
-                            <span className="mb-1.5 text-[11px] font-semibold tabular-nums text-[#111827]">
+                            <span className="mb-1.5 text-[11px] font-semibold tabular-nums text-foreground">
                               {outletSessions.length}
                             </span>
                             <span className="flex w-full max-w-[54px] flex-col-reverse gap-[2px]">
                               {outletFinished > 0 ? (
                                 <span
-                                  className="rounded-[3px] bg-[#5347CE]"
+                                  className="rounded-[3px] bg-chart-1"
                                   style={{
                                     height: `${Math.max(8, outletFinished * scale)}px`,
                                   }}
@@ -405,39 +391,39 @@ function HariIniPreview() {
                               ) : null}
                               {outletWorking > 0 ? (
                                 <span
-                                  className="rounded-[3px] bg-[#16C8C7]"
+                                  className="rounded-[3px] bg-chart-4"
                                   style={{
                                     height: `${Math.max(8, outletWorking * scale)}px`,
                                   }}
                                 />
                               ) : null}
                             </span>
-                            <span className="mt-2.5 max-w-full truncate text-[11px] font-medium text-[#6B7280] group-aria-pressed:font-semibold group-aria-pressed:text-[#111827]">
+                            <span className="mt-2.5 max-w-full truncate text-[11px] font-medium text-muted-foreground group-aria-pressed:font-semibold group-aria-pressed:text-foreground">
                               {outlet.name.replace("Outlet Contoh ", "")}
                             </span>
                           </button>
                         )
                       })}
                     </div>
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-4 border-t border-transparent pt-3 text-[11px] text-[#6B7280]">
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-4 border-t border-transparent pt-3 text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-[2px] bg-[#16C8C7]" />
+                        <span className="size-2 rounded-[2px] bg-chart-4" />
                         Sedang bekerja
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-[2px] bg-[#5347CE]" />
+                        <span className="size-2 rounded-[2px] bg-chart-1" />
                         Sudah pulang
                       </span>
                     </div>
                   </article>
 
-                  <article className="flex min-w-0 flex-col justify-between rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none lg:col-span-5">
+                  <article className="flex min-w-0 flex-col justify-between rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none lg:col-span-5">
                     <div>
                       <div className="mb-3 flex items-center justify-between gap-2">
-                        <h2 className="flex items-center gap-2 text-[14px] font-medium text-[#111827]">
+                        <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
                           <PieChart
                             aria-hidden="true"
-                            className="size-4 text-[#6B7280]"
+                            className="size-4 text-muted-foreground"
                           />
                           Status sesi
                         </h2>
@@ -445,7 +431,7 @@ function HariIniPreview() {
                       <div className="mb-4 grid grid-cols-2 gap-3">
                         <button
                           aria-pressed={statusFilter === "working"}
-                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-[#5347CE] aria-pressed:bg-[#F4F5F8] aria-pressed:text-[#5347CE]"
+                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:text-primary"
                           onClick={() =>
                             setStatusFilter(
                               statusFilter === "working" ? "all" : "working"
@@ -453,8 +439,8 @@ function HariIniPreview() {
                           }
                           type="button"
                         >
-                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280]">
-                            <span className="h-3 w-[3px] rounded-full bg-[#16C8C7]" />
+                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                            <span className="h-3 w-[3px] rounded-full bg-chart-4" />
                             Sedang bekerja
                           </span>
                           <span className="text-[16px] font-bold tabular-nums sm:text-[17px]">
@@ -463,7 +449,7 @@ function HariIniPreview() {
                         </button>
                         <button
                           aria-pressed={statusFilter === "finished"}
-                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-[#5347CE] aria-pressed:bg-[#F4F5F8] aria-pressed:text-[#5347CE]"
+                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:text-primary"
                           onClick={() =>
                             setStatusFilter(
                               statusFilter === "finished" ? "all" : "finished"
@@ -471,8 +457,8 @@ function HariIniPreview() {
                           }
                           type="button"
                         >
-                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[#6B7280]">
-                            <span className="h-3 w-[3px] rounded-full bg-[#5347CE]" />
+                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                            <span className="h-3 w-[3px] rounded-full bg-chart-1" />
                             Sudah pulang
                           </span>
                           <span className="text-[16px] font-bold tabular-nums sm:text-[17px]">
@@ -492,14 +478,14 @@ function HariIniPreview() {
                           d="M 32 135 A 108 108 0 0 1 248 135"
                           fill="none"
                           pathLength="100"
-                          stroke="#E6E8EE"
+                          stroke="var(--color-border)"
                           strokeWidth="26"
                         />
                         <path
                           d="M 32 135 A 108 108 0 0 1 248 135"
                           fill="none"
                           pathLength="100"
-                          stroke="#16C8C7"
+                          stroke="var(--color-chart-4)"
                           strokeDasharray={`${sessions.length ? (working / sessions.length) * 100 : 0} 100`}
                           strokeWidth="26"
                         />
@@ -507,7 +493,7 @@ function HariIniPreview() {
                           d="M 32 135 A 108 108 0 0 1 248 135"
                           fill="none"
                           pathLength="100"
-                          stroke="#5347CE"
+                          stroke="var(--color-chart-1)"
                           strokeDasharray={`${sessions.length ? (finished / sessions.length) * 100 : 0} 100`}
                           strokeDashoffset={`${sessions.length ? -(working / sessions.length) * 100 : 0}`}
                           strokeWidth="26"
@@ -517,18 +503,18 @@ function HariIniPreview() {
                   </article>
                 </section>
 
-                <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)]">
+                <article className="rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
                   <div className="mb-4 flex items-center justify-between gap-2">
-                    <h2 className="flex items-center gap-2 text-[14px] font-medium text-[#111827]">
+                    <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
                       <Clock3
                         aria-hidden="true"
-                        className="size-4 text-[#6B7280]"
+                        className="size-4 text-muted-foreground"
                       />
                       Catatan sesi
                     </h2>
                     {outletId !== "all" ? (
                       <button
-                        className="min-h-11 px-2 text-[12px] font-semibold text-[#5347CE] hover:text-[#4338CA] focus-visible:outline-2 focus-visible:outline-[#5347CE]"
+                        className="min-h-11 px-2 text-[12px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary"
                         onClick={() => setOutletId("all")}
                         type="button"
                       >
@@ -561,7 +547,7 @@ function HariIniPreview() {
                           return (
                             <section
                               aria-label={outlet.name}
-                              className="border-t border-[#E6E8EE] py-3 first:border-t-0"
+                              className="border-t border-border py-3 first:border-t-0"
                               key={outlet.id}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -585,14 +571,14 @@ function HariIniPreview() {
                         return (
                           <section
                             aria-label={outlet.name}
-                            className="border-t border-[#E6E8EE] py-3 first:border-t-0"
+                            className="border-t border-border py-3 first:border-t-0"
                             key={outlet.id}
                           >
                             <header className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
                               <h3 className="text-[13px] font-medium">
                                 {outlet.name}
                               </h3>
-                              <span className="text-[11px] text-[#6B7280]">
+                              <span className="text-[11px] text-muted-foreground">
                                 {dateLabel(outlet.workDate, outlet.timezone)}
                               </span>
                             </header>
@@ -612,7 +598,7 @@ function HariIniPreview() {
             ) : mode === "sebagian" ||
               mode === "kosong" ||
               mode === "berisi" ? (
-              <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)]">
+              <article className="rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
                 <h2 className="mb-4 text-[14px] font-medium">Catatan sesi</h2>
                 {mode === "kosong" ? (
                   <EmptyState
@@ -643,7 +629,7 @@ function HariIniPreview() {
                       isPartialOutlet(outlet) ? (
                         <section
                           aria-label={outlet.name}
-                          className="border-t border-[#E6E8EE] py-3 first:border-t-0"
+                          className="border-t border-border py-3 first:border-t-0"
                           key={outlet.id}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -664,7 +650,7 @@ function HariIniPreview() {
                       ) : (
                         <section
                           aria-label={outlet.name}
-                          className="border-t border-[#E6E8EE] py-3 first:border-t-0"
+                          className="border-t border-border py-3 first:border-t-0"
                           key={outlet.id}
                         >
                           <h3 className="mb-1 text-[13px] font-medium">

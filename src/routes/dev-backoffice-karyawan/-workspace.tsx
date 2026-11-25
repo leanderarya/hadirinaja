@@ -1,6 +1,7 @@
 import { UserPlus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
+import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -438,26 +439,27 @@ export function KaryawanWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <div className="flex shrink-0 items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-title">Karyawan</h1>
-          {readOnly && (
-            <p className="mt-0.5 truncate text-caption">
-              {`Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`}
-            </p>
-          )}
-        </div>
-        {!readOnly && (
-          <Button
-            disabled={simulation === "memuat" || simulation === "gagal"}
-            onClick={() => setAddOpen(true)}
-            type="button"
-          >
-            <UserPlus aria-hidden="true" data-icon="inline-start" />
-            Tambah karyawan
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        actions={
+          readOnly ? undefined : (
+            <Button
+              disabled={simulation === "memuat" || simulation === "gagal"}
+              onClick={() => setAddOpen(true)}
+              type="button"
+            >
+              <UserPlus aria-hidden="true" data-icon="inline-start" />
+              Tambah karyawan
+            </Button>
+          )
+        }
+        className="shrink-0 md:min-h-8 md:items-center"
+        description={
+          readOnly
+            ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`
+            : undefined
+        }
+        title="Karyawan"
+      />
 
       <KpiTabs
         className="grid-cols-4"

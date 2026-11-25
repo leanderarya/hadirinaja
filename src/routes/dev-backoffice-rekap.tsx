@@ -289,7 +289,7 @@ function RekapPreview() {
         </DevStatePopover>
       }
     >
-      <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
+      <main className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
         <RekapHeader
           canDownload={ready && hasAttendance}
           onDownload={downloadCsv}

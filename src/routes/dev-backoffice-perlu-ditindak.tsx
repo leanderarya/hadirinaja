@@ -10,6 +10,7 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
+import { PageHeader } from "@/components/backoffice/page-header"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
   BackofficeToast,
@@ -752,23 +753,22 @@ function OfflinePerluDitindakPreview() {
         />
       }
     >
-      <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden lg:pb-4">
-        <div className="flex shrink-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
-          <div>
-            <h1 className="text-title">Perlu ditindak</h1>
-            <p className="mt-1 text-caption text-muted-foreground">
-              Terakhir dicari {lastSearch}
-            </p>
-          </div>
-          <Button
-            disabled={discovery === "loading"}
-            onClick={discover}
-            type="button"
-          >
-            <FileSearch aria-hidden="true" data-icon="inline-start" />
-            {discovery === "loading" ? "Mencari…" : "Cari tinjauan baru"}
-          </Button>
-        </div>
+      <main className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
+        <PageHeader
+          actions={
+            <Button
+              disabled={discovery === "loading"}
+              onClick={discover}
+              type="button"
+            >
+              <FileSearch aria-hidden="true" data-icon="inline-start" />
+              {discovery === "loading" ? "Mencari…" : "Cari tinjauan baru"}
+            </Button>
+          }
+          className="shrink-0 md:min-h-8 md:items-center"
+          description={`Terakhir dicari ${lastSearch}`}
+          title="Perlu ditindak"
+        />
 
         <KpiTabs
           className="grid-cols-1 md:grid-cols-3"

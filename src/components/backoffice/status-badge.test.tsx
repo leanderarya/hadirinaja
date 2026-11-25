@@ -69,12 +69,9 @@ describe("StatusBadge", () => {
     expect(offenders).toEqual([])
   })
 
-  it("backoffice previews use colour tokens, not hex classes", () => {
-    // Hari ini's chart/card hex values are replaced in the visual pass.
-    const offenders = backofficeFiles().filter(
-      (file) =>
-        !file.endsWith("dev-backoffice-hari-ini.tsx") &&
-        /\[#[0-9a-f]{3,8}\]/i.test(readFileSync(file, "utf8"))
+  it("backoffice previews use colour tokens, not hex values", () => {
+    const offenders = backofficeFiles().filter((file) =>
+      /\[#[0-9a-f]{3,8}\]|"#[0-9a-f]{6}"/i.test(readFileSync(file, "utf8"))
     )
     expect(offenders).toEqual([])
   })

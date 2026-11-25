@@ -1,5 +1,6 @@
 import { CalendarRange, Download, Search } from "lucide-react"
 import { useState } from "react"
+import { PageHeader } from "@/components/backoffice/page-header"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
@@ -30,18 +31,21 @@ export function RekapHeader({
   onDownload: () => void
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-5">
-      <h1 className="text-title">Rekap</h1>
-      <Button
-        disabled={!canDownload}
-        onClick={onDownload}
-        type="button"
-        variant="outline"
-      >
-        <Download aria-hidden="true" data-icon="inline-start" />
-        Unduh CSV
-      </Button>
-    </div>
+    <PageHeader
+      actions={
+        <Button
+          disabled={!canDownload}
+          onClick={onDownload}
+          type="button"
+          variant="outline"
+        >
+          <Download aria-hidden="true" data-icon="inline-start" />
+          Unduh CSV
+        </Button>
+      }
+      className="shrink-0 md:min-h-8 md:items-center"
+      title="Rekap"
+    />
   )
 }
 

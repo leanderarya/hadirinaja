@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react"
+import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -92,9 +93,10 @@ export function LainnyaWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <div className="flex h-8 shrink-0 items-center">
-        <h1 className="text-title">Lainnya</h1>
-      </div>
+      <PageHeader
+        className="shrink-0 md:min-h-8 md:items-center"
+        title="Lainnya"
+      />
 
       <EntryCards
         activeKiosks={known ? activeKioskCount(devices) : null}
