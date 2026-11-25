@@ -201,7 +201,7 @@ export function OutletDetail({
                   <Consequence
                     changed={radiusChanged}
                     outside={outside}
-                    where={` dari ${inheritingRadius.length} outlet yang mengikuti organisasi`}
+                    where={` (${inheritingRadius.length} outlet mengikuti radius organisasi)`}
                   />
                 )}
               </div>
@@ -455,8 +455,8 @@ function Consequence({
       data-testid="radius-consequence"
     >
       {outside > 0
-        ? `≈ ${outside} karyawan${where} yang absen dalam 30 hari terakhir berada di luar ${target}.`
-        : `Semua karyawan${where} yang absen dalam 30 hari terakhir berada di dalam ${target}.`}
+        ? `≈ ${outside} karyawan yang absen dalam 30 hari terakhir berada di luar ${target}${where}.`
+        : `Semua karyawan yang absen dalam 30 hari terakhir berada di dalam ${target}${where}.`}
     </p>
   )
 }
