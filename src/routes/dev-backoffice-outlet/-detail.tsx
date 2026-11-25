@@ -196,11 +196,11 @@ export function OutletDetail({
       >
         {!isOrg && outlet && (
           <DetailSection id="lokasi" title="Lokasi">
-            <div className="grid grid-cols-5 gap-4">
-              <div className="col-span-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_232px] gap-4">
+              <div className="min-w-0">
                 <RadiusMap outlet={outlet} radiusMeters={values.radiusMeters} />
               </div>
-              <div className="col-span-2 flex flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 {radiusField}
                 {scheduled &&
                   activeRadius !== values.radiusMeters &&
@@ -506,7 +506,7 @@ function RuleField({
     <div className="flex flex-col gap-1" data-rule={rule}>
       <div className="flex min-h-6 items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-1">
-          <LabelTag className="truncate text-label" htmlFor={htmlFor}>
+          <LabelTag className="text-label whitespace-nowrap" htmlFor={htmlFor}>
             {label}
           </LabelTag>
           {info}
