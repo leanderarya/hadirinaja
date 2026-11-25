@@ -1,4 +1,5 @@
 import { Building2, MapPin, Plus, RefreshCw } from "lucide-react"
+import { SelectableRow } from "@/components/backoffice/selectable-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -12,8 +13,7 @@ import {
 } from "./-fixture"
 import type { Outlet, PolicyChange, Scope, Simulation } from "./-types"
 
-const ROW =
-  "flex w-full flex-col gap-1 border-b border-l-[3px] border-b-border py-3 pr-4 pl-[13px] text-left transition-[background-color,border-color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary motion-reduce:transition-none"
+const ROW = "flex flex-col gap-1 border-b border-b-border py-3 pr-4 pl-[13px]"
 
 export function OutletList({
   canAdd,
@@ -34,9 +34,6 @@ export function OutletList({
   onRetry: () => void
   onSelect: (id: Scope) => void
 }) {
-  const rowClass = (id: Scope) =>
-    `${ROW} ${selectedId === id ? "border-l-primary bg-muted/60" : "border-l-transparent hover:bg-muted/40"}`
-
   return (
     <section
       aria-label="Daftar outlet"
@@ -69,12 +66,11 @@ export function OutletList({
         ) : (
           <ul aria-label="Outlet" className="min-h-0 flex-1 overflow-y-auto">
             <li>
-              <button
-                aria-current={selectedId === "org" ? "true" : undefined}
-                className={rowClass("org")}
+              <SelectableRow
+                className={ROW}
                 id="outlet-row-org"
-                onClick={() => onSelect("org")}
-                type="button"
+                onSelect={() => onSelect("org")}
+                selected={selectedId === "org"}
               >
                 <span className="flex items-center gap-2">
                   <Building2
@@ -87,7 +83,7 @@ export function OutletList({
                 <span className="truncate text-caption">
                   {ruleSummary(effectiveRules(changes, "org"))} · semua outlet
                 </span>
-              </button>
+              </SelectableRow>
             </li>
             {outlets.map((outlet) => {
               const custom =
@@ -95,12 +91,11 @@ export function OutletList({
               const scheduled = scheduledChange(changes, outlet.id)
               return (
                 <li key={outlet.id}>
-                  <button
-                    aria-current={selectedId === outlet.id ? "true" : undefined}
-                    className={rowClass(outlet.id)}
+                  <SelectableRow
+                    className={ROW}
                     id={`outlet-row-${outlet.id}`}
-                    onClick={() => onSelect(outlet.id)}
-                    type="button"
+                    onSelect={() => onSelect(outlet.id)}
+                    selected={selectedId === outlet.id}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <MapPin
@@ -126,7 +121,7 @@ export function OutletList({
                         </Badge>
                       )}
                     </span>
-                  </button>
+                  </SelectableRow>
                 </li>
               )
             })}

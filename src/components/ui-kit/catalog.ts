@@ -28,6 +28,11 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/backoffice/dev-state-popover",
       },
       {
+        id: "backoffice-selectable-row",
+        label: "Selectable row",
+        importPath: "@/components/backoffice/selectable-row",
+      },
+      {
         id: "backoffice-detail-section",
         label: "Detail section",
         importPath: "@/components/backoffice/detail-section",

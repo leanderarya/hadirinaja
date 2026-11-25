@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
+import { selectableRowTone } from "@/components/backoffice/selectable-row"
 import {
   Table,
   TableBody,
@@ -228,7 +229,7 @@ export function RekapTable({
             return (
               <TableRow
                 aria-selected={selected}
-                className={`cursor-pointer transition-colors duration-150 ease-out motion-reduce:transition-none ${selected ? "bg-muted/70 shadow-[inset_3px_0_0_var(--color-primary)] hover:bg-muted/70" : ""}`}
+                className={`cursor-pointer transition-colors duration-150 ease-out motion-reduce:transition-none ${selectableRowTone(selected)} ${selected ? "shadow-[inset_3px_0_0_var(--color-primary)]" : ""}`}
                 data-rekap-motion=""
                 key={employee.id}
                 onClick={() => onSelect(employee.id)}

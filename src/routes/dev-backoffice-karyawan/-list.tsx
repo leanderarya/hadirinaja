@@ -1,4 +1,5 @@
 import { RefreshCw, Search, Send, UserPlus, X } from "lucide-react"
+import { selectableRowFrame } from "@/components/backoffice/selectable-row"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -318,7 +319,7 @@ export function EmployeeList({
                 const age = statusAge(employee)
                 return (
                   <li
-                    className={`flex items-center border-b border-l-[3px] border-b-border pr-3 pl-[13px] transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none ${selected ? "border-l-primary bg-muted/60" : "border-l-transparent hover:bg-muted/40"}`}
+                    className={`flex items-center border-b border-b-border pr-3 pl-[13px] ${selectableRowFrame(selected)}`}
                     data-selected={selected || undefined}
                     key={employee.id}
                   >
@@ -333,7 +334,7 @@ export function EmployeeList({
                     )}
                     <button
                       aria-current={selected ? "true" : undefined}
-                      className={`grid min-h-[52px] min-w-0 flex-1 ${COLUMNS} py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary`}
+                      className={`grid min-h-[52px] min-w-0 flex-1 ${COLUMNS} py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
                       id={`karyawan-row-${employee.id}`}
                       onClick={() => onSelect(employee.id)}
                       type="button"

@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react"
 import { useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import { SelectableRow } from "@/components/backoffice/selectable-row"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -17,7 +18,7 @@ import { PanelFrame, PanelMessage } from "./-panel"
 import type { ActivityKind, AuditEntry, Simulation } from "./-types"
 
 const ROW =
-  "flex w-full items-center gap-3 border-b border-l-[3px] border-b-border py-3 pr-5 pl-[17px] text-left transition-[background-color,border-color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary motion-reduce:transition-none"
+  "flex items-center gap-3 border-b border-b-border py-3 pr-5 pl-[17px]"
 
 export function filterActivity(
   entries: AuditEntry[],
@@ -169,12 +170,12 @@ export function ActivityPanel({
               <ul>
                 {group.items.map((entry) => (
                   <li key={key(entry)}>
-                    <button
+                    <SelectableRow
                       aria-haspopup="dialog"
-                      className={`${ROW} ${openId === key(entry) ? "border-l-primary bg-muted/60" : "border-l-transparent hover:bg-muted/40"}`}
+                      className={ROW}
                       data-activity-row={key(entry)}
-                      onClick={() => setOpenId(key(entry))}
-                      type="button"
+                      onSelect={() => setOpenId(key(entry))}
+                      selected={openId === key(entry)}
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="truncate text-label">
@@ -188,7 +189,7 @@ export function ActivityPanel({
                       <Badge className="shrink-0" variant="neutral">
                         {KIND_LABEL[entry.kind]}
                       </Badge>
-                    </button>
+                    </SelectableRow>
                   </li>
                 ))}
               </ul>

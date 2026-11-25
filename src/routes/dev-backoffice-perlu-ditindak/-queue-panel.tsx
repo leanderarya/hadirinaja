@@ -1,4 +1,5 @@
 import { RefreshCw, Search, X } from "lucide-react"
+import { SelectableRow } from "@/components/backoffice/selectable-row"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -267,14 +268,11 @@ export function QueuePanel({
                         opacity: leavingId === item.id ? 0 : 1,
                       }}
                     >
-                      <button
-                        aria-current={
-                          selectedId === item.id ? "true" : undefined
-                        }
+                      <SelectableRow
                         aria-label={`${item.employee}, ${item.title}, ${item.age}`}
-                        className={`grid h-full min-h-0 w-full grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-border px-5 py-1 text-left transition-colors duration-150 ease-out motion-reduce:transition-none hover:bg-muted/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary ${selectedId === item.id ? "border-l-[3px] border-l-primary bg-muted/50 pl-[17px]" : "bg-card"}`}
-                        onClick={() => onChooseCase(item.id)}
-                        type="button"
+                        className={`grid h-full min-h-0 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-t-border py-1 pr-5 pl-[17px] focus-visible:z-10 ${selectedId === item.id ? "" : "bg-card"}`}
+                        onSelect={() => onChooseCase(item.id)}
+                        selected={selectedId === item.id}
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-label">
@@ -299,7 +297,7 @@ export function QueuePanel({
                                 ? "Diperbarui"
                                 : "Disetujui"}
                         </span>
-                      </button>
+                      </SelectableRow>
                     </div>
                   ))}
                 </div>

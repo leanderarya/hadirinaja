@@ -22,6 +22,7 @@ import {
   FilterSearch,
 } from "@/components/backoffice/filter-bar"
 import { PageHeader } from "@/components/backoffice/page-header"
+import { SelectableRow } from "@/components/backoffice/selectable-row"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -95,6 +96,7 @@ export function BackofficeSection() {
   const [state, setState] = useState<"filled" | "loading" | "empty">("filled")
   const [devState, setDevState] = useState<DevState>("berisi")
   const toast = useBackofficeToast()
+  const [row, setRow] = useState("Outlet Contoh Jakarta")
 
   const rows = useMemo(
     () =>
@@ -128,6 +130,27 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="List row that selects on click/Enter: 3 px accent always reserved (no shift), hover /40, selected /60, inset focus ring, aria-current."
+        id="backoffice-selectable-row"
+        importPath="@/components/backoffice/selectable-row"
+        title="Selectable row"
+      >
+        <ul className="max-w-sm overflow-hidden rounded-[8px] border border-border bg-card">
+          {["Outlet Contoh Jakarta", "Outlet Contoh Makassar"].map((name) => (
+            <li key={name}>
+              <SelectableRow
+                className="flex flex-col gap-1 border-b border-b-border py-3 pr-4 pl-[13px]"
+                onSelect={() => setRow(name)}
+                selected={row === name}
+              >
+                <span className="text-label">{name}</span>
+                <span className="text-caption">Radius 100 m</span>
+              </SelectableRow>
+            </li>
+          ))}
+        </ul>
       </UiKitSection>
       <UiKitSection
         description="Titled block in a detail pane: overline heading, 8 px to content, 20 px between sections. Optional heading action or collapsible disclosure."
