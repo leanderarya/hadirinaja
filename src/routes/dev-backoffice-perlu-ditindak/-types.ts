@@ -1,0 +1,27 @@
+export type Stage = "decision" | "finalization" | "history"
+export type CaseType = "correction" | "leave" | "missing" | "conflict"
+
+export type QueueItem = {
+  id: string
+  type: CaseType
+  title: string
+  employee: string
+  outlet: string
+  date: string
+  requestedRange?: string
+  leaveType?: string
+  age: string
+  reason: string
+  recordedIn: string
+  recordedOut: string
+  proposedIn: string
+  proposedOut: string
+  permission: boolean
+  employeeRequest: boolean
+  mixedUnscheduled?: boolean
+  status: "pending" | "approved" | "rejected"
+  finalized: boolean
+  onlyUnscheduled?: boolean
+  decisionNote?: string
+  finalizationNote?: string
+}

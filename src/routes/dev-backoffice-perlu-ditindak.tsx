@@ -2,14 +2,10 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
   Clock3,
   FileSearch,
-  Image,
-  MapPin,
   Menu,
-  RefreshCw,
-  Search,
+  UserRound,
   X,
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -25,31 +21,15 @@ import {
 } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-
-type Stage = "decision" | "finalization" | "history"
-type CaseType = "correction" | "leave" | "missing" | "conflict"
-type QueueItem = {
-  id: string
-  type: CaseType
-  title: string
-  employee: string
-  outlet: string
-  date: string
-  age: string
-  reason: string
-  recordedIn: string
-  recordedOut: string
-  proposedIn: string
-  proposedOut: string
-  permission: boolean
-  employeeRequest: boolean
-  mixedUnscheduled?: boolean
-  status: "pending" | "approved" | "rejected"
-  finalized: boolean
-  onlyUnscheduled?: boolean
-  decisionNote?: string
-  finalizationNote?: string
-}
+import { QueuePanel } from "./dev-backoffice-perlu-ditindak/-queue-panel"
+import type {
+  CaseType,
+  QueueItem,
+  Stage,
+} from "./dev-backoffice-perlu-ditindak/-types"
+import { AttendanceComparison } from "./dev-backoffice-perlu-ditindak/detail/-comparison"
+import { EvidenceRow } from "./dev-backoffice-perlu-ditindak/detail/-evidence"
+import { AttendanceTimeline } from "./dev-backoffice-perlu-ditindak/detail/-timeline"
 
 const INITIAL_ITEMS: QueueItem[] = [
   {
@@ -77,6 +57,8 @@ const INITIAL_ITEMS: QueueItem[] = [
     employee: "Karyawan Contoh 01",
     outlet: "Outlet Utara",
     date: "Sen 24 Nov",
+    requestedRange: "24 Nov",
+    leaveType: "Izin keluarga",
     age: "2 jam lalu",
     reason: "Keperluan keluarga.",
     recordedIn: "—",
@@ -113,6 +95,8 @@ const INITIAL_ITEMS: QueueItem[] = [
     employee: "Karyawan Contoh 08",
     outlet: "Outlet Selatan",
     date: "Min 23 Nov",
+    requestedRange: "23 Nov",
+    leaveType: "Kontrol kesehatan",
     age: "6 jam lalu",
     reason: "Kontrol kesehatan.",
     recordedIn: "—",
@@ -149,6 +133,8 @@ const INITIAL_ITEMS: QueueItem[] = [
     employee: "Karyawan Contoh 03",
     outlet: "Outlet Utara",
     date: "Sab 22 Nov",
+    requestedRange: "22 Nov",
+    leaveType: "Izin keluarga",
     age: "1 hari lalu",
     reason: "Ada catatan presensi pada tanggal izin disetujui.",
     recordedIn: "08.04",
@@ -258,6 +244,8 @@ const INITIAL_ITEMS: QueueItem[] = [
     employee: "Karyawan Contoh 15",
     outlet: "Outlet Utara",
     date: "Jum 21 Nov",
+    requestedRange: "21 Nov",
+    leaveType: "Izin keluarga",
     age: "4 hari lalu",
     reason: "Izin keluarga.",
     recordedIn: "—",
@@ -326,13 +314,6 @@ const INITIAL_ITEMS: QueueItem[] = [
   })),
 ]
 
-const TYPE_LABELS: Record<CaseType, string> = {
-  correction: "Koreksi",
-  leave: "Izin",
-  missing: "Lupa keluar",
-  conflict: "Konflik",
-}
-const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
 const STAGES: { id: Stage; label: string }[] = [
   { id: "decision", label: "Perlu keputusan" },
   { id: "finalization", label: "Menunggu penetapan" },
@@ -396,7 +377,9 @@ function readUrlState(): UrlState {
     stage: STAGES.some(({ id }) => id === stageValue)
       ? (stageValue as Stage)
       : ("decision" as Stage),
-    type: TYPE_ORDER.includes(typeValue as CaseType)
+    type: ["correction", "leave", "missing", "conflict"].includes(
+      typeValue ?? ""
+    )
       ? (typeValue as CaseType)
       : "all",
     outlet: params.get("outlet") ?? "all",
@@ -436,21 +419,6 @@ function stageItems(items: QueueItem[], stage: Stage) {
   )
 }
 
-function timePosition(value: string) {
-  if (value === "—") return null
-  const [hours, minutes] = value.split(".").map(Number)
-  return Math.max(0, Math.min(100, ((hours * 60 + minutes - 360) / 1080) * 100))
-}
-
-function durationLabel(start: string, end: string) {
-  if (start === "—" || end === "—") return "—"
-  const [startHour, startMinute] = start.split(".").map(Number)
-  const [endHour, endMinute] = end.split(".").map(Number)
-  const duration = endHour * 60 + endMinute - (startHour * 60 + startMinute)
-  if (duration < 0) return "—"
-  return `${Math.floor(duration / 60)}j ${String(duration % 60).padStart(2, "0")}m`
-}
-
 export function actionableQueue<T extends { onlyUnscheduled?: boolean }>(
   items: T[]
 ) {
@@ -467,7 +435,6 @@ function OfflinePerluDitindakPreview() {
   const [approveReasonOpen, setApproveReasonOpen] = useState(false)
   const [decisionReason, setDecisionReason] = useState("")
   const [finalReason, setFinalReason] = useState("")
-  const [evidenceOpen, setEvidenceOpen] = useState(false)
   const [evidenceView, setEvidenceView] = useState("")
   const [toast, setToast] = useState("")
   const [discovery, setDiscovery] = useState<
@@ -562,7 +529,6 @@ function OfflinePerluDitindakPreview() {
 
   function chooseStage(stage: Stage) {
     setUrl({ stage, type: "all" })
-    setEvidenceOpen(false)
     setDecisionReason("")
     setFinalReason("")
   }
@@ -570,7 +536,6 @@ function OfflinePerluDitindakPreview() {
   function chooseCase(id: string) {
     setSelectedId(id)
     setUrl({ caseId: id })
-    setEvidenceOpen(false)
     setDecisionReason("")
     setFinalReason("")
   }
@@ -702,18 +667,8 @@ function OfflinePerluDitindakPreview() {
   )
     ? "tertua 6 hari"
     : "tertua 3 hari"
-  const recordedStart = selected ? timePosition(selected.recordedIn) : null
-  const recordedEnd = selected ? timePosition(selected.recordedOut) : null
-  const proposedStart = selected ? timePosition(selected.proposedIn) : null
-  const proposedEnd = selected ? timePosition(selected.proposedOut) : null
-  const openEnd = selected
-    ? timePosition(
-        selected.proposedOut === "—" ? "17.00" : selected.proposedOut
-      )
-    : null
-
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-canvas text-foreground nexus:bg-(--canvas)">
+    <div className="flex min-h-screen overflow-x-hidden bg-canvas text-foreground nexus:bg-(--canvas) lg:h-dvh lg:min-h-0 lg:overflow-hidden">
       {sidebarOpen && (
         <button
           aria-label="Tutup navigasi"
@@ -724,7 +679,7 @@ function OfflinePerluDitindakPreview() {
       )}
       <aside
         aria-label="Navigasi utama"
-        className={`fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-6">
           <a
@@ -783,10 +738,33 @@ function OfflinePerluDitindakPreview() {
           <p className="truncate text-[13px] font-semibold lg:hidden">
             HadirinAja
           </p>
-          <Badge variant="outline">Pratinjau DEV</Badge>
+          <details className="relative">
+            <summary className="list-none cursor-pointer">
+              <Badge variant="outline">Pratinjau DEV</Badge>
+            </summary>
+            <div className="absolute top-9 right-0 z-30 flex min-w-48 items-center gap-2 rounded-[8px] border border-border bg-card p-3 shadow-sm">
+              <label className="text-label" htmlFor="simulation-state">
+                Keadaan antrean
+              </label>
+              <select
+                className="h-8 min-w-0 flex-1 rounded-[8px] border border-border bg-card px-2 text-caption"
+                id="simulation-state"
+                onChange={(event) =>
+                  setSimulation(event.target.value as typeof simulation)
+                }
+                value={simulation}
+              >
+                <option value="berisi">Berisi</option>
+                <option value="memuat">Memuat</option>
+                <option value="kosong">Kosong</option>
+                <option value="gagal">Gagal</option>
+                <option value="tidak-berwenang">Tidak berwenang</option>
+              </select>
+            </div>
+          </details>
         </header>
-        <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5 lg:h-[calc(100dvh-64px)] lg:min-h-0 lg:overflow-hidden">
+          <div className="flex shrink-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div>
               <h1 className="text-title">Perlu ditindak</h1>
               <p className="mt-1 text-caption text-muted-foreground">
@@ -803,18 +781,46 @@ function OfflinePerluDitindakPreview() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div
+            aria-label="Tahap tinjauan"
+            className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-3"
+            onKeyDown={(event) => {
+              const currentIndex = STAGES.findIndex(
+                ({ id }) => id === urlState.stage
+              )
+              const nextIndex =
+                event.key === "ArrowRight"
+                  ? (currentIndex + 1) % STAGES.length
+                  : event.key === "ArrowLeft"
+                    ? (currentIndex - 1 + STAGES.length) % STAGES.length
+                    : event.key === "Home"
+                      ? 0
+                      : event.key === "End"
+                        ? STAGES.length - 1
+                        : -1
+              if (nextIndex < 0) return
+              event.preventDefault()
+              const stage = STAGES[nextIndex]
+              chooseStage(stage.id)
+              document.getElementById(`stage-${stage.id}`)?.focus()
+            }}
+            role="tablist"
+          >
             {STAGES.map(({ id, label }) => (
               <button
-                aria-pressed={urlState.stage === id}
+                aria-label={`${id === "history" ? "Riwayat" : label} ${stageCounts[id]}`}
+                aria-selected={urlState.stage === id}
                 className={`rounded-[10px] text-left transition-shadow duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "ring-2 ring-primary" : ""}`}
+                id={`stage-${id}`}
                 key={id}
                 onClick={() => chooseStage(id)}
+                role="tab"
+                tabIndex={urlState.stage === id ? 0 : -1}
                 type="button"
               >
                 <Card className="h-full py-0 transition-colors duration-150 ease-out hover:border-border-hover motion-reduce:transition-none">
-                  <CardContent className="flex min-h-[102px] flex-col justify-between px-5 py-4">
-                    <span className="text-label text-muted-foreground">
+                  <CardContent className="flex min-h-[92px] flex-col justify-between px-4 py-3">
+                    <span className="text-[13px] font-medium text-muted-foreground">
                       {id === "history" ? "Selesai minggu ini" : label}
                     </span>
                     <span className="flex items-end justify-between gap-3">
@@ -842,309 +848,77 @@ function OfflinePerluDitindakPreview() {
             ))}
           </div>
 
-          <div
-            aria-label="Tahap tinjauan"
-            className="flex flex-wrap gap-2 border-b border-border"
-            role="tablist"
-          >
-            {STAGES.map(({ id, label }) => (
-              <button
-                aria-selected={urlState.stage === id}
-                className={`min-h-10 border-b-2 px-3 text-label transition-colors duration-150 ease-out motion-reduce:transition-none ${urlState.stage === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-                key={id}
-                onClick={() => chooseStage(id)}
-                role="tab"
-                type="button"
-              >
-                {label} <span className="tabular-nums">{stageCounts[id]}</span>
-              </button>
-            ))}
+          <div aria-live="polite" className="h-4 shrink-0 text-caption">
+            {discovery === "loading" && (
+              <p className="text-caption text-muted-foreground" role="status">
+                Sedang mencari tinjauan baru…
+              </p>
+            )}
+            {discovery === "done" && (
+              <p className="text-caption text-success-strong" role="status">
+                2 kasus baru ditemukan
+              </p>
+            )}
+            {discovery === "empty" && (
+              <p className="text-caption text-muted-foreground" role="status">
+                Tidak ada kasus baru
+              </p>
+            )}
+            {discovery === "error" && (
+              <p className="text-caption text-danger-strong" role="alert">
+                Pencarian gagal. Coba lagi.
+              </p>
+            )}
           </div>
 
-          {discovery === "loading" && (
-            <p className="text-caption text-muted-foreground" role="status">
-              Sedang mencari tinjauan baru…
-            </p>
-          )}
-          {discovery === "done" && (
-            <p className="text-caption text-success-strong" role="status">
-              2 kasus baru ditemukan
-            </p>
-          )}
-          {discovery === "empty" && (
-            <p className="text-caption text-muted-foreground" role="status">
-              Tidak ada kasus baru
-            </p>
-          )}
-          {discovery === "error" && (
-            <p className="text-caption text-danger-strong" role="alert">
-              Pencarian gagal. Coba lagi.
-            </p>
-          )}
-
-          <details className="self-start text-caption text-muted-foreground">
-            <summary className="min-h-9 cursor-pointer py-2 font-medium hover:text-foreground">
-              Simulasi offline
-            </summary>
-            <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-border bg-card p-3">
-              <label className="text-label" htmlFor="simulation-state">
-                Keadaan antrean
-              </label>
-              <select
-                className="h-8 rounded-[8px] border border-border bg-card px-2 text-caption"
-                id="simulation-state"
-                onChange={(event) =>
-                  setSimulation(event.target.value as typeof simulation)
-                }
-                value={simulation}
-              >
-                <option value="berisi">Berisi</option>
-                <option value="memuat">Memuat</option>
-                <option value="kosong">Kosong</option>
-                <option value="gagal">Gagal</option>
-                <option value="tidak-berwenang">Tidak berwenang</option>
-              </select>
-            </div>
-          </details>
-
-          <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-            <section
-              aria-label="Antrean Perlu ditindak"
-              className="min-w-0 lg:col-span-5"
-            >
-              <Card className="gap-0 py-0 lg:max-h-[calc(100vh-435px)]">
-                <CardHeader className="gap-3 border-b border-border px-4 py-4">
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      aria-pressed={urlState.type === "all"}
-                      className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${urlState.type === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
-                      onClick={() => setUrl({ type: "all" })}
-                      type="button"
-                    >
-                      Semua{" "}
-                      <span className="tabular-nums">
-                        {baseFiltered.length}
-                      </span>
-                    </button>
-                    {TYPE_ORDER.map((type) => (
-                      <button
-                        aria-pressed={urlState.type === type}
-                        className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${urlState.type === type ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
-                        key={type}
-                        onClick={() =>
-                          setUrl({
-                            type: urlState.type === type ? "all" : type,
-                          })
-                        }
-                        type="button"
-                      >
-                        {TYPE_LABELS[type]}{" "}
-                        <span className="tabular-nums">
-                          {visibleTypeCount(type)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
-                    <label className="sr-only" htmlFor="queue-outlet">
-                      Outlet
-                    </label>
-                    <select
-                      className="h-8 min-w-0 rounded-[8px] border border-border bg-card px-2 text-caption"
-                      id="queue-outlet"
-                      onChange={(event) => {
-                        setOutletFilter(event.target.value)
-                        setUrl({ outlet: event.target.value })
-                      }}
-                      value={outletFilter}
-                    >
-                      <option value="all">Semua outlet</option>
-                      <option value="Outlet Utara">Outlet Utara</option>
-                      <option value="Outlet Selatan">Outlet Selatan</option>
-                    </select>
-                    <label className="relative block">
-                      <span className="sr-only">Cari tinjauan</span>
-                      <Search
-                        aria-hidden="true"
-                        className="absolute top-2 left-2 size-4 text-muted-foreground"
-                      />
-                      <input
-                        className="h-8 w-full rounded-[8px] border border-border bg-card pr-2 pl-8 text-caption focus-visible:outline-2 focus-visible:outline-primary"
-                        onChange={(event) => {
-                          setQuery(event.target.value)
-                          setUrl({ q: event.target.value }, true)
-                        }}
-                        placeholder="Cari nama atau kasus"
-                        value={query}
-                      />
-                    </label>
-                  </div>
-                  <div className="flex min-h-7 flex-wrap items-center gap-1.5 text-caption">
-                    <span className="text-muted-foreground">Filter aktif:</span>
-                    {!activeFilters && (
-                      <span className="text-muted-foreground">Tidak ada</span>
-                    )}
-                    {urlState.type !== "all" && (
-                      <button
-                        className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                        onClick={() => setUrl({ type: "all" })}
-                        type="button"
-                      >
-                        {TYPE_LABELS[urlState.type]}{" "}
-                        <X aria-hidden="true" className="inline size-3" />
-                      </button>
-                    )}
-                    {outletFilter !== "all" && (
-                      <button
-                        className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                        onClick={() => {
-                          setOutletFilter("all")
-                          setUrl({ outlet: "all" })
-                        }}
-                        type="button"
-                      >
-                        {outletFilter}{" "}
-                        <X aria-hidden="true" className="inline size-3" />
-                      </button>
-                    )}
-                    {query && (
-                      <button
-                        className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
-                        onClick={() => {
-                          setQuery("")
-                          setUrl({ q: "" }, true)
-                        }}
-                        type="button"
-                      >
-                        “{query}”{" "}
-                        <X aria-hidden="true" className="inline size-3" />{" "}
-                      </button>
-                    )}
-                    <button
-                      className="ml-auto min-h-8 px-2 text-primary hover:underline"
-                      onClick={resetFilters}
-                      type="button"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </CardHeader>
-                {simulation === "memuat" ? (
-                  <div
-                    aria-label="Antrean sedang dimuat"
-                    className="space-y-3 p-4"
-                    role="region"
-                  >
-                    <Skeleton className="h-12" />
-                    <Skeleton className="h-12" />
-                    <Skeleton className="h-12" />
-                  </div>
-                ) : simulation === "kosong" ? (
-                  <div className="p-8 text-center">
-                    <p className="text-label">Semua beres</p>
-                    <p className="mt-1 text-caption text-muted-foreground">
-                      Terakhir dicari {lastSearch}
-                    </p>
-                  </div>
-                ) : simulation === "gagal" ? (
-                  <div className="p-6 text-center">
-                    <p className="text-label">Antrean gagal dimuat</p>
-                    <Button
-                      className="mt-3"
-                      onClick={() => setSimulation("berisi")}
-                      type="button"
-                      variant="outline"
-                    >
-                      <RefreshCw aria-hidden="true" data-icon="inline-start" />
-                      Coba lagi
-                    </Button>
-                  </div>
-                ) : simulation === "tidak-berwenang" ? (
-                  <div className="p-6 text-center">
-                    <p className="text-label">
-                      Tidak berwenang melihat antrean ini
-                    </p>
-                  </div>
-                ) : visibleItems.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <p className="text-label">
-                      {stageCounts[urlState.stage] === 0
-                        ? "Semua beres"
-                        : "Tidak ada hasil pada filter ini"}
-                    </p>
-                    <p className="mt-1 text-caption text-muted-foreground">
-                      {stageCounts[urlState.stage] === 0
-                        ? `Terakhir dicari ${lastSearch}`
-                        : "Hapus filter untuk melihat antrean."}
-                    </p>
-                    {activeFilters && (
-                      <Button
-                        className="mt-3"
-                        onClick={resetFilters}
-                        type="button"
-                        variant="outline"
-                      >
-                        Reset filter
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="min-h-0 flex-1 overflow-y-auto">
-                    <div className="grid grid-cols-[minmax(0,1fr)_84px_70px] bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                      <span>Kasus</span>
-                      <span>Outlet · tgl</span>
-                      <span>
-                        {urlState.stage === "decision" ? "Usia" : "Status"}
-                      </span>
-                    </div>
-                    {visibleItems.map((item) => (
-                      <button
-                        aria-current={
-                          selected?.id === item.id ? "true" : undefined
-                        }
-                        aria-label={`${item.employee}, ${item.title}, ${item.age}`}
-                        className={`grid w-full grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-border px-4 py-2.5 text-left transition-[opacity,transform,max-height,min-height,padding] duration-200 ease-out hover:bg-muted/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${leavingId === item.id ? "min-h-0 max-h-0 origin-top scale-y-0 overflow-hidden py-0 opacity-0" : "min-h-[62px]"} ${selected?.id === item.id ? "border-l-[3px] border-l-primary bg-muted/50 pl-[13px]" : "bg-card"}`}
-                        key={item.id}
-                        onClick={() => chooseCase(item.id)}
-                        type="button"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-label">
-                            {item.employee}
-                          </span>
-                          <span className="block truncate text-caption text-muted-foreground">
-                            {TYPE_LABELS[item.type]}
-                            {item.mixedUnscheduled && " + tanpa jadwal"}
-                          </span>
-                        </span>
-                        <span className="truncate text-caption text-muted-foreground">
-                          {item.outlet}
-                          <br />
-                          {item.date}
-                        </span>
-                        <span className="text-caption text-muted-foreground">
-                          {urlState.stage === "decision"
-                            ? item.age
-                            : item.status === "rejected"
-                              ? "Ditolak"
-                              : item.finalized
-                                ? "Diperbarui"
-                                : "Disetujui"}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="border-t border-border px-4 py-3 text-caption text-muted-foreground">
-                  {items.filter((item) => item.onlyUnscheduled).length} sesi
-                  hanya “tanpa jadwal” tidak perlu ditindak
-                </div>
-              </Card>
-            </section>
+          <div className="grid min-h-0 min-w-0 flex-1 gap-3 lg:grid-cols-12">
+            <QueuePanel
+              activeFilters={activeFilters}
+              baseCount={baseFiltered.length}
+              lastSearch={lastSearch}
+              leavingId={leavingId}
+              outletFilter={outletFilter}
+              query={query}
+              selectedId={selected?.id ?? ""}
+              simulation={simulation}
+              stage={urlState.stage}
+              stageCount={stageCounts[urlState.stage]}
+              type={urlState.type}
+              unscheduledCount={
+                items.filter((item) => item.onlyUnscheduled).length
+              }
+              visibleItems={visibleItems}
+              visibleTypeCounts={{
+                correction: visibleTypeCount("correction"),
+                leave: visibleTypeCount("leave"),
+                missing: visibleTypeCount("missing"),
+                conflict: visibleTypeCount("conflict"),
+              }}
+              onChooseCase={chooseCase}
+              onOutletChange={(value) => {
+                setOutletFilter(value)
+                setUrl({ outlet: value })
+              }}
+              onQueryChange={(value) => {
+                setQuery(value)
+                setUrl({ q: value }, true)
+              }}
+              onRemoveOutlet={() => {
+                setOutletFilter("all")
+                setUrl({ outlet: "all" })
+              }}
+              onRemoveQuery={() => {
+                setQuery("")
+                setUrl({ q: "" }, true)
+              }}
+              onResetFilters={resetFilters}
+              onRetry={() => setSimulation("berisi")}
+              onTypeChange={(type) => setUrl({ type })}
+            />
 
             <section
               aria-label="Rincian kasus"
-              className="min-w-0 lg:col-span-7"
+              className="h-full min-h-0 min-w-0 lg:col-span-7"
             >
               {simulation === "memuat" ? (
                 <Card aria-label="Rincian sedang dimuat" className="gap-4 p-5">
@@ -1153,20 +927,26 @@ function OfflinePerluDitindakPreview() {
                   <Skeleton className="h-24" />
                 </Card>
               ) : selected && simulation === "berisi" ? (
-                <Card className="gap-0 py-0 lg:max-h-[calc(100vh-440px)] lg:min-h-[320px]">
-                  <CardHeader className="border-b border-border px-5 py-4">
+                <Card
+                  className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0"
+                  key={selected.id}
+                >
+                  <CardHeader className="shrink-0 border-b border-border px-4 py-2 animate-[case-detail-enter_140ms_ease-out] motion-reduce:animate-none">
                     <div className="flex items-start gap-3">
                       <span
                         aria-hidden="true"
-                        className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-label"
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-label text-muted-foreground"
                       >
-                        {selected.employee.split(" ").at(-1)}
+                        <UserRound aria-hidden="true" className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <CardTitle className="text-subtitle">
-                          {selected.employee} · {selected.title}
+                        <CardTitle className="text-subtitle leading-tight">
+                          {selected.employee}
                         </CardTitle>
-                        <p className="mt-1 text-caption text-muted-foreground">
+                        <p className="mt-0.5 text-label text-foreground">
+                          {selected.title}
+                        </p>
+                        <p className="mt-0.5 text-caption text-muted-foreground">
                           {selected.outlet} · {selected.date} · {selected.age}
                         </p>
                       </div>
@@ -1179,192 +959,43 @@ function OfflinePerluDitindakPreview() {
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-                    <div
-                      aria-label="Timeline presensi"
-                      className="space-y-2"
-                      role="img"
-                    >
-                      <div className="flex justify-between text-caption text-muted-foreground">
-                        <span>Timeline</span>
-                        <span>06.00–24.00</span>
-                      </div>
-                      <div className="relative h-8 rounded-[6px] bg-muted">
-                        <span className="absolute top-0 bottom-0 left-[12%] border-l border-dashed border-border-strong" />
-                        <span className="absolute top-0 bottom-0 left-[50%] border-l border-dashed border-border-strong" />
-                        <span className="absolute top-0 bottom-0 left-[88%] border-l border-dashed border-border-strong" />
-                        {recordedStart !== null && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute top-[6px] h-2.5 rounded-sm bg-muted-foreground"
-                            style={{
-                              left: `${recordedStart}%`,
-                              width: `${Math.max(0, (recordedEnd ?? openEnd ?? recordedStart) - recordedStart)}%`,
-                            }}
-                          />
-                        )}
-                        {recordedStart !== null &&
-                          recordedEnd === null &&
-                          openEnd !== null && (
-                            <span
-                              className="absolute top-[4px] h-3 w-2 border border-dashed border-muted-foreground bg-card"
-                              style={{ left: `${openEnd}%` }}
-                            />
-                          )}
-                        {proposedStart !== null && proposedEnd !== null && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute bottom-[5px] h-2.5 rounded-sm bg-primary"
-                            style={{
-                              left: `${proposedStart}%`,
-                              width: `${Math.max(0, proposedEnd - proposedStart)}%`,
-                            }}
-                          />
-                        )}
-                      </div>
-                      <div className="flex justify-between text-[10px] tabular-nums text-muted-foreground">
-                        <span>06.00</span>
-                        <span>12.00</span>
-                        <span>18.00</span>
-                        <span>24.00</span>
-                      </div>
-                      <div className="flex gap-4 text-caption">
-                        <span className="flex items-center gap-1.5">
-                          <i
-                            aria-hidden="true"
-                            className="size-2 rounded-sm bg-muted-foreground"
-                          />
-                          Tercatat
+                  <CardContent
+                    className={`flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden px-4 py-2 ${urlState.stage === "history" ? "overflow-y-auto" : "overflow-y-hidden"}`}
+                  >
+                    {selected.type === "leave" && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
+                        <span>
+                          Tanggal izin:{" "}
+                          <strong>
+                            {selected.requestedRange ?? selected.date}
+                          </strong>
                         </span>
-                        <span className="flex items-center gap-1.5">
-                          <i
-                            aria-hidden="true"
-                            className="size-2 rounded-sm bg-primary"
-                          />
-                          Usulan
+                        <span>
+                          Jenis: <strong>{selected.leaveType ?? "Izin"}</strong>
                         </span>
                       </div>
-                    </div>
-                    <div>
-                      <h3 className="mb-2 text-label">Bandingkan</h3>
-                      <div className="overflow-hidden rounded-[8px] border border-border">
-                        <div className="grid grid-cols-[1fr_1fr_1fr_0.7fr] bg-muted px-3 py-2 text-caption font-medium text-muted-foreground">
-                          <span></span>
-                          <span>Tercatat</span>
-                          <span>Usulan</span>
-                          <span>Selisih</span>
-                        </div>
-                        {(
-                          [
-                            ["Masuk", selected.recordedIn, selected.proposedIn],
-                            [
-                              "Keluar",
-                              selected.recordedOut,
-                              selected.proposedOut,
-                            ],
-                            [
-                              "Durasi",
-                              durationLabel(
-                                selected.recordedIn,
-                                selected.recordedOut
-                              ),
-                              durationLabel(
-                                selected.proposedIn,
-                                selected.proposedOut
-                              ),
-                            ],
-                          ] as const
-                        ).map(([label, recorded, proposed]) => (
-                          <div
-                            className="grid grid-cols-[1fr_1fr_1fr_0.7fr] border-t border-border px-3 py-2.5 text-caption"
-                            key={label}
-                          >
-                            <span className="font-medium">{label}</span>
-                            <span
-                              className={
-                                recorded !== proposed
-                                  ? "text-muted-foreground"
-                                  : ""
-                              }
-                            >
-                              {recorded}
-                            </span>
-                            <span
-                              className={
-                                recorded !== proposed
-                                  ? "rounded-sm bg-primary/10 px-1 font-semibold text-primary"
-                                  : ""
-                              }
-                            >
-                              {proposed}
-                            </span>
-                            <span className="text-muted-foreground">
-                              {recorded === proposed
-                                ? "—"
-                                : recorded === "—"
-                                  ? "baru"
-                                  : "berubah"}
-                            </span>
-                          </div>
-                        ))}
+                    )}
+                    {selected.type === "conflict" && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
+                        <span>
+                          Tanggal izin:{" "}
+                          <strong>
+                            {selected.requestedRange ?? selected.date}
+                          </strong>
+                        </span>
+                        <span>
+                          Jenis: <strong>{selected.leaveType ?? "Izin"}</strong>
+                        </span>
                       </div>
-                    </div>
-                    <p className="text-caption">{selected.reason}</p>
-                    <div>
-                      <button
-                        aria-expanded={evidenceOpen}
-                        className="flex min-h-9 w-full items-center justify-between border-y border-border py-2 text-label hover:text-primary"
-                        onClick={() => setEvidenceOpen((open) => !open)}
-                        type="button"
-                      >
-                        Bukti (2)
-                        <ChevronDown
-                          aria-hidden="true"
-                          className={`size-4 transition-transform motion-reduce:transition-none ${evidenceOpen ? "rotate-180" : ""}`}
-                        />
-                      </button>
-                      {evidenceOpen && (
-                        <div
-                          aria-label="Bukti kasus"
-                          className="grid grid-cols-2 gap-3 py-3"
-                          role="region"
-                        >
-                          {["Foto presensi · 17.06", "Lokasi · 17.06"].map(
-                            (evidence) => (
-                              <button
-                                className="rounded-[8px] border border-border p-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
-                                key={evidence}
-                                onClick={() => setEvidenceView(evidence)}
-                                type="button"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className="mb-2 grid h-16 place-items-center rounded-[6px] bg-muted text-muted-foreground"
-                                >
-                                  {evidence.startsWith("Foto") ? (
-                                    <Image
-                                      aria-hidden="true"
-                                      className="size-5"
-                                    />
-                                  ) : (
-                                    <MapPin
-                                      aria-hidden="true"
-                                      className="size-5"
-                                    />
-                                  )}
-                                </span>
-                                <span className="block text-caption font-medium">
-                                  {evidence}
-                                </span>
-                                <span className="text-caption text-muted-foreground">
-                                  18 m dari titik outlet
-                                </span>
-                              </button>
-                            )
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    )}
+                    {selected.type !== "leave" && (
+                      <AttendanceTimeline item={selected} />
+                    )}
+                    {selected.type !== "leave" && (
+                      <AttendanceComparison item={selected} />
+                    )}
+                    <p className="shrink-0 text-caption">{selected.reason}</p>
+                    <EvidenceRow item={selected} onOpen={setEvidenceView} />
                     <details className="border-b border-border pb-2">
                       <summary className="min-h-9 cursor-pointer py-2 text-label">
                         Riwayat karyawan: 1 koreksi / 30 hari
@@ -1374,9 +1005,9 @@ function OfflinePerluDitindakPreview() {
                       </p>
                     </details>
                   </CardContent>
-                  <div className="z-10 border-t border-border bg-card p-3">
+                  <div className="z-10 shrink-0 border-t border-border bg-card p-3">
                     {urlState.stage === "decision" && (
-                      <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-2">
                         {!selected.permission && (
                           <p className="text-caption text-warning-strong">
                             Keputusan memerlukan pengelola lain.
@@ -1434,7 +1065,7 @@ function OfflinePerluDitindakPreview() {
                       </div>
                     )}
                     {urlState.stage === "finalization" && (
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <p className="text-label">
                           Disetujui, catatan presensi belum diperbarui
                         </p>
@@ -1500,9 +1131,6 @@ function OfflinePerluDitindakPreview() {
               )}
             </section>
           </div>
-          <p className="text-caption text-muted-foreground">
-            Pilih kasus · ↑ ↓ atau J / K untuk berpindah
-          </p>
         </main>
       </div>
       <Dialog
@@ -1532,7 +1160,7 @@ function OfflinePerluDitindakPreview() {
       {toast && (
         <div
           aria-live="polite"
-          className="fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm"
+          className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-[8px] border border-border bg-card px-4 py-3 shadow-sm"
           role="status"
         >
           <span className="text-label">{toast}</span>

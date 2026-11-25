@@ -1,0 +1,284 @@
+import { RefreshCw, Search, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Card, CardHeader } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import type { CaseType, QueueItem, Stage } from "./-types"
+
+const TYPE_LABELS: Record<CaseType, string> = {
+  correction: "Koreksi",
+  leave: "Izin",
+  missing: "Lupa keluar",
+  conflict: "Konflik",
+}
+const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
+
+type Simulation = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
+
+type QueuePanelProps = {
+  activeFilters: boolean
+  baseCount: number
+  lastSearch: string
+  leavingId: string
+  outletFilter: string
+  query: string
+  selectedId: string
+  simulation: Simulation
+  stage: Stage
+  stageCount: number
+  type: CaseType | "all"
+  unscheduledCount: number
+  visibleItems: QueueItem[]
+  visibleTypeCounts: Record<CaseType, number>
+  onChooseCase: (id: string) => void
+  onOutletChange: (value: string) => void
+  onQueryChange: (value: string) => void
+  onRemoveOutlet: () => void
+  onRemoveQuery: () => void
+  onResetFilters: () => void
+  onRetry: () => void
+  onTypeChange: (type: CaseType | "all") => void
+}
+
+export function QueuePanel({
+  activeFilters,
+  baseCount,
+  lastSearch,
+  leavingId,
+  outletFilter,
+  query,
+  selectedId,
+  simulation,
+  stage,
+  stageCount,
+  type,
+  unscheduledCount,
+  visibleItems,
+  visibleTypeCounts,
+  onChooseCase,
+  onOutletChange,
+  onQueryChange,
+  onRemoveOutlet,
+  onRemoveQuery,
+  onResetFilters,
+  onRetry,
+  onTypeChange,
+}: QueuePanelProps) {
+  return (
+    <section
+      aria-label="Antrean Perlu ditindak"
+      className="min-h-0 min-w-0 lg:col-span-5"
+    >
+      <Card className="flex h-full min-h-0 flex-col gap-0 py-0">
+        <CardHeader className="shrink-0 gap-1 border-b border-border px-3 py-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="flex flex-wrap gap-1">
+              <button
+                aria-pressed={type === "all"}
+                className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
+                onClick={() => onTypeChange("all")}
+                type="button"
+              >
+                Semua <span className="tabular-nums">{baseCount}</span>
+              </button>
+              {TYPE_ORDER.map((caseType) =>
+                visibleTypeCounts[caseType] > 0 ? (
+                  <button
+                    aria-pressed={type === caseType}
+                    className={`min-h-8 rounded-[8px] px-1.5 text-[11px] ${type === caseType ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70"}`}
+                    key={caseType}
+                    onClick={() =>
+                      onTypeChange(type === caseType ? "all" : caseType)
+                    }
+                    type="button"
+                  >
+                    {TYPE_LABELS[caseType]}{" "}
+                    <span className="tabular-nums">
+                      {visibleTypeCounts[caseType]}
+                    </span>
+                  </button>
+                ) : null
+              )}
+            </div>
+            {activeFilters && (
+              <div className="flex flex-wrap items-center gap-1 text-caption">
+                {type !== "all" && (
+                  <button
+                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                    onClick={() => onTypeChange("all")}
+                    type="button"
+                  >
+                    {TYPE_LABELS[type]}{" "}
+                    <X aria-hidden="true" className="inline size-3" />
+                  </button>
+                )}
+                {outletFilter !== "all" && (
+                  <button
+                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                    onClick={onRemoveOutlet}
+                    type="button"
+                  >
+                    {outletFilter}{" "}
+                    <X aria-hidden="true" className="inline size-3" />
+                  </button>
+                )}
+                {query && (
+                  <button
+                    className="rounded-[6px] bg-muted px-2 py-1 hover:bg-muted/70"
+                    onClick={onRemoveQuery}
+                    type="button"
+                  >
+                    “{query}” <X aria-hidden="true" className="inline size-3" />
+                  </button>
+                )}
+                <button
+                  className="min-h-8 px-2 text-primary hover:underline"
+                  onClick={onResetFilters}
+                  type="button"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
+            <label className="sr-only" htmlFor="queue-outlet">
+              Outlet
+            </label>
+            <select
+              className="h-8 min-w-0 rounded-[8px] border border-border bg-card px-2 text-caption"
+              id="queue-outlet"
+              onChange={(event) => onOutletChange(event.target.value)}
+              value={outletFilter}
+            >
+              <option value="all">Semua outlet</option>
+              <option value="Outlet Utara">Outlet Utara</option>
+              <option value="Outlet Selatan">Outlet Selatan</option>
+            </select>
+            <label className="relative block">
+              <span className="sr-only">Cari tinjauan</span>
+              <Search
+                aria-hidden="true"
+                className="absolute top-2 left-2 size-4 text-muted-foreground"
+              />
+              <input
+                className="h-8 w-full rounded-[8px] border border-border bg-card pr-2 pl-8 text-caption focus-visible:outline-2 focus-visible:outline-primary"
+                onChange={(event) => onQueryChange(event.target.value)}
+                placeholder="Cari nama atau kasus"
+                value={query}
+              />
+            </label>
+          </div>
+        </CardHeader>
+        {simulation === "memuat" ? (
+          <div
+            aria-label="Antrean sedang dimuat"
+            className="space-y-3 p-4"
+            role="region"
+          >
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : simulation === "kosong" ? (
+          <div className="p-8 text-center">
+            <p className="text-label">Semua beres</p>
+            <p className="mt-1 text-caption text-muted-foreground">
+              Terakhir dicari {lastSearch}
+            </p>
+          </div>
+        ) : simulation === "gagal" ? (
+          <div className="p-6 text-center">
+            <p className="text-label">Antrean gagal dimuat</p>
+            <Button
+              className="mt-3"
+              onClick={onRetry}
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw aria-hidden="true" data-icon="inline-start" />
+              Coba lagi
+            </Button>
+          </div>
+        ) : simulation === "tidak-berwenang" ? (
+          <div className="p-6 text-center">
+            <p className="text-label">Tidak berwenang melihat antrean ini</p>
+          </div>
+        ) : visibleItems.length === 0 ? (
+          <div className="p-8 text-center">
+            <p className="text-label">
+              {stageCount === 0
+                ? "Semua beres"
+                : "Tidak ada hasil pada filter ini"}
+            </p>
+            <p className="mt-1 text-caption text-muted-foreground">
+              {stageCount === 0
+                ? `Terakhir dicari ${lastSearch}`
+                : "Hapus filter untuk melihat antrean."}
+            </p>
+            {activeFilters && (
+              <Button
+                className="mt-3"
+                onClick={onResetFilters}
+                type="button"
+                variant="outline"
+              >
+                Reset filter
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-[minmax(0,1fr)_84px_70px] bg-muted px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              <span>Kasus</span>
+              <span>Outlet · tgl</span>
+              <span>{stage === "decision" ? "Usia" : "Status"}</span>
+            </div>
+            {visibleItems.map((item) => (
+              <button
+                aria-current={selectedId === item.id ? "true" : undefined}
+                aria-label={`${item.employee}, ${item.title}, ${item.age}`}
+                className={`grid w-full grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-border px-4 py-2 text-left transition-[opacity,transform,max-height,min-height,padding] duration-200 ease-out hover:bg-muted/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${leavingId === item.id ? "min-h-0 max-h-0 origin-top scale-y-0 overflow-hidden py-0 opacity-0" : "min-h-[56px]"} ${selectedId === item.id ? "border-l-[3px] border-l-primary bg-muted/50 pl-[13px]" : "bg-card"}`}
+                key={item.id}
+                onClick={() => onChooseCase(item.id)}
+                type="button"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-label">
+                    {item.employee}
+                  </span>
+                  <span className="block truncate text-caption text-muted-foreground">
+                    {TYPE_LABELS[item.type]}
+                    {item.mixedUnscheduled && " + tanpa jadwal"}
+                  </span>
+                </span>
+                <span className="truncate text-caption text-muted-foreground">
+                  {item.outlet}
+                  <br />
+                  {item.date}
+                </span>
+                <span className="text-caption text-muted-foreground">
+                  {stage === "decision"
+                    ? item.age
+                    : item.status === "rejected"
+                      ? "Ditolak"
+                      : item.finalized
+                        ? "Diperbarui"
+                        : "Disetujui"}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-caption text-muted-foreground">
+          <span>
+            {unscheduledCount} sesi hanya “tanpa jadwal” tidak perlu ditindak
+          </span>
+          <span className="sr-only">
+            Pilih kasus · <kbd>↑</kbd>/<kbd>↓</kbd> atau <kbd>J</kbd>/
+            <kbd>K</kbd>
+          </span>
+        </div>
+      </Card>
+    </section>
+  )
+}

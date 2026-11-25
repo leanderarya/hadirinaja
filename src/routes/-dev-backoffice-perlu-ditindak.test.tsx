@@ -46,7 +46,7 @@ describe("development Perlu ditindak workspace", () => {
       target: { value: "Karyawan Contoh 04" },
     })
     expect(screen.getByRole("button", { name: /Koreksi 1/ })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /Izin 0/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Izin 0/ })).toBeNull()
     expect(window.location.search).toContain("outlet=Outlet+Utara")
     expect(window.location.search).toContain("q=Karyawan")
     fireEvent.click(screen.getByRole("button", { name: "Reset" }))
@@ -70,10 +70,23 @@ describe("development Perlu ditindak workspace", () => {
       "value",
       "Outlet Utara"
     )
-    expect(
-      screen.getByText("Karyawan Contoh 05 · Koreksi presensi masuk")
-    ).toBeTruthy()
+    expect(screen.getAllByText("Karyawan Contoh 05").length).toBeGreaterThan(1)
     expect(window.location.search).toContain("case=req-209")
+  })
+
+  it("uses KPI cards as keyboard-operable stage tabs", () => {
+    render(<Page />)
+    const decision = screen.getByRole("tab", { name: /Perlu keputusan/ })
+    const finalization = screen.getByRole("tab", {
+      name: /Menunggu penetapan/,
+    })
+    expect(screen.getByRole("tablist", { name: "Tahap tinjauan" })).toBeTruthy()
+    expect(decision.getAttribute("aria-selected")).toBe("true")
+    expect(finalization.getAttribute("aria-selected")).toBe("false")
+    fireEvent.keyDown(decision, { key: "ArrowRight" })
+    expect(finalization.getAttribute("aria-selected")).toBe("true")
+    expect(finalization).toHaveProperty("tabIndex", 0)
+    expect(window.location.search).toContain("stage=finalization")
   })
 
   it("restores the previous queue state after a browser back navigation", () => {
@@ -115,9 +128,7 @@ describe("development Perlu ditindak workspace", () => {
     expect(
       screen.getByRole("tab", { name: /Menunggu penetapan 3/ })
     ).toBeTruthy()
-    expect(
-      screen.getByText("Karyawan Contoh 01 · Permintaan izin keluarga")
-    ).toBeTruthy()
+    expect(screen.getAllByText("Karyawan Contoh 01").length).toBeGreaterThan(1)
     expect(screen.getByRole("status").textContent).toContain(
       "Disetujui · menunggu penetapan"
     )
@@ -130,9 +141,7 @@ describe("development Perlu ditindak workspace", () => {
     expect(
       screen.getByRole("tab", { name: /Menunggu penetapan 2/ })
     ).toBeTruthy()
-    expect(
-      screen.getByText("Karyawan Contoh 04 · Koreksi presensi keluar")
-    ).toBeTruthy()
+    expect(screen.getAllByText("Karyawan Contoh 04").length).toBeGreaterThan(1)
   })
 
   it("requires a finalization reason and moves finalized decisions to read-only history", () => {
@@ -171,17 +180,20 @@ describe("development Perlu ditindak workspace", () => {
     expect(screen.getAllByText("Ditolak").length).toBeGreaterThan(0)
   })
 
-  it("opens evidence progressively and launches a titled dialog", () => {
+  it("shows compact evidence tiles and launches a titled dialog", () => {
     render(<Page />)
     const detail = screen.getByRole("region", { name: "Rincian kasus" })
-    expect(within(detail).queryByText("Foto presensi · 17.06")).toBeNull()
-    fireEvent.click(within(detail).getByRole("button", { name: "Bukti (2)" }))
+    expect(
+      within(detail).getByRole("button", {
+        name: /Foto keluar · 17.06 · 18 m dari outlet/,
+      })
+    ).toBeTruthy()
     fireEvent.click(
-      within(detail).getByRole("button", { name: /Foto presensi/ })
+      within(detail).getByRole("button", { name: /Foto keluar · 17.06/ })
     )
     expect(screen.getByRole("dialog")).toBeTruthy()
     expect(
-      screen.getByRole("heading", { name: "Foto presensi · 17.06" })
+      screen.getByRole("heading", { name: "Foto keluar · 17.06" })
     ).toBeTruthy()
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -221,6 +233,7 @@ describe("development Perlu ditindak workspace", () => {
 
   it("renders all offline simulation states and retry", () => {
     render(<Page />)
+    fireEvent.click(screen.getByText("Pratinjau DEV"))
     const state = screen.getByLabelText("Keadaan antrean")
     fireEvent.change(state, { target: { value: "memuat" } })
     expect(screen.getByLabelText("Antrean sedang dimuat")).toBeTruthy()
@@ -231,5 +244,38 @@ describe("development Perlu ditindak workspace", () => {
     expect(screen.getByRole("button", { name: "Setujui" })).toBeTruthy()
     fireEvent.change(state, { target: { value: "tidak-berwenang" } })
     expect(screen.getByText("Tidak berwenang melihat antrean ini")).toBeTruthy()
+  })
+
+  it("renders leave details without an attendance timeline or time table", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?case=req-205"
+    )
+    render(<Page />)
+    expect(screen.getByText("Tanggal izin:")).toBeTruthy()
+    expect(screen.getByText("24 Nov")).toBeTruthy()
+    expect(screen.getByText("Izin keluarga")).toBeTruthy()
+    expect(screen.getByText("Keperluan keluarga.")).toBeTruthy()
+    expect(screen.queryByRole("img", { name: "Timeline presensi" })).toBeNull()
+    expect(screen.queryByText("Bandingkan")).toBeNull()
+    expect(screen.getByText("Tidak ada bukti")).toBeTruthy()
+  })
+
+  it("shows stage-two comparison before the required finalization form", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-perlu-ditindak?stage=finalization&case=req-208"
+    )
+    render(<Page />)
+    const comparison = screen.getByText("Bandingkan")
+    const form = screen.getByLabelText("Alasan penetapan")
+    expect(
+      comparison.compareDocumentPosition(form) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(screen.getByRole("img", { name: "Timeline presensi" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Tetapkan hasil" })).toBeTruthy()
   })
 })
