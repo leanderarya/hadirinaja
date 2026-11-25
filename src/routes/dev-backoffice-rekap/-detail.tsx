@@ -1,6 +1,6 @@
 import { Lock, Plus, X } from "lucide-react"
 import { useEffect, useRef } from "react"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import {
@@ -157,13 +157,17 @@ export function RekapDetail({
                         </span>
                       )}
                       {status === "missing-checkout" && (
-                        <Badge variant="warning">Belum absen keluar</Badge>
+                        <StatusBadge tone="warning">
+                          Belum absen keluar
+                        </StatusBadge>
                       )}
                       {status === "working" && (
-                        <Badge variant="info">Sedang bekerja</Badge>
+                        <StatusBadge tone="info">Sedang bekerja</StatusBadge>
                       )}
                       {session.ownerCorrection && (
-                        <Badge variant="info">Diperbarui oleh Owner</Badge>
+                        <StatusBadge tone="info">
+                          Diperbarui oleh Owner
+                        </StatusBadge>
                       )}
                     </>
                   ) : (

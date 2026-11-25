@@ -1,6 +1,10 @@
 import { Copy, MonitorSmartphone, Plus, RefreshCw } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import {
+  StatusBadge,
+  type StatusTone,
+} from "@/components/backoffice/status-badge"
+import {
   AlertDialog,
   AlertDialogCancel,
   AlertDialogContent,
@@ -9,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -43,13 +46,10 @@ import type {
 
 export const ISSUE_DELAY_MS = 400
 
-const STATUS: Record<
-  KioskStatus,
-  { label: string; variant: "success" | "warning" | "outline" }
-> = {
-  active: { label: "Aktif", variant: "success" },
-  expired: { label: "Perlu diperbarui", variant: "warning" },
-  revoked: { label: "Dicabut", variant: "outline" },
+const STATUS: Record<KioskStatus, { label: string; tone: StatusTone }> = {
+  active: { label: "Aktif", tone: "success" },
+  expired: { label: "Perlu diperbarui", tone: "warning" },
+  revoked: { label: "Dicabut", tone: "muted" },
 }
 
 export function KioskPanel({
@@ -166,14 +166,9 @@ export function KioskPanel({
                     {lastSeenLabel(device.last_seen_at)}
                   </td>
                   <td className="px-3">
-                    <Badge
-                      className={
-                        status === "revoked" ? "text-muted-foreground" : ""
-                      }
-                      variant={STATUS[status].variant}
-                    >
+                    <StatusBadge tone={STATUS[status].tone}>
                       {STATUS[status].label}
-                    </Badge>
+                    </StatusBadge>
                   </td>
                   <td className="px-5">
                     <span className="flex items-center justify-end gap-2">

@@ -16,9 +16,9 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { StatCard } from "@/components/backoffice-blocks"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -133,9 +133,9 @@ function SessionRow({
         {session.employee}
       </span>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={active ? "success" : "neutral"}>
+        <StatusBadge tone={active ? "success" : "neutral"}>
           {active ? "Sedang bekerja" : "Sudah pulang"}
-        </Badge>
+        </StatusBadge>
         <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
           <Clock3 aria-hidden="true" className="size-3.5" />
           <time dateTime={sessionTime(workDate, session.checkIn)}>

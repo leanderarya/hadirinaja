@@ -10,11 +10,11 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -909,13 +909,13 @@ function OfflinePerluDitindakPreview() {
                           : `${selected.outlet} · ${selected.date} · ${selected.age}`}
                       </p>
                     </div>
-                    <Badge
-                      variant={selected.employeeRequest ? "info" : "outline"}
+                    <StatusBadge
+                      tone={selected.employeeRequest ? "info" : "muted"}
                     >
                       {selected.employeeRequest
                         ? "Permintaan karyawan"
                         : "Temuan sistem"}
-                    </Badge>
+                    </StatusBadge>
                   </div>
                 </CardHeader>
                 <CardContent

@@ -25,6 +25,7 @@ import {
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -133,6 +134,20 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Status as text + colour. Modules keep a Record<Status, StatusTone>; muted = outline + muted text."
+        id="backoffice-status-badge"
+        importPath="@/components/backoffice/status-badge"
+        title="Status badge"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone="success">Aktif</StatusBadge>
+          <StatusBadge tone="info">Permintaan karyawan</StatusBadge>
+          <StatusBadge tone="warning">Perlu diperbarui</StatusBadge>
+          <StatusBadge tone="neutral">Sudah pulang</StatusBadge>
+          <StatusBadge tone="muted">Nonaktif</StatusBadge>
+        </div>
       </UiKitSection>
       <UiKitSection
         description="Bottom bar of a detail pane with unsaved edits: Buang + primary (Spinner while pending); an error replaces the message as role=alert. Extra fields go above the row."

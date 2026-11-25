@@ -1,4 +1,7 @@
-import { Badge } from "@/components/ui/badge"
+import {
+  StatusBadge,
+  type StatusTone,
+} from "@/components/backoffice/status-badge"
 import { effectiveStatus, relativeTime } from "./-fixture"
 import type { AccountStatus, Employee } from "./-types"
 
@@ -10,13 +13,13 @@ const LABELS: Record<AccountStatus, string> = {
   deactivated: "Nonaktif",
 }
 
-const VARIANTS = {
+const TONES: Record<AccountStatus, StatusTone> = {
   active: "success",
   invited: "info",
   expired: "warning",
   none: "neutral",
-  deactivated: "outline",
-} as const
+  deactivated: "muted",
+}
 
 export function statusLabel(status: AccountStatus) {
   return LABELS[status]
@@ -25,14 +28,7 @@ export function statusLabel(status: AccountStatus) {
 /** Status is always text + color, never color only. */
 export function StatusPill({ employee }: { employee: Employee }) {
   const status = effectiveStatus(employee)
-  return (
-    <Badge
-      className={status === "deactivated" ? "text-muted-foreground" : ""}
-      variant={VARIANTS[status]}
-    >
-      {LABELS[status]}
-    </Badge>
-  )
+  return <StatusBadge tone={TONES[status]}>{LABELS[status]}</StatusBadge>
 }
 
 /** Short age under the pill, e.g. "2 hari lalu" for an invitation. */

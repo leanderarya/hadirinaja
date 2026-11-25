@@ -2,7 +2,10 @@ import { Building2, Info, MapPin } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
-import { Badge } from "@/components/ui/badge"
+import {
+  StatusBadge,
+  type StatusTone,
+} from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -165,22 +168,22 @@ export function OutletDetail({
               {isOrg ? "Aturan organisasi" : outlet?.name}
             </h2>
             {!isOrg && (
-              <Badge
+              <StatusBadge
                 className="shrink-0"
                 data-testid="rule-source"
-                variant={custom ? "info" : "neutral"}
+                tone={custom ? "info" : "neutral"}
               >
                 {custom ? "Aturan khusus outlet" : "Aturan organisasi"}
-              </Badge>
+              </StatusBadge>
             )}
             {scheduled && (
-              <Badge
+              <StatusBadge
                 className="shrink-0"
                 data-testid="scheduled-badge"
-                variant="warning"
+                tone="warning"
               >
                 Perubahan terjadwal {whenLabel(scheduled.effectiveFrom)}
-              </Badge>
+              </StatusBadge>
             )}
           </div>
           <p className="truncate text-caption">
@@ -555,14 +558,11 @@ const STATUS_LABEL: Record<ChangeStatus, string> = {
   previous: "Sebelumnya",
   cancelled: "Dibatalkan",
 }
-const STATUS_VARIANT: Record<
-  ChangeStatus,
-  "warning" | "success" | "neutral" | "outline"
-> = {
+const STATUS_TONE: Record<ChangeStatus, StatusTone> = {
   scheduled: "warning",
   active: "success",
   previous: "neutral",
-  cancelled: "outline",
+  cancelled: "muted",
 }
 
 function History({
@@ -633,9 +633,9 @@ function HistoryList({
           >
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex flex-wrap items-center gap-1.5">
-                <Badge variant={STATUS_VARIANT[status]}>
+                <StatusBadge tone={STATUS_TONE[status]}>
                   {STATUS_LABEL[status]}
-                </Badge>
+                </StatusBadge>
                 <span className="text-label">
                   berlaku {formatDate(change.effectiveFrom)}
                 </span>

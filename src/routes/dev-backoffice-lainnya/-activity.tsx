@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide-react"
 import { useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
@@ -186,9 +186,9 @@ export function ActivityPanel({
                           {entry.reason ? ` · “${entry.reason}”` : ""}
                         </span>
                       </span>
-                      <Badge className="shrink-0" variant="neutral">
+                      <StatusBadge className="shrink-0" tone="neutral">
                         {KIND_LABEL[entry.kind]}
-                      </Badge>
+                      </StatusBadge>
                     </SelectableRow>
                   </li>
                 ))}

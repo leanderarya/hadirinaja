@@ -28,6 +28,11 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/backoffice/dev-state-popover",
       },
       {
+        id: "backoffice-status-badge",
+        label: "Status badge",
+        importPath: "@/components/backoffice/status-badge",
+      },
+      {
         id: "backoffice-dirty-save-bar",
         label: "Dirty save bar",
         importPath: "@/components/backoffice/dirty-save-bar",

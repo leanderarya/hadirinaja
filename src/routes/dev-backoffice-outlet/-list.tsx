@@ -1,6 +1,6 @@
 import { Building2, MapPin, Plus, RefreshCw } from "lucide-react"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -111,14 +111,16 @@ export function OutletList({
                       {outlet.address}
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="neutral">
+                      <StatusBadge tone="neutral">
                         {ruleSummary(effectiveRules(changes, outlet.id))}
-                      </Badge>
-                      {custom && <Badge variant="info">Aturan khusus</Badge>}
+                      </StatusBadge>
+                      {custom && (
+                        <StatusBadge tone="info">Aturan khusus</StatusBadge>
+                      )}
                       {scheduled && (
-                        <Badge variant="warning">
+                        <StatusBadge tone="warning">
                           Berubah {whenLabel(scheduled.effectiveFrom)}
-                        </Badge>
+                        </StatusBadge>
                       )}
                     </span>
                   </SelectableRow>
@@ -150,8 +152,8 @@ function OrgScheduled({ changes }: { changes: PolicyChange[] }) {
   const scheduled = scheduledChange(changes, "org")
   if (!scheduled) return null
   return (
-    <Badge className="ml-auto" variant="warning">
+    <StatusBadge className="ml-auto" tone="warning">
       Berubah {whenLabel(scheduled.effectiveFrom)}
-    </Badge>
+    </StatusBadge>
   )
 }
