@@ -113,16 +113,21 @@ export function KaryawanWorkspace({
     timers.current.push(setTimeout(fn, ms))
   }, [])
 
+  // Latest URL state, so history writes stay outside React state updaters.
+  const urlRef = useRef(url)
+  urlRef.current = url
   const setUrl = useCallback((next: Partial<UrlState>, replace = false) => {
-    setUrlState((current) => {
-      const updated = { ...current, ...next }
-      writeUrlState(updated, replace)
-      return updated
-    })
+    const updated = { ...urlRef.current, ...next }
+    urlRef.current = updated
+    writeUrlState(updated, replace)
+    setUrlState(updated)
   }, [])
 
   useEffect(() => {
-    const onPop = () => setUrlState(readUrlState())
+    const onPop = () => {
+      urlRef.current = readUrlState()
+      setUrlState(urlRef.current)
+    }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
   }, [])
@@ -526,7 +531,9 @@ export function KaryawanWorkspace({
               <p className="text-caption">
                 {simulation === "gagal"
                   ? "Rincian tersedia setelah data dimuat."
-                  : "Pilih karyawan untuk melihat rinciannya."}
+                  : scoped.length === 0
+                    ? "Rincian karyawan tampil di sini."
+                    : "Pilih karyawan untuk melihat rinciannya."}
               </p>
             </Card>
           )}

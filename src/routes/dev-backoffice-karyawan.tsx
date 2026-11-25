@@ -106,6 +106,8 @@ function KaryawanPreviewPage() {
 
 // Offline DEV preview: Tim + Akses merged into one Karyawan workspace. Fixture data only.
 export const Route = createFileRoute("/dev-backoffice-karyawan")({
+  // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
+  ssr: false,
   beforeLoad: () => {
     if (import.meta.env.PROD) throw notFound()
   },

@@ -92,7 +92,9 @@ export function EmployeeList({
       id="karyawan-list"
     >
       <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0">
-        <div className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-3">
+        <div
+          className={`shrink-0 flex-col gap-2 border-b border-border px-4 py-3 ${totalCount === 0 ? "hidden" : "flex"}`}
+        >
           <div className="grid grid-cols-[minmax(0,1fr)_132px_120px] gap-2">
             <label className="relative block">
               <span className="sr-only">Cari karyawan</span>
