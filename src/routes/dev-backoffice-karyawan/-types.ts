@@ -66,3 +66,5 @@ export type Simulation =
   | "tidak-berwenang"
 
 export type Tenant = { name: string; usesKiosk: boolean }
+
+export type KpiSummary = Record<KpiTab, { count: number | null; hint: string }>

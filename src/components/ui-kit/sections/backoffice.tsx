@@ -21,6 +21,7 @@ import {
   FilterChip,
   FilterSearch,
 } from "@/components/backoffice/filter-bar"
+import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
 import {
@@ -97,6 +98,7 @@ export function BackofficeSection() {
   const [devState, setDevState] = useState<DevState>("berisi")
   const toast = useBackofficeToast()
   const [row, setRow] = useState("Outlet Contoh Jakarta")
+  const [kpi, setKpi] = useState("aktif")
 
   const rows = useMemo(
     () =>
@@ -130,6 +132,26 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="KPI cards that filter the list: one tablist, roving tabindex, Arrow/Home/End, ring-2 selected, 92 px. Static KPIs use StatCard."
+        id="backoffice-kpi-tabs"
+        importPath="@/components/backoffice/kpi-tabs"
+        title="KPI tabs"
+      >
+        <KpiTabs
+          className="max-w-3xl grid-cols-3"
+          controls="backoffice-kpi-tabs"
+          idPrefix="kit-kpi"
+          items={[
+            { id: "aktif", label: "Aktif", value: 9, hint: "tertua 3 hari" },
+            { id: "menunggu", label: "Menunggu aktivasi", value: 3 },
+            { id: "nonaktif", label: "Nonaktif", value: 2, muted: true },
+          ]}
+          label="Contoh KPI"
+          onSelect={setKpi}
+          selected={kpi}
+        />
       </UiKitSection>
       <UiKitSection
         description="List row that selects on click/Enter: 3 px accent always reserved (no shift), hover /40, selected /60, inset focus ring, aria-current."

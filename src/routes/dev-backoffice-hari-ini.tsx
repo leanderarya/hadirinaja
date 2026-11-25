@@ -16,6 +16,7 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
+import { StatCard } from "@/components/backoffice-blocks"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -335,44 +336,13 @@ function HariIniPreview() {
                 aria-label="Ringkasan sesi"
                 className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5"
               >
-                <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[#6B7280]">
-                      <Clock3
-                        aria-hidden="true"
-                        className="size-4 text-[#9CA3AF]"
-                      />
-                      <span>Sedang bekerja</span>
-                    </div>
-                  </div>
-                  <p className="text-[26px] leading-tight font-bold tracking-tight tabular-nums sm:text-[28px]">
-                    {working}
-                  </p>
-                </article>
-                <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[#6B7280]">
-                      <Check
-                        aria-hidden="true"
-                        className="size-4 text-[#9CA3AF]"
-                      />
-                      <span>Sudah pulang</span>
-                    </div>
-                  </div>
-                  <p className="text-[26px] leading-tight font-bold tracking-tight tabular-nums sm:text-[28px]">
-                    {finished}
-                  </p>
-                </article>
-                <article className="rounded-[14px] border border-[#E6E8EE] bg-white p-5 shadow-[0_1px_2px_0_rgba(17,24,39,0.03)] transition-[border-color,box-shadow] duration-150 ease-out hover:border-[#D5D9E4] motion-reduce:transition-none">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[#6B7280]">
-                      <span>Total sesi</span>
-                    </div>
-                  </div>
-                  <p className="text-[26px] leading-tight font-bold tracking-tight tabular-nums sm:text-[28px]">
-                    {sessions.length}
-                  </p>
-                </article>
+                <StatCard
+                  icon={Clock3}
+                  label="Sedang bekerja"
+                  value={working}
+                />
+                <StatCard icon={Check} label="Sudah pulang" value={finished} />
+                <StatCard label="Total sesi" value={sessions.length} />
               </section>
             ) : null}
 

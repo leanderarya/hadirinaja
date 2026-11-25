@@ -1,5 +1,6 @@
 import { UserPlus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -27,11 +28,11 @@ import {
   TODAY,
   tabOf,
 } from "./-fixture"
-import { type KpiSummary, KpiTabs } from "./-kpi-tabs"
 import { EmployeeList, type ListFilters } from "./-list"
 import type {
   Employee,
   EmployeeDraft,
+  KpiSummary,
   KpiTab,
   Role,
   Simulation,
@@ -467,10 +468,20 @@ export function KaryawanWorkspace({
       </div>
 
       <KpiTabs
+        className="grid-cols-4"
+        controls="karyawan-list"
+        idPrefix="karyawan-tab"
+        items={KPI_TABS.map(({ id, label }) => ({
+          id,
+          label,
+          value: summary[id].count,
+          hint: summary[id].hint,
+          muted: id === "deactivated",
+        }))}
+        label="Status akun karyawan"
         loading={simulation === "memuat"}
-        onChange={chooseTab}
-        summary={summary}
-        tab={url.tab}
+        onSelect={chooseTab}
+        selected={url.tab}
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">

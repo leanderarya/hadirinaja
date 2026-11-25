@@ -9,6 +9,7 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
+import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -769,61 +770,25 @@ function OfflinePerluDitindakPreview() {
           </Button>
         </div>
 
-        <div
-          aria-label="Tahap tinjauan"
-          className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
-          onKeyDown={(event) => {
-            const currentIndex = STAGES.findIndex(
-              ({ id }) => id === urlState.stage
-            )
-            const nextIndex =
-              event.key === "ArrowRight"
-                ? (currentIndex + 1) % STAGES.length
-                : event.key === "ArrowLeft"
-                  ? (currentIndex - 1 + STAGES.length) % STAGES.length
-                  : event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? STAGES.length - 1
-                      : -1
-            if (nextIndex < 0) return
-            event.preventDefault()
-            const stage = STAGES[nextIndex]
-            chooseStage(stage.id)
-            document.getElementById(`stage-${stage.id}`)?.focus()
-          }}
-          role="tablist"
-        >
-          {STAGES.map(({ id, label }) => (
-            <button
-              aria-controls="review-workspace"
-              aria-selected={urlState.stage === id}
-              className={`flex min-h-[92px] flex-col justify-between rounded-[var(--radius-card)] border bg-card p-5 text-left text-card-foreground shadow-(--shadow-surface) transition-[border-color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none ${urlState.stage === id ? "border-primary" : "border-border hover:border-border-hover"}`}
-              id={`stage-${id}`}
-              key={id}
-              onClick={() => chooseStage(id)}
-              role="tab"
-              tabIndex={urlState.stage === id ? 0 : -1}
-              type="button"
-            >
-              <span className="text-[13px] font-medium text-muted-foreground">
-                {label}
-              </span>{" "}
-              <span className="flex items-end justify-between gap-3">
-                <strong className="text-[27px] leading-none font-bold tabular-nums">
-                  {stageCounts[id]}
-                </strong>{" "}
-                <span className="text-caption text-muted-foreground">
-                  {id === "decision"
-                    ? waitingOldest
-                    : id === "finalization"
-                      ? "Catatan belum diperbarui"
-                      : "Ditolak atau ditetapkan"}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <KpiTabs
+          className="grid-cols-1 md:grid-cols-3"
+          controls="review-workspace"
+          idPrefix="stage"
+          items={STAGES.map(({ id, label }) => ({
+            id,
+            label,
+            value: stageCounts[id],
+            hint:
+              id === "decision"
+                ? waitingOldest
+                : id === "finalization"
+                  ? "Catatan belum diperbarui"
+                  : "Ditolak atau ditetapkan",
+          }))}
+          label="Tahap tinjauan"
+          onSelect={chooseStage}
+          selected={urlState.stage}
+        />
 
         {discovery !== "idle" && (
           <div aria-live="polite" className="shrink-0 text-caption">
