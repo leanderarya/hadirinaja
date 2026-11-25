@@ -1,4 +1,4 @@
-import { Building2, ChevronDown, MapPin } from "lucide-react"
+import { Building2, ChevronDown, Info, MapPin } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,11 @@ import { Slider } from "@/components/ui/slider"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   changeStatus,
   changeSummary,
   clampRadius,
@@ -18,6 +23,7 @@ import {
   formatRule,
   formatShortDate,
   LATE_TOLERANCE_OPTIONS,
+  ORGANIZATION,
   orgRules,
   outsideCount,
   overridesOn,
@@ -88,6 +94,20 @@ export function OutletDetail({
     actions.onDraftChange(next)
   }
 
+  const inherited = (key: RuleKey) => !isOrg && !(key in draft)
+  const editable = (key: RuleKey) => !readOnly && !inherited(key)
+  /** Shared anatomy props: value text, inheritance caption, toggle button. */
+  const field = (key: RuleKey) => ({
+    rule: key,
+    value: formatRule(key, values[key]),
+    source: isOrg
+      ? undefined
+      : inherited(key)
+        ? ("inherited" as const)
+        : ("custom" as const),
+    onToggle: readOnly || isOrg ? undefined : () => toggleOverride(key),
+  })
+
   const inheritingRadius = isOrg
     ? outlets.filter(
         (item) => !("radiusMeters" in overridesOn(changes, item.id))
@@ -102,74 +122,86 @@ export function OutletDetail({
       ? outsideCount(outlet, values.radiusMeters)
       : 0
   const activeRadius = effectiveRules(changes, scope).radiusMeters
-  const radiusChanged = values.radiusMeters !== activeRadius
+
+  const radiusField = (
+    <RuleField
+      {...field("radiusMeters")}
+      htmlFor={editable("radiusMeters") ? "outlet-radius" : undefined}
+      info={<GpsInfo />}
+      label={RULE_LABELS.radiusMeters}
+    >
+      {editable("radiusMeters") && (
+        <RadiusControl
+          onChange={(value) => setRule("radiusMeters", value)}
+          value={values.radiusMeters}
+        />
+      )}
+    </RuleField>
+  )
 
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
-      <div
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 transition-opacity duration-120 ease-out starting:opacity-0 motion-reduce:transition-none"
-        key={scope}
+      <header
+        className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5"
+        data-testid="detail-header"
       >
-        <header className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
-          >
-            {isOrg ? (
-              <Building2 className="size-4" />
-            ) : (
-              <MapPin className="size-4" />
-            )}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span
+          aria-hidden="true"
+          className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
+        >
+          {isOrg ? (
+            <Building2 className="size-4" />
+          ) : (
+            <MapPin className="size-4" />
+          )}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 items-center gap-2">
             <h2
-              className="truncate text-subtitle"
+              className="min-w-0 truncate text-subtitle"
               title={isOrg ? "Aturan organisasi" : outlet?.name}
             >
               {isOrg ? "Aturan organisasi" : outlet?.name}
             </h2>
-            <p className="truncate text-caption">
-              {isOrg
-                ? orgMeta(changes, outlets)
-                : `${outlet?.address} · ${outlet?.employeeCount} karyawan`}
-            </p>
-            <p className="flex flex-wrap items-center gap-1.5">
-              {!isOrg && (
-                <Badge
-                  data-testid="rule-source"
-                  variant={custom ? "info" : "neutral"}
-                >
-                  {custom ? "Aturan khusus outlet" : "Aturan organisasi"}
-                </Badge>
-              )}
-              {scheduled && (
-                <Badge data-testid="scheduled-badge" variant="warning">
-                  Perubahan terjadwal {whenLabel(scheduled.effectiveFrom)}
-                </Badge>
-              )}
-            </p>
+            {!isOrg && (
+              <Badge
+                className="shrink-0"
+                data-testid="rule-source"
+                variant={custom ? "info" : "neutral"}
+              >
+                {custom ? "Aturan khusus outlet" : "Aturan organisasi"}
+              </Badge>
+            )}
+            {scheduled && (
+              <Badge
+                className="shrink-0"
+                data-testid="scheduled-badge"
+                variant="warning"
+              >
+                Perubahan terjadwal {whenLabel(scheduled.effectiveFrom)}
+              </Badge>
+            )}
           </div>
-        </header>
+          <p className="truncate text-caption">
+            {isOrg
+              ? orgMeta(changes, outlets)
+              : `${outlet?.address} · ${outlet?.employeeCount} karyawan`}
+          </p>
+        </div>
+      </header>
 
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 transition-opacity duration-120 ease-out starting:opacity-0 motion-reduce:transition-none"
+        key={scope}
+      >
         {!isOrg && outlet && (
           <DetailSection id="lokasi" title="Lokasi">
             <div className="grid grid-cols-5 gap-4">
               <div className="col-span-3">
                 <RadiusMap outlet={outlet} radiusMeters={values.radiusMeters} />
               </div>
-              <div className="col-span-2 flex flex-col gap-3">
-                <RadiusControl
-                  disabled={readOnly}
-                  onChange={(value) => setRule("radiusMeters", value)}
-                  value={values.radiusMeters}
-                />
-                <InheritToggle
-                  disabled={readOnly}
-                  inherited={!("radiusMeters" in draft)}
-                  onToggle={() => toggleOverride("radiusMeters")}
-                  orgValue={formatRule("radiusMeters", org.radiusMeters)}
-                  rule="radiusMeters"
-                />
+              <div className="col-span-2 flex flex-col gap-2">
+                {radiusField}
                 {scheduled &&
                   activeRadius !== values.radiusMeters &&
                   !dirty && (
@@ -178,134 +210,97 @@ export function OutletDetail({
                       {whenLabel(scheduled.effectiveFrom)}
                     </p>
                   )}
-                <Consequence
-                  changed={radiusChanged}
-                  outside={outside}
-                  where=""
-                />
               </div>
             </div>
+            <Consequence outside={outside} radius={values.radiusMeters} />
           </DetailSection>
         )}
 
         <DetailSection id="aturan" title="Aturan presensi">
           <div className="flex flex-col divide-y divide-border rounded-[8px] border border-border">
             {isOrg && (
-              <div className="flex flex-col gap-3 px-4 py-3">
-                <RadiusControl
-                  disabled={readOnly}
-                  onChange={(value) => setRule("radiusMeters", value)}
-                  value={values.radiusMeters}
-                />
+              <div className="flex flex-col gap-2 px-4 py-3">
+                {radiusField}
                 {inheritingRadius.length > 0 && (
                   <Consequence
-                    changed={radiusChanged}
+                    outlets={inheritingRadius.length}
                     outside={outside}
-                    where={` (${inheritingRadius.length} outlet mengikuti radius organisasi)`}
+                    radius={values.radiusMeters}
                   />
                 )}
               </div>
             )}
-            <RuleRow
-              inherit={
-                isOrg ? undefined : (
-                  <InheritToggle
-                    disabled={readOnly}
-                    inherited={!("photoRequired" in draft)}
-                    onToggle={() => toggleOverride("photoRequired")}
-                    orgValue={formatRule("photoRequired", org.photoRequired)}
-                    rule="photoRequired"
-                  />
-                )
-              }
-              label={RULE_LABELS.photoRequired}
-            >
-              <label className="flex items-center gap-2 text-[12px]">
-                <Switch
-                  aria-label={RULE_LABELS.photoRequired}
-                  checked={values.photoRequired}
-                  disabled={readOnly || (!isOrg && !("photoRequired" in draft))}
-                  onCheckedChange={(checked) =>
-                    setRule("photoRequired", checked)
-                  }
-                />
-                {formatRule("photoRequired", values.photoRequired)}
-              </label>
-            </RuleRow>
-            <RuleRow
-              inherit={
-                isOrg ? undefined : (
-                  <InheritToggle
-                    disabled={readOnly}
-                    inherited={!("forgotCheckoutHours" in draft)}
-                    onToggle={() => toggleOverride("forgotCheckoutHours")}
-                    orgValue={formatRule(
-                      "forgotCheckoutHours",
-                      org.forgotCheckoutHours
-                    )}
-                    rule="forgotCheckoutHours"
-                  />
-                )
-              }
-              label={RULE_LABELS.forgotCheckoutHours}
-            >
-              <NativeSelect
-                aria-label={RULE_LABELS.forgotCheckoutHours}
-                className="w-32"
-                disabled={
-                  readOnly || (!isOrg && !("forgotCheckoutHours" in draft))
-                }
-                onChange={(event) =>
-                  setRule("forgotCheckoutHours", Number(event.target.value))
-                }
-                value={values.forgotCheckoutHours}
+            <RuleRow>
+              <RuleField
+                {...field("photoRequired")}
+                label={RULE_LABELS.photoRequired}
               >
-                {FORGOT_CHECKOUT_OPTIONS.map((hours) => (
-                  <NativeSelectOption key={hours} value={hours}>
-                    {hours} jam
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                {editable("photoRequired") && (
+                  <label className="flex items-center gap-2 text-label">
+                    <Switch
+                      aria-label={RULE_LABELS.photoRequired}
+                      checked={values.photoRequired}
+                      onCheckedChange={(checked) =>
+                        setRule("photoRequired", checked)
+                      }
+                    />
+                    {formatRule("photoRequired", values.photoRequired)}
+                  </label>
+                )}
+              </RuleField>
             </RuleRow>
-            <RuleRow
-              inherit={
-                isOrg ? undefined : (
-                  <InheritToggle
-                    disabled={readOnly}
-                    inherited={!("lateToleranceMinutes" in draft)}
-                    onToggle={() => toggleOverride("lateToleranceMinutes")}
-                    orgValue={formatRule(
-                      "lateToleranceMinutes",
-                      org.lateToleranceMinutes
-                    )}
-                    rule="lateToleranceMinutes"
-                  />
-                )
-              }
-              label={RULE_LABELS.lateToleranceMinutes}
-            >
-              <NativeSelect
-                aria-label={RULE_LABELS.lateToleranceMinutes}
-                className="w-32"
-                disabled={
-                  readOnly || (!isOrg && !("lateToleranceMinutes" in draft))
-                }
-                onChange={(event) =>
-                  setRule("lateToleranceMinutes", Number(event.target.value))
-                }
-                value={values.lateToleranceMinutes}
+            <RuleRow>
+              <RuleField
+                {...field("forgotCheckoutHours")}
+                label={RULE_LABELS.forgotCheckoutHours}
               >
-                {LATE_TOLERANCE_OPTIONS.map((minutes) => (
-                  <NativeSelectOption key={minutes} value={minutes}>
-                    {formatRule("lateToleranceMinutes", minutes)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                {editable("forgotCheckoutHours") && (
+                  <NativeSelect
+                    aria-label={RULE_LABELS.forgotCheckoutHours}
+                    className="w-32"
+                    onChange={(event) =>
+                      setRule("forgotCheckoutHours", Number(event.target.value))
+                    }
+                    value={values.forgotCheckoutHours}
+                  >
+                    {FORGOT_CHECKOUT_OPTIONS.map((hours) => (
+                      <NativeSelectOption key={hours} value={hours}>
+                        {hours} jam
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </RuleField>
             </RuleRow>
+            {ORGANIZATION.usesSchedules && (
+              <RuleRow>
+                <RuleField
+                  {...field("lateToleranceMinutes")}
+                  label={RULE_LABELS.lateToleranceMinutes}
+                >
+                  {editable("lateToleranceMinutes") && (
+                    <NativeSelect
+                      aria-label={RULE_LABELS.lateToleranceMinutes}
+                      className="w-32"
+                      onChange={(event) =>
+                        setRule(
+                          "lateToleranceMinutes",
+                          Number(event.target.value)
+                        )
+                      }
+                      value={values.lateToleranceMinutes}
+                    >
+                      {LATE_TOLERANCE_OPTIONS.map((minutes) => (
+                        <NativeSelectOption key={minutes} value={minutes}>
+                          {formatRule("lateToleranceMinutes", minutes)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  )}
+                </RuleField>
+              </RuleRow>
+            )}
           </div>
-          <p className="text-caption">
-            Akurasi GPS ponsel ikut dihitung saat memeriksa radius absen.
-          </p>
         </DetailSection>
 
         <History
@@ -353,12 +348,27 @@ function sameValues(a: Overrides, b: Overrides) {
   return true
 }
 
+function GpsInfo() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        aria-label="Info radius absen"
+        className="grid size-5 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        type="button"
+      >
+        <Info aria-hidden="true" className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipContent data-outlet-motion="" side="top">
+        Akurasi GPS ponsel ikut dihitung saat memeriksa radius absen.
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function RadiusControl({
-  disabled,
   onChange,
   value,
 }: {
-  disabled: boolean
   onChange: (value: number) => void
   value: number
 }) {
@@ -381,40 +391,33 @@ function RadiusControl({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <label className="text-caption" htmlFor="outlet-radius">
-          {RULE_LABELS.radiusMeters}
-        </label>
-        <span className="flex items-center gap-1.5">
-          <Input
-            className="h-8 w-20 text-right text-[12px] tabular-nums"
-            disabled={disabled}
-            id="outlet-radius"
-            inputMode="numeric"
-            max={RADIUS_MAX}
-            min={RADIUS_MIN}
-            onBlur={(event) => commit(event.target.value)}
-            onChange={(event) => {
-              setText(event.target.value)
-              const next = Number(event.target.value)
-              if (next >= RADIUS_MIN && next <= RADIUS_MAX) {
-                setHint("")
-                onChange(next)
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") commit(event.currentTarget.value)
-            }}
-            step={RADIUS_STEP}
-            type="number"
-            value={text}
-          />
-          <span className="text-caption">m</span>
-        </span>
-      </div>
+      <span className="flex items-center gap-1.5">
+        <Input
+          className="h-8 w-20 text-right text-[12px] tabular-nums"
+          id="outlet-radius"
+          inputMode="numeric"
+          max={RADIUS_MAX}
+          min={RADIUS_MIN}
+          onBlur={(event) => commit(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            const next = Number(event.target.value)
+            if (next >= RADIUS_MIN && next <= RADIUS_MAX) {
+              setHint("")
+              onChange(next)
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit(event.currentTarget.value)
+          }}
+          step={RADIUS_STEP}
+          type="number"
+          value={text}
+        />
+        <span className="text-caption">m</span>
+      </span>
       <Slider
         aria-label="Geser radius absen"
-        disabled={disabled}
         max={RADIUS_MAX}
         min={RADIUS_MIN}
         onValueChange={(next) => {
@@ -438,80 +441,111 @@ function RadiusControl({
   )
 }
 
+/** "3 karyawan di luar 40 m · 30 hari terakhir": number first, one line. */
+export function consequenceText(
+  outside: number,
+  radius: number,
+  outlets?: number
+) {
+  return [
+    `${outside} karyawan di luar ${radius} m`,
+    outlets === undefined ? null : `${outlets} outlet`,
+    "30 hari terakhir",
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 function Consequence({
-  changed,
+  outlets,
   outside,
-  where,
+  radius,
 }: {
-  changed: boolean
+  outlets?: number
   outside: number
-  where: string
+  radius: number
 }) {
-  const target = changed ? "radius baru" : "radius ini"
   return (
     <p
       aria-live="polite"
-      className={`rounded-[8px] px-3 py-2 text-[12px] leading-4 ${outside > 0 && changed ? "bg-warning-soft text-warning-strong" : "bg-muted text-muted-foreground"}`}
+      className={`truncate rounded-[8px] px-3 py-2 text-[12px] leading-4 tabular-nums ${outside > 0 ? "bg-warning-soft text-warning-strong" : "bg-muted text-muted-foreground"}`}
       data-testid="radius-consequence"
+      data-tone={outside > 0 ? "warning" : "neutral"}
     >
-      {outside > 0
-        ? `≈ ${outside} karyawan yang absen dalam 30 hari terakhir berada di luar ${target}${where}.`
-        : `Semua karyawan yang absen dalam 30 hari terakhir berada di dalam ${target}${where}.`}
+      {consequenceText(outside, radius, outlets)}
     </p>
   )
 }
 
-function InheritToggle({
-  disabled,
-  inherited,
+/**
+ * One anatomy for every rule: label (+ info) and the toggle on the first line,
+ * then the value as text, or its control once the rule is set for this outlet,
+ * then the inheritance caption.
+ */
+function RuleField({
+  children,
+  htmlFor,
+  info,
+  label,
   onToggle,
-  orgValue,
   rule,
+  source,
+  value,
 }: {
-  disabled: boolean
-  inherited: boolean
-  onToggle: () => void
-  orgValue: string
+  children?: ReactNode
+  htmlFor?: string
+  info?: ReactNode
+  label: string
+  onToggle?: () => void
   rule: RuleKey
+  source?: "inherited" | "custom"
+  value: string
 }) {
+  const LabelTag = htmlFor ? "label" : "span"
   return (
-    <span className="flex flex-col items-start gap-1">
-      <span className="text-caption" data-testid={`inherit-${rule}`}>
-        {inherited ? `Mengikuti organisasi · ${orgValue}` : "Khusus outlet ini"}
-      </span>
-      {!disabled && (
-        <button
-          aria-label={`${inherited ? "Atur khusus outlet ini" : "Ikuti organisasi"} untuk ${RULE_LABELS[rule]}`}
-          aria-pressed={!inherited}
-          className="text-[12px] font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-          onClick={onToggle}
-          type="button"
+    <div className="flex flex-col gap-1" data-rule={rule}>
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-1">
+          <LabelTag className="truncate text-label" htmlFor={htmlFor}>
+            {label}
+          </LabelTag>
+          {info}
+        </span>
+        {onToggle && (
+          <Button
+            aria-label={`${source === "inherited" ? "Atur khusus" : "Ikuti organisasi"} untuk ${label}`}
+            aria-pressed={source === "custom"}
+            className="shrink-0"
+            onClick={onToggle}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            {source === "inherited" ? "Atur khusus" : "Ikuti organisasi"}
+          </Button>
+        )}
+      </div>
+      {children || (
+        <span
+          className="text-body font-medium text-foreground"
+          data-testid={`value-${rule}`}
         >
-          {inherited ? "Atur khusus outlet ini" : "Ikuti organisasi"}
-        </button>
+          {value}
+        </span>
       )}
-    </span>
+      {source && (
+        <span className="text-caption" data-testid={`inherit-${rule}`}>
+          {source === "inherited"
+            ? "Mengikuti organisasi"
+            : "Khusus outlet ini"}
+        </span>
+      )}
+    </div>
   )
 }
 
-function RuleRow({
-  children,
-  inherit,
-  label,
-}: {
-  children: ReactNode
-  inherit?: ReactNode
-  label: string
-}) {
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-label">{label}</span>
-        {inherit}
-      </div>
-      <div className="flex justify-end">{children}</div>
-    </div>
-  )
+function RuleRow({ children }: { children: ReactNode }) {
+  return <div className="px-4 py-3">{children}</div>
 }
 
 const STATUS_LABEL: Record<ChangeStatus, string> = {

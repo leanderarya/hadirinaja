@@ -55,14 +55,15 @@ export function RadiusMap({
             <circle
               className={
                 outside
-                  ? "fill-destructive transition-[fill] duration-150 motion-reduce:transition-none"
+                  ? "fill-warning stroke-card transition-[fill] duration-150 motion-reduce:transition-none"
                   : "fill-muted-foreground/60 transition-[fill] duration-150 motion-reduce:transition-none"
               }
               cx={cx + Math.cos(angle) * d}
               cy={cy + Math.sin(angle) * d}
               data-outside={outside || undefined}
               key={index}
-              r="3"
+              r={outside ? 4 : 3}
+              strokeWidth={outside ? 1.5 : 0}
             />
           )
         })}

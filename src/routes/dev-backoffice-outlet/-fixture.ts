@@ -13,7 +13,11 @@ export const NOW = new Date("2026-11-26T10:00:00+07:00")
 export const TODAY = "2026-11-26"
 export const TOMORROW = "2026-11-27"
 
-export const ORGANIZATION = { name: "Organisasi Contoh" }
+/**
+ * `usesSchedules=false`: this tenant has no work schedules, so lateness rules
+ * are hidden (unused features don't appear).
+ */
+export const ORGANIZATION = { name: "Organisasi Contoh", usesSchedules: false }
 export const CURRENT_ACTOR = "Pemilik Contoh"
 
 export const RADIUS_MIN = 25
@@ -209,14 +213,21 @@ export function ruleSummary(rules: Rules) {
   return `Radius ${rules.radiusMeters} m · ${rules.photoRequired ? "Foto wajib" : "Tanpa foto"}`
 }
 
+/** Rule keys shown for this tenant; lateness needs schedules. */
+export function visibleRuleKeys(): RuleKey[] {
+  return RULE_KEYS.filter(
+    (key) => key !== "lateToleranceMinutes" || ORGANIZATION.usesSchedules
+  )
+}
+
 /** Human summary of what a change sets compared with the previous values. */
 export function changeSummary(values: Overrides, previous: Rules) {
-  const parts = RULE_KEYS.filter(
-    (key) => key in values && values[key] !== previous[key]
-  ).map(
-    (key) =>
-      `${RULE_LABELS[key]} ${formatRule(key, previous[key])} → ${formatRule(key, values[key] as Rules[RuleKey])}`
-  )
+  const parts = visibleRuleKeys()
+    .filter((key) => key in values && values[key] !== previous[key])
+    .map(
+      (key) =>
+        `${RULE_LABELS[key]} ${formatRule(key, previous[key])} → ${formatRule(key, values[key] as Rules[RuleKey])}`
+    )
   return parts.length > 0 ? parts.join(" · ") : "Kembali mengikuti organisasi"
 }
 
