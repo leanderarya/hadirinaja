@@ -13,6 +13,7 @@ afterEach(cleanup)
 const ENABLED: [BackofficeRoute, string, string][] = [
   ["hari-ini", "Hari ini", "/dev-backoffice-hari-ini"],
   ["perlu-ditindak", "Perlu ditindak", "/dev-backoffice-perlu-ditindak"],
+  ["rekap", "Rekap", "/dev-backoffice-rekap"],
   ["karyawan", "Karyawan", "/dev-backoffice-karyawan"],
   ["outlet", "Outlet", "/dev-backoffice-outlet"],
   ["lainnya", "Lainnya", "/dev-backoffice-lainnya"],
@@ -61,13 +62,14 @@ describe("BackofficePreviewShell", () => {
     expect(current[0]?.textContent?.trim()).toBe(label)
   })
 
-  it("shows Rekap as a disabled 'Segera' item until its preview lands", () => {
+  it("links every module now that all previews exist (no 'Segera')", () => {
     renderShell()
-    const rekap = within(nav()).getByText("Rekap").parentElement
-    expect(rekap?.tagName).toBe("SPAN")
-    expect(rekap?.getAttribute("aria-disabled")).toBe("true")
-    expect(rekap?.textContent).toBe("Rekap Segera")
-    expect(within(nav()).getAllByText("Segera")).toHaveLength(1)
+    expect(within(nav()).queryByText("Segera")).toBeNull()
+    expect(
+      BACKOFFICE_NAV_SECTIONS.flatMap((section) => section.items).every(
+        (item) => item.enabled
+      )
+    ).toBe(true)
   })
 
   it("renders a count badge only for positive counts", () => {

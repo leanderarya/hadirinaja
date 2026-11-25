@@ -54,7 +54,7 @@ export const BACKOFFICE_NAV_SECTIONS: NavSection[] = [
         route: "rekap",
         href: "/dev-backoffice-rekap",
         icon: CalendarRange,
-        enabled: false,
+        enabled: true,
       },
     ],
   },
