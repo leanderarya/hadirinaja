@@ -39,7 +39,16 @@ export type AuditSource =
   | "report_export"
 
 /** Plain-language grouping of audit sources for the "Jenis" filter. */
-export type ActivityKind = "presensi" | "persetujuan" | "pengaturan" | "ekspor"
+/**
+ * Product rule: approving an employee request is not the same as an Owner
+ * correction, so each gets its own kind.
+ */
+export type ActivityKind =
+  | "persetujuan"
+  | "koreksi"
+  | "kiosk"
+  | "outlet"
+  | "karyawan"
 
 /** Before/after pair for one changed field. Shape is [BELUM PASTI]. */
 export type ActivityChange = { field: string; before: string; after: string }
@@ -64,4 +73,9 @@ export type AuditEntry = {
   resource_type: string | null
   resource_id: number | null
   changes: ActivityChange[]
+  /**
+   * UI grouping derived from source + action, not a backend field. The real
+   * mapping is [BELUM PASTI].
+   */
+  kind: ActivityKind
 }

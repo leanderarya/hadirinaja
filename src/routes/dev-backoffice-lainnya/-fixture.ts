@@ -1,7 +1,6 @@
 import type {
   ActivityKind,
   AuditEntry,
-  AuditSource,
   KioskDevice,
   KioskStatus,
 } from "./-types"
@@ -157,22 +156,12 @@ export function previewPairingCode(seed: number) {
   return code
 }
 
-export const KIND_OF_SOURCE: Record<AuditSource, ActivityKind> = {
-  attendance_event: "presensi",
-  attendance_finalization: "presensi",
-  approval_request: "persetujuan",
-  approval_decision: "persetujuan",
-  schedule_change: "pengaturan",
-  employee_assignment: "pengaturan",
-  management_change: "pengaturan",
-  report_export: "ekspor",
-}
-
 export const KIND_LABEL: Record<ActivityKind, string> = {
-  presensi: "Presensi",
-  persetujuan: "Persetujuan",
-  pengaturan: "Pengaturan",
-  ekspor: "Ekspor",
+  persetujuan: "Persetujuan permintaan",
+  koreksi: "Koreksi oleh Owner",
+  kiosk: "Kiosk",
+  outlet: "Outlet & aturan",
+  karyawan: "Karyawan & akses",
 }
 
 type EntrySeed = Omit<
@@ -219,10 +208,11 @@ function entry(seed: EntrySeed): AuditEntry {
   }
 }
 
-/** Newest first, like GET /reports/audit. */
+/** Newest first, like GET /reports/audit. Each kind matches its sentence. */
 export const ACTIVITY: AuditEntry[] = [
   entry({
-    source_type: "approval_request",
+    kind: "koreksi",
+    source_type: "management_change",
     source_id: 901,
     occurred_at: "2026-11-26T10:00:00Z",
     actor_name: "Pemilik Contoh",
@@ -238,6 +228,7 @@ export const ACTIVITY: AuditEntry[] = [
     ],
   }),
   entry({
+    kind: "persetujuan",
     source_type: "approval_decision",
     source_id: 812,
     occurred_at: "2026-11-26T07:42:00Z",
@@ -252,17 +243,21 @@ export const ACTIVITY: AuditEntry[] = [
     ],
   }),
   entry({
-    source_type: "attendance_event",
+    kind: "kiosk",
+    source_type: "management_change",
     source_id: 7301,
     occurred_at: "2026-11-26T01:58:00Z",
-    actor_name: "Karyawan Contoh 07",
-    employee_name: "Karyawan Contoh 07",
-    outlet_name: "Outlet Timur",
-    action: "attendance.check_in",
-    summary: "Karyawan Contoh 07 absen masuk lewat kiosk Tablet lama Timur",
-    resource_type: "attendance_session",
+    actor_name: "Pemilik Contoh",
+    outlet_name: "Outlet Utara",
+    action: "kiosk.pairing_issued",
+    summary: "Pemilik Contoh memperbarui akses kiosk Tablet kasir Utara",
+    resource_type: "kiosk_device",
+    changes: [
+      { field: "Akses berlaku sampai", before: "2 Des", after: "2 Jan 2027" },
+    ],
   }),
   entry({
+    kind: "outlet",
     source_type: "schedule_change",
     source_id: 455,
     occurred_at: "2026-11-25T09:15:00Z",
@@ -276,15 +271,19 @@ export const ACTIVITY: AuditEntry[] = [
     changes: [{ field: "Radius absen", before: "50 m", after: "75 m" }],
   }),
   entry({
-    source_type: "report_export",
+    kind: "karyawan",
+    source_type: "management_change",
     source_id: 77,
     occurred_at: "2026-11-25T04:30:00Z",
     actor_name: "Pemilik Contoh",
-    action: "report.exported",
-    summary: "Pemilik Contoh mengunduh rekap kehadiran 1–24 Nov",
-    resource_type: null,
+    employee_name: "Karyawan Contoh 08",
+    action: "user.role_changed",
+    summary: "Pemilik Contoh menjadikan Karyawan Contoh 08 Supervisor",
+    resource_type: "user",
+    changes: [{ field: "Peran", before: "Karyawan", after: "Supervisor" }],
   }),
   entry({
+    kind: "persetujuan",
     source_type: "approval_request",
     source_id: 811,
     occurred_at: "2026-11-25T03:12:00Z",
@@ -297,6 +296,7 @@ export const ACTIVITY: AuditEntry[] = [
     reason: "Keperluan keluarga.",
   }),
   entry({
+    kind: "karyawan",
     source_type: "employee_assignment",
     source_id: 320,
     occurred_at: "2026-11-24T08:00:00Z",
@@ -315,17 +315,18 @@ export const ACTIVITY: AuditEntry[] = [
     ],
   }),
   entry({
-    source_type: "attendance_finalization",
+    kind: "koreksi",
+    source_type: "management_change",
     source_id: 640,
     occurred_at: "2026-11-24T06:20:00Z",
-    actor_name: "Supervisor Contoh",
+    actor_name: "Pemilik Contoh",
     employee_name: "Karyawan Contoh 05",
     outlet_name: "Outlet Selatan",
-    action: "attendance.finalized",
+    action: "attendance_session.corrected",
     summary:
-      "Supervisor Contoh menetapkan hasil kehadiran Karyawan Contoh 05 · 23 Nov",
-    resource_type: "attendance_finalization",
-    reason: "Bukti foto sesuai.",
-    changes: [{ field: "Hasil", before: "Menunggu penetapan", after: "Hadir" }],
+      "Pemilik Contoh mengoreksi absen masuk Karyawan Contoh 05 · 23 Nov",
+    resource_type: "attendance_session",
+    reason: "Jam di HP karyawan salah.",
+    changes: [{ field: "Absen masuk", before: "08.40", after: "08.00" }],
   }),
 ]

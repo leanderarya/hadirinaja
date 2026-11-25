@@ -183,10 +183,11 @@ describe("development Lainnya preview", () => {
   })
 
   it("filters the activity history by kind and person", () => {
-    expect(filterActivity(ACTIVITY, "pengaturan", "")).toHaveLength(2)
-    expect(filterActivity(ACTIVITY, "", "Supervisor Contoh")).toHaveLength(2)
+    expect(filterActivity(ACTIVITY, "koreksi", "")).toHaveLength(2)
+    expect(filterActivity(ACTIVITY, "persetujuan", "")).toHaveLength(2)
+    expect(filterActivity(ACTIVITY, "", "Supervisor Contoh")).toHaveLength(1)
     expect(
-      filterActivity(ACTIVITY, "ekspor", "Supervisor Contoh")
+      filterActivity(ACTIVITY, "koreksi", "Supervisor Contoh")
     ).toHaveLength(0)
 
     open("?tab=riwayat")
@@ -195,8 +196,20 @@ describe("development Lainnya preview", () => {
     expect(document.querySelectorAll("[data-activity-day]")).toHaveLength(3)
     expect(screen.getByText(/^Hari ini · /)).toBeTruthy()
 
+    const kindOptions = [
+      ...(screen.getByLabelText("Jenis aktivitas") as HTMLSelectElement)
+        .options,
+    ].map((option) => option.text)
+    expect(kindOptions).toEqual([
+      "Semua jenis",
+      "Persetujuan permintaan",
+      "Koreksi oleh Owner",
+      "Kiosk",
+      "Outlet & aturan",
+      "Karyawan & akses",
+    ])
     fireEvent.change(screen.getByLabelText("Jenis aktivitas"), {
-      target: { value: "pengaturan" },
+      target: { value: "koreksi" },
     })
     expect(rows()).toHaveLength(2)
     fireEvent.change(screen.getByLabelText("Orang yang melakukan"), {
@@ -211,7 +224,7 @@ describe("development Lainnya preview", () => {
     open("?tab=riwayat")
     fireEvent.click(
       document.querySelector(
-        '[data-activity-row="approval_request-901"]'
+        '[data-activity-row="management_change-901"]'
       ) as HTMLElement
     )
     const sheet = screen.getByRole("dialog")
@@ -223,7 +236,25 @@ describe("development Lainnya preview", () => {
     const change = within(sheet).getByRole("row", { name: /Absen keluar/ })
     expect(within(change).getByText("Belum ada")).toBeTruthy()
     expect(within(change).getByText("17.00")).toBeTruthy()
+    expect(within(sheet).getByText("Koreksi oleh Owner")).toBeTruthy()
+    expect(within(sheet).queryByText(/Persetujuan/)).toBeNull()
     expect(within(sheet).queryByRole("textbox")).toBeNull()
+  })
+
+  it("labels every fixture entry with a kind that matches its sentence", () => {
+    for (const entry of ACTIVITY) {
+      if (entry.kind === "koreksi") {
+        expect(entry.actor_name).toBe("Pemilik Contoh")
+        expect(entry.summary).toMatch(/menutup|mengoreksi/)
+      }
+      if (entry.kind === "persetujuan")
+        expect(entry.summary).toMatch(/menyetujui|menolak|mengajukan/)
+      if (entry.kind === "kiosk") expect(entry.summary).toMatch(/kiosk/)
+      if (entry.kind === "outlet")
+        expect(entry.summary).toMatch(/Outlet|radius/)
+      if (entry.kind === "karyawan")
+        expect(entry.summary).toMatch(/Karyawan Contoh/)
+    }
   })
 
   it("keeps the Supervisor read-only: no kiosk actions, scoped history", () => {

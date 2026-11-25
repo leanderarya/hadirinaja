@@ -11,13 +11,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  dayHeading,
-  formatTime,
-  KIND_LABEL,
-  KIND_OF_SOURCE,
-  localDate,
-} from "./-fixture"
+import { dayHeading, formatTime, KIND_LABEL, localDate } from "./-fixture"
 import { PanelFrame, PanelMessage } from "./-panel"
 import type { ActivityKind, AuditEntry, Simulation } from "./-types"
 
@@ -31,8 +25,7 @@ export function filterActivity(
 ) {
   return entries.filter(
     (entry) =>
-      (!kind || KIND_OF_SOURCE[entry.source_type] === kind) &&
-      (!actor || entry.actor_name === actor)
+      (!kind || entry.kind === kind) && (!actor || entry.actor_name === actor)
   )
 }
 
@@ -192,7 +185,7 @@ export function ActivityPanel({
                         </span>
                       </span>
                       <Badge className="shrink-0" variant="neutral">
-                        {KIND_LABEL[KIND_OF_SOURCE[entry.source_type]]}
+                        {KIND_LABEL[entry.kind]}
                       </Badge>
                     </button>
                   </li>
@@ -258,7 +251,7 @@ export function ActivityDetail({
                 {`${dayHeading(entry.occurred_at)} · ${formatTime(entry.occurred_at)}`}
               </SheetDescription>
             </SheetHeader>
-            <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5 pb-20">
               <Section id="rincian" title="Rincian">
                 <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2">
                   <Field label="Oleh" value={entry.actor_name ?? "Sistem"} />
@@ -267,10 +260,7 @@ export function ActivityDetail({
                     label="Outlet"
                     value={entry.outlet_name ?? "Semua outlet"}
                   />
-                  <Field
-                    label="Jenis"
-                    value={KIND_LABEL[KIND_OF_SOURCE[entry.source_type]]}
-                  />
+                  <Field label="Jenis" value={KIND_LABEL[entry.kind]} />
                 </dl>
               </Section>
               {entry.reason && (
