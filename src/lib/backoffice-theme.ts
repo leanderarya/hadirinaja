@@ -14,18 +14,19 @@ const BACKOFFICE_PREFIXES = [
   "/settings",
   "/workspace",
   "/ui-kit",
-  "/dev-backoffice-preview",
-  "/dev-backoffice-approvals",
-  "/dev-backoffice-hari-ini",
-  "/dev-backoffice-perlu-ditindak",
-  "/dev-backoffice-karyawan",
-  "/dev-backoffice-outlet",
-  "/dev-backoffice-lainnya",
-  "/dev-backoffice-jadwal",
   "/dev-scheduling-preview",
 ] as const
 
+/** Every DEV backoffice preview route (`/dev-backoffice-<module>`) is Nexus. */
+const DEV_BACKOFFICE_ROUTE_PREFIX = "/dev-backoffice-"
+
 export function isBackofficePath(pathname: string): boolean {
+  if (
+    pathname.startsWith(DEV_BACKOFFICE_ROUTE_PREFIX) &&
+    pathname.length > DEV_BACKOFFICE_ROUTE_PREFIX.length
+  ) {
+    return true
+  }
   return BACKOFFICE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   )

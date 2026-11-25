@@ -39,6 +39,21 @@ describe("themeForPath", () => {
   })
 
   it.each([
+    "/dev-backoffice-preview",
+    "/dev-backoffice-approvals",
+    "/dev-backoffice-hari-ini",
+    "/dev-backoffice-perlu-ditindak",
+    "/dev-backoffice-rekap",
+    "/dev-backoffice-karyawan",
+    "/dev-backoffice-outlet",
+    "/dev-backoffice-lainnya",
+    "/dev-backoffice-jadwal",
+    "/dev-backoffice-karyawan/emp-1",
+  ])("resolves every DEV backoffice route %s to Nexus", (pathname) => {
+    expect(themeForPath(pathname)).toBe("nexus")
+  })
+
+  it.each([
     "/",
     "/login",
     "/attendance",
@@ -50,6 +65,8 @@ describe("themeForPath", () => {
     "/dev-employee-mobile-prototype",
     "/reportsx",
     "/settingsfoo",
+    "/dev-backoffice-",
+    "/dev-backoffice",
   ])("keeps the default theme on %s", (pathname) => {
     expect(themeForPath(pathname)).toBeUndefined()
     expect(isBackofficePath(pathname)).toBe(false)
