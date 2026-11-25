@@ -1,6 +1,7 @@
 import { Copy, KeyRound, Send, UserPlus, UserRound } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -255,35 +256,13 @@ export function EmployeeDetail({
       </div>
 
       {dirty && !readOnly && (
-        <div
-          aria-label="Perubahan belum disimpan"
-          className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-5 py-3 transition-[opacity,translate] duration-160 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
-          role="region"
-        >
-          <p
-            className="flex-1 text-caption"
-            role={saveError ? "alert" : undefined}
-          >
-            {saveError || "Belum disimpan."}
-          </p>
-          <Button
-            onClick={actions.onDiscard}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Buang
-          </Button>
-          <Button
-            disabled={pending === "save"}
-            onClick={actions.onSave}
-            size="sm"
-            type="button"
-          >
-            {pending === "save" && <Spinner data-icon="inline-start" />}
-            Simpan perubahan
-          </Button>
-        </div>
+        <DirtySaveBar
+          error={saveError || undefined}
+          onDiscard={actions.onDiscard}
+          onPrimary={actions.onSave}
+          pending={pending === "save"}
+          primaryLabel="Simpan perubahan"
+        />
       )}
     </Card>
   )

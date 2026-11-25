@@ -1,13 +1,13 @@
 import { Building2, Info, MapPin } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Slider } from "@/components/ui/slider"
-import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import {
   Tooltip,
@@ -695,10 +695,17 @@ function SaveBar({
   }
 
   return (
-    <div
-      aria-label="Perubahan belum disimpan"
-      className="flex shrink-0 flex-col gap-3 border-t border-border bg-card px-5 py-3 transition-[opacity,translate] duration-160 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
-      role="region"
+    <DirtySaveBar
+      error={error || undefined}
+      message={
+        scheduled && scheduled.effectiveFrom === effectiveFrom
+          ? `Menggantikan perubahan terjadwal ${whenLabel(effectiveFrom)}.`
+          : `Aturan saat ini tetap berlaku sampai ${formatDate(effectiveFrom)}.`
+      }
+      onDiscard={onDiscard}
+      onPrimary={submit}
+      pending={pending}
+      primaryLabel="Jadwalkan perubahan"
     >
       <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-end gap-3">
         <div className="flex flex-col gap-1">
@@ -753,24 +760,6 @@ function SaveBar({
           />
         </div>
       </div>
-      <div className="flex items-center gap-2">
-        <p
-          className={`flex-1 text-caption ${error ? "text-destructive" : ""}`}
-          role={error ? "alert" : undefined}
-        >
-          {error ||
-            (scheduled && scheduled.effectiveFrom === effectiveFrom
-              ? `Menggantikan perubahan terjadwal ${whenLabel(effectiveFrom)}.`
-              : `Aturan saat ini tetap berlaku sampai ${formatDate(effectiveFrom)}.`)}
-        </p>
-        <Button onClick={onDiscard} size="sm" type="button" variant="ghost">
-          Buang
-        </Button>
-        <Button disabled={pending} onClick={submit} size="sm" type="button">
-          {pending && <Spinner data-icon="inline-start" />}
-          Jadwalkan perubahan
-        </Button>
-      </div>
-    </div>
+    </DirtySaveBar>
   )
 }

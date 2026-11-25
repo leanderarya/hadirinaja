@@ -15,6 +15,7 @@ import {
   DevStatePopover,
   devStateOptions,
 } from "@/components/backoffice/dev-state-popover"
+import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import {
   FilterBar,
@@ -132,6 +133,20 @@ export function BackofficeSection() {
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>
         </BackofficePreviewShell>
+      </UiKitSection>
+      <UiKitSection
+        description="Bottom bar of a detail pane with unsaved edits: Buang + primary (Spinner while pending); an error replaces the message as role=alert. Extra fields go above the row."
+        id="backoffice-dirty-save-bar"
+        importPath="@/components/backoffice/dirty-save-bar"
+        title="Dirty save bar"
+      >
+        <div className="max-w-md overflow-hidden rounded-[8px] border border-border">
+          <DirtySaveBar
+            onDiscard={() => toast.show("Perubahan dibuang")}
+            onPrimary={() => toast.show("Perubahan disimpan")}
+            primaryLabel="Simpan perubahan"
+          />
+        </div>
       </UiKitSection>
       <UiKitSection
         description="KPI cards that filter the list: one tablist, roving tabindex, Arrow/Home/End, ring-2 selected, 92 px. Static KPIs use StatCard."
