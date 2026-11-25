@@ -188,6 +188,32 @@ export function relativeTime(iso: string) {
   return days === 1 ? "kemarin" : `${days} hari lalu`
 }
 
+const WIB_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" })
+const WIB_TIME = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Jakarta",
+})
+const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Asia/Jakarta",
+})
+
+/** "Terakhir absen kemarin 17.02" style label, calendar days in WIB. */
+export function lastAttendanceLabel(iso: string | null) {
+  if (!iso) return "Belum pernah absen"
+  const at = new Date(iso)
+  const dayDiff = Math.round(
+    (Date.parse(WIB_DAY.format(NOW)) - Date.parse(WIB_DAY.format(at))) / DAY
+  )
+  const time = WIB_TIME.format(at).replace(":", ".")
+  const day =
+    dayDiff === 0 ? "hari ini" : dayDiff === 1 ? "kemarin" : WIB_DATE.format(at)
+  return `Terakhir absen ${day} ${time}`
+}
+
 export function relativeFuture(iso: string) {
   const diff = new Date(iso).getTime() - NOW.getTime()
   const days = Math.ceil(diff / DAY)

@@ -5,19 +5,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  effectiveStatus,
-  OUTLETS,
-  outletName,
-  ROLE_LABELS,
-  relativeTime,
-} from "./-fixture"
+import { effectiveStatus, OUTLETS, outletName, ROLE_LABELS } from "./-fixture"
 import { StatusPill, statusAge } from "./-status"
 import type { Employee, KpiTab, Role, Simulation } from "./-types"
 
 export type ListFilters = { q: string; outlet: string; role: Role | "all" }
 
-const COLUMNS = "grid-cols-[minmax(0,1fr)_92px_140px_64px] items-center gap-2"
+const COLUMNS = "grid-cols-[minmax(0,1fr)_128px_148px] items-center gap-3"
 
 /** Bulk actions only exist for rows that can still be invited or reminded. */
 export function bulkCounts(selected: Employee[]) {
@@ -91,7 +85,7 @@ export function EmployeeList({
       className="col-span-7 min-h-0 min-w-0"
       id="karyawan-list"
     >
-      <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0">
+      <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
         <div
           className={`shrink-0 flex-col gap-2 border-b border-border px-4 py-3 ${totalCount === 0 ? "hidden" : "flex"}`}
         >
@@ -178,62 +172,6 @@ export function EmployeeList({
           )}
         </div>
 
-        {bulkTab && selectedRows.length > 0 && (
-          <div
-            aria-label="Tindakan untuk karyawan terpilih"
-            className="flex shrink-0 items-center gap-2 border-b border-border bg-secondary/60 px-4 py-2 transition-opacity duration-160 ease-out starting:opacity-0 motion-reduce:transition-none"
-            role="toolbar"
-          >
-            <span className="text-label tabular-nums">
-              {selectedRows.length} dipilih
-            </span>
-            {counts.inviteSkipped > 0 && (
-              <span className="text-caption">
-                {counts.inviteSkipped} tanpa email dilewati
-              </span>
-            )}
-            <span className="flex-1" />
-            {counts.invite > 0 && (
-              <Button
-                disabled={bulkPending !== ""}
-                onClick={onBulkInvite}
-                size="sm"
-                type="button"
-              >
-                {bulkPending === "invite" ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <UserPlus aria-hidden="true" data-icon="inline-start" />
-                )}
-                Undang ({counts.invite})
-              </Button>
-            )}
-            {counts.resend > 0 && (
-              <Button
-                disabled={bulkPending !== ""}
-                onClick={onBulkResend}
-                size="sm"
-                type="button"
-              >
-                {bulkPending === "resend" ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <Send aria-hidden="true" data-icon="inline-start" />
-                )}
-                Kirim ulang ({counts.resend})
-              </Button>
-            )}
-            <Button
-              onClick={onClearSelection}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Batalkan pilihan
-            </Button>
-          </div>
-        )}
-
         {simulation === "memuat" ? (
           <div
             aria-label="Memuat karyawan…"
@@ -241,7 +179,7 @@ export function EmployeeList({
             role="status"
           >
             {[0, 1, 2, 3, 4].map((key) => (
-              <Skeleton className="h-11" key={key} />
+              <Skeleton className="h-11 motion-reduce:animate-none" key={key} />
             ))}
           </div>
         ) : simulation === "gagal" ? (
@@ -294,7 +232,7 @@ export function EmployeeList({
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="sticky top-0 z-10 flex items-center border-b border-border bg-canvas py-2 pr-3 pl-4">
+            <div className="sticky top-0 z-10 flex h-10 items-center border-b border-border bg-canvas pr-3 pl-4">
               {bulkTab && (
                 <span className="flex w-7 shrink-0 items-center">
                   <Checkbox
@@ -305,14 +243,74 @@ export function EmployeeList({
                   />
                 </span>
               )}
-              <div
-                className={`grid min-w-0 flex-1 ${COLUMNS} text-[10px] font-semibold tracking-[0.06em] text-muted-foreground uppercase`}
-              >
-                <span>Nama</span>
-                <span>Outlet utama · peran</span>
-                <span>Status akun</span>
-                <span>Terakhir absen</span>
-              </div>
+              {bulkTab && selectedRows.length > 0 ? (
+                <div
+                  aria-label="Tindakan untuk karyawan terpilih"
+                  className="flex min-w-0 flex-1 items-center gap-2 transition-opacity duration-160 ease-out starting:opacity-0 motion-reduce:transition-none"
+                  role="toolbar"
+                >
+                  <span className="text-label tabular-nums">
+                    {selectedRows.length} dipilih
+                  </span>
+                  {counts.inviteSkipped > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-caption">
+                        ·
+                      </span>
+                      <span className="truncate text-caption">
+                        {counts.inviteSkipped} tanpa email dilewati
+                      </span>
+                    </>
+                  )}
+                  <span className="flex-1" />
+                  {counts.invite > 0 && (
+                    <Button
+                      disabled={bulkPending !== ""}
+                      onClick={onBulkInvite}
+                      size="sm"
+                      type="button"
+                    >
+                      {bulkPending === "invite" ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <UserPlus aria-hidden="true" data-icon="inline-start" />
+                      )}
+                      Undang ({counts.invite})
+                    </Button>
+                  )}
+                  {counts.resend > 0 && (
+                    <Button
+                      disabled={bulkPending !== ""}
+                      onClick={onBulkResend}
+                      size="sm"
+                      type="button"
+                    >
+                      {bulkPending === "resend" ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <Send aria-hidden="true" data-icon="inline-start" />
+                      )}
+                      Kirim ulang ({counts.resend})
+                    </Button>
+                  )}
+                  <Button
+                    onClick={onClearSelection}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Batalkan pilihan
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  className={`grid min-w-0 flex-1 ${COLUMNS} text-[10px] font-semibold tracking-[0.06em] whitespace-nowrap text-muted-foreground uppercase`}
+                >
+                  <span>Nama</span>
+                  <span>Outlet · peran</span>
+                  <span>Status akun</span>
+                </div>
+              )}
             </div>
             <ul aria-label="Karyawan">
               {rows.map((employee) => {
@@ -359,11 +357,6 @@ export function EmployeeList({
                       <span className="flex min-w-0 flex-col items-start gap-0.5">
                         <StatusPill employee={employee} />
                         {age && <span className="text-caption">{age}</span>}
-                      </span>
-                      <span className="truncate text-[12px] text-muted-foreground tabular-nums">
-                        {employee.lastAttendanceAt
-                          ? relativeTime(employee.lastAttendanceAt)
-                          : "—"}
                       </span>
                     </button>
                   </li>

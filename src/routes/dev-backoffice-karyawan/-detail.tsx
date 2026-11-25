@@ -12,6 +12,7 @@ import {
   formatDate,
   formatMinutes,
   initials,
+  lastAttendanceLabel,
   maskEmail,
   maskedLink,
   OUTLETS,
@@ -56,7 +57,7 @@ export function EmployeeDetail({
   const status = effectiveStatus(employee)
   const isOwner = employee.role === "owner"
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0">
+    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
       <div
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 transition-opacity duration-120 ease-out starting:opacity-0 motion-reduce:transition-none"
         key={employee.id}
@@ -68,13 +69,20 @@ export function EmployeeDetail({
           >
             {initials(employee.name) || <UserRound className="size-4" />}
           </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-subtitle">{employee.name}</h2>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h2 className="truncate text-subtitle" title={employee.name}>
+              {employee.name}
+            </h2>
+            <p className="flex min-w-0 items-center gap-1.5 text-caption">
+              <span className="truncate">
+                {ROLE_LABELS[employee.role]} · {outletName(employee.outletId)} ·
+              </span>
+              <StatusPill employee={employee} />
+            </p>
             <p className="truncate text-caption">
-              {ROLE_LABELS[employee.role]} · {outletName(employee.outletId)}
+              {lastAttendanceLabel(employee.lastAttendanceAt)}
             </p>
           </div>
-          <StatusPill employee={employee} />
         </header>
 
         <DetailSection id="akun" title="Akun & akses">
@@ -195,11 +203,20 @@ export function EmployeeDetail({
 
         <DetailSection id="presensi" title="Presensi bulan ini">
           <div className="flex items-end gap-6">
-            <Metric label="Hari masuk" value={`${employee.monthDays} hari`} />
-            <Metric
-              label="Total jam"
-              value={formatMinutes(employee.monthMinutes)}
-            />
+            {employee.monthDays > 0 ? (
+              <>
+                <Metric
+                  label="Hari masuk"
+                  value={`${employee.monthDays} hari`}
+                />
+                <Metric
+                  label="Total jam"
+                  value={formatMinutes(employee.monthMinutes)}
+                />
+              </>
+            ) : (
+              <p className="text-caption">Belum ada presensi bulan ini</p>
+            )}
             <span className="ml-auto inline-flex items-center gap-1.5">
               <button
                 aria-describedby="rekap-hint"
@@ -246,7 +263,7 @@ export function EmployeeDetail({
             className="flex-1 text-caption"
             role={saveError ? "alert" : undefined}
           >
-            {saveError || "Perubahan belum disimpan."}
+            {saveError || "Belum disimpan."}
           </p>
           <Button
             onClick={actions.onDiscard}
@@ -331,36 +348,43 @@ function AccountBlock({
           Akses Owner tidak diubah dari halaman ini.
         </p>
       ) : status === "invited" || status === "expired" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            disabled={pending === "resend"}
-            onClick={actions.onResend}
-            type="button"
-          >
-            {pending === "resend" ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Send aria-hidden="true" data-icon="inline-start" />
-            )}
-            {pending === "resend" ? "Mengirim ulang…" : "Kirim ulang undangan"}
-          </Button>
-          {employee.activationToken ? (
+        <div className="flex flex-col items-start gap-1">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              onClick={actions.onCopyLink}
+              disabled={pending === "resend"}
+              onClick={actions.onResend}
               type="button"
-              variant="outline"
             >
-              <Copy aria-hidden="true" data-icon="inline-start" />
-              Salin tautan aktivasi
+              {pending === "resend" ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Send aria-hidden="true" data-icon="inline-start" />
+              )}
+              {pending === "resend"
+                ? "Mengirim ulang…"
+                : "Kirim ulang undangan"}
             </Button>
-          ) : (
-            <span className="text-caption">
-              Tautan bisa disalin setelah kirim ulang.
-            </span>
-          )}
-          {employee.activationToken && (
-            <span className="w-full text-mono text-muted-foreground">
+            {employee.activationToken && (
+              <Button
+                onClick={actions.onCopyLink}
+                type="button"
+                variant="outline"
+              >
+                <Copy aria-hidden="true" data-icon="inline-start" />
+                Salin tautan aktivasi
+              </Button>
+            )}
+          </div>
+          {employee.activationToken ? (
+            <span className="text-mono text-muted-foreground">
               {maskedLink(employee.activationToken)} · sekali pakai
+            </span>
+          ) : (
+            <span
+              className="text-[12px] leading-4 text-muted-foreground"
+              data-testid="link-hint"
+            >
+              Tautan bisa disalin setelah kirim ulang.
             </span>
           )}
         </div>
@@ -460,7 +484,7 @@ function FieldRow({
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-1">
       <span className="text-caption">{label}</span>
       <span className="text-[17px] font-bold tabular-nums">{value}</span>
     </div>

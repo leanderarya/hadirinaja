@@ -132,7 +132,11 @@ export function AddEmployeeSheet({
         }}
         open={open}
       >
-        <SheetContent className="w-[420px] gap-0 sm:max-w-[420px]" side="right">
+        <SheetContent
+          className="w-[420px] gap-0 sm:max-w-[420px]"
+          side="right"
+          data-karyawan-motion=""
+        >
           <SheetHeader className="border-b border-border p-5">
             <SheetTitle className="text-subtitle">Tambah karyawan</SheetTitle>
             <SheetDescription className="text-caption">
@@ -353,7 +357,7 @@ export function AddEmployeeSheet({
       </Sheet>
 
       <AlertDialog onOpenChange={setConfirmDiscard} open={confirmDiscard}>
-        <AlertDialogContent>
+        <AlertDialogContent data-karyawan-motion="">
           <AlertDialogHeader>
             <AlertDialogTitle>Buang data karyawan baru?</AlertDialogTitle>
             <AlertDialogDescription>

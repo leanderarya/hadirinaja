@@ -32,7 +32,7 @@ export function DeactivateDialog({
       }}
       open={open}
     >
-      <AlertDialogContent>
+      <AlertDialogContent data-karyawan-motion="">
         <AlertDialogHeader>
           <AlertDialogTitle>Nonaktifkan akses {name}?</AlertDialogTitle>
           <AlertDialogDescription>

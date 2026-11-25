@@ -362,4 +362,44 @@ describe("development Karyawan workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
     expect(screen.getByRole("tab", { name: "Aktif 9" })).toBeTruthy()
   })
+  it("keeps the list to three columns and swaps the header row for bulk actions", () => {
+    open("?tab=pending")
+    expect(screen.queryByText(/Siapa yang bekerja/)).toBeNull()
+    expect(screen.getByText("Outlet · peran")).toBeTruthy()
+    expect(screen.queryByText(/Terakhir absen$/i)).toBeNull()
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Pilih Karyawan Contoh 11" })
+    )
+    const toolbar = screen.getByRole("toolbar", {
+      name: "Tindakan untuk karyawan terpilih",
+    })
+    expect(toolbar.parentElement?.className).toContain("sticky")
+    expect(screen.queryByText("Outlet · peran")).toBeNull()
+    fireEvent.click(
+      within(toolbar).getByRole("button", { name: "Batalkan pilihan" })
+    )
+    expect(screen.getByText("Outlet · peran")).toBeTruthy()
+  })
+
+  it("shows last attendance in the detail header and hides empty month totals", () => {
+    open("?tab=pending&id=emp-11")
+    const detail = screen.getByRole("region", { name: "Rincian karyawan" })
+    expect(within(detail).getByText("Belum pernah absen")).toBeTruthy()
+    expect(
+      within(detail).getByText("Belum ada presensi bulan ini")
+    ).toBeTruthy()
+    expect(within(detail).queryByText("0 hari")).toBeNull()
+    expect(within(detail).getByTestId("link-hint").textContent).toBe(
+      "Tautan bisa disalin setelah kirim ulang."
+    )
+    cleanup()
+    open("?id=emp-04")
+    const active = screen.getByRole("region", { name: "Rincian karyawan" })
+    expect(
+      within(active).getByText(
+        /^Terakhir absen (hari ini|kemarin) \d{2}\.\d{2}$/
+      )
+    ).toBeTruthy()
+    expect(within(active).getByText("18 hari")).toBeTruthy()
+  })
 })

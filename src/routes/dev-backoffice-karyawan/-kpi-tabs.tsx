@@ -21,7 +21,10 @@ export function KpiTabs({
     return (
       <div className="grid shrink-0 grid-cols-4 gap-5">
         {KPI_TABS.map(({ id }) => (
-          <Skeleton className="h-[90px] rounded-[10px]" key={id} />
+          <Skeleton
+            className="h-[90px] rounded-[10px] motion-reduce:animate-none"
+            key={id}
+          />
         ))}
       </div>
     )
@@ -72,7 +75,7 @@ export function KpiTabs({
             type="button"
           >
             <Card
-              className={`h-full py-0 transition-colors duration-150 ease-out hover:border-border-hover motion-reduce:transition-none ${muted && !selected ? "bg-card/60" : ""}`}
+              className={`h-full py-0 transition-colors duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none ${muted && !selected ? "bg-card/60" : ""}`}
             >
               <CardContent className="flex min-h-[90px] flex-col justify-between px-5 py-3.5">
                 <span className="text-[13px] font-medium text-muted-foreground">

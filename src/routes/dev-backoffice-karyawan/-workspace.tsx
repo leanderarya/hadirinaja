@@ -83,6 +83,13 @@ function inviteFields(id: string, sequence: number) {
   }
 }
 
+/**
+ * Route-local reduced-motion guard for the shared Sheet/AlertDialog popups and
+ * their portaled overlays, which do not expose a reduced-motion override.
+ */
+const REDUCED_MOTION_CSS =
+  "@media (prefers-reduced-motion: reduce){[data-karyawan-motion],[data-slot$='-overlay']:has(~ [data-karyawan-motion]){animation:none!important;transition:none!important}}"
+
 export function KaryawanWorkspace({
   simulation,
   usesKiosk,
@@ -434,14 +441,15 @@ export function KaryawanWorkspace({
 
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
+      <style>{REDUCED_MOTION_CSS}</style>
       <div className="flex shrink-0 items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-title">Karyawan</h1>
-          <p className="mt-0.5 truncate text-caption">
-            {readOnly
-              ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`
-              : "Siapa yang bekerja, apakah bisa masuk aplikasi, dan apa yang perlu dibereskan."}
-          </p>
+          {readOnly && (
+            <p className="mt-0.5 truncate text-caption">
+              {`Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`}
+            </p>
+          )}
         </div>
         {!readOnly && (
           <Button
@@ -500,11 +508,14 @@ export function KaryawanWorkspace({
           className="col-span-5 min-h-0 min-w-0"
         >
           {simulation === "memuat" ? (
-            <Card aria-label="Memuat rincian…" className="h-full gap-5 p-5">
-              <Skeleton className="h-10 w-2/3" />
-              <Skeleton className="h-28" />
-              <Skeleton className="h-24" />
-              <Skeleton className="h-14" />
+            <Card
+              aria-label="Memuat rincian…"
+              className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
+            >
+              <Skeleton className="h-10 w-2/3 motion-reduce:animate-none" />
+              <Skeleton className="h-28 motion-reduce:animate-none" />
+              <Skeleton className="h-24 motion-reduce:animate-none" />
+              <Skeleton className="h-14 motion-reduce:animate-none" />
             </Card>
           ) : selected && selectedDraft ? (
             <EmployeeDetail
@@ -527,7 +538,7 @@ export function KaryawanWorkspace({
               usesKiosk={usesKiosk}
             />
           ) : (
-            <Card className="grid h-full place-items-center p-5 text-center">
+            <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
               <p className="text-caption">
                 {simulation === "gagal"
                   ? "Rincian tersedia setelah data dimuat."
