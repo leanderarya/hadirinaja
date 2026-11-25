@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { useState } from "react"
+import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -12,7 +13,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { TENANT } from "./dev-backoffice-karyawan/-fixture"
-import { PreviewShell } from "./dev-backoffice-karyawan/-shell"
 import type { Simulation } from "./dev-backoffice-karyawan/-types"
 import { KaryawanWorkspace } from "./dev-backoffice-karyawan/-workspace"
 
@@ -45,7 +45,8 @@ function KaryawanPreviewPage() {
   }
 
   return (
-    <PreviewShell
+    <BackofficePreviewShell
+      activeRoute="karyawan"
       devControls={
         <Popover>
           <PopoverTrigger
@@ -100,7 +101,7 @@ function KaryawanPreviewPage() {
         simulation={simulation}
         usesKiosk={usesKiosk}
       />
-    </PreviewShell>
+    </BackofficePreviewShell>
   )
 }
 

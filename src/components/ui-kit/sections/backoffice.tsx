@@ -103,6 +103,7 @@ export function BackofficeSection() {
       >
         <BackofficePreviewShell
           activeRoute="hari-ini"
+          counts={{ "perlu-ditindak": 4 }}
           popover={<span className="text-[12px]">Keadaan pratinjau</span>}
         >
           <div className="p-6 text-[13px]">Area konten pratinjau</div>

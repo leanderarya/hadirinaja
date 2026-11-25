@@ -754,7 +754,7 @@ function OfflinePerluDitindakPreview() {
   return (
     <BackofficePreviewShell
       activeRoute="perlu-ditindak"
-      decisionCount={stageCounts.decision}
+      counts={{ "perlu-ditindak": stageCounts.decision }}
       popover={
         <>
           <label className="text-label" htmlFor="simulation-state">

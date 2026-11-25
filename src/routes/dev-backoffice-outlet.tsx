@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { useState } from "react"
+import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import { Badge } from "@/components/ui/badge"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
@@ -11,7 +12,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ORGANIZATION } from "./dev-backoffice-outlet/-fixture"
-import { PreviewShell } from "./dev-backoffice-outlet/-shell"
 import type { Simulation } from "./dev-backoffice-outlet/-types"
 import { OutletWorkspace } from "./dev-backoffice-outlet/-workspace"
 
@@ -43,7 +43,8 @@ function OutletPreviewPage() {
   }
 
   return (
-    <PreviewShell
+    <BackofficePreviewShell
+      activeRoute="outlet"
       devControls={
         <Popover>
           <PopoverTrigger
@@ -91,7 +92,7 @@ function OutletPreviewPage() {
         onRetry={() => changeSimulation("berisi")}
         simulation={simulation}
       />
-    </PreviewShell>
+    </BackofficePreviewShell>
   )
 }
 
