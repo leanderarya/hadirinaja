@@ -170,8 +170,8 @@ export function BackofficePreviewShell({
           Organisasi Contoh
         </p>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-[#E6E8EE] bg-white px-4 sm:px-6">
+      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-y-auto">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[#E6E8EE] bg-white px-4 sm:px-6">
           <button
             aria-expanded={sidebarOpen}
             aria-label="Buka navigasi"
