@@ -8,16 +8,10 @@ import {
   RefreshCw,
   X,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 type QueueKind = "request" | "review"
 type QueueItem = {
@@ -150,13 +144,12 @@ const INITIAL_ITEMS: QueueItem[] = [
 ]
 
 const GROUPS = [
-  { id: "request", title: "Permintaan karyawan", hint: "Diajukan karyawan" },
+  { id: "request", title: "Permintaan karyawan" },
   {
     id: "priority",
     title: "Presensi keluar dan konflik izin",
-    hint: "Perlu konteks jadwal dan catatan",
   },
-  { id: "other", title: "Indikator lain", hint: "Perlu penilaian pengelola" },
+  { id: "other", title: "Indikator lain" },
 ] as const
 
 const indicatorNames: Record<string, string> = {
@@ -199,21 +192,38 @@ function OfflinePerluDitindakPreview() {
   const [discoveryMessage, setDiscoveryMessage] = useState("")
   const [decisionMessage, setDecisionMessage] = useState("")
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [kindFilter, setKindFilter] = useState("all")
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const [evidenceOpen, setEvidenceOpen] = useState(false)
+  const [queueScrollTop, setQueueScrollTop] = useState(0)
 
   const visibleItems = useMemo(
     () =>
       actionableQueue(items).filter((item) => {
         const matchesStatus =
           statusFilter === "all" || item.status === statusFilter
+        const matchesKind =
+          kindFilter === "all" ||
+          (kindFilter === "correction" &&
+            item.kind === "request" &&
+            item.title.toLocaleLowerCase("id-ID").includes("koreksi")) ||
+          (kindFilter === "request" && item.kind === "request") ||
+          (kindFilter === "review" && item.kind === "review")
         const matchesSearch = `${item.employee} ${item.title} ${item.outlet}`
           .toLocaleLowerCase("id-ID")
           .includes(query.toLocaleLowerCase("id-ID"))
-        return matchesStatus && matchesSearch
+        return matchesStatus && matchesKind && matchesSearch
       }),
-    [items, query, statusFilter]
+    [items, kindFilter, query, statusFilter]
   )
   const selected =
     items.find((item) => item.id === selectedId) ?? visibleItems[0]
+
+  useEffect(() => {
+    if (!mobileDetailOpen && queueScrollTop > 0) {
+      window.scrollTo({ top: queueScrollTop })
+    }
+  }, [mobileDetailOpen, queueScrollTop])
 
   function refreshList() {
     setRefreshMessage(
@@ -359,18 +369,9 @@ function OfflinePerluDitindakPreview() {
         </header>
 
         <main className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-4 sm:p-6">
-          <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-end">
+          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div>
-              <p className="text-[12px] font-medium text-[#6B7280]">
-                Presensi / Tindak lanjut
-              </p>
-              <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] sm:text-[24px]">
-                Perlu ditindak
-              </h1>
-              <p className="mt-1 max-w-2xl text-[13px] leading-5 text-[#6B7280]">
-                Tinjau permintaan dan indikator yang membutuhkan keputusan
-                pengelola. Data contoh ini tidak berasal dari organisasi aktif.
-              </p>
+              <h1 className="text-title">Perlu ditindak</h1>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button onClick={refreshList} type="button" variant="outline">
@@ -384,14 +385,11 @@ function OfflinePerluDitindakPreview() {
             </div>
           </div>
 
-          <section
-            aria-label="Pengaturan simulasi offline"
-            className="flex flex-col gap-2 rounded-[10px] border border-[#E6E8EE] bg-white px-3 py-3 text-[12px] sm:flex-row sm:items-center sm:justify-between sm:px-4"
-          >
-            <p className="font-medium">
-              Semua tindakan hanya mengubah fixture lokal.
-            </p>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <details className="self-start text-[12px] text-[#6B7280]">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium hover:text-[#111827]">
+              Simulasi offline
+            </summary>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-[8px] border border-[#E6E8EE] bg-white p-3">
               <label className="flex min-h-11 cursor-pointer items-center gap-2">
                 <input
                   checked={simulateRefreshFailure}
@@ -413,7 +411,7 @@ function OfflinePerluDitindakPreview() {
                 Simulasikan pencarian gagal
               </label>
             </div>
-          </section>
+          </details>
 
           {refreshMessage ? (
             <p className="text-[13px] text-[#6B7280]" role="status">
@@ -426,19 +424,33 @@ function OfflinePerluDitindakPreview() {
             </p>
           ) : null}
 
-          <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(420px,1.1fr)]">
+          <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
             <section
               aria-label="Antrean Perlu ditindak"
-              className="flex min-w-0 flex-col gap-4"
+              className={`flex min-w-0 flex-col gap-4 ${mobileDetailOpen ? "hidden lg:flex" : ""}`}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <h2 className="text-[18px] font-semibold">Antrean</h2>
                   <p className="mt-1 text-[12px] text-[#6B7280]">
-                    {visibleItems.length} item pada filter ini
+                    {visibleItems.length} item
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:flex">
+                  <label className="sr-only" htmlFor="queue-kind">
+                    Jenis antrean
+                  </label>
+                  <select
+                    className="h-11 min-w-0 rounded-[8px] border border-[#E6E8EE] bg-white px-2 text-[12px] focus-visible:outline-2 focus-visible:outline-[#5347CE]"
+                    id="queue-kind"
+                    onChange={(event) => setKindFilter(event.target.value)}
+                    value={kindFilter}
+                  >
+                    <option value="all">Semua jenis</option>
+                    <option value="correction">Koreksi</option>
+                    <option value="request">Permintaan</option>
+                    <option value="review">Tinjauan</option>
+                  </select>
                   <label className="sr-only" htmlFor="queue-search">
                     Cari karyawan atau kasus
                   </label>
@@ -489,20 +501,31 @@ function OfflinePerluDitindakPreview() {
                       <h3 className="text-[13px] font-semibold">
                         {group.title}
                       </h3>
-                      <span className="text-[11px] text-[#6B7280]">
-                        {group.hint}
-                      </span>
                     </div>
-                    <div className="overflow-hidden rounded-[12px] border border-[#E6E8EE] bg-white">
+                    <div className="overflow-hidden rounded-[10px] border border-[#E6E8EE] bg-white">
+                      <div className="hidden grid-cols-[minmax(0,1fr)_minmax(110px,0.45fr)_100px] gap-3 bg-[#F4F5F8] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6B7280] sm:grid">
+                        <span>Kasus</span>
+                        <span>Outlet · tanggal</span>
+                        <span>Status</span>
+                      </div>
                       {groupItems.map((item, index) => (
                         <button
                           aria-pressed={selected?.id === item.id}
-                          className={`flex min-h-[78px] w-full flex-col gap-2 px-3 py-3 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:flex-row sm:items-start sm:justify-between sm:px-4 ${index ? "border-t border-[#E6E8EE]" : ""} ${selected?.id === item.id ? "bg-[#F9FAFB]" : "bg-white"}`}
+                          className={`grid min-h-[62px] w-full grid-cols-[minmax(0,1fr)_100px] gap-2 px-3 py-3 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-[#5347CE] sm:grid-cols-[minmax(0,1fr)_minmax(110px,0.45fr)_100px] sm:items-center sm:px-4 ${index ? "border-t border-[#E6E8EE]" : ""} ${selected?.id === item.id ? "bg-[#F9FAFB]" : "bg-white"}`}
                           key={item.id}
                           onClick={() => {
+                            if (
+                              window.matchMedia?.("(max-width: 1023px)")
+                                .matches ??
+                              window.innerWidth < 1024
+                            ) {
+                              setQueueScrollTop(window.scrollY)
+                              setMobileDetailOpen(true)
+                            }
                             setSelectedId(item.id)
                             setDecisionMessage("")
                             setReason("")
+                            setEvidenceOpen(false)
                           }}
                           type="button"
                         >
@@ -510,9 +533,14 @@ function OfflinePerluDitindakPreview() {
                             <span className="block text-[13px] font-semibold">
                               {item.title}
                             </span>
-                            <span className="mt-1 block text-[12px] text-[#6B7280]">
-                              {item.employee} · {item.outlet} · {item.date}
+                            <span className="mt-1 block truncate text-[12px] text-[#6B7280]">
+                              {item.employee}
                             </span>
+                          </span>
+                          <span className="hidden text-[12px] text-[#6B7280] sm:block">
+                            {item.outlet}
+                            <br />
+                            {item.date}
                           </span>
                           <Badge
                             variant={
@@ -537,22 +565,28 @@ function OfflinePerluDitindakPreview() {
               })}
             </section>
 
-            <section aria-label="Rincian kasus" className="min-w-0">
+            <section
+              aria-label="Rincian kasus"
+              className={`min-w-0 ${mobileDetailOpen ? "" : "hidden lg:block"}`}
+            >
               {selected ? (
                 <Card className="gap-0">
                   <CardHeader className="border-b border-[#E6E8EE] px-4 py-4 sm:px-5">
+                    <Button
+                      className="mb-2 self-start lg:hidden"
+                      onClick={() => setMobileDetailOpen(false)}
+                      type="button"
+                      variant="outline"
+                    >
+                      Kembali ke antrean
+                    </Button>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <CardTitle>{selected.title}</CardTitle>
-                        <CardDescription className="mt-1">
+                        <p className="mt-1 text-[12px] text-[#6B7280]">
                           {selected.employee} · {selected.outlet} ·{" "}
                           {selected.date}
-                        </CardDescription>
-                        <Badge className="mt-2" variant="outline">
-                          {selected.origin === "employee"
-                            ? "Permintaan karyawan"
-                            : "Flag sistem"}
-                        </Badge>
+                        </p>
                       </div>
                       <Badge
                         variant={selected.permission ? "success" : "warning"}
@@ -565,12 +599,7 @@ function OfflinePerluDitindakPreview() {
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4 px-4 py-4 sm:px-5">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">
-                        Alasan
-                      </p>
-                      <p className="mt-1 text-[13px] leading-5">
-                        {selected.reason}
-                      </p>
+                      <p className="text-[13px] leading-5">{selected.reason}</p>
                     </div>
                     {selected.indicators.length ? (
                       <div>
@@ -587,10 +616,10 @@ function OfflinePerluDitindakPreview() {
                       </div>
                     ) : null}
                     {selected.original ? (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-2 gap-2">
                         <div className="rounded-[8px] border border-[#E6E8EE] bg-[#F9FAFB] p-3">
                           <p className="text-[11px] font-semibold text-[#6B7280]">
-                            Catatan asli
+                            Tercatat
                           </p>
                           <p className="mt-1 text-[13px]">
                             {selected.original}
@@ -598,7 +627,7 @@ function OfflinePerluDitindakPreview() {
                         </div>
                         <div className="rounded-[8px] border border-[#E6E8EE] bg-[#F9FAFB] p-3">
                           <p className="text-[11px] font-semibold text-[#6B7280]">
-                            Nilai yang diajukan
+                            Usulan
                           </p>
                           <p className="mt-1 text-[13px]">
                             {selected.proposed ?? "Belum ada nilai usulan"}
@@ -606,9 +635,25 @@ function OfflinePerluDitindakPreview() {
                         </div>
                       </div>
                     ) : null}
-                    <div className="rounded-[8px] bg-[#EEF2FF] p-3 text-[12px] leading-5 text-[#4338CA]">
-                      Bukti presensi sensitif tidak dimuat pada preview offline.
-                      Izin ditentukan per kasus, bukan dari peran saja.
+                    <div>
+                      <Button
+                        onClick={() => setEvidenceOpen((open) => !open)}
+                        type="button"
+                        variant="outline"
+                      >
+                        {evidenceOpen ? "Tutup bukti" : "Buka bukti"}
+                      </Button>
+                      {evidenceOpen ? (
+                        <p
+                          aria-label="Bukti kasus"
+                          className="mt-2 rounded-[8px] border border-[#E6E8EE] bg-[#F9FAFB] p-3 text-[12px]"
+                          role="region"
+                        >
+                          {selected.origin === "employee"
+                            ? "Bukti lampiran tidak tersedia pada fixture offline."
+                            : `Sumber tinjauan: ${indicatorNames[selected.indicators[0]] ?? "Indikator presensi"}.`}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="rounded-[8px] border border-[#E6E8EE] p-3">
                       <p className="text-[12px] font-semibold">
