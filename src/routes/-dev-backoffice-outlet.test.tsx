@@ -143,6 +143,9 @@ describe("development Outlet workspace", () => {
       screen.queryByRole("region", { name: "Perubahan belum disimpan" })
     ).toBeNull()
     // Current rule stays in force until tomorrow.
+    expect(screen.getByTestId("radius-now").textContent).toBe(
+      "Saat ini 50 m · 75 m mulai besok"
+    )
     const row = screen.getByRole("button", { name: /Outlet Utara/ })
     expect(row.textContent).toContain("Radius 50 m")
     expect(row.textContent).toContain("Berubah besok")

@@ -16,6 +16,7 @@ import {
   FORGOT_CHECKOUT_OPTIONS,
   formatDate,
   formatRule,
+  formatShortDate,
   LATE_TOLERANCE_OPTIONS,
   orgRules,
   outsideCount,
@@ -100,8 +101,8 @@ export function OutletDetail({
     : outlet
       ? outsideCount(outlet, values.radiusMeters)
       : 0
-  const radiusChanged =
-    values.radiusMeters !== effectiveRules(changes, scope).radiusMeters
+  const activeRadius = effectiveRules(changes, scope).radiusMeters
+  const radiusChanged = values.radiusMeters !== activeRadius
 
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
@@ -129,7 +130,7 @@ export function OutletDetail({
             </h2>
             <p className="truncate text-caption">
               {isOrg
-                ? `Berlaku di semua outlet · ${outlets.filter((item) => Object.keys(overridesOn(changes, item.id)).length > 0).length} outlet punya aturan khusus`
+                ? orgMeta(changes, outlets)
                 : `${outlet?.address} · ${outlet?.employeeCount} karyawan`}
             </p>
             <p className="flex flex-wrap items-center gap-1.5">
@@ -169,10 +170,18 @@ export function OutletDetail({
                   orgValue={formatRule("radiusMeters", org.radiusMeters)}
                   rule="radiusMeters"
                 />
+                {scheduled &&
+                  activeRadius !== values.radiusMeters &&
+                  !dirty && (
+                    <p className="text-caption" data-testid="radius-now">
+                      Saat ini {activeRadius} m · {values.radiusMeters} m mulai{" "}
+                      {whenLabel(scheduled.effectiveFrom)}
+                    </p>
+                  )}
                 <Consequence
                   changed={radiusChanged}
                   outside={outside}
-                  scopeLabel="karyawan"
+                  where=""
                 />
               </div>
             </div>
@@ -182,20 +191,20 @@ export function OutletDetail({
         <DetailSection id="aturan" title="Aturan presensi">
           <div className="flex flex-col divide-y divide-border rounded-[8px] border border-border">
             {isOrg && (
-              <RuleRow label={RULE_LABELS.radiusMeters}>
-                <div className="flex w-full flex-col gap-2">
-                  <RadiusControl
-                    disabled={readOnly}
-                    onChange={(value) => setRule("radiusMeters", value)}
-                    value={values.radiusMeters}
-                  />
+              <div className="flex flex-col gap-3 px-4 py-3">
+                <RadiusControl
+                  disabled={readOnly}
+                  onChange={(value) => setRule("radiusMeters", value)}
+                  value={values.radiusMeters}
+                />
+                {inheritingRadius.length > 0 && (
                   <Consequence
                     changed={radiusChanged}
                     outside={outside}
-                    scopeLabel="karyawan di outlet yang mengikuti organisasi"
+                    where={` dari ${inheritingRadius.length} outlet yang mengikuti organisasi`}
                   />
-                </div>
-              </RuleRow>
+                )}
+              </div>
             )}
             <RuleRow
               inherit={
@@ -320,6 +329,15 @@ export function OutletDetail({
   )
 }
 
+function orgMeta(changes: PolicyChange[], outlets: Outlet[]) {
+  const custom = outlets.filter(
+    (item) => Object.keys(overridesOn(changes, item.id)).length > 0
+  ).length
+  return custom > 0
+    ? `Berlaku di semua outlet · ${custom} outlet punya aturan khusus`
+    : "Berlaku di semua outlet"
+}
+
 /** Values a draft starts from: the latest live change, scheduled or active. */
 export function baseValues(changes: PolicyChange[], scope: Scope): Overrides {
   const scheduled = scheduledChange(changes, scope)
@@ -423,11 +441,11 @@ function RadiusControl({
 function Consequence({
   changed,
   outside,
-  scopeLabel,
+  where,
 }: {
   changed: boolean
   outside: number
-  scopeLabel: string
+  where: string
 }) {
   const target = changed ? "radius baru" : "radius ini"
   return (
@@ -437,8 +455,8 @@ function Consequence({
       data-testid="radius-consequence"
     >
       {outside > 0
-        ? `≈ ${outside} ${scopeLabel} yang absen dalam 30 hari terakhir berada di luar ${target}.`
-        : `Semua ${scopeLabel} yang absen dalam 30 hari terakhir berada di dalam ${target}.`}
+        ? `≈ ${outside} karyawan${where} yang absen dalam 30 hari terakhir berada di luar ${target}.`
+        : `Semua karyawan${where} yang absen dalam 30 hari terakhir berada di dalam ${target}.`}
     </p>
   )
 }
@@ -656,7 +674,7 @@ function SaveBar({
             value={when}
           >
             <NativeSelectOption value="tomorrow">
-              Besok ({formatDate(TOMORROW)})
+              Besok, {formatShortDate(TOMORROW)}
             </NativeSelectOption>
             <NativeSelectOption value="date">Pilih tanggal</NativeSelectOption>
           </NativeSelect>
