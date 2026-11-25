@@ -61,19 +61,22 @@ describe("development Outlet workspace", () => {
     open("?id=utara")
     const consequence = () =>
       screen.getByTestId("radius-consequence").textContent
-    expect(consequence()).toBe(
-      `≈ ${outsideCount(utara, 50)} karyawan yang absen dalam 30 hari terakhir berada di luar radius ini.`
-    )
+    const tone = () =>
+      screen.getByTestId("radius-consequence").getAttribute("data-tone")
+    expect(outsideCount(utara, 50)).toBe(2)
+    expect(consequence()).toBe("2 karyawan di luar 50 m · 30 hari terakhir")
+    expect(tone()).toBe("warning")
+    expect(document.querySelectorAll("[data-outside]")).toHaveLength(2)
     setRadius("75")
-    expect(consequence()).toBe(
-      "Semua karyawan yang absen dalam 30 hari terakhir berada di dalam radius baru."
-    )
+    expect(consequence()).toBe("0 karyawan di luar 75 m · 30 hari terakhir")
+    expect(tone()).toBe("neutral")
+    expect(document.querySelectorAll("[data-outside]")).toHaveLength(0)
     expect(
       (screen.getByTestId("radius-circle") as unknown as SVGElement).style.r
     ).toBe("75px")
     setRadius("25")
     expect(consequence()).toBe(
-      `≈ ${outsideCount(utara, 25)} karyawan yang absen dalam 30 hari terakhir berada di luar radius baru.`
+      `${outsideCount(utara, 25)} karyawan di luar 25 m · 30 hari terakhir`
     )
   })
 
@@ -82,22 +85,27 @@ describe("development Outlet workspace", () => {
     expect(screen.getByTestId("rule-source").textContent).toBe(
       "Aturan organisasi"
     )
+    // Inherited rows show text values, never disabled controls.
     expect(screen.getByTestId("inherit-photoRequired").textContent).toBe(
-      "Mengikuti organisasi · Wajib"
+      "Mengikuti organisasi"
     )
-    const photo = screen.getByRole("switch", { name: "Foto wajib" })
-    expect(
-      photo.getAttribute("aria-disabled") ?? photo.hasAttribute("disabled")
-    ).toBeTruthy()
+    expect(screen.getByTestId("value-photoRequired").textContent).toBe("Wajib")
+    expect(screen.getByTestId("value-radiusMeters").textContent).toBe("100 m")
+    expect(screen.getByTestId("inherit-radiusMeters").textContent).toBe(
+      "Mengikuti organisasi"
+    )
+    expect(screen.queryByRole("switch")).toBeNull()
+    expect(screen.queryByRole("combobox")).toBeNull()
+    expect(screen.queryByLabelText("Radius absen")).toBeNull()
 
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Atur khusus outlet ini untuk Foto wajib",
-      })
+      screen.getByRole("button", { name: "Atur khusus untuk Foto wajib" })
     )
     expect(screen.getByTestId("inherit-photoRequired").textContent).toBe(
       "Khusus outlet ini"
     )
+    const photo = screen.getByRole("switch", { name: "Foto wajib" })
+    expect(photo.hasAttribute("data-disabled")).toBe(false)
     expect(
       screen.getByRole("region", { name: "Perubahan belum disimpan" })
     ).toBeTruthy()
@@ -108,6 +116,30 @@ describe("development Outlet workspace", () => {
     expect(
       screen.queryByRole("region", { name: "Perubahan belum disimpan" })
     ).toBeNull()
+    expect(screen.queryByRole("switch")).toBeNull()
+
+    // Radius uses the same pattern.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Atur khusus untuk Radius absen" })
+    )
+    expect(screen.getByTestId("inherit-radiusMeters").textContent).toBe(
+      "Khusus outlet ini"
+    )
+    expect(
+      (screen.getByLabelText("Radius absen") as HTMLInputElement).value
+    ).toBe("100")
+  })
+
+  it("hides lateness rules when the tenant has no schedules", () => {
+    open("?id=selatan")
+    expect(screen.queryByText("Toleransi terlambat")).toBeNull()
+    cleanup()
+    open("?id=org")
+    expect(screen.queryByText("Toleransi terlambat")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "Info radius absen" })
+    ).toBeTruthy()
+    expect(screen.queryByText(/Akurasi GPS ponsel ikut dihitung/)).toBeNull()
   })
 
   it("schedules a change for tomorrow with a reason and keeps the current rule active", async () => {
@@ -201,7 +233,10 @@ describe("development Outlet workspace", () => {
     ).toBeTruthy()
     expect(screen.queryByTestId("radius-circle")).toBeNull()
     expect(screen.getByLabelText("Radius absen")).toBeTruthy()
-    expect(screen.queryByText("Atur khusus outlet ini")).toBeNull()
+    expect(screen.queryByText("Atur khusus")).toBeNull()
+    expect(screen.getByTestId("radius-consequence").textContent).toBe(
+      "2 karyawan di luar 100 m · 3 outlet · 30 hari terakhir"
+    )
     expect(window.location.search).toContain("id=org")
   })
 
@@ -258,10 +293,11 @@ describe("development Outlet workspace", () => {
         .getAllByRole("button")
         .map((b) => b.id)
     ).toEqual(["outlet-row-org", "outlet-row-utara"])
-    expect(
-      (screen.getByLabelText("Radius absen") as HTMLInputElement).disabled
-    ).toBe(true)
-    expect(screen.queryByText("Atur khusus outlet ini")).toBeNull()
+    expect(screen.queryByLabelText("Radius absen")).toBeNull()
+    expect(screen.getByTestId("value-radiusMeters").textContent).toBe("50 m")
+    expect(screen.queryByRole("slider")).toBeNull()
+    expect(screen.queryByRole("switch")).toBeNull()
+    expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.queryByText("Ikuti organisasi")).toBeNull()
   })
 
