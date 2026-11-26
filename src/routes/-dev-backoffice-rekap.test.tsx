@@ -133,7 +133,7 @@ describe("offline Rekap preview", () => {
         " Ditutup "
       )
     ).toEqual({
-      effective_check_out_at: "2026-11-24T17:00:00",
+      effective_check_out_at: "2026-11-24T17:00:00+07:00",
       reason: "Ditutup",
     })
     // Only changed times are sent.
@@ -152,8 +152,8 @@ describe("offline Rekap preview", () => {
         "Absen keluar terlambat dicatat"
       )
     ).toEqual({
-      effective_check_in_at: "2026-11-23T07:50:00",
-      effective_check_out_at: "2026-11-23T16:00:00",
+      effective_check_in_at: "2026-11-23T07:50:00+07:00",
+      effective_check_out_at: "2026-11-23T16:00:00+07:00",
       reason: "Absen keluar terlambat dicatat",
     })
     expect(
@@ -161,8 +161,8 @@ describe("offline Rekap preview", () => {
     ).toEqual({
       employee_id: employee.apiId,
       work_date: "2026-11-24",
-      effective_check_in_at: "2026-11-24T13:00:00",
-      effective_check_out_at: "2026-11-24T21:00:00",
+      effective_check_in_at: "2026-11-24T13:00:00+07:00",
+      effective_check_out_at: "2026-11-24T21:00:00+07:00",
       effective_outlet_id: 2,
       reason: "Dicatat",
     })

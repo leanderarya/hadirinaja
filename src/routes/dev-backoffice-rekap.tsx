@@ -27,6 +27,7 @@ import {
   formatRange,
   INITIAL_EMPLOYEES,
   needsCheck,
+  outletOf,
   PERLU_DITINDAK_SEARCH,
   type Period,
   PRESET_PERIODS,
@@ -343,7 +344,8 @@ function RekapPreview() {
               session,
               input.checkIn,
               input.checkOut,
-              input.reason
+              input.reason,
+              outletOf(employee.outletId).timezone
             ),
             response: { status: applies ? 200 : 202, ...response },
           }

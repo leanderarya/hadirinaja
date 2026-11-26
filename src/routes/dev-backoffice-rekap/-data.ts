@@ -55,6 +55,8 @@ export type Outlet = {
   /** Backend `effective_outlet_id` mirror. */
   apiId: number
   name: string
+  /** Outlet calendar timezone. */
+  timezone: string
   opensAt: string
   /** Outlet point (outlets.latitude / outlets.longitude), as in the geofence editor. */
   latitude: number
@@ -103,6 +105,7 @@ export const OUTLETS: Outlet[] = [
     id: "utara",
     apiId: 1,
     name: "Outlet Utara",
+    timezone: "Asia/Jakarta",
     opensAt: "08.00",
     // Sample coordinates, not a real outlet.
     latitude: -6.2,
@@ -113,6 +116,7 @@ export const OUTLETS: Outlet[] = [
     id: "selatan",
     apiId: 2,
     name: "Outlet Selatan",
+    timezone: "Asia/Jakarta",
     opensAt: "13.00",
     latitude: -6.2615,
     longitude: 106.8106,
@@ -220,6 +224,82 @@ export function fromMinutes(total: number) {
 /** `<input type="time">` uses "08:10"; the preview stores "08.10". */
 export const toInputTime = (time: string) => time.replace(".", ":")
 export const fromInputTime = (time: string) => time.replace(":", ".")
+
+/** Format an outlet wall-clock time as an ISO datetime with its UTC offset. */
+export function toOutletIso(date: string, time: string, timeZone: string) {
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const timeParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
+  if (!dateParts || !timeParts) {
+    throw new RangeError("Outlet datetime must use YYYY-MM-DD and HH:mm.")
+  }
+  const [, yearText, monthText, dayText] = dateParts
+  const [, hourText, minuteText] = timeParts
+  const year = Number(yearText)
+  const month = Number(monthText)
+  const day = Number(dayText)
+  const hour = Number(hourText)
+  const minute = Number(minuteText)
+  if (new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    throw new RangeError("Outlet date must be a valid calendar date.")
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    calendar: "iso8601",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    numberingSystem: "latn",
+    second: "2-digit",
+    timeZone,
+    year: "numeric",
+  })
+  function partsAt(timestamp: number) {
+    const parts = Object.fromEntries(
+      formatter
+        .formatToParts(new Date(timestamp))
+        .filter(({ type }) => type !== "literal")
+        .map(({ type, value }) => [type, Number(value)])
+    )
+    return {
+      year: parts.year,
+      month: parts.month,
+      day: parts.day,
+      hour: parts.hour,
+      minute: parts.minute,
+      second: parts.second,
+    }
+  }
+  const asUtc = (parts: ReturnType<typeof partsAt>) =>
+    Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second
+    )
+  const wallClock = Date.UTC(year, month - 1, day, hour, minute)
+  const initialParts = partsAt(wallClock)
+  const instant = wallClock - (asUtc(initialParts) - wallClock)
+  const local = partsAt(instant)
+  if (
+    local.year !== year ||
+    local.month !== month ||
+    local.day !== day ||
+    local.hour !== hour ||
+    local.minute !== minute
+  ) {
+    throw new RangeError("Outlet datetime does not exist in this timezone.")
+  }
+
+  const offsetMinutes = (asUtc(local) - instant) / 60_000
+  const sign = offsetMinutes < 0 ? "-" : "+"
+  const offset = Math.abs(offsetMinutes)
+  const offsetText = `${sign}${String(Math.floor(offset / 60)).padStart(2, "0")}:${String(offset % 60).padStart(2, "0")}`
+  return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00${offsetText}`
+}
 
 export function sessionMinutes(session: Session) {
   if (!session.checkOut) return 0
@@ -487,9 +567,11 @@ export function correctionPayload(
   session: Session,
   checkIn: string,
   checkOut: string,
-  reason: string
+  reason: string,
+  timeZone = "Asia/Jakarta"
 ) {
-  const at = (time: string) => `${session.date}T${toInputTime(time)}:00`
+  const at = (time: string) =>
+    toOutletIso(session.date, toInputTime(time), timeZone)
   return {
     ...(checkIn !== session.checkIn
       ? { effective_check_in_at: at(checkIn) }
@@ -569,12 +651,21 @@ export function reconstructionPayload(
   checkOut: string,
   reason: string
 ) {
+  const outlet = outletOf(employee.outletId)
   return {
     employee_id: employee.apiId,
     work_date: date,
-    effective_check_in_at: `${date}T${toInputTime(checkIn)}:00`,
-    effective_check_out_at: `${date}T${toInputTime(checkOut)}:00`,
-    effective_outlet_id: outletOf(employee.outletId).apiId,
+    effective_check_in_at: toOutletIso(
+      date,
+      toInputTime(checkIn),
+      outlet.timezone
+    ),
+    effective_check_out_at: toOutletIso(
+      date,
+      toInputTime(checkOut),
+      outlet.timezone
+    ),
+    effective_outlet_id: outlet.apiId,
     reason: reason.trim(),
   }
 }
