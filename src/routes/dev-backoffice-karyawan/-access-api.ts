@@ -5,7 +5,7 @@
  * OwnerPasswordReset}Controller.php and their services (read-only check).
  * Nothing here talks to a network; every call is a pure state transition.
  */
-import { fixtureToken, NOW } from "./-fixture"
+import { EMAIL_PATTERN, fixtureToken, NOW } from "./-fixture"
 import type { Employee, Role } from "./-types"
 
 /** The Owner viewing the preview (Pemilik Contoh). */
@@ -153,6 +153,19 @@ function patchEmployee(
       employee.id === id ? { ...employee, ...changes } : employee
     ),
   }
+}
+
+function emailInUse(store: AccessStore, exceptId: string, email: string) {
+  return (
+    store.employees.some(
+      (employee) =>
+        employee.id !== exceptId &&
+        employee.email?.trim().toLowerCase() === email
+    ) ||
+    store.looseMembers.some(
+      (member) => member.email.trim().toLowerCase() === email
+    )
+  )
 }
 
 function find(store: AccessStore, id: string) {
@@ -397,18 +410,23 @@ export function reissueInvitation(
       "Only a pending or expired, unused invitation can be regenerated."
     )
   const email = payload.email?.trim().toLowerCase() || target.email || ""
-  if (email !== target.email && target.role !== "employee")
+  const currentEmail = target.email?.trim().toLowerCase() ?? ""
+  if (!EMAIL_PATTERN.test(email))
+    return fail(422, "email", "Tulis alamat email yang valid.")
+  if (email !== currentEmail && target.role !== "employee")
     return fail(
       422,
       "email",
       "Only an unactivated Employee invitation can change its login email."
     )
+  if (email !== currentEmail && emailInUse(store, id, email))
+    return fail(422, "email", "Email sudah digunakan akun lain.")
   const fresh = freshInvite(store, target)
   const next = patchEmployee({ ...store, sequence: fresh.sequence }, id, {
     account: "invited",
     email,
     invitationId:
-      email === target.email ? target.invitationId : fresh.invitationId,
+      email === currentEmail ? target.invitationId : fresh.invitationId,
     invitedAt: fresh.invitedAt,
     expiresAt: fresh.expiresAt,
     activationToken: fresh.token,
@@ -423,6 +441,39 @@ export function reissueInvitation(
     ),
     activation_token: fresh.token,
   })
+}
+
+/** Fixture-only active-account email update; this is not a backend endpoint. */
+export function changeActiveMemberEmail(
+  store: AccessStore,
+  id: string,
+  payload: { email: string }
+): ApiResult<{ email: string }> {
+  const target = find(store, id)
+  if (target?.account !== "active")
+    return fail(
+      422,
+      "membership",
+      "Hanya akun aktif yang dapat mengubah email."
+    )
+  if (target.id === CURRENT_EMPLOYEE_ID)
+    return fail(422, "membership", "Email Owner tidak dapat diubah sendiri.")
+  if (target.role === "supervisor")
+    return fail(
+      422,
+      "role",
+      "Email Supervisor tidak dapat diubah dari pratinjau."
+    )
+
+  const email = payload.email.trim().toLowerCase()
+  if (!EMAIL_PATTERN.test(email))
+    return fail(422, "email", "Tulis alamat email yang valid.")
+  if (email === target.email?.trim().toLowerCase())
+    return fail(422, "email", "Email baru sama dengan email saat ini.")
+  if (emailInUse(store, id, email))
+    return fail(422, "email", "Email sudah digunakan akun lain.")
+
+  return ok(patchEmployee(store, id, { email }), { email })
 }
 
 /** POST /access/invitations/{id}/cancel → { canceled: true } */
@@ -447,8 +498,8 @@ export function cancelInvitation(
 
 /**
  * POST /access/invitations { email, role, employee_id | outlet_ids } (201).
- * Used for a profile without account and for the prefilled "Ganti email"
- * invitation. A Karyawan invitation is rejected while the profile is linked.
+ * Used for a profile without account. A Karyawan invitation is rejected while
+ * the profile is linked.
  */
 export function createInvitation(
   store: AccessStore,

@@ -50,17 +50,10 @@ export type AccessClient = {
     outlet_ids: number[]
   }) => Promise<ApiResult<{ updated: true }>>
   reissue: (payload: { email: string }) => Promise<ApiResult<unknown>>
+  changeActiveEmail: (payload: {
+    email: string
+  }) => Promise<ApiResult<{ email: string }>>
   cancelInvitation: () => Promise<ApiResult<unknown>>
-  inviteSupervisor: (payload: {
-    email: string
-    role: "supervisor"
-    outlet_ids: number[]
-  }) => Promise<ApiResult<unknown>>
-  revokeAndInvite: (payload: {
-    email: string
-    role: "employee"
-    employee_id: number
-  }) => Promise<ApiResult<unknown>>
   revokeMember: () => Promise<ApiResult<unknown>>
   issueReset: (password: string) => Promise<ApiResult<IssuedReset>>
   revokeReset: (
@@ -137,6 +130,10 @@ export function AccessSection({
   const invitation = status === "invited" || status === "expired"
   const self = employee.id === CURRENT_EMPLOYEE_ID
   const canManage = !readOnly && !self
+  const canChangeEmail =
+    canManage &&
+    employee.role !== "supervisor" &&
+    (status === "active" || invitation)
   const [dialog, setDialog] = useState<DialogKind>("")
   const [revealed, setRevealed] = useState<IssuedReset | null>(null)
   const [revokedNotice, setRevokedNotice] = useState(false)
@@ -254,11 +251,7 @@ export function AccessSection({
         )}
         <Row action={statusAction} label="Status akun" value={statusText} />
         <Row
-          action={
-            !readOnly && (status === "active" || invitation)
-              ? quiet("Ganti email", "email")
-              : null
-          }
+          action={canChangeEmail ? quiet("Ubah email", "email") : null}
           label="Email masuk"
           nowrap
           value={member || invitation ? (employee.email ?? "—") : "Belum ada"}
@@ -505,13 +498,14 @@ export function AccessSection({
           />
         </>
       )}
-      {!readOnly && (
+      {canChangeEmail && (
         <EmailDialog
           employee={employee}
-          onInvite={client.inviteSupervisor}
+          employees={employees}
+          looseMembers={looseMembers}
+          onChangeActiveEmail={client.changeActiveEmail}
           onOpenChange={close}
           onReissue={client.reissue}
-          onRevokeAndInvite={client.revokeAndInvite}
           open={dialog === "email"}
         />
       )}

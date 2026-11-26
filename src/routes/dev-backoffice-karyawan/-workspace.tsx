@@ -482,25 +482,17 @@ export function KaryawanWorkspace({
           (current) => api.reissueInvitation(current, id, payload),
           SEND_DELAY_MS
         ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
+      changeActiveEmail: (payload) =>
+        request((current) =>
+          api.changeActiveMemberEmail(current, id, payload)
+        ).then(
+          toastOn(
+            `Email masuk ${employee.name} diubah ke ${maskEmail(payload.email)}`
+          )
+        ),
       cancelInvitation: () =>
         request((current) => api.cancelInvitation(current, id)).then(
           toastOn("Undangan dibatalkan")
-        ),
-      inviteSupervisor: (payload) =>
-        request(
-          (current) => api.createInvitation(current, id, payload),
-          SEND_DELAY_MS
-        ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
-      revokeAndInvite: (payload) =>
-        // Two calls: the API rejects a Karyawan invitation while linked.
-        request((current) => {
-          const revoked = api.revokeMember(current, id)
-          if (!revoked.ok) return revoked
-          return api.createInvitation(revoked.store, id, payload)
-        }, SEND_DELAY_MS).then(
-          toastOn(
-            `Akses lama dicabut · undangan terkirim ke ${maskEmail(payload.email)}`
-          )
         ),
       revokeMember: () =>
         request((current) => api.revokeMember(current, id)).then(

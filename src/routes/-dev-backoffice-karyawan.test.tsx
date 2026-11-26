@@ -396,7 +396,7 @@ describe("development Karyawan workspace", () => {
       "Ubah peran",
       "Lainnya",
       "Reset kata sandi",
-      "Ganti email",
+      "Ubah email",
     ])
       expect(screen.queryByRole("button", { name })).toBeNull()
     fireEvent.click(screen.getByRole("tab", { name: /Menunggu aktivasi/ }))

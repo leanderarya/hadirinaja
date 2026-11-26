@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -700,158 +700,144 @@ export function DeleteDialog({
   )
 }
 
-/**
- * "Ganti email". There is no endpoint that changes a member's login email,
- * so the dialog explains the path and pre-fills a new invitation. For an
- * unaccepted Karyawan invitation the API does allow a new email (reissue).
- */
+function emailValidationError(
+  value: string,
+  employee: Employee,
+  employees: Employee[],
+  looseMembers: LooseMember[]
+) {
+  const email = value.trim().toLowerCase()
+  if (!email) return ""
+  if (!EMAIL_PATTERN.test(email)) return "Tulis alamat email yang valid."
+  if (email === employee.email?.trim().toLowerCase())
+    return "Email baru sama dengan email saat ini."
+  if (
+    employees.some(
+      (candidate) =>
+        candidate.id !== employee.id &&
+        candidate.email?.trim().toLowerCase() === email
+    ) ||
+    looseMembers.some((member) => member.email.trim().toLowerCase() === email)
+  )
+    return "Email sudah digunakan akun lain."
+  return ""
+}
+
+/** Fixture-backed email change with a confirmation specific to account state. */
 export function EmailDialog({
   employee,
-  onInvite,
+  employees,
+  looseMembers,
+  onChangeActiveEmail,
   onOpenChange,
   onReissue,
-  onRevokeAndInvite,
   open,
 }: {
   employee: Employee
-  onInvite: (payload: {
+  employees: Employee[]
+  looseMembers: LooseMember[]
+  onChangeActiveEmail: (payload: {
     email: string
-    role: "supervisor"
-    outlet_ids: number[]
-  }) => Promise<ApiResult<unknown>>
+  }) => Promise<ApiResult<{ email: string }>>
   onOpenChange: (open: boolean) => void
   onReissue: (payload: { email: string }) => Promise<ApiResult<unknown>>
-  onRevokeAndInvite: (payload: {
-    email: string
-    role: "employee"
-    employee_id: number
-  }) => Promise<ApiResult<unknown>>
   open: boolean
 }) {
-  const [step, setStep] = useState<"explain" | "invite">("explain")
+  const [step, setStep] = useState<"edit" | "confirm">("edit")
   const [email, setEmail] = useState("")
-  const [scope, setScope] = useState<string[]>([])
+  const [submitAttempted, setSubmitAttempted] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const request = useRequest()
-  const pending =
+  const unactivated =
     employee.account === "invited" || employee.account === "expired"
+  const validationError =
+    emailValidationError(email, employee, employees, looseMembers) ||
+    (submitAttempted && !email.trim() ? "Tulis alamat email baru." : "")
+  const valid = Boolean(email.trim()) && !validationError
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on open only
   useEffect(() => {
     if (!open) return
-    setStep(pending && employee.role === "employee" ? "invite" : "explain")
+    setStep("edit")
     setEmail("")
-    setScope(employee.scopeOutletIds)
+    setSubmitAttempted(false)
     request.reset()
   }, [open])
 
-  const valid =
-    EMAIL_PATTERN.test(email.trim()) &&
-    email.trim().toLowerCase() !== employee.email &&
-    (employee.role !== "supervisor" || scope.length > 0)
-
-  async function submit() {
-    const address = email.trim()
-    const call = pending
-      ? onReissue({ email: address })
-      : employee.role === "supervisor"
-        ? onInvite({
-            email: address,
-            role: "supervisor",
-            outlet_ids: scope.map(outletApiId),
-          })
-        : onRevokeAndInvite({
-            email: address,
-            role: "employee",
-            employee_id: profileApiId(employee),
-          })
+  async function confirm() {
+    const payload = { email: email.trim().toLowerCase() }
+    const call = unactivated ? onReissue(payload) : onChangeActiveEmail(payload)
     if (await request.run(call)) onOpenChange(false)
   }
 
-  const canInvite =
-    employee.role !== "owner" && !(pending && employee.role === "supervisor")
-
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className={DIALOG_MOTION} data-backoffice-motion="">
+      <DialogContent
+        className={`${DIALOG_MOTION} max-h-[calc(100dvh-2rem)] overflow-y-auto`}
+        data-backoffice-motion=""
+      >
         <DialogHeader>
           <DialogTitle>
-            {pending ? "Kirim undangan ke email lain" : "Ganti email masuk"}
+            {step === "edit" ? "Ubah email" : "Konfirmasi perubahan email"}
           </DialogTitle>
           <DialogDescription>
-            {pending
-              ? employee.role === "employee"
-                ? `Undangan ke ${maskEmail(employee.email ?? "")} dibatalkan dan tautan baru dibuat untuk email baru.`
-                : "Email undangan Supervisor tidak bisa diubah. Batalkan undangan ini, lalu undang ke email baru."
-              : "Email masuk tidak bisa diubah langsung. Kirim undangan ke email baru, lalu cabut akses lama."}
+            {step === "edit"
+              ? unactivated
+                ? "Ganti alamat email pada undangan yang belum diaktifkan."
+                : "Perbarui alamat email yang dipakai akun ini untuk masuk."
+              : unactivated
+                ? `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
+                : `Email masuk berubah dari ${employee.email ?? ""} ke ${email.trim()}. Akun tetap aktif. Perubahan ini hanya berlaku pada fixture pratinjau.`}
           </DialogDescription>
         </DialogHeader>
-        {step === "explain" ? (
-          <>
-            {employee.role === "owner" && (
-              <p className="text-caption">
-                Undangan hanya untuk Karyawan atau Supervisor, jadi email Owner
-                belum bisa diganti dari sini.
+        {step === "edit" ? (
+          <form
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              setSubmitAttempted(true)
+              if (valid) {
+                setStep("confirm")
+                return
+              }
+              inputRef.current?.focus()
+            }}
+          >
+            <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+              <dt>Profil</dt>
+              <dd className="break-words text-foreground">{employee.name}</dd>
+              <dt>Email saat ini</dt>
+              <dd className="break-all text-foreground">
+                {employee.email ?? "Belum diatur"}
+              </dd>
+            </dl>
+            <Labeled htmlFor="new-login-email" label="Email baru">
+              <Input
+                aria-describedby={
+                  validationError ? "new-login-email-error" : undefined
+                }
+                aria-invalid={Boolean(validationError) || undefined}
+                autoComplete="email"
+                id="new-login-email"
+                name="email"
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="nama@contoh.id"
+                ref={inputRef}
+                required
+                type="email"
+                value={email}
+              />
+            </Labeled>
+            {validationError && (
+              <p
+                className="-mt-3 text-caption text-danger-strong"
+                id="new-login-email-error"
+              >
+                {validationError}
               </p>
             )}
-            <DialogFooter>
-              <Button
-                onClick={() => onOpenChange(false)}
-                type="button"
-                variant="outline"
-              >
-                Tutup
-              </Button>
-              {canInvite && (
-                <Button onClick={() => setStep("invite")} type="button">
-                  Buat undangan ke email baru
-                </Button>
-              )}
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <div className="flex flex-col gap-4">
-              <dl className="grid grid-cols-[96px_1fr] gap-x-3 gap-y-1 text-caption">
-                <dt>Profil</dt>
-                <dd className="text-foreground">{employee.name}</dd>
-                <dt>Peran</dt>
-                <dd className="text-foreground">
-                  {ROLE_LABELS[employee.role]}
-                </dd>
-                <dt>Email lama</dt>
-                <dd className="text-foreground">{employee.email}</dd>
-              </dl>
-              <Labeled htmlFor="new-login-email" label="Email baru">
-                <Input
-                  id="new-login-email"
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nama@contoh.id"
-                  type="email"
-                  value={email}
-                />
-              </Labeled>
-              {employee.role === "supervisor" && (
-                <OutletChecks
-                  legend="Outlet yang dapat diakses"
-                  onChange={setScope}
-                  value={scope}
-                />
-              )}
-              {!pending && employee.role === "employee" && (
-                <p className="text-caption">
-                  Profil ini masih terhubung ke akun lama. Akses lama dicabut
-                  dulu, lalu undangan dikirim ke email baru. Riwayat presensi
-                  tetap tersimpan.
-                </p>
-              )}
-              {!pending && employee.role === "supervisor" && (
-                <p className="text-caption">
-                  Akses lama tetap aktif. Cabut akses lama setelah undangan
-                  diterima.
-                </p>
-              )}
-              <ErrorText error={request.error} />
-            </div>
+            <ErrorText error={request.error} />
             <DialogFooter>
               <Button
                 onClick={() => onOpenChange(false)}
@@ -860,14 +846,34 @@ export function EmailDialog({
               >
                 Batal
               </Button>
-              <Submit
-                disabled={!valid}
-                onClick={() => void submit()}
-                pending={request.pending}
+              <Button type="submit">Lanjutkan</Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <>
+            <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+              <dt>Email lama</dt>
+              <dd className="break-all text-foreground">
+                {employee.email ?? "Belum diatur"}
+              </dd>
+              <dt>Email baru</dt>
+              <dd className="break-all text-foreground">{email.trim()}</dd>
+            </dl>
+            <ErrorText error={request.error} />
+            <DialogFooter>
+              <Button
+                disabled={request.pending}
+                onClick={() => {
+                  request.reset()
+                  setStep("edit")
+                }}
+                type="button"
+                variant="outline"
               >
-                {!pending && employee.role === "employee"
-                  ? "Cabut akses lama dan kirim undangan"
-                  : "Kirim undangan"}
+                Kembali
+              </Button>
+              <Submit onClick={() => void confirm()} pending={request.pending}>
+                {unactivated ? "Ubah email undangan" : "Ubah email"}
               </Submit>
             </DialogFooter>
           </>
