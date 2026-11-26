@@ -31,6 +31,7 @@ export type PendingCorrection = {
   kind: CorrectionKind
   checkIn: string
   checkOut: string
+  checkOutNextDay: boolean
   reason: string
 }
 
@@ -42,6 +43,8 @@ export type Session = {
   checkIn: string
   /** null = no checkout recorded. */
   checkOut: string | null
+  /** Checkout belongs to the calendar day after `date`. */
+  checkOutNextDay?: boolean
   /** Set when the Owner changed or created this record administratively. */
   ownerCorrection?: { kind: CorrectionKind; reason: string }
   pendingCorrection?: PendingCorrection
@@ -301,9 +304,30 @@ export function toOutletIso(date: string, time: string, timeZone: string) {
   return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00${offsetText}`
 }
 
-export function sessionMinutes(session: Session) {
+export function intervalMinutes(
+  date: string,
+  checkIn: string,
+  checkOut: string,
+  checkOutNextDay = false,
+  timeZone = "Asia/Jakarta"
+) {
+  const checkoutDate = checkOutNextDay ? addDays(date, 1) : date
+  const start = Date.parse(toOutletIso(date, toInputTime(checkIn), timeZone))
+  const end = Date.parse(
+    toOutletIso(checkoutDate, toInputTime(checkOut), timeZone)
+  )
+  return Math.max(0, (end - start) / 60_000)
+}
+
+export function sessionMinutes(session: Session, timeZone = "Asia/Jakarta") {
   if (!session.checkOut) return 0
-  return Math.max(0, toMinutes(session.checkOut) - toMinutes(session.checkIn))
+  return intervalMinutes(
+    session.date,
+    session.checkIn,
+    session.checkOut,
+    session.checkOutNextDay ?? false,
+    timeZone
+  )
 }
 
 /** "8j 52m" */
@@ -509,10 +533,11 @@ export function employeeTotals(
   to: string
 ): Totals {
   const sessions = sessionsInRange(employee, from, to)
+  const timeZone = outletOf(employee.outletId).timezone
   return {
     days: sessions.length,
     minutes: sessions.reduce(
-      (sum, session) => sum + sessionMinutes(session),
+      (sum, session) => sum + sessionMinutes(session, timeZone),
       0
     ),
     issues: sessions.filter(needsCheck).length,
@@ -568,7 +593,8 @@ export function correctionPayload(
   checkIn: string,
   checkOut: string,
   reason: string,
-  timeZone = "Asia/Jakarta"
+  timeZone = "Asia/Jakarta",
+  checkOutNextDay = false
 ) {
   const at = (time: string) =>
     toOutletIso(session.date, toInputTime(time), timeZone)
@@ -576,8 +602,15 @@ export function correctionPayload(
     ...(checkIn !== session.checkIn
       ? { effective_check_in_at: at(checkIn) }
       : {}),
-    ...(checkOut !== session.checkOut
-      ? { effective_check_out_at: at(checkOut) }
+    ...(checkOut !== session.checkOut ||
+    checkOutNextDay !== (session.checkOutNextDay ?? false)
+      ? {
+          effective_check_out_at: toOutletIso(
+            checkOutNextDay ? addDays(session.date, 1) : session.date,
+            toInputTime(checkOut),
+            timeZone
+          ),
+        }
       : {}),
     reason: reason.trim(),
   }
@@ -609,23 +642,43 @@ export function formatDelta(minutes: number) {
  * Empty string when nothing changed.
  */
 export function correctionDiff(
-  session: Pick<Session, "checkIn" | "checkOut">,
+  session: Pick<Session, "date" | "checkIn" | "checkOut" | "checkOutNextDay">,
   checkIn: string,
-  checkOut: string
+  checkOut: string,
+  checkOutNextDay = false,
+  timeZone = "Asia/Jakarta"
 ) {
   const parts: string[] = []
   if (checkIn && checkIn !== session.checkIn)
     parts.push(`Masuk ${session.checkIn} → ${checkIn}`)
-  if (checkOut && checkOut !== session.checkOut)
-    parts.push(`Keluar ${session.checkOut ?? "—"} → ${checkOut}`)
+  if (
+    checkOut &&
+    (checkOut !== session.checkOut ||
+      checkOutNextDay !== (session.checkOutNextDay ?? false))
+  )
+    parts.push(
+      `Keluar ${session.checkOut ?? "—"} → ${checkOut}${checkOutNextDay ? " keesokan hari" : ""}`
+    )
   if (!parts.length) return ""
   if (session.checkOut && checkIn && checkOut) {
-    const before = toMinutes(session.checkOut) - toMinutes(session.checkIn)
-    const after = toMinutes(checkOut) - toMinutes(checkIn)
+    const before = intervalMinutes(
+      session.date,
+      session.checkIn,
+      session.checkOut,
+      session.checkOutNextDay ?? false,
+      timeZone
+    )
+    const after = intervalMinutes(
+      session.date,
+      checkIn,
+      checkOut,
+      checkOutNextDay,
+      timeZone
+    )
     parts.push(`durasi ${formatDelta(after - before)}`)
   } else if (checkIn && checkOut) {
     parts.push(
-      `durasi ${formatDuration(Math.max(0, toMinutes(checkOut) - toMinutes(checkIn)))}`
+      `durasi ${formatDuration(intervalMinutes(session.date, checkIn, checkOut, checkOutNextDay, timeZone))}`
     )
   }
   return parts.join(" · ")
@@ -636,11 +689,14 @@ export function pendingLabel(session: Session) {
   const pending = session.pendingCorrection
   if (!pending) return ""
   const inChanged = pending.checkIn !== session.checkIn
-  const outChanged = pending.checkOut !== session.checkOut
+  const outChanged =
+    pending.checkOut !== session.checkOut ||
+    pending.checkOutNextDay !== (session.checkOutNextDay ?? false)
+  const nextDay = pending.checkOutNextDay ? " keesokan hari" : ""
   if (inChanged && outChanged)
-    return `Usulan ${pending.checkIn}–${pending.checkOut}`
+    return `Usulan ${pending.checkIn}–${pending.checkOut}${nextDay}`
   if (inChanged) return `Usulan masuk ${pending.checkIn}`
-  return `Usulan keluar ${pending.checkOut}`
+  return `Usulan keluar ${pending.checkOut}${nextDay}`
 }
 
 /** POST /management/attendance/reconstructions */
@@ -649,9 +705,11 @@ export function reconstructionPayload(
   date: string,
   checkIn: string,
   checkOut: string,
-  reason: string
+  reason: string,
+  checkOutNextDay = false
 ) {
   const outlet = outletOf(employee.outletId)
+  const checkOutDate = checkOutNextDay ? addDays(date, 1) : date
   return {
     employee_id: employee.apiId,
     work_date: date,
@@ -661,7 +719,7 @@ export function reconstructionPayload(
       outlet.timezone
     ),
     effective_check_out_at: toOutletIso(
-      date,
+      checkOutDate,
       toInputTime(checkOut),
       outlet.timezone
     ),

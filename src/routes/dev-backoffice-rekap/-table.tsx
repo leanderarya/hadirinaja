@@ -92,7 +92,8 @@ export function dayLabel(employee: Employee, date: string) {
   if (status === "missing-checkout")
     return `${day} · ${session.checkIn}– · belum absen keluar`
   const flag = session.flagged ? " · ditandai perlu dicek" : ""
-  return `${day} · ${session.checkIn}–${session.checkOut} · ${formatDuration(sessionMinutes(session))}${flag}`
+  const nextDay = session.checkOutNextDay ? " · Keluar keesokan hari" : ""
+  return `${day} · ${session.checkIn}–${session.checkOut}${nextDay} · ${formatDuration(sessionMinutes(session, outletOf(employee.outletId).timezone))}${flag}`
 }
 
 /** "1 lupa keluar", "1 ditandai", "1 lupa keluar · 1 ditandai" */

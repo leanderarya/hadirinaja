@@ -22,6 +22,7 @@ import {
   formatHoursTotal,
   fromMinutes,
   INITIAL_EMPLOYEES,
+  intervalMinutes,
   OUTLETS,
   PRESET_PERIODS,
   reconstructionPayload,
@@ -166,6 +167,43 @@ describe("offline Rekap preview", () => {
       effective_outlet_id: 2,
       reason: "Dicatat",
     })
+  })
+
+  it("uses next-day outlet instants only after an explicit overnight choice", () => {
+    expect(intervalMinutes("2026-11-24", "23.30", "01.10", true)).toBe(100)
+    expect(intervalMinutes("2026-11-24", "23.30", "01.10", false)).toBe(0)
+
+    const session = {
+      id: "overnight",
+      apiId: 3,
+      date: "2026-11-24",
+      checkIn: "23.30",
+      checkOut: null,
+      evidence: [],
+    }
+    expect(
+      correctionPayload(
+        session,
+        "23.30",
+        "01.10",
+        "Dikonfirmasi",
+        "Asia/Jakarta",
+        true
+      )
+    ).toEqual({
+      effective_check_out_at: "2026-11-25T01:10:00+07:00",
+      reason: "Dikonfirmasi",
+    })
+    expect(
+      reconstructionPayload(
+        INITIAL_EMPLOYEES[0],
+        "2026-11-24",
+        "23.30",
+        "01.10",
+        "Dikonfirmasi",
+        true
+      ).effective_check_out_at
+    ).toBe("2026-11-25T01:10:00+07:00")
   })
 
   it("keeps fixture dates on local calendar days (no timezone shift)", () => {
@@ -366,6 +404,9 @@ describe("offline Rekap preview", () => {
     fireEvent.change(within(form).getByLabelText("Masuk"), {
       target: { value: "18:00" },
     })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "18:00" },
+    })
     fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
       target: { value: "Absen manual, HP karyawan rusak" },
     })
@@ -377,6 +418,9 @@ describe("offline Rekap preview", () => {
     )
     fireEvent.change(within(form).getByLabelText("Masuk"), {
       target: { value: "08:00" },
+    })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "17:00" },
     })
     fireEvent.click(
       within(form).getByRole("button", { name: "Simpan koreksi" })
@@ -468,8 +512,52 @@ describe("offline Rekap preview", () => {
         .value
     ).toBe("Absen keluar terlambat dicatat")
     expect(
-      correctionDiff({ checkIn: "08.00", checkOut: "16.43" }, "08.00", "16.00")
+      correctionDiff(
+        {
+          date: "2026-11-24",
+          checkIn: "08.00",
+          checkOut: "16.43",
+        },
+        "08.00",
+        "16.00"
+      )
     ).toBe("Keluar 16.43 → 16.00 · durasi −43m")
+  })
+
+  it("requires opting in before an earlier checkout can cross midnight", () => {
+    render(<Page />)
+    const { day } = openAdjust()
+    const form = within(day).getByRole("form", { name: /Ubah jam/ })
+    expect(
+      within(form).queryByRole("checkbox", { name: "Keluar keesokan hari" })
+    ).toBeNull()
+    fireEvent.change(within(form).getByLabelText("Masuk"), {
+      target: { value: "23:30" },
+    })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "01:10" },
+    })
+    const nextDay = within(form).getByRole("checkbox", {
+      name: "Keluar keesokan hari",
+    })
+    expect((nextDay as HTMLButtonElement).getAttribute("aria-checked")).toBe(
+      "false"
+    )
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(
+      within(form).getByText(
+        "Tandai keluar keesokan hari untuk jam yang melewati tengah malam."
+      )
+    ).toBeTruthy()
+
+    fireEvent.click(nextDay)
+    fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
+      target: { value: "Dikonfirmasi" },
+    })
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(within(day).getByTestId("pending-correction").textContent).toContain(
+      "Usulan 23.30–01.10 keesokan hari · menunggu ditetapkan"
+    )
   })
 
   it("keeps recorded times while a correction is pending, applies it with the toggle", () => {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { AttendanceTimeline } from "../dev-backoffice-perlu-ditindak/detail/-timeline"
 import {
@@ -19,6 +20,7 @@ export type { CorrectionKind } from "./-data"
 export type CorrectionInput = {
   checkIn: string
   checkOut: string
+  checkOutNextDay: boolean
   reason: string
 }
 
@@ -44,10 +46,15 @@ function initialTimes(
   closingTime: string | undefined
 ) {
   if (kind === "adjust" && session)
-    return { checkIn: session.checkIn, checkOut: session.checkOut ?? "" }
+    return {
+      checkIn: session.checkIn,
+      checkOut: session.checkOut ?? "",
+      checkOutNextDay: session.checkOutNextDay ?? false,
+    }
   return {
     checkIn: session?.checkIn ?? opensAt,
     checkOut: closingTime ?? "",
+    checkOutNextDay: false,
   }
 }
 
@@ -83,6 +90,9 @@ export function CorrectionForm({
   )
   const [checkIn, setCheckIn] = useState(initial.checkIn)
   const [checkOut, setCheckOut] = useState(initial.checkOut)
+  const [checkOutNextDay, setCheckOutNextDay] = useState(
+    initial.checkOutNextDay
+  )
   const [reason, setReason] = useState("")
   const [errors, setErrors] = useState<{ time?: string; reason?: string }>({})
   const firstField = useRef<HTMLInputElement>(null)
@@ -110,12 +120,23 @@ export function CorrectionForm({
   const diff =
     kind === "record" || !session
       ? ""
-      : correctionDiff(session, checkIn, checkOut)
+      : correctionDiff(
+          session,
+          checkIn,
+          checkOut,
+          checkOutNextDay,
+          outlet.timezone
+        )
+  const checkoutEarlier =
+    Boolean(checkIn && checkOut) && toMinutes(checkOut) < toMinutes(checkIn)
 
   function submit() {
     const next: typeof errors = {}
     if (!checkIn || !checkOut) next.time = "Isi jam masuk dan keluar."
-    else if (toMinutes(checkOut) <= toMinutes(checkIn))
+    else if (checkoutEarlier && !checkOutNextDay)
+      next.time =
+        "Tandai keluar keesokan hari untuk jam yang melewati tengah malam."
+    else if (!checkoutEarlier && toMinutes(checkOut) <= toMinutes(checkIn))
       next.time = "Jam keluar harus setelah jam masuk."
     else if (kind === "adjust" && !diff)
       next.time = "Jam belum berubah. Ubah jam masuk atau keluar."
@@ -129,7 +150,7 @@ export function CorrectionForm({
       reasonField.current?.focus()
       return
     }
-    onSave({ checkIn, checkOut, reason: reason.trim() })
+    onSave({ checkIn, checkOut, checkOutNextDay, reason: reason.trim() })
   }
 
   const title = TITLES[kind]
@@ -173,9 +194,15 @@ export function CorrectionForm({
                   aria-invalid={Boolean(errors.time) || undefined}
                   className={timeInputClass}
                   id={`${id}-in`}
-                  onChange={(event) =>
-                    setCheckIn(fromInputTime(event.target.value))
-                  }
+                  onChange={(event) => {
+                    const nextCheckIn = fromInputTime(event.target.value)
+                    setCheckIn(nextCheckIn)
+                    if (
+                      checkOut &&
+                      toMinutes(checkOut) >= toMinutes(nextCheckIn)
+                    )
+                      setCheckOutNextDay(false)
+                  }}
                   ref={firstField}
                   type="time"
                   value={toInputTime(checkIn)}
@@ -197,15 +224,32 @@ export function CorrectionForm({
                 aria-invalid={Boolean(errors.time) || undefined}
                 className={timeInputClass}
                 id={`${id}-out`}
-                onChange={(event) =>
-                  setCheckOut(fromInputTime(event.target.value))
-                }
+                onChange={(event) => {
+                  const nextCheckOut = fromInputTime(event.target.value)
+                  setCheckOut(nextCheckOut)
+                  if (
+                    nextCheckOut &&
+                    toMinutes(nextCheckOut) >= toMinutes(checkIn)
+                  )
+                    setCheckOutNextDay(false)
+                }}
                 ref={checkInEditable ? undefined : firstField}
                 type="time"
                 value={toInputTime(checkOut)}
               />
             </label>
           </div>
+          {checkoutEarlier && (
+            <label className="-mt-1 flex items-center gap-2 text-caption">
+              <Checkbox
+                checked={checkOutNextDay}
+                onCheckedChange={(checked) =>
+                  setCheckOutNextDay(checked === true)
+                }
+              />
+              Keluar keesokan hari
+            </label>
+          )}
           {outlet.closingTime && checkOut !== outlet.closingTime && (
             // closingTime is fixture-only [BELUM PASTI]: the helper hides without it.
             <Button

@@ -154,7 +154,7 @@ export function RekapDetail({
           const proposal = session
             ? pendingLabel(session)
             : pendingRecord
-              ? `Usulan ${pendingRecord.checkIn}–${pendingRecord.checkOut}`
+              ? `Usulan ${pendingRecord.checkIn}–${pendingRecord.checkOut}${pendingRecord.checkOutNextDay ? " keesokan hari" : ""}`
               : ""
           // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
           const highlighted = date === targetDate && !active
@@ -189,7 +189,9 @@ export function RekapDetail({
                         </span>
                         {status === "complete" && (
                           <span className="shrink-0 text-caption whitespace-nowrap tabular-nums">
-                            {formatDuration(sessionMinutes(session))}
+                            {formatDuration(
+                              sessionMinutes(session, outlet.timezone)
+                            )}
                           </span>
                         )}
                         {canEdit && status === "complete" && (
@@ -223,6 +225,11 @@ export function RekapDetail({
                         {session.flagged && (
                           <StatusBadge tone="warning">
                             Ditandai perlu dicek
+                          </StatusBadge>
+                        )}
+                        {session.checkOutNextDay && (
+                          <StatusBadge tone="info">
+                            Keluar keesokan hari
                           </StatusBadge>
                         )}
                         {noPhoto && (

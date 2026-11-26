@@ -99,6 +99,7 @@ function applyCorrection(
       ...session,
       checkIn: input.checkIn,
       checkOut: input.checkOut,
+      checkOutNextDay: input.checkOutNextDay,
       ownerCorrection,
       pendingCorrection: undefined,
     }))
@@ -108,6 +109,7 @@ function applyCorrection(
     date,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
+    checkOutNextDay: input.checkOutNextDay,
     ownerCorrection,
     // An Owner-recorded day has no attendance photos.
     evidence: [],
@@ -345,7 +347,8 @@ function RekapPreview() {
               input.checkIn,
               input.checkOut,
               input.reason,
-              outletOf(employee.outletId).timezone
+              outletOf(employee.outletId).timezone,
+              input.checkOutNextDay
             ),
             response: { status: applies ? 200 : 202, ...response },
           }
@@ -356,7 +359,8 @@ function RekapPreview() {
               date,
               input.checkIn,
               input.checkOut,
-              input.reason
+              input.reason,
+              input.checkOutNextDay
             ),
             response: { status: 201, request: response.request },
           }
