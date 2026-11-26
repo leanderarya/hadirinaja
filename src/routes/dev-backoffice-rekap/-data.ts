@@ -4,6 +4,13 @@
  * shared Perlu ditindak timeline unchanged.
  */
 
+import {
+  PREVIEW_EMPLOYEES,
+  PREVIEW_OUTLETS,
+  PREVIEW_TODAY,
+  PREVIEW_TODAY_SESSIONS,
+  type PreviewTodaySession,
+} from "@/components/backoffice/preview-fixtures"
 import { type Coordinates, distanceMeters } from "@/lib/geofence"
 
 export type CorrectionKind = "close" | "record" | "adjust"
@@ -101,31 +108,34 @@ export type Totals = {
 }
 
 /** Fixture "now": Thursday 26 Nov 2026, late morning. */
-export const TODAY = "2026-11-26"
+export const TODAY = PREVIEW_TODAY
 
-export const OUTLETS: Outlet[] = [
-  {
-    id: "utara",
-    apiId: 1,
-    name: "Outlet Utara",
-    timezone: "Asia/Jakarta",
-    opensAt: "08.00",
-    // Sample coordinates, not a real outlet.
-    latitude: -6.2,
-    longitude: 106.8166,
-    closingTime: "17.00",
-  },
-  {
-    id: "selatan",
-    apiId: 2,
-    name: "Outlet Selatan",
-    timezone: "Asia/Jakarta",
-    opensAt: "13.00",
-    latitude: -6.2615,
-    longitude: 106.8106,
-    closingTime: "21.00",
-  },
-]
+export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
+  ({ id }) => id !== "barat"
+).map(
+  ({
+    id,
+    apiId,
+    name,
+    timezone,
+    opensAt,
+    latitude,
+    longitude,
+    closingTime,
+  }) => {
+    if (apiId === undefined) throw new Error(`Missing API id for outlet ${id}`)
+    return {
+      id,
+      apiId,
+      name,
+      timezone,
+      opensAt,
+      latitude,
+      longitude,
+      closingTime,
+    }
+  }
+)
 
 export function outletOf(outletId: string): Outlet {
   return OUTLETS.find(({ id }) => id === outletId) ?? OUTLETS[0]
@@ -355,9 +365,7 @@ export function formatHoursTotal(minutes: number) {
 
 // ---------- fixture ----------
 
-type Seed = {
-  name: string
-  outletId: string
+type ScheduleSeed = {
   /** Weekday (0 = Sunday) this employee is usually off. */
   offDay: number
   /** Works only these weekdays (part-time); undefined = six days a week. */
@@ -365,25 +373,22 @@ type Seed = {
   startsOn?: string
 }
 
-const SEEDS: Seed[] = [
-  { name: "Karyawan Contoh 01", outletId: "utara", offDay: 0 },
-  { name: "Karyawan Contoh 02", outletId: "utara", offDay: 1 },
-  { name: "Karyawan Contoh 03", outletId: "utara", offDay: 3 },
+const SCHEDULES: ScheduleSeed[] = [
+  { offDay: 0 },
+  { offDay: 1 },
+  { offDay: 3 },
   {
-    name: "Karyawan Contoh 04",
-    outletId: "utara",
     offDay: 0,
     workDays: [5, 6, 0],
   },
-  { name: "Karyawan Contoh 05", outletId: "selatan", offDay: 2 },
-  { name: "Karyawan Contoh 06", outletId: "selatan", offDay: 4 },
-  { name: "Karyawan Contoh 07", outletId: "selatan", offDay: 5 },
+  { offDay: 2 },
+  { offDay: 4 },
+  { offDay: 5 },
   {
-    name: "Karyawan Contoh 08",
-    outletId: "selatan",
     offDay: 1,
     startsOn: "2026-11-09",
   },
+  { offDay: 0 },
 ]
 
 /** Sessions closed without checkout (the "Perlu dicek" cases). */
@@ -456,6 +461,34 @@ function seededEvidence(
   return events
 }
 
+function previewEvidence(
+  sessionApiId: number,
+  date: string,
+  fixture: PreviewTodaySession,
+  outlet: Outlet
+): SessionEvidence[] {
+  const event = (
+    type: SessionEvidence["type"],
+    evidence: NonNullable<PreviewTodaySession["checkOutEvidence"]>,
+    eventId: number
+  ): SessionEvidence => ({
+    event_id: eventId,
+    type,
+    available: evidence.photoAvailable,
+    expires_at: evidenceExpiry(date),
+    accuracy_meters: evidence.accuracyMeters,
+    ...offsetPoint(outlet, Math.max(0, evidence.distanceMeters - 0.1), 0),
+  })
+  const events = [
+    event("check_in", fixture.checkInEvidence, sessionApiId * 10 + 1),
+  ]
+  if (fixture.checkOutEvidence)
+    events.push(
+      event("check_out", fixture.checkOutEvidence, sessionApiId * 10 + 2)
+    )
+  return events
+}
+
 /** Recorded checkouts pinned for the "Ubah jam" demo (16.43 → 16.00). */
 const CHECKOUT_OVERRIDE: Record<string, string> = {
   "e02:2026-11-24": "16.43",
@@ -464,10 +497,32 @@ const CHECKOUT_OVERRIDE: Record<string, string> = {
 /** Days whose check-in photo is missing for everyone (demo "Tanpa foto"). */
 const NO_PHOTO = new Set(["2026-11-20"])
 
-function seededSessions(seed: Seed, index: number, id: string): Session[] {
-  const outlet = outletOf(seed.outletId)
+function seededSessions(
+  seed: ScheduleSeed,
+  index: number,
+  id: string,
+  outletId: string
+): Session[] {
+  const outlet = outletOf(outletId)
   const sessions: Session[] = []
   for (const date of daysBetween(DATA_START, TODAY)) {
+    if (date === TODAY) {
+      const todaySession = PREVIEW_TODAY_SESSIONS.find(
+        ({ employeeId }) => employeeId === id
+      )
+      if (todaySession) {
+        const apiId = 5000 + index * 100 + sessions.length
+        sessions.push({
+          id: `${id}-${TODAY}`,
+          apiId,
+          date: TODAY,
+          checkIn: todaySession.checkIn,
+          checkOut: todaySession.checkOut,
+          evidence: previewEvidence(apiId, TODAY, todaySession, outlet),
+        })
+      }
+      continue
+    }
     const key = `${id}:${date}`
     const weekday = weekdayOf(date)
     const dayNumber = Number(date.slice(8, 10)) + Number(date.slice(5, 7)) * 31
@@ -478,8 +533,6 @@ function seededSessions(seed: Seed, index: number, id: string): Session[] {
     // A few extra days off so the strip is not perfectly regular.
     const extraOff = (dayNumber * 7 + index * 11) % 23 === 0
     if (!MISSING_CHECKOUT.has(key) && (!works || extraOff)) continue
-    // Today: only the morning outlet has started.
-    if (date === TODAY && seed.outletId !== "utara") continue
     const start =
       toMinutes(outlet.opensAt) - 12 + ((dayNumber * 13 + index * 7) % 22)
     const end =
@@ -509,14 +562,17 @@ function seededSessions(seed: Seed, index: number, id: string): Session[] {
   return sessions
 }
 
-export const INITIAL_EMPLOYEES: Employee[] = SEEDS.map((seed, index) => {
-  const id = `e${String(index + 1).padStart(2, "0")}`
+export const INITIAL_EMPLOYEES: Employee[] = SCHEDULES.map((seed, index) => {
+  const shared = PREVIEW_EMPLOYEES[index]
+  if (!shared || !seed)
+    throw new Error("Preview employee and schedule fixtures are out of sync")
+  const id = shared.rekapId
   return {
     id,
     apiId: 101 + index,
-    name: seed.name,
-    outletId: seed.outletId,
-    sessions: seededSessions(seed, index, id),
+    name: shared.name,
+    outletId: shared.outletId,
+    sessions: seededSessions(seed, index, id, shared.outletId),
   }
 })
 

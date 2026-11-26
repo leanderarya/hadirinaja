@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { AlertCircle, ArrowUpRight, ShieldCheck } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
@@ -13,6 +13,7 @@ import {
 import { EmptyState } from "@/components/backoffice/empty-state"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
+import { getSnapshot, subscribe } from "@/components/backoffice/preview-store"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -36,6 +37,7 @@ import {
   useFixtureClock,
 } from "./dev-backoffice-hari-ini/-model"
 import { ActivityFeed, ArrivalsChart } from "./dev-backoffice-hari-ini/-side"
+import { previewDecisionCount } from "./dev-backoffice-perlu-ditindak"
 
 /** Default set + `sebagian`; `tidak-berwenang` = Supervisor (own outlets, read-only). */
 export const PREVIEW_MODES = [
@@ -67,6 +69,12 @@ function LiveIndicator({ now }: { now: Date }) {
 
 export function HariIniPreview() {
   const [mode, setMode] = useDevState(PREVIEW_MODES, "berisi")
+  const previewCorrections = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot
+  )
+  const pendingDecisionCount = previewDecisionCount(previewCorrections)
   const supervisor = mode === "tidak-berwenang"
   const scope: OutletId[] = supervisor
     ? SUPERVISOR_OUTLET_IDS
@@ -99,7 +107,7 @@ export function HariIniPreview() {
   return (
     <BackofficePreviewShell
       activeRoute="hari-ini"
-      counts={{ "perlu-ditindak": supervisor ? 1 : 4 }}
+      counts={{ "perlu-ditindak": pendingDecisionCount }}
       devControls={
         <DevStatePopover
           id="preview-state"

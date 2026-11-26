@@ -10,6 +10,7 @@ import {
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Route } from "./dev-backoffice-karyawan"
+import { INITIAL_EMPLOYEES } from "./dev-backoffice-karyawan/-fixture"
 import { KaryawanWorkspace } from "./dev-backoffice-karyawan/-workspace"
 
 const Page = Route.options.component as ComponentType
@@ -99,11 +100,11 @@ describe("development Karyawan workspace", () => {
     })
     expect(listNames()).toEqual(["Karyawan Contoh 02", "Karyawan Contoh 03"])
     fireEvent.change(screen.getByLabelText("Filter outlet"), {
-      target: { value: "selatan" },
+      target: { value: "utara" },
     })
-    expect(listNames()).toEqual(["Karyawan Contoh 03"])
+    expect(listNames()).toEqual(["Karyawan Contoh 02", "Karyawan Contoh 03"])
     fireEvent.click(
-      screen.getByRole("button", { name: "Hapus filter Outlet Selatan" })
+      screen.getByRole("button", { name: "Hapus filter Outlet Utara" })
     )
     expect(listNames()).toHaveLength(2)
     fireEvent.click(screen.getByRole("button", { name: "Reset" }))
@@ -308,7 +309,7 @@ describe("development Karyawan workspace", () => {
     })
     expect(screen.getByLabelText("Berlaku mulai")).toHaveProperty(
       "value",
-      "2026-11-25"
+      "2026-11-26"
     )
     const bar = screen.getByRole("region", { name: "Perubahan belum disimpan" })
     fireEvent.click(
@@ -457,10 +458,9 @@ describe("development Karyawan workspace", () => {
     open("?id=emp-04")
     const active = screen.getByRole("region", { name: "Rincian karyawan" })
     expect(
-      within(active).getByText(
-        /^Terakhir absen (hari ini|kemarin) \d{2}\.\d{2}$/
-      )
+      within(active).getByText(/^Terakhir absen 22 Nov 07\.58$/)
     ).toBeTruthy()
-    expect(within(active).getByText("18 hari")).toBeTruthy()
+    const employee = INITIAL_EMPLOYEES.find(({ id }) => id === "emp-04")
+    expect(within(active).getByText(`${employee?.monthDays} hari`)).toBeTruthy()
   })
 })

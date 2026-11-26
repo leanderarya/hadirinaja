@@ -7,24 +7,35 @@
  * yet; the names here are placeholders.
  */
 
+import {
+  PREVIEW_EMPLOYEES,
+  PREVIEW_OUTLETS,
+  PREVIEW_TIMEZONE,
+  PREVIEW_TODAY,
+  PREVIEW_TODAY_SESSIONS,
+  type PreviewOutletId,
+  type PreviewReviewIndicator,
+} from "@/components/backoffice/preview-fixtures"
+
 /** Synthetic tenant name, like every other preview (no real customer names). */
 export const ORGANIZATION = "Organisasi Contoh"
 
-export const TODAY = "2026-11-26"
+export const TODAY = PREVIEW_TODAY
 /** Fixture clock start: Kamis, 26 Nov 2026 08.41 WIB. */
 export const FIXTURE_NOW = new Date("2026-11-26T08:41:00+07:00")
-export const TIMEZONE = "Asia/Jakarta"
+export const TIMEZONE = PREVIEW_TIMEZONE
 
-export type OutletId = "utara" | "selatan" | "timur" | "barat"
+export type OutletId = PreviewOutletId
 
 export type Outlet = { id: OutletId; name: string; radius_meters: number }
 
-export const OUTLETS: Outlet[] = [
-  { id: "utara", name: "Outlet Utara", radius_meters: 50 },
-  { id: "selatan", name: "Outlet Selatan", radius_meters: 100 },
-  { id: "timur", name: "Outlet Timur", radius_meters: 100 },
-  { id: "barat", name: "Outlet Barat", radius_meters: 100 },
-]
+export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.map(
+  ({ id, name, radiusMeters }) => ({
+    id,
+    name,
+    radius_meters: radiusMeters,
+  })
+)
 
 /** Supervisor sees only the outlets they are assigned to. */
 export const SUPERVISOR_OUTLET_IDS: OutletId[] = ["utara"]
@@ -37,62 +48,14 @@ export type Employee = {
 }
 
 /** Active employees only (deactivated ones never appear on the board). */
-export const EMPLOYEES: Employee[] = [
-  {
-    id: "k01",
-    name: "Karyawan Contoh 01",
-    outlet_id: "utara",
-    role: "Karyawan",
-  },
-  {
-    id: "k02",
-    name: "Karyawan Contoh 02",
-    outlet_id: "utara",
-    role: "Supervisor",
-  },
-  {
-    id: "k03",
-    name: "Karyawan Contoh 03",
-    outlet_id: "utara",
-    role: "Karyawan",
-  },
-  {
-    id: "k04",
-    name: "Karyawan Contoh 04",
-    outlet_id: "utara",
-    role: "Karyawan",
-  },
-  {
-    id: "k05",
-    name: "Karyawan Contoh 05",
-    outlet_id: "selatan",
-    role: "Karyawan",
-  },
-  {
-    id: "k06",
-    name: "Karyawan Contoh 06",
-    outlet_id: "selatan",
-    role: "Karyawan",
-  },
-  {
-    id: "k07",
-    name: "Karyawan Contoh 07",
-    outlet_id: "selatan",
-    role: "Karyawan",
-  },
-  {
-    id: "k08",
-    name: "Karyawan Contoh 08",
-    outlet_id: "timur",
-    role: "Karyawan",
-  },
-  {
-    id: "k09",
-    name: "Karyawan Contoh 09",
-    outlet_id: "timur",
-    role: "Karyawan",
-  },
-]
+export const EMPLOYEES: Employee[] = PREVIEW_EMPLOYEES.map(
+  ({ hariIniId, name, outletId, role }) => ({
+    id: hariIniId,
+    name,
+    outlet_id: outletId,
+    role: role === "supervisor" ? "Supervisor" : "Karyawan",
+  })
+)
 
 export type Evidence = {
   at: string
@@ -103,10 +66,7 @@ export type Evidence = {
   photo_url: string | null
 }
 
-export type ReviewIndicator =
-  | "outside_radius"
-  | "photo_missing"
-  | "missing_checkout_yesterday"
+export type ReviewIndicator = PreviewReviewIndicator
 
 export type Session = {
   id: string
@@ -124,6 +84,10 @@ export type Session = {
 
 function at(time: string) {
   return `${TODAY}T${time}:00+07:00`
+}
+
+function isoTime(time: string) {
+  return time.replace(".", ":")
 }
 
 function evidence(
@@ -167,16 +131,31 @@ function byId(id: string): Employee {
 }
 
 export const SESSIONS: Session[] = [
-  session(byId("k01"), evidence("06:55", 140, 9), null, ["outside_radius"]),
-  session(byId("k02"), evidence("07:48", 18, 11), null),
-  session(byId("k03"), evidence("06:02", 12), evidence("08:05", 15)),
-  session(byId("k05"), evidence("07:02", 24, 14), null, [
-    "missing_checkout_yesterday",
-  ]),
-  session(byId("k06"), evidence("07:55", 31, 18), null),
-  session(byId("k07"), evidence("06:10", 9), evidence("08:20", 22)),
-  session(byId("k08"), evidence("07:10", 40, 20), null),
-  session(byId("k09"), evidence("08:12", 16, 8), null),
+  ...PREVIEW_TODAY_SESSIONS.map((fixture) => {
+    const sharedEmployee = PREVIEW_EMPLOYEES.find(
+      ({ rekapId }) => rekapId === fixture.employeeId
+    )
+    if (!sharedEmployee)
+      throw new Error(`Unknown preview employee ${fixture.employeeId}`)
+
+    const employee = byId(sharedEmployee.hariIniId)
+    const checkIn = evidence(
+      isoTime(fixture.checkIn),
+      fixture.checkInEvidence.distanceMeters,
+      fixture.checkInEvidence.accuracyMeters,
+      fixture.checkInEvidence.photoAvailable
+    )
+    const checkOut = fixture.checkOut
+      ? evidence(
+          isoTime(fixture.checkOut),
+          fixture.checkOutEvidence?.distanceMeters ?? 0,
+          fixture.checkOutEvidence?.accuracyMeters ?? 12,
+          fixture.checkOutEvidence?.photoAvailable ?? true
+        )
+      : null
+
+    return session(employee, checkIn, checkOut, fixture.reviewIndicators)
+  }),
 ]
 
 export const REVIEW_LABEL: Record<ReviewIndicator, string> = {

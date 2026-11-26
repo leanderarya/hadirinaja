@@ -335,7 +335,7 @@ describe("offline Rekap preview", () => {
       to
     )
     expect(kpiText()).toContain(`Hari masuk${totals.days}`)
-    expect(rowNames()).toHaveLength(4)
+    expect(rowNames()).toHaveLength(3)
   })
 
   it("validates the custom date range", () => {
@@ -410,7 +410,7 @@ describe("offline Rekap preview", () => {
     ).toHaveLength(0)
     expect(screen.getAllByText("1 lupa keluar").length).toBeGreaterThan(0)
     fireEvent.click(issuesButton())
-    expect(rowNames()).toHaveLength(8)
+    expect(rowNames()).toHaveLength(9)
   })
 
   it("requires a reason for Tutup absen keluar, recomputes totals and undoes", () => {
@@ -587,7 +587,7 @@ describe("offline Rekap preview", () => {
       screen.getByText("Rekap belum dapat dimuat. Coba lagi.")
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
-    expect(rowNames()).toHaveLength(8)
+    expect(rowNames()).toHaveLength(9)
     expect(window.location.search).toBe("")
   })
 

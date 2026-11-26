@@ -503,6 +503,16 @@ export function actionableQueue<T extends { onlyUnscheduled?: boolean }>(
   return items.filter((item) => !item.onlyUnscheduled)
 }
 
+export function previewDecisionCount(
+  corrections: readonly PreviewOwnerCorrection[]
+) {
+  const items = [
+    ...INITIAL_ITEMS,
+    ...corrections.map(previewCorrectionToQueueItem),
+  ]
+  return stageItems(actionableQueue(items), "decision").length
+}
+
 function OfflinePerluDitindakPreview() {
   const initialUrl = useRef(readUrlState())
   const [fixtureItems, setFixtureItems] = useState<QueueItem[]>(INITIAL_ITEMS)

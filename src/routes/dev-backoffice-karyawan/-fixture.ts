@@ -1,3 +1,13 @@
+import {
+  PREVIEW_EMPLOYEES,
+  PREVIEW_OUTLETS,
+  PREVIEW_TIMEZONE,
+  PREVIEW_TODAY,
+} from "@/components/backoffice/preview-fixtures"
+import {
+  employeeTotals,
+  INITIAL_EMPLOYEES as REKAP_EMPLOYEES,
+} from "../dev-backoffice-rekap/-data"
 import type {
   AccountStatus,
   Employee,
@@ -9,18 +19,16 @@ import type {
 } from "./-types"
 
 /** Fixed clock so relative copy is stable in tests and screenshots. */
-export const NOW = new Date("2026-11-25T09:00:00+07:00")
-export const TODAY = "2026-11-25"
+export const NOW = new Date(`${PREVIEW_TODAY}T09:00:00+07:00`)
+export const TODAY = PREVIEW_TODAY
 /** [BELUM PASTI] Real invitation lifetime is decided by the server. */
 export const INVITATION_DAYS = 7
 
 export const TENANT: Tenant = { name: "Organisasi Contoh", usesKiosk: false }
 
-export const OUTLETS: Outlet[] = [
-  { id: "utara", name: "Outlet Utara" },
-  { id: "selatan", name: "Outlet Selatan" },
-  { id: "timur", name: "Outlet Timur" },
-]
+export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
+  ({ id }) => id !== "barat"
+).map(({ id, name }) => ({ id, name }))
 
 /** Outlets the Supervisor viewer can access in the read-only state. */
 export const SUPERVISOR_OUTLET_IDS = ["utara"]
@@ -59,23 +67,40 @@ function base(
   overrides: Partial<Employee>
 ): Employee {
   const number = String(index).padStart(2, "0")
+  const shared = PREVIEW_EMPLOYEES.find(
+    ({ profileId }) => profileId === `emp-${number}`
+  )
+  const rekapEmployee = shared
+    ? REKAP_EMPLOYEES.find(({ id }) => id === shared.rekapId)
+    : undefined
+  const monthTotals = rekapEmployee
+    ? employeeTotals(
+        rekapEmployee,
+        `${PREVIEW_TODAY.slice(0, 7)}-01`,
+        PREVIEW_TODAY
+      )
+    : undefined
+  const lastSession = rekapEmployee?.sessions.at(-1)
   const employee: Employee = {
     id: `emp-${number}`,
-    name: `Karyawan Contoh ${number}`,
+    name: shared?.name ?? `Karyawan Contoh ${number}`,
     email: `karyawan${number}@contoh.id`,
     phone: `0812-0000-01${number}`,
-    outletId,
+    outletId: shared?.outletId ?? outletId,
     effectiveFrom: "2026-09-01",
-    role: "employee",
+    role: shared?.role ?? "employee",
     scopeOutletIds: [],
     account: "active",
     activeSince: "2026-09-03",
     // Check-ins spread over this morning's shift start (06.52–08.52 WIB).
     lastAttendanceAt: ago((((index * 29) % 120) + 8) * MINUTE),
-    monthDays: 14 + (index % 6),
-    monthMinutes: (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
+    monthDays: monthTotals?.days ?? 14 + (index % 6),
+    monthMinutes:
+      monthTotals?.minutes ?? (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
     ...overrides,
   }
+  if (lastSession)
+    employee.lastAttendanceAt = `${lastSession.date}T${lastSession.checkIn.replace(".", ":")}:00+07:00`
   // Fixture ids mirror `members[].id` / `invitations[].id` from GET /access.
   if (employee.account === "active" || employee.account === "deactivated")
     employee.membershipId = 100 + index
@@ -86,22 +111,17 @@ function base(
 
 export const INITIAL_EMPLOYEES: Employee[] = [
   base(1, "utara", {
-    name: "Pemilik Contoh",
     email: "pemilik@contoh.id",
-    role: "owner",
     activeSince: "2026-06-01",
   }),
-  base(2, "utara", { role: "supervisor", scopeOutletIds: ["utara"] }),
-  base(3, "selatan", {
-    role: "supervisor",
-    scopeOutletIds: ["selatan", "timur"],
-  }),
+  base(2, "utara", { scopeOutletIds: ["utara"] }),
+  base(3, "selatan", { scopeOutletIds: ["selatan", "timur"] }),
   base(4, "utara", {}),
   base(5, "utara", {}),
   base(6, "selatan", {}),
   base(7, "selatan", { phone: null }),
   base(8, "timur", {}),
-  base(9, "timur", { lastAttendanceAt: ago(3 * DAY - 8 * HOUR + 4 * MINUTE) }),
+  base(9, "timur", {}),
   // Pending invitations: expired first, then oldest.
   base(10, "utara", {
     account: "expired",
@@ -198,17 +218,19 @@ export function relativeTime(iso: string) {
   return days === 1 ? "kemarin" : `${days} hari lalu`
 }
 
-const WIB_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" })
+const WIB_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: PREVIEW_TIMEZONE,
+})
 const WIB_TIME = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,
-  timeZone: "Asia/Jakarta",
+  timeZone: PREVIEW_TIMEZONE,
 })
 const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
-  timeZone: "Asia/Jakarta",
+  timeZone: PREVIEW_TIMEZONE,
 })
 
 /** "Terakhir absen kemarin 17.02" style label, calendar days in WIB. */
@@ -240,7 +262,7 @@ export function formatDate(date: string) {
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone: "Asia/Jakarta",
+    timeZone: PREVIEW_TIMEZONE,
   })
 }
 

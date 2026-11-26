@@ -10,9 +10,19 @@ import {
 } from "@testing-library/react"
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  PREVIEW_EMPLOYEES,
+  PREVIEW_TODAY,
+} from "@/components/backoffice/preview-fixtures"
+import {
+  previewCorrectionId,
+  removePreviewCorrection,
+  upsertPreviewCorrection,
+} from "@/components/backoffice/preview-store"
 import { PERLU_DITINDAK_HREF, Route } from "./dev-backoffice-hari-ini"
 import {
   EMPLOYEES,
+  OUTLETS,
   SUPERVISOR_OUTLET_IDS,
 } from "./dev-backoffice-hari-ini/-fixture"
 import {
@@ -20,15 +30,28 @@ import {
   CLOCK_TICK_MS,
   filterCounts,
   formatDuration,
+  formatTime,
 } from "./dev-backoffice-hari-ini/-model"
+import { INITIAL_EMPLOYEES as PROFILE_EMPLOYEES } from "./dev-backoffice-karyawan/-fixture"
+import { Route as QueueRoute } from "./dev-backoffice-perlu-ditindak"
+import {
+  employeeTotals,
+  evidenceDistance,
+  outletOf,
+  INITIAL_EMPLOYEES as REKAP_EMPLOYEES,
+} from "./dev-backoffice-rekap/-data"
 
 const Page = Route.options.component as ComponentType
+const QueuePage = QueueRoute.options.component as ComponentType
+const TEST_OWNER_CORRECTION_ID = previewCorrectionId("e03", "2026-11-26")
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/dev-backoffice-hari-ini")
+  removePreviewCorrection(TEST_OWNER_CORRECTION_ID)
 })
 afterEach(() => {
   cleanup()
+  removePreviewCorrection(TEST_OWNER_CORRECTION_ID)
   vi.useRealTimers()
   Object.defineProperty(document, "hidden", {
     configurable: true,
@@ -111,6 +134,106 @@ describe("Hari ini KPI filters", () => {
       belum: 1,
       dicek: 2,
     })
+  })
+})
+
+describe("preview fixture consistency", () => {
+  it("shares today's employee sessions and monthly attendance totals", () => {
+    const rows = boardRows(OUTLETS.map(({ id }) => id))
+    const profileEmployees = new Map(
+      PROFILE_EMPLOYEES.map((employee) => [employee.id, employee])
+    )
+    const rekapEmployees = new Map(
+      REKAP_EMPLOYEES.map((employee) => [employee.id, employee])
+    )
+    const monthStart = `${PREVIEW_TODAY.slice(0, 7)}-01`
+
+    expect(rows).toHaveLength(PREVIEW_EMPLOYEES.length)
+
+    for (const shared of PREVIEW_EMPLOYEES) {
+      const boardRow = rows.find(
+        ({ employee }) => employee.id === shared.hariIniId
+      )
+      const profile = profileEmployees.get(shared.profileId)
+      const rekapEmployee = rekapEmployees.get(shared.rekapId)
+
+      expect(boardRow?.employee.name).toBe(shared.name)
+      expect(boardRow?.employee.outlet_id).toBe(shared.outletId)
+      expect(profile?.name).toBe(shared.name)
+      expect(profile?.outletId).toBe(shared.outletId)
+      expect(rekapEmployee?.name).toBe(shared.name)
+      expect(rekapEmployee?.outletId).toBe(shared.outletId)
+
+      const boardSession = boardRow?.session
+        ? {
+            date: boardRow.session.work_date,
+            checkIn: formatTime(boardRow.session.check_in_at),
+            checkOut: boardRow.session.check_out_at
+              ? formatTime(boardRow.session.check_out_at)
+              : null,
+          }
+        : null
+      const rekapSession = rekapEmployee?.sessions.find(
+        ({ date }) => date === PREVIEW_TODAY
+      )
+      expect(boardSession).toEqual(
+        rekapSession
+          ? {
+              date: rekapSession.date,
+              checkIn: rekapSession.checkIn,
+              checkOut: rekapSession.checkOut,
+            }
+          : null
+      )
+      if (boardRow?.session && rekapSession) {
+        expect(
+          evidenceDistance(rekapSession.evidence[0], outletOf(shared.outletId))
+        ).toBe(boardRow.session.check_in.distance_meters)
+        expect(rekapSession.evidence[0].accuracy_meters).toBe(
+          boardRow.session.check_in.accuracy_meters
+        )
+        expect(rekapSession.evidence[0].available).toBe(
+          boardRow.session.check_in.photo_url !== null
+        )
+      }
+
+      const totals = rekapEmployee
+        ? employeeTotals(rekapEmployee, monthStart, PREVIEW_TODAY)
+        : null
+      expect({
+        days: profile?.monthDays,
+        minutes: profile?.monthMinutes,
+      }).toEqual(totals ? { days: totals.days, minutes: totals.minutes } : null)
+    }
+  })
+
+  it("matches the sidebar badge to Perlu keputusan including Owner items", () => {
+    upsertPreviewCorrection({
+      id: TEST_OWNER_CORRECTION_ID,
+      employee: "Karyawan Contoh 03",
+      employeeId: "e03",
+      outletId: "utara",
+      outlet: "Outlet Utara",
+      date: "2026-11-26",
+      sessionDate: "2026-11-26",
+      correctionKind: "adjust",
+      recordedIn: "06.02",
+      recordedOut: "08.05",
+      recordedEvidence: ["check_in", "check_out"],
+      proposedIn: "06.02",
+      proposedOut: "08.15",
+      reason: "Waktu keluar perlu dikoreksi.",
+      status: "pending",
+      finalized: false,
+    })
+
+    render(<Page />)
+    expect(screen.getByRole("link", { name: /Perlu ditindak 10/ })).toBeTruthy()
+
+    cleanup()
+    window.history.replaceState({}, "", "/dev-backoffice-perlu-ditindak")
+    render(<QueuePage />)
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 10/ })).toBeTruthy()
   })
 })
 
