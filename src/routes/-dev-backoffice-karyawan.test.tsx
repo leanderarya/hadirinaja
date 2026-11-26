@@ -279,8 +279,8 @@ describe("development Karyawan workspace", () => {
       "0812-9999-0000"
     )
 
-    fireEvent.change(screen.getByLabelText("Peran"), {
-      target: { value: "supervisor" },
+    fireEvent.change(screen.getByLabelText("Telepon"), {
+      target: { value: "0812-1111-2222" },
     })
     expect(
       screen.getByRole("region", { name: "Perubahan belum disimpan" })
@@ -311,7 +311,10 @@ describe("development Karyawan workspace", () => {
 
   it("requires a reason before deactivating access", async () => {
     open("?id=emp-04")
-    fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan akses" }))
+    fireEvent.click(screen.getByRole("button", { name: "Lainnya" }))
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Nonaktifkan akses" })
+    )
     const dialog = await screen.findByRole("alertdialog")
     expect(
       within(dialog).getByText(
@@ -338,10 +341,13 @@ describe("development Karyawan workspace", () => {
       screen.getByText(/Outlet yang dapat Anda akses: Outlet Utara/)
     ).toBeTruthy()
     expect(screen.getByRole("tab", { name: "Aktif 4" })).toBeTruthy()
-    expect(screen.getByLabelText("Peran")).toHaveProperty("disabled", true)
-    expect(
-      screen.queryByRole("button", { name: "Nonaktifkan akses" })
-    ).toBeNull()
+    for (const name of [
+      "Ubah peran",
+      "Lainnya",
+      "Reset kata sandi",
+      "Ganti email",
+    ])
+      expect(screen.queryByRole("button", { name })).toBeNull()
     fireEvent.click(screen.getByRole("tab", { name: /Menunggu aktivasi/ }))
     expect(screen.queryAllByRole("checkbox", { name: /^Pilih / })).toHaveLength(
       0
