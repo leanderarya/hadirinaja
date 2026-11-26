@@ -181,47 +181,39 @@ export function HariIniPreview() {
               </Alert>
             )}
 
-            <div className="flex shrink-0 flex-col gap-2">
-              <KpiTabs
-                className="grid-cols-4"
-                controls="papan-panel"
-                idPrefix="kpi"
-                items={[
-                  {
-                    id: "bekerja",
-                    label: "Sedang bekerja",
-                    value: loading ? null : `${counts.bekerja}/${counts.total}`,
-                  },
-                  { id: "pulang", label: "Sudah pulang", value: counts.pulang },
-                  {
-                    id: "belum",
-                    label: "Belum absen",
-                    value: counts.belum,
-                    hint: "hari ini",
-                  },
-                  {
-                    id: "dicek",
-                    label: "Perlu dicek",
-                    value: counts.dicek,
-                    hint: counts.dicek ? "lihat detail" : undefined,
-                  },
-                ]}
-                label="Saring papan kehadiran"
-                loading={loading}
-                onClear={() => setFilter(null)}
-                onSelect={setFilter}
-                selected={filter}
-              />
-              {filter === "dicek" && counts.dicek > 0 && (
-                <a
-                  className="flex w-fit items-center gap-1 self-end text-caption text-primary hover:text-primary-hover"
-                  href={PERLU_DITINDAK_HREF}
-                >
-                  Tindak lanjuti di Perlu ditindak
-                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                </a>
-              )}
-            </div>
+            <KpiTabs
+              className="grid-cols-4"
+              controls="papan-panel"
+              idPrefix="kpi"
+              items={[
+                {
+                  id: "bekerja",
+                  label: "Sedang bekerja",
+                  value: loading ? null : `${counts.bekerja}/${counts.total}`,
+                },
+                {
+                  id: "pulang",
+                  label: "Sudah pulang",
+                  value: loading ? null : counts.pulang,
+                },
+                {
+                  id: "belum",
+                  label: "Belum absen",
+                  value: loading ? null : counts.belum,
+                  hint: loading ? undefined : "hari ini",
+                },
+                {
+                  id: "dicek",
+                  label: "Perlu dicek",
+                  value: loading ? null : counts.dicek,
+                  hint: !loading && counts.dicek ? "lihat detail" : undefined,
+                },
+              ]}
+              label="Saring papan kehadiran"
+              onClear={() => setFilter(null)}
+              onSelect={setFilter}
+              selected={filter}
+            />
 
             <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
               <section
@@ -235,16 +227,27 @@ export function HariIniPreview() {
                   <h2 className="text-subtitle" id="papan-title">
                     Papan kehadiran
                   </h2>
-                  {filter && (
-                    <Button
-                      onClick={() => setFilter(null)}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Tampilkan semua
-                    </Button>
-                  )}
+                  <span className="flex items-center gap-3">
+                    {filter === "dicek" && counts.dicek > 0 && (
+                      <a
+                        className="flex items-center gap-1 text-caption text-primary hover:text-primary-hover"
+                        href={PERLU_DITINDAK_HREF}
+                      >
+                        Tindak lanjuti di Perlu ditindak
+                        <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                      </a>
+                    )}
+                    {filter && (
+                      <Button
+                        onClick={() => setFilter(null)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Tampilkan semua
+                      </Button>
+                    )}
+                  </span>
                 </div>
                 {loading ? (
                   <div className="flex flex-col gap-2 px-5 pb-5">
@@ -273,8 +276,19 @@ export function HariIniPreview() {
               >
                 {loading ? (
                   <>
-                    <Skeleton className="h-44 rounded-[var(--radius-card)] motion-reduce:animate-none" />
-                    <Skeleton className="min-h-0 flex-1 rounded-[var(--radius-card)] motion-reduce:animate-none" />
+                    <div className="flex h-44 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
+                      <Skeleton className="h-5 w-40 motion-reduce:animate-none" />
+                      <Skeleton className="flex-1 motion-reduce:animate-none" />
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
+                      <Skeleton className="h-5 w-36 motion-reduce:animate-none" />
+                      {Array.from({ length: 4 }, (_, index) => (
+                        <Skeleton
+                          className="h-10 motion-reduce:animate-none"
+                          key={index}
+                        />
+                      ))}
+                    </div>
                   </>
                 ) : (
                   <>
