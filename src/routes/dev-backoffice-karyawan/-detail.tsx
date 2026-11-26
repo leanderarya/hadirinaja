@@ -2,10 +2,12 @@ import { KeyRound, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
-import { Button } from "@/components/ui/button"
+import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { cn } from "@/lib/utils"
 import type { LooseMember, ResetRecord } from "./-access-api"
 import {
   type AccessClient,
@@ -166,19 +168,15 @@ export function EmployeeDetail({
             ) : (
               <p className="text-caption">Belum ada presensi bulan ini</p>
             )}
-            <span className="ml-auto inline-flex items-center gap-1.5">
-              <button
-                aria-describedby="rekap-hint"
-                className="text-[12px] font-medium text-muted-foreground"
-                disabled
-                type="button"
-              >
-                Lihat rekap
-              </button>
-              <span className="text-caption" id="rekap-hint">
-                Segera
-              </span>
-            </span>
+            <a
+              className={cn(
+                buttonVariants({ size: "xs", variant: "link" }),
+                "ml-auto text-primary"
+              )}
+              href={rekapEmployeeHref(employee.id)}
+            >
+              Lihat rekap
+            </a>
           </div>
         </DetailSection>
 

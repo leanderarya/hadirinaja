@@ -238,7 +238,7 @@ describe("offline Rekap preview", () => {
       employee.sessions.map(({ date }) => date)
     )
     expect(dates.every((date) => date >= "2026-10-01")).toBe(true)
-    expect(dates.every((date) => date <= "2026-11-25")).toBe(true)
+    expect(dates.every((date) => date <= "2026-11-26")).toBe(true)
   })
 
   it("validates calendar dates and derives photo availability from expiry", () => {
@@ -545,7 +545,7 @@ describe("offline Rekap preview", () => {
         name: "Karyawan Contoh 04, lihat rincian harian",
       })
     )
-    expect(detail().querySelector('[data-date="2026-11-26"]')).toBeNull()
+    expect(detail().querySelector('[data-date="2026-11-27"]')).toBeNull()
   })
 
   it("keeps Supervisor read-only and supports the no-access toggle", () => {
@@ -969,6 +969,24 @@ describe("offline Rekap preview", () => {
     expect(
       detail()
         .querySelector('[data-date="2026-10-14"]')
+        ?.getAttribute("data-highlighted")
+    ).toBe("true")
+  })
+
+  it("opens today's Hari ini deep link on the highlighted Rekap day", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-rekap?employee=e03&date=2026-11-26"
+    )
+    render(<Page />)
+
+    expect(
+      within(detail()).getByRole("heading", { name: "Karyawan Contoh 03" })
+    ).toBeTruthy()
+    expect(
+      detail()
+        .querySelector('[data-date="2026-11-26"]')
         ?.getAttribute("data-highlighted")
     ).toBe("true")
   })

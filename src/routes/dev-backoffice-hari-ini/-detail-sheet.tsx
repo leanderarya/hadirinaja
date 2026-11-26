@@ -1,6 +1,7 @@
 import { MapPin } from "lucide-react"
 
 import { DetailSection } from "@/components/backoffice/detail-section"
+import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -26,12 +27,6 @@ import {
   PRESENCE_LABEL,
 } from "./-model"
 import { AttendancePhoto } from "./-photo"
-
-export function rekapHref(employeeId: string, range?: "7d") {
-  const params = new URLSearchParams({ employee: employeeId, date: TODAY })
-  if (range) params.set("range", range)
-  return `/dev-backoffice-rekap?${params}`
-}
 
 function EvidenceCard({
   employee,
@@ -183,7 +178,7 @@ export function AttendanceDetailSheet({
                     className={cn(
                       buttonVariants({ variant: "outline", size: "sm" })
                     )}
-                    href={rekapHref(row.employee.id)}
+                    href={rekapEmployeeHref(row.employee.id, TODAY)}
                   >
                     Ubah jam
                   </a>
@@ -192,7 +187,7 @@ export function AttendanceDetailSheet({
                   className={cn(
                     buttonVariants({ variant: "ghost", size: "sm" })
                   )}
-                  href={rekapHref(row.employee.id, "7d")}
+                  href={rekapEmployeeHref(row.employee.id)}
                 >
                   Lihat 7 hari terakhir
                 </a>

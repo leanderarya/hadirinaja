@@ -188,12 +188,12 @@ describe("Hari ini detail sheet", () => {
     expect(within(sheet).getAllByText("Akurasi GPS ±12 m")).toHaveLength(2)
     expect(
       within(sheet).getByRole("link", { name: "Ubah jam" }).getAttribute("href")
-    ).toBe("/dev-backoffice-rekap?employee=k03&date=2026-11-26")
+    ).toBe("/dev-backoffice-rekap?employee=e03&date=2026-11-26")
     expect(
       within(sheet)
         .getByRole("link", { name: "Lihat 7 hari terakhir" })
         .getAttribute("href")
-    ).toBe("/dev-backoffice-rekap?employee=k03&date=2026-11-26&range=7d")
+    ).toBe("/dev-backoffice-rekap?employee=e03")
   })
 
   it("selects the employee from the activity feed", () => {

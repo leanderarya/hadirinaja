@@ -111,6 +111,15 @@ describe("development Karyawan workspace", () => {
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull()
   })
 
+  it("links the selected employee to the matching Rekap fixture", () => {
+    open("?id=emp-04")
+
+    expect(
+      screen.getByRole("link", { name: "Lihat rekap" }).getAttribute("href")
+    ).toBe("/dev-backoffice-rekap?employee=e04")
+    expect(screen.queryByText("Segera")).toBeNull()
+  })
+
   it("shows bulk actions only for rows that can be invited or reminded", () => {
     open()
     expect(screen.queryAllByRole("checkbox", { name: /^Pilih / })).toHaveLength(

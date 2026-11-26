@@ -100,8 +100,8 @@ export type Totals = {
   flagged: number
 }
 
-/** Fixture "now": Wednesday 25 Nov 2026, late morning. */
-export const TODAY = "2026-11-25"
+/** Fixture "now": Thursday 26 Nov 2026, late morning. */
+export const TODAY = "2026-11-26"
 
 export const OUTLETS: Outlet[] = [
   {
