@@ -1,5 +1,7 @@
-import { ImageOff, UserRound } from "lucide-react"
+import { ImageOff } from "lucide-react"
 
+import { rekapEmployeeId } from "@/components/backoffice/preview-links"
+import { PreviewPhoto } from "@/components/backoffice/preview-photo"
 import { cn } from "@/lib/utils"
 import type { Employee, Evidence } from "./-fixture"
 import { formatTime } from "./-model"
@@ -11,33 +13,25 @@ const TYPE_LABEL: Record<PhotoType, string> = {
   check_out: "Foto keluar",
 }
 
-/**
- * The only place Hari ini draws an attendance photo. `PhotoArt` is the swap
- * point: at merge, replace its body with Rekap's `EvidencePhoto`
- * (src/routes/dev-backoffice-rekap/-photo.tsx, same employee/date/type
- * inputs). Do not import across branches before then.
- */
 function PhotoArt({
-  className,
+  date,
+  employee,
+  type,
 }: {
   employee: Employee
   date: string
   type: PhotoType
-  className?: string
 }) {
   return (
-    <span
-      className={cn(
-        "grid size-full place-items-end justify-center bg-gradient-to-b from-muted to-secondary text-muted-foreground",
-        className
-      )}
-    >
-      <UserRound
-        aria-hidden="true"
-        className="-mb-[8%] h-[80%] w-auto"
-        strokeWidth={1.25}
-      />
-    </span>
+    <PreviewPhoto
+      className="size-full"
+      date={date}
+      employee={{
+        id: rekapEmployeeId(employee.id),
+        outletId: employee.outlet_id,
+      }}
+      type={type}
+    />
   )
 }
 
