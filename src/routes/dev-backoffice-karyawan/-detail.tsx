@@ -5,6 +5,20 @@ import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
@@ -93,6 +107,7 @@ export function EmployeeDetail({
             employee={employee}
             pending={pending}
             readOnly={readOnly}
+            isCurrentOwner={employee.id === "emp-01"}
           />
           {!isOwner && status !== "deactivated" && (
             <div className="flex flex-col gap-2 pt-1">
@@ -271,17 +286,28 @@ export function EmployeeDetail({
 function AccountBlock({
   actions,
   employee,
+  isCurrentOwner,
   pending,
   readOnly,
 }: {
   actions: DetailActions
   employee: Employee
+  isCurrentOwner: boolean
   pending: "" | "resend" | "invite" | "save"
   readOnly: boolean
 }) {
   const status = effectiveStatus(employee)
   const [inviteEmail, setInviteEmail] = useState("")
   const emailValid = EMAIL_PATTERN.test(inviteEmail.trim())
+  const [roleOpen, setRoleOpen] = useState(false)
+  const [selectedRole, setSelectedRole] = useState(employee.role)
+  const [resetLink, setResetLink] = useState("")
+  const [resetOpen, setResetOpen] = useState(false)
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const [scope, setScope] = useState(employee.scopeOutletIds)
+  const [destructiveAction, setDestructiveAction] = useState("")
+  const [reason, setReason] = useState("")
+  const [confirmationName, setConfirmationName] = useState("")
 
   let line: ReactNode = null
   if (status === "active")
@@ -316,7 +342,74 @@ function AccountBlock({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-body" data-testid="account-status-line">
+      <dl className="grid grid-cols-[120px_1fr_auto] items-center gap-x-3 gap-y-2 text-caption">
+        <dt className="text-muted-foreground">Peran</dt>
+        <dd className="text-foreground">{ROLE_LABELS[employee.role]}</dd>
+        <Button
+          disabled={readOnly || employee.role === "owner" || isCurrentOwner}
+          onClick={() => {
+            setSelectedRole(employee.role)
+            setRoleOpen(true)
+          }}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Ubah
+        </Button>
+        {employee.role === "supervisor" && (
+          <>
+            <dt className="text-muted-foreground">Outlet</dt>
+            <dd className="text-foreground">
+              {employee.scopeOutletIds.map(outletName).join(", ") || "—"}
+            </dd>
+            <Button
+              disabled={readOnly}
+              onClick={() => {
+                setScope(employee.scopeOutletIds)
+                setScopeOpen(true)
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Ubah
+            </Button>
+          </>
+        )}
+        <dt className="text-muted-foreground">Status akun</dt>
+        <dd className="text-foreground">
+          {status === "active"
+            ? "Aktif"
+            : status === "deactivated"
+              ? "Nonaktif"
+              : status === "invited" || status === "expired"
+                ? "Menunggu aktivasi"
+                : "Belum punya akun"}
+        </dd>
+        <span />
+        <dt className="text-muted-foreground">Email masuk</dt>
+        <dd className="truncate text-foreground">
+          {employee.email ?? "Belum diisi"}
+        </dd>
+        <Button
+          disabled={readOnly}
+          onClick={() => setDestructiveAction("email")}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Ganti email
+        </Button>
+        <dt className="text-muted-foreground">Terakhir masuk</dt>
+        <dd className="text-foreground">
+          {employee.activeSince
+            ? formatDate(employee.activeSince)
+            : "Belum pernah"}
+        </dd>
+        <span />
+      </dl>
+      <p className="text-caption" data-testid="account-status-line">
         {line}
       </p>
       {readOnly ? (
@@ -354,6 +447,20 @@ function AccountBlock({
                 Salin tautan aktivasi
               </Button>
             )}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button size="sm" variant="ghost" />}
+              >
+                Lainnya
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => setDestructiveAction("cancel-invitation")}
+                >
+                  Batalkan undangan
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {employee.activationToken ? (
             <span className="text-mono text-muted-foreground">
@@ -404,6 +511,32 @@ function AccountBlock({
           >
             Nonaktifkan akses
           </Button>
+          <Button
+            className="ml-2"
+            onClick={() => setResetOpen(true)}
+            type="button"
+            variant="outline"
+          >
+            Reset kata sandi
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button className="ml-2" size="sm" variant="ghost" />}
+            >
+              Lainnya
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setDestructiveAction("revoke")}>
+                Cabut akses
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setDestructiveAction("unlink")}>
+                Lepas akun dari profil karyawan
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setDestructiveAction("delete")}>
+                Hapus permanen
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : (
         <div>
@@ -414,8 +547,279 @@ function AccountBlock({
           >
             Aktifkan kembali akses
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button className="ml-2" size="sm" variant="ghost" />}
+            >
+              Lainnya
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setDestructiveAction("revoke")}>
+                Cabut akses
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setDestructiveAction("delete")}>
+                Hapus permanen
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       )}
+      {resetLink && (
+        <div
+          className="flex flex-col gap-2 rounded-md border border-border p-3"
+          role="region"
+          aria-label="Tautan reset kata sandi"
+        >
+          <p className="text-label">Tautan hanya tampil sekali</p>
+          <p className="break-all font-mono text-caption">{resetLink}</p>
+          <p className="text-caption text-muted-foreground">
+            Berlaku selama 30 menit.
+          </p>
+          <div className="flex gap-2">
+            <Button
+              onClick={() => void navigator.clipboard?.writeText(resetLink)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Copy data-icon="inline-start" />
+              Salin tautan
+            </Button>
+            <Button
+              onClick={() => setResetLink("")}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Cabut tautan
+            </Button>
+          </div>
+        </div>
+      )}
+      <Dialog onOpenChange={setRoleOpen} open={roleOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Ubah peran</DialogTitle>
+            <DialogDescription>
+              Perubahan peran mengubah hak akses akun.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldRow htmlFor="access-role" label="Peran">
+            <NativeSelect
+              id="access-role"
+              className="w-full"
+              onChange={(event) =>
+                setSelectedRole(event.target.value as Employee["role"])
+              }
+              value={selectedRole}
+            >
+              {(["owner", "supervisor", "employee"] as const).map((role) => (
+                <NativeSelectOption key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FieldRow>
+          {selectedRole === "owner" && employee.id === "emp-01" && (
+            <p className="text-caption">
+              Owner tidak dapat menurunkan perannya sendiri.
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              onClick={() => setRoleOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              Batal
+            </Button>
+            <Button
+              disabled={
+                selectedRole === employee.role ||
+                (isCurrentOwner && selectedRole !== "owner")
+              }
+              onClick={() => {
+                setRoleOpen(false)
+                actions.onDraftChange({
+                  role: selectedRole,
+                  scopeOutletIds:
+                    selectedRole === "supervisor"
+                      ? employee.scopeOutletIds
+                      : [],
+                })
+              }}
+              type="button"
+            >
+              Simpan peran
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog onOpenChange={setScopeOpen} open={scopeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Batas outlet Supervisor</DialogTitle>
+            <DialogDescription>
+              Pilih Outlet yang dapat diakses Supervisor ini.
+            </DialogDescription>
+          </DialogHeader>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-label">Outlet yang dapat diakses</legend>
+            {OUTLETS.map((outlet) => (
+              <label
+                className="flex min-h-8 items-center gap-2"
+                key={outlet.id}
+              >
+                <Checkbox
+                  checked={scope.includes(outlet.id)}
+                  onCheckedChange={(checked) =>
+                    setScope(
+                      checked
+                        ? [...scope, outlet.id]
+                        : scope.filter((id) => id !== outlet.id)
+                    )
+                  }
+                />
+                {outlet.name}
+              </label>
+            ))}
+          </fieldset>
+          <DialogFooter>
+            <Button onClick={() => setScopeOpen(false)} variant="outline">
+              Batal
+            </Button>
+            <Button
+              disabled={!scope.length}
+              onClick={() => {
+                setScopeOpen(false)
+                actions.onDraftChange({ scopeOutletIds: scope })
+              }}
+            >
+              Simpan batas outlet
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        onOpenChange={(open) => {
+          setResetOpen(open)
+          if (!open) setResetLink("")
+        }}
+        open={resetOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset kata sandi</DialogTitle>
+            <DialogDescription>
+              Tautan reset dibuat satu kali dan hanya ditampilkan setelah
+              diterbitkan.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-caption">Tautan hanya tampil sekali.</p>
+          <DialogFooter>
+            <Button onClick={() => setResetOpen(false)} variant="outline">
+              Batal
+            </Button>
+            <Button
+              onClick={() => {
+                setResetLink(
+                  `${window.location.origin}/password-reset#${crypto.randomUUID()}`
+                )
+                setResetOpen(false)
+              }}
+            >
+              Buat tautan reset
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setDestructiveAction("")
+            setReason("")
+          }
+        }}
+        open={Boolean(destructiveAction)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {destructiveAction === "email"
+                ? "Ganti email"
+                : destructiveAction === "delete"
+                  ? "Hapus permanen"
+                  : destructiveAction === "cancel-invitation"
+                    ? "Batalkan undangan"
+                    : "Konfirmasi perubahan akses"}
+            </DialogTitle>
+            <DialogDescription>
+              {destructiveAction === "email"
+                ? "Email masuk tidak bisa diubah langsung. Kirim undangan ke email baru, lalu cabut akses lama."
+                : destructiveAction === "delete"
+                  ? "Pratinjau penghapusan perlu ditinjau sebelum menghapus data."
+                  : "Perubahan akses hanya berlaku setelah dikonfirmasi."}
+            </DialogDescription>
+          </DialogHeader>
+          {destructiveAction === "email" ? (
+            <Button
+              onClick={() => {
+                setInviteEmail("")
+                setDestructiveAction("")
+              }}
+              type="button"
+            >
+              Buat undangan ke email baru
+            </Button>
+          ) : (
+            <>
+              <FieldRow htmlFor="access-reason" label="Alasan">
+                <Input
+                  id="access-reason"
+                  onChange={(event) => setReason(event.target.value)}
+                  value={reason}
+                />
+              </FieldRow>
+              {destructiveAction === "delete" && (
+                <FieldRow
+                  htmlFor="delete-name"
+                  label={`Ketik nama ${employee.name} untuk mengonfirmasi`}
+                >
+                  <Input
+                    id="delete-name"
+                    onChange={(event) =>
+                      setConfirmationName(event.target.value)
+                    }
+                    value={confirmationName}
+                  />
+                </FieldRow>
+              )}
+              <DialogFooter>
+                <Button
+                  onClick={() => setDestructiveAction("")}
+                  variant="outline"
+                >
+                  Batal
+                </Button>
+                <Button
+                  disabled={
+                    reason.trim().length < 3 ||
+                    (destructiveAction === "delete" &&
+                      confirmationName !== employee.name)
+                  }
+                  onClick={() => {
+                    setDestructiveAction("")
+                    setConfirmationName("")
+                  }}
+                  variant="destructive"
+                >
+                  Konfirmasi
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

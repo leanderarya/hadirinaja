@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { AddEmployeeSheet, type NewEmployeeInput } from "./-add-sheet"
+import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
 import { DeactivateDialog } from "./-deactivate-dialog"
 import { EmployeeDetail } from "./-detail"
 import {
@@ -560,7 +560,7 @@ export function KaryawanWorkspace({
       </div>
 
       {!readOnly && (
-        <AddEmployeeSheet
+        <AddEmployeeDialog
           onOpenChange={setAddOpen}
           onSubmit={addEmployee}
           open={addOpen}

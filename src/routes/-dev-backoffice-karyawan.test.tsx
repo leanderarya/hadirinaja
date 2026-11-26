@@ -213,6 +213,11 @@ describe("development Karyawan workspace", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(
+      document.activeElement?.isSameNode(
+        screen.getAllByRole("button", { name: "Tambah karyawan" })[0]
+      )
+    ).toBe(true)
+    expect(
       screen
         .getByRole("tab", { name: /Menunggu aktivasi 4/ })
         .getAttribute("aria-selected")

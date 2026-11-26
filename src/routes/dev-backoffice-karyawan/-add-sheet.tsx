@@ -11,16 +11,16 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { EMAIL_PATTERN, OUTLETS, TODAY } from "./-fixture"
 import type { Role } from "./-types"
@@ -66,7 +66,7 @@ export function validateProfile(input: NewEmployeeInput): Errors {
   return errors
 }
 
-export function AddEmployeeSheet({
+export function AddEmployeeDialog({
   open,
   onOpenChange,
   onSubmit,
@@ -125,23 +125,22 @@ export function AddEmployeeSheet({
 
   return (
     <>
-      <Sheet
+      <Dialog
         onOpenChange={(nextOpen) => {
           if (nextOpen) onOpenChange(true)
           else requestClose()
         }}
         open={open}
       >
-        <SheetContent
-          className="w-[420px] gap-0 sm:max-w-[420px]"
-          side="right"
+        <DialogContent
+          className="flex max-h-[min(760px,calc(100dvh-40px))] max-w-[560px] flex-col gap-0 overflow-hidden p-0 data-open:animate-in data-open:fade-in data-open:zoom-in-[0.98] data-open:duration-160 data-closed:animate-out data-closed:fade-out data-closed:zoom-out-[0.98] data-closed:duration-120 motion-reduce:animate-none motion-reduce:transition-none"
           data-backoffice-motion=""
         >
-          <SheetHeader className="border-b border-border p-5">
-            <SheetTitle className="text-subtitle">Tambah karyawan</SheetTitle>
-            <SheetDescription className="text-caption">
+          <DialogHeader className="shrink-0 border-b border-border p-5">
+            <DialogTitle className="text-subtitle">Tambah karyawan</DialogTitle>
+            <DialogDescription className="text-caption">
               Profil kerja dulu, lalu akses aplikasi.
-            </SheetDescription>
+            </DialogDescription>
             <ol aria-label="Langkah" className="mt-3 flex items-center gap-2">
               {[
                 { id: 1, label: "Profil" },
@@ -168,9 +167,9 @@ export function AddEmployeeSheet({
                 </li>
               ))}
             </ol>
-          </SheetHeader>
+          </DialogHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 overscroll-contain">
             {step === 1 ? (
               <>
                 <Field error={errors.name} id="new-name" label="Nama">
@@ -328,7 +327,7 @@ export function AddEmployeeSheet({
             )}
           </div>
 
-          <SheetFooter className="flex-row justify-end gap-2 border-t border-border p-5">
+          <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t border-border p-5">
             {step === 1 ? (
               <>
                 <Button onClick={requestClose} type="button" variant="outline">
@@ -352,9 +351,9 @@ export function AddEmployeeSheet({
                 </Button>
               </>
             )}
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog onOpenChange={setConfirmDiscard} open={confirmDiscard}>
         <AlertDialogContent data-backoffice-motion="">
