@@ -834,29 +834,36 @@ describe("offline Rekap preview", () => {
     expect(kpiText()).toContain(`Perlu dicek${before.issues}`)
   })
 
-  it("keeps Ubah jam visible on the highlighted day and reveals it on focus elsewhere", () => {
+  it("activates Ubah jam on the highlighted day and keyboard-focused rows", () => {
     window.history.replaceState(
       {},
       "",
       "/dev-backoffice-rekap?employee=e02&date=2026-11-24"
     )
     render(<Page />)
+    const day = (date: string) =>
+      detail().querySelector(`[data-date="${date}"]`) as HTMLElement
     const button = (date: string) =>
-      within(
-        detail().querySelector(`[data-date="${date}"]`) as HTMLElement
-      ).getByRole("button", { name: `Ubah jam, ${formatDay(date)}` })
+      within(day(date)).getByRole("button", {
+        name: `Ubah jam, ${formatDay(date)}`,
+      })
     const highlighted = button("2026-11-24")
-    expect(highlighted.dataset.reveal).toBe("always")
-    expect(highlighted.className).not.toContain("opacity-0")
+    fireEvent.click(highlighted)
+    expect(
+      within(day("2026-11-24")).getByRole("form", { name: /Ubah jam/ })
+    ).toBeTruthy()
+    fireEvent.click(
+      within(day("2026-11-24")).getByRole("button", { name: "Batal" })
+    )
+
     const other = button("2026-11-22")
-    expect(other.dataset.reveal).toBe("hover-focus")
-    expect(other.className).toContain("opacity-0")
-    expect(other.className).toContain("focus-visible:opacity-100")
-    expect(other.className).toContain("group-focus-within/day:opacity-100")
-    // Reachable by keyboard: in the tab order, not hidden from assistive tech.
     other.focus()
     expect(document.activeElement).toBe(other)
     expect(other.getAttribute("tabindex")).not.toBe("-1")
+    fireEvent.click(other)
+    expect(
+      within(day("2026-11-22")).getByRole("form", { name: /Ubah jam/ })
+    ).toBeTruthy()
   })
 
   it("opens the employee and day from a deep link", () => {
