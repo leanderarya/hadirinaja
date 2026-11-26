@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { AttendanceTimeline } from "../dev-backoffice-perlu-ditindak/detail/-timeline"
 import {
+  type CorrectionKind,
+  correctionDiff,
   type Employee,
   formatDay,
   fromInputTime,
@@ -12,7 +14,7 @@ import {
   toMinutes,
 } from "./-data"
 
-export type CorrectionKind = "close" | "record"
+export type { CorrectionKind } from "./-data"
 
 export type CorrectionInput = {
   checkIn: string
@@ -20,19 +22,46 @@ export type CorrectionInput = {
   reason: string
 }
 
+export const REASON_CHIPS = [
+  "Lupa absen keluar",
+  "Absen keluar terlambat dicatat",
+  "Salah outlet",
+]
+
+const TITLES: Record<CorrectionKind, string> = {
+  close: "Tutup absen keluar",
+  record: "Catat presensi",
+  adjust: "Ubah jam",
+}
+
 const timeInputClass =
   "h-8 w-full rounded-[8px] border border-border bg-card px-2 text-[12px] tabular-nums focus-visible:border-primary focus-visible:outline-none aria-invalid:border-danger-strong"
 
+function initialTimes(
+  kind: CorrectionKind,
+  session: Session | undefined,
+  opensAt: string,
+  closingTime: string | undefined
+) {
+  if (kind === "adjust" && session)
+    return { checkIn: session.checkIn, checkOut: session.checkOut ?? "" }
+  return {
+    checkIn: session?.checkIn ?? opensAt,
+    checkOut: closingTime ?? "",
+  }
+}
+
 /**
- * Inline administrative correction (Owner). "close" fills the missing checkout
- * of an existing session; "record" creates a session for an empty day.
- * Reason is always required.
+ * Inline administrative correction (Owner). "close" fills a missing checkout,
+ * "adjust" changes the recorded times of a session, "record" creates a
+ * session for an empty day. Reason is always required.
  */
 export function CorrectionForm({
   kind,
   employee,
   date,
   session,
+  appliesImmediately,
   onCancel,
   onSave,
 }: {
@@ -40,12 +69,20 @@ export function CorrectionForm({
   employee: Employee
   date: string
   session?: Session
+  /** false: the correction waits to be finalised in Perlu ditindak. */
+  appliesImmediately: boolean
   onCancel: () => void
   onSave: (input: CorrectionInput) => void
 }) {
   const outlet = outletOf(employee.outletId)
-  const [checkIn, setCheckIn] = useState(session?.checkIn ?? outlet.opensAt)
-  const [checkOut, setCheckOut] = useState(outlet.closesAt)
+  const initial = initialTimes(
+    kind,
+    session,
+    outlet.opensAt,
+    outlet.closingTime
+  )
+  const [checkIn, setCheckIn] = useState(initial.checkIn)
+  const [checkOut, setCheckOut] = useState(initial.checkOut)
   const [reason, setReason] = useState("")
   const [errors, setErrors] = useState<{ time?: string; reason?: string }>({})
   const firstField = useRef<HTMLInputElement>(null)
@@ -70,11 +107,18 @@ export function CorrectionForm({
     return () => clearTimeout(timer)
   }, [])
 
+  const diff =
+    kind === "record" || !session
+      ? ""
+      : correctionDiff(session, checkIn, checkOut)
+
   function submit() {
     const next: typeof errors = {}
     if (!checkIn || !checkOut) next.time = "Isi jam masuk dan keluar."
     else if (toMinutes(checkOut) <= toMinutes(checkIn))
       next.time = "Jam keluar harus setelah jam masuk."
+    else if (kind === "adjust" && !diff)
+      next.time = "Jam belum berubah. Ubah jam masuk atau keluar."
     if (!reason.trim()) next.reason = "Tulis alasan koreksi."
     setErrors(next)
     if (next.time) {
@@ -88,7 +132,8 @@ export function CorrectionForm({
     onSave({ checkIn, checkOut, reason: reason.trim() })
   }
 
-  const title = kind === "close" ? "Tutup absen keluar" : "Catat presensi"
+  const title = TITLES[kind]
+  const checkInEditable = kind !== "close"
   return (
     // Height + opacity expand, 180 ms ease-out; reduced motion: none.
     <div
@@ -113,19 +158,12 @@ export function CorrectionForm({
           }}
         >
           <p className="text-caption">
-            Koreksi administratif. Catatan presensi langsung diperbarui dan
-            tercatat atas nama Owner.
+            {appliesImmediately
+              ? "Koreksi administratif. Catatan presensi langsung diperbarui dan tercatat atas nama Owner."
+              : "Koreksi administratif atas nama Owner. Jam tercatat tetap sampai koreksi ditetapkan di Perlu ditindak."}
           </p>
           <div className="grid grid-cols-2 gap-2">
-            {kind === "close" ? (
-              <div className="flex flex-col gap-1">
-                <span className="text-caption">Masuk</span>
-                <span className="flex h-8 items-center text-label tabular-nums">
-                  {session?.checkIn}
-                  <span className="ml-1 text-caption">(tercatat)</span>
-                </span>
-              </div>
-            ) : (
+            {checkInEditable ? (
               <label className="flex flex-col gap-1" htmlFor={`${id}-in`}>
                 <span className="text-caption">Masuk</span>
                 <input
@@ -143,26 +181,52 @@ export function CorrectionForm({
                   value={toInputTime(checkIn)}
                 />
               </label>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <span className="text-caption">Masuk</span>
+                <span className="flex h-8 items-center text-label tabular-nums">
+                  {session?.checkIn}
+                  <span className="ml-1 text-caption">(tercatat)</span>
+                </span>
+              </div>
             )}
             <label className="flex flex-col gap-1" htmlFor={`${id}-out`}>
               <span className="text-caption">Keluar</span>
               <input
-                aria-describedby={`${id}-out-hint${errors.time ? ` ${id}-time-error` : ""}`}
+                aria-describedby={errors.time ? `${id}-time-error` : undefined}
                 aria-invalid={Boolean(errors.time) || undefined}
                 className={timeInputClass}
                 id={`${id}-out`}
                 onChange={(event) =>
                   setCheckOut(fromInputTime(event.target.value))
                 }
-                ref={kind === "close" ? firstField : undefined}
+                ref={checkInEditable ? undefined : firstField}
                 type="time"
                 value={toInputTime(checkOut)}
               />
             </label>
           </div>
-          <p className="-mt-2 text-caption" id={`${id}-out-hint`}>
-            Saran: jam tutup {outlet.name} {outlet.closesAt}
-          </p>
+          {outlet.closingTime && checkOut !== outlet.closingTime && (
+            // closingTime is fixture-only [BELUM PASTI]: the helper hides without it.
+            <Button
+              className="-mt-1 self-start"
+              onClick={() => setCheckOut(outlet.closingTime ?? checkOut)}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              Samakan dengan jam tutup outlet ({outlet.closingTime})
+            </Button>
+          )}
+          {diff && (
+            <p
+              aria-live="polite"
+              className="-mt-1 rounded-[6px] bg-info-soft px-2 py-1 text-caption text-info tabular-nums"
+              data-testid="correction-diff"
+            >
+              {diff}
+            </p>
+          )}
           {errors.time && (
             <p
               className="-mt-2 text-caption text-danger-strong"
@@ -192,17 +256,39 @@ export function CorrectionForm({
               finalized: false,
             }}
           />
-          <label className="flex flex-col gap-1" htmlFor={`${id}-reason`}>
-            <span className="text-caption">
+          <div className="flex flex-col gap-1">
+            <label className="text-caption" htmlFor={`${id}-reason`}>
               Alasan koreksi <span className="text-danger-strong">*</span>
-            </span>
+            </label>
+            <div
+              aria-label="Alasan cepat"
+              className="flex flex-wrap gap-1"
+              role="group"
+            >
+              {REASON_CHIPS.map((chip) => (
+                <Button
+                  aria-pressed={reason === chip}
+                  className="rounded-full"
+                  key={chip}
+                  onClick={() => {
+                    setReason(chip)
+                    setErrors((current) => ({ ...current, reason: undefined }))
+                  }}
+                  size="xs"
+                  type="button"
+                  variant={reason === chip ? "secondary" : "outline"}
+                >
+                  {chip}
+                </Button>
+              ))}
+            </div>
             <Textarea
               aria-describedby={
                 errors.reason ? `${id}-reason-error` : undefined
               }
               aria-invalid={Boolean(errors.reason) || undefined}
               aria-required="true"
-              className="min-h-16 text-[12px]"
+              className="mt-1 min-h-16 text-[12px]"
               id={`${id}-reason`}
               onChange={(event) => setReason(event.target.value)}
               placeholder="Contoh: karyawan lupa absen keluar, dikonfirmasi lewat telepon"
@@ -210,7 +296,7 @@ export function CorrectionForm({
               rows={2}
               value={reason}
             />
-          </label>
+          </div>
           {errors.reason && (
             <p
               className="-mt-2 text-caption text-danger-strong"
@@ -225,7 +311,7 @@ export function CorrectionForm({
               Batal
             </Button>
             <Button size="sm" type="submit">
-              Simpan koreksi
+              {appliesImmediately ? "Simpan koreksi" : "Kirim koreksi"}
             </Button>
           </div>
         </form>

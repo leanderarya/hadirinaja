@@ -91,14 +91,23 @@ export function dayLabel(employee: Employee, date: string) {
     return `${day} · ${session.checkIn}– · sedang bekerja`
   if (status === "missing-checkout")
     return `${day} · ${session.checkIn}– · belum absen keluar`
-  return `${day} · ${session.checkIn}–${session.checkOut} · ${formatDuration(sessionMinutes(session))}`
+  const flag = session.flagged ? " · ditandai perlu dicek" : ""
+  return `${day} · ${session.checkIn}–${session.checkOut} · ${formatDuration(sessionMinutes(session))}${flag}`
+}
+
+/** "1 lupa keluar", "1 ditandai", "1 lupa keluar · 1 ditandai" */
+export function issueCaption(totals: Totals) {
+  const parts: string[] = []
+  if (totals.missing) parts.push(`${totals.missing} lupa keluar`)
+  if (totals.flagged) parts.push(`${totals.flagged} ditandai`)
+  return parts.join(" · ")
 }
 
 function DayStrip({ employee, days }: { employee: Employee; days: string[] }) {
   const totals = employeeTotals(employee, days[0], days[days.length - 1])
   return (
     <div
-      aria-label={`Strip harian ${employee.name}: ${totals.days} hari masuk dari ${days.length} hari${totals.issues ? `, ${totals.issues} belum absen keluar` : ""}`}
+      aria-label={`Strip harian ${employee.name}: ${totals.days} hari masuk dari ${days.length} hari${totals.missing ? `, ${totals.missing} belum absen keluar` : ""}${totals.flagged ? `, ${totals.flagged} ditandai` : ""}`}
       className="flex h-5 w-full min-w-0 items-stretch gap-px"
       role="img"
     >
@@ -108,7 +117,7 @@ function DayStrip({ employee, days }: { employee: Employee; days: string[] }) {
         const className =
           status === "future"
             ? "border border-dashed border-border bg-transparent"
-            : status === "missing-checkout"
+            : status === "missing-checkout" || session?.flagged
               ? HATCH
               : status === "working"
                 ? "bg-primary/15 ring-1 ring-primary/40 ring-inset"
@@ -223,9 +232,7 @@ export function RekapTable({
           {employees.map((employee) => {
             const totals = employeeTotals(employee, from, to)
             const selected = employee.id === selectedId
-            const issueLabel = totals.issues
-              ? `${totals.issues} lupa keluar`
-              : ""
+            const issueLabel = issueCaption(totals)
             return (
               <TableRow
                 aria-selected={selected}

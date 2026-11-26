@@ -1,4 +1,4 @@
-import { Lock, Plus, X } from "lucide-react"
+import { Lock, Pencil, Plus, X } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
@@ -15,13 +15,24 @@ import {
   formatDay,
   formatDuration,
   formatRange,
+  needsCheck,
   outletOf,
+  PERLU_DITINDAK_SEARCH,
+  pendingLabel,
   sessionMinutes,
   TODAY,
 } from "./-data"
+import {
+  type EvidenceType,
+  evidenceOf,
+  missingPhotos,
+  PhotoThumb,
+} from "./-photo"
 import { averageMinutes, HATCH } from "./-table"
 
 export type Editing = { date: string; kind: CorrectionKind } | null
+
+const indent = "pl-[104px]"
 
 export function RekapDetail({
   employee,
@@ -29,20 +40,30 @@ export function RekapDetail({
   readOnly,
   editing,
   scrollToDate,
+  appliesImmediately,
   onEdit,
   onCancelEdit,
   onSave,
+  onUndoPending,
+  onOpenEvidence,
+  onOpenQueue,
   onClose,
 }: {
   employee: Employee
   days: string[]
   readOnly: boolean
   editing: Editing
-  /** Bring this day into view: "YYYY-MM-DD", optionally "#nonce" to repeat. */
+  /** Bring this day into view and mark it: "YYYY-MM-DD", optionally "#nonce" to repeat. */
   scrollToDate: string
+  /** Fixture toggle `ownerCorrectionApplies`: false = corrections wait in Perlu ditindak. */
+  appliesImmediately: boolean
   onEdit: (date: string, kind: CorrectionKind) => void
   onCancelEdit: () => void
   onSave: (date: string, kind: CorrectionKind, input: CorrectionInput) => void
+  onUndoPending: (date: string) => void
+  onOpenEvidence: (date: string, type: EvidenceType) => void
+  /** Go to Perlu ditindak, where pending corrections are decided. */
+  onOpenQueue: () => void
   onClose: () => void
 }) {
   const from = days[0]
@@ -122,74 +143,168 @@ export function RekapDetail({
           const session = employee.sessions.find((item) => item.date === date)
           const status = dayStatus(session, date)
           const active = editing?.date === date
-          // The day brought into view (e.g. from "Perlu dicek") stays marked while it is incomplete.
-          const highlighted =
-            date === targetDate && status === "missing-checkout" && !active
-          const time = session
-            ? `${session.checkIn}–${session.checkOut ?? ""}`
-            : ""
+          const flaggedOrMissing = session ? needsCheck(session) : false
+          const pendingRecord = employee.pendingRecords?.find(
+            (item) => item.date === date
+          )
+          const pending = session?.pendingCorrection ?? pendingRecord
+          const proposal = session
+            ? pendingLabel(session)
+            : pendingRecord
+              ? `Usulan ${pendingRecord.checkIn}–${pendingRecord.checkOut}`
+              : ""
+          // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
+          const highlighted = date === targetDate && !active
+          const noPhoto = missingPhotos(session).length > 0
+          const canEdit = !readOnly && !active && !pending
+          const day = formatDay(date)
           return (
             <li
-              className={`group/day border-b border-border px-5 py-1.5 transition-colors duration-150 ease-out motion-reduce:transition-none ${status === "missing-checkout" && !active ? "bg-warning-soft/40" : ""} ${highlighted ? "shadow-[inset_3px_0_0_var(--color-warning)] bg-warning-soft/70" : ""}`}
+              className={`group/day border-b border-border px-5 py-2 transition-colors duration-150 ease-out motion-reduce:transition-none ${flaggedOrMissing && !active ? "bg-warning-soft/40" : ""} ${highlighted ? (flaggedOrMissing ? "bg-warning-soft/70 shadow-[inset_3px_0_0_var(--color-warning)]" : "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]") : ""}`}
+              data-backoffice-motion=""
               data-date={date}
               data-highlighted={highlighted || undefined}
-              data-backoffice-motion=""
               key={date}
             >
-              <div className="grid min-h-8 grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2">
-                <span className="flex items-center gap-1.5 text-label tabular-nums">
-                  {status === "missing-checkout" && (
+              <div className="grid min-h-10 grid-cols-[96px_minmax(0,1fr)_auto] items-start gap-2">
+                <span className="flex h-6 items-center gap-1.5 text-label tabular-nums">
+                  {flaggedOrMissing && (
                     // Same amber hatch as the strip cell for this day.
                     <span
                       aria-hidden="true"
                       className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
                     />
                   )}
-                  {formatDay(date)}
+                  {day}
                 </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex min-w-0 flex-col gap-1">
                   {session ? (
                     <>
-                      <span className="text-[12px] tabular-nums">{time}</span>
-                      {status === "complete" && (
-                        <span className="text-caption tabular-nums">
-                          {formatDuration(sessionMinutes(session))}
+                      <span className="flex h-6 items-center gap-2">
+                        <span className="shrink-0 text-[12px] whitespace-nowrap tabular-nums">
+                          {session.checkIn}–{session.checkOut ?? ""}
                         </span>
-                      )}
-                      {status === "missing-checkout" && (
-                        <StatusBadge tone="warning">
-                          Belum absen keluar
-                        </StatusBadge>
-                      )}
-                      {status === "working" && (
-                        <StatusBadge tone="info">Sedang bekerja</StatusBadge>
-                      )}
-                      {session.ownerCorrection && (
-                        <StatusBadge tone="info">
-                          Diperbarui oleh Owner
-                        </StatusBadge>
-                      )}
+                        {status === "complete" && (
+                          <span className="shrink-0 text-caption whitespace-nowrap tabular-nums">
+                            {formatDuration(sessionMinutes(session))}
+                          </span>
+                        )}
+                        {canEdit && status === "complete" && (
+                          <Button
+                            aria-label={`Ubah jam, ${day}`}
+                            className="ml-auto shrink-0 opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                            data-backoffice-motion=""
+                            onClick={() => onEdit(date, "adjust")}
+                            size="xs"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Pencil
+                              aria-hidden="true"
+                              data-icon="inline-start"
+                            />
+                            Ubah jam
+                          </Button>
+                        )}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-1 empty:hidden">
+                        {status === "missing-checkout" && (
+                          <StatusBadge tone="warning">
+                            Belum absen keluar
+                          </StatusBadge>
+                        )}
+                        {status === "working" && (
+                          <StatusBadge tone="info">Sedang bekerja</StatusBadge>
+                        )}
+                        {session.flagged && (
+                          <StatusBadge tone="warning">
+                            Ditandai perlu dicek
+                          </StatusBadge>
+                        )}
+                        {noPhoto && (
+                          <StatusBadge tone="warning">Tanpa foto</StatusBadge>
+                        )}
+                        {session.ownerCorrection && (
+                          <StatusBadge tone="info">
+                            Diperbarui oleh Owner
+                          </StatusBadge>
+                        )}
+                      </span>
                     </>
                   ) : (
-                    <span className="text-caption">Tidak ada sesi</span>
+                    <span className="flex h-6 items-center gap-2">
+                      <span className="shrink-0 text-caption whitespace-nowrap">
+                        Tidak ada sesi
+                      </span>
+                      {canEdit && status === "empty" && (
+                        <Button
+                          className="ml-auto shrink-0 opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                          data-backoffice-motion=""
+                          onClick={() => onEdit(date, "record")}
+                          size="xs"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <Plus aria-hidden="true" data-icon="inline-start" />
+                          Catat presensi
+                        </Button>
+                      )}
+                    </span>
                   )}
-                </span>
-                {!readOnly && !active && status === "empty" && (
-                  <Button
-                    className="opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-                    data-backoffice-motion=""
-                    onClick={() => onEdit(date, "record")}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Plus aria-hidden="true" data-icon="inline-start" />
-                    Catat presensi
-                  </Button>
+                </div>
+                {session ? (
+                  <span className="flex gap-1">
+                    {(["check_in", "check_out"] as const).map((type) => (
+                      <PhotoThumb
+                        date={date}
+                        dayLabel={day}
+                        employee={employee}
+                        evidence={evidenceOf(session, type)}
+                        key={type}
+                        onOpen={() => onOpenEvidence(date, type)}
+                        type={type}
+                      />
+                    ))}
+                  </span>
+                ) : (
+                  <span aria-hidden="true" className="w-[84px]" />
                 )}
               </div>
-              {!readOnly && !active && status === "missing-checkout" && (
-                <div className="pb-1 pl-[104px]">
+              {pending && (
+                <div
+                  className={`${indent} mt-1 flex flex-col items-start gap-1`}
+                  data-testid="pending-correction"
+                >
+                  <p className="text-caption text-info tabular-nums">
+                    {proposal} · menunggu ditetapkan
+                  </p>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <a
+                      className="text-caption font-medium text-primary underline-offset-2 hover:underline"
+                      href={`/dev-backoffice-perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`}
+                      onClick={(event) => {
+                        // Client-side navigation; the href keeps open-in-new-tab working.
+                        event.preventDefault()
+                        onOpenQueue()
+                      }}
+                    >
+                      Tetapkan di Perlu ditindak
+                    </a>
+                    {!readOnly && (
+                      <Button
+                        onClick={() => onUndoPending(date)}
+                        size="xs"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Batalkan usulan
+                      </Button>
+                    )}
+                  </span>
+                </div>
+              )}
+              {canEdit && status === "missing-checkout" && (
+                <div className={`${indent} pt-1`}>
                   <Button
                     onClick={() => onEdit(date, "close")}
                     size="sm"
@@ -201,12 +316,13 @@ export function RekapDetail({
                 </div>
               )}
               {session?.ownerCorrection && (
-                <p className="mt-1 pl-[104px] text-caption">
+                <p className={`${indent} mt-1 text-caption`}>
                   Alasan: {session.ownerCorrection.reason}
                 </p>
               )}
               {active && editing && (
                 <CorrectionForm
+                  appliesImmediately={appliesImmediately}
                   date={date}
                   employee={employee}
                   kind={editing.kind}

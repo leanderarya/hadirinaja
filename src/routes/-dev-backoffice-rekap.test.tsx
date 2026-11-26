@@ -11,14 +11,20 @@ import {
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { TOAST_ACTION_VISIBLE_MS } from "@/components/backoffice/toast"
-import { OWNER_UPDATED, Route } from "./dev-backoffice-rekap"
+import { OWNER_PENDING, OWNER_UPDATED, Route } from "./dev-backoffice-rekap"
 import {
+  correctionDiff,
   correctionPayload,
+  employeeTotals,
+  formatDay,
+  formatDuration,
   formatHoursTotal,
+  fromMinutes,
   INITIAL_EMPLOYEES,
   PRESET_PERIODS,
   reconstructionPayload,
   teamTotals,
+  toMinutes,
 } from "./dev-backoffice-rekap/-data"
 
 const Page = Route.options.component as ComponentType
@@ -54,6 +60,15 @@ function setState(value: string) {
   })
 }
 
+/** Owner corrections apply at once (fixture toggle `ownerCorrectionApplies`). */
+function withOwnerApplies() {
+  window.history.replaceState(
+    {},
+    "",
+    "/dev-backoffice-rekap?ownerCorrectionApplies=1"
+  )
+}
+
 function expectTotals(period: keyof typeof PRESET_PERIODS) {
   const { from, to } = PRESET_PERIODS[period]
   const totals = teamTotals(INITIAL_EMPLOYEES, from, to)
@@ -63,18 +78,81 @@ function expectTotals(period: keyof typeof PRESET_PERIODS) {
   return totals
 }
 
+/** Karyawan Contoh 02 on 24 Nov: a complete session. Opens the detail (and the form). */
+function openAdjust(withForm = true) {
+  const employee = INITIAL_EMPLOYEES[1]
+  const date = "2026-11-24"
+  const session = employee.sessions.find((item) => item.date === date)
+  if (!session?.checkOut)
+    throw new Error("fixture: expected a complete session")
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Karyawan Contoh 02, lihat rincian harian",
+    })
+  )
+  const day = detail().querySelector(`[data-date="${date}"]`) as HTMLElement
+  if (withForm)
+    fireEvent.click(
+      within(day).getByRole("button", { name: `Ubah jam, ${formatDay(date)}` })
+    )
+  return { employee, session, day, date }
+}
+
+function submitAdjust(
+  day: HTMLElement,
+  checkOut: string,
+  submit = "Kirim koreksi"
+) {
+  const form = within(day).getByRole("form", { name: /Ubah jam/ })
+  fireEvent.change(within(form).getByLabelText("Keluar"), {
+    target: { value: checkOut.replace(".", ":") },
+  })
+  fireEvent.click(
+    within(form).getByRole("button", { name: "Lupa absen keluar" })
+  )
+  fireEvent.click(within(form).getByRole("button", { name: submit }))
+}
+
 describe("offline Rekap preview", () => {
   it("mirrors the management correction and reconstruction payloads", () => {
     const employee = INITIAL_EMPLOYEES[4]
     expect(
       correctionPayload(
-        { id: "s1", date: "2026-11-24", checkIn: "08.03", checkOut: null },
+        {
+          id: "s1",
+          apiId: 1,
+          date: "2026-11-24",
+          checkIn: "08.03",
+          checkOut: null,
+          evidence: [],
+        },
+        "08.03",
         "17.00",
         " Ditutup "
       )
     ).toEqual({
       effective_check_out_at: "2026-11-24T17:00:00",
       reason: "Ditutup",
+    })
+    // Only changed times are sent.
+    expect(
+      correctionPayload(
+        {
+          id: "s2",
+          apiId: 2,
+          date: "2026-11-23",
+          checkIn: "07.55",
+          checkOut: "16.43",
+          evidence: [],
+        },
+        "07.50",
+        "16.00",
+        "Absen keluar terlambat dicatat"
+      )
+    ).toEqual({
+      effective_check_in_at: "2026-11-23T07:50:00",
+      effective_check_out_at: "2026-11-23T16:00:00",
+      reason: "Absen keluar terlambat dicatat",
     })
     expect(
       reconstructionPayload(employee, "2026-11-24", "13.00", "21.00", "Dicatat")
@@ -200,6 +278,7 @@ describe("offline Rekap preview", () => {
   })
 
   it("requires a reason for Tutup absen keluar, recomputes totals and undoes", () => {
+    withOwnerApplies()
     render(<Page />)
     const before = expectTotals("month")
     fireEvent.click(issuesButton())
@@ -212,7 +291,10 @@ describe("offline Rekap preview", () => {
     expect(
       (within(form).getByLabelText("Keluar") as HTMLInputElement).value
     ).toBe("17:00")
-    expect(within(form).getByText(/Saran: jam tutup Outlet Utara 17.00/))
+    // Prefilled with the outlet closing time, so the helper is not offered.
+    expect(
+      within(form).queryByRole("button", { name: /Samakan dengan jam tutup/ })
+    ).toBeNull()
     fireEvent.click(
       within(form).getByRole("button", { name: "Simpan koreksi" })
     )
@@ -248,6 +330,7 @@ describe("offline Rekap preview", () => {
 
   it("keeps an undo toast for 6 s", () => {
     vi.useFakeTimers()
+    withOwnerApplies()
     render(<Page />)
     fireEvent.click(issuesButton())
     fireEvent.click(screen.getByRole("button", { name: "Tutup absen keluar" }))
@@ -263,6 +346,7 @@ describe("offline Rekap preview", () => {
   })
 
   it("records attendance on an empty past day with time and reason validation", () => {
+    withOwnerApplies()
     render(<Page />)
     fireEvent.click(screen.getByRole("button", { name: "Bulan lalu" }))
     const before = expectTotals("last-month")
@@ -350,6 +434,169 @@ describe("offline Rekap preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
     expect(rowNames()).toHaveLength(8)
     expect(window.location.search).toBe("")
+  })
+
+  it("shows a live diff for Ubah jam and requires a reason", () => {
+    render(<Page />)
+    const { session, day } = openAdjust()
+    const form = within(day).getByRole("form", { name: /Ubah jam/ })
+    expect(
+      (within(form).getByLabelText("Masuk") as HTMLInputElement).value
+    ).toBe(session.checkIn.replace(".", ":"))
+    expect(within(form).queryByTestId("correction-diff")).toBeNull()
+    const out = session.checkOut as string
+    const earlier = fromMinutes(toMinutes(out) - 43)
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: earlier.replace(".", ":") },
+    })
+    expect(within(form).getByTestId("correction-diff").textContent).toBe(
+      `Keluar ${out} → ${earlier} · durasi −43m`
+    )
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(within(form).getByRole("alert").textContent).toBe(
+      "Tulis alasan koreksi."
+    )
+    fireEvent.click(
+      within(form).getByRole("button", {
+        name: "Absen keluar terlambat dicatat",
+      })
+    )
+    expect(
+      (within(form).getByLabelText(/Alasan koreksi/) as HTMLTextAreaElement)
+        .value
+    ).toBe("Absen keluar terlambat dicatat")
+    expect(
+      correctionDiff({ checkIn: "08.00", checkOut: "16.43" }, "08.00", "16.00")
+    ).toBe("Keluar 16.43 → 16.00 · durasi −43m")
+  })
+
+  it("keeps recorded times while a correction is pending, applies it with the toggle", () => {
+    render(<Page />)
+    const { employee, session, day } = openAdjust()
+    const header = () =>
+      within(detail()).getByText("Total jam").nextElementSibling?.textContent
+    const before = employeeTotals(employee, "2026-11-01", "2026-11-30")
+    const earlier = fromMinutes(toMinutes(session.checkOut as string) - 43)
+    submitAdjust(day, earlier)
+    // Pending (default): record and totals unchanged, proposal + way forward shown.
+    expect(screen.getByRole("status").textContent).toContain(OWNER_PENDING)
+    expect(
+      within(day).getByText(`${session.checkIn}–${session.checkOut}`)
+    ).toBeTruthy()
+    expect(within(day).getByTestId("pending-correction").textContent).toContain(
+      `Usulan keluar ${earlier} · menunggu ditetapkan`
+    )
+    expect(
+      within(day).getByRole("link", { name: "Tetapkan di Perlu ditindak" })
+    ).toBeTruthy()
+    expect(header()).toBe(formatDuration(before.minutes))
+    expect(within(day).queryByText("Diperbarui oleh Owner")).toBeNull()
+    fireEvent.click(
+      within(day).getByRole("button", { name: "Batalkan usulan" })
+    )
+    expect(within(day).queryByTestId("pending-correction")).toBeNull()
+
+    // Applied (toggle on): record changes, badge shows, totals recompute.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+    )
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Koreksi Owner langsung berlaku" })
+    )
+    fireEvent.click(within(day).getByRole("button", { name: /^Ubah jam/ }))
+    submitAdjust(day, earlier, "Simpan koreksi")
+    expect(screen.getByRole("status").textContent).toContain(OWNER_UPDATED)
+    expect(within(day).getByText(`${session.checkIn}–${earlier}`)).toBeTruthy()
+    expect(within(day).getByText("Diperbarui oleh Owner")).toBeTruthy()
+    expect(header()).toBe(formatDuration(before.minutes - 43))
+  })
+
+  it("opens Bukti presensi with a 14-day filmstrip and moves days with the arrow keys", () => {
+    render(<Page />)
+    const { day, date } = openAdjust(false)
+    fireEvent.click(
+      within(day).getByRole("button", {
+        name: `Foto masuk ${formatDay(date)}, lihat bukti`,
+      })
+    )
+    const dialog = screen.getByRole("dialog", { name: "Bukti presensi" })
+    const strip = within(dialog).getByRole("list", { name: /14 hari/ })
+    expect(within(strip).getAllByRole("button")).toHaveLength(14)
+    const current = () =>
+      strip.querySelector('[aria-current="date"]')?.getAttribute("data-date")
+    expect(current()).toBe(date)
+    expect(within(dialog).getByText("Akurasi GPS")).toBeTruthy()
+    fireEvent.keyDown(dialog, { key: "ArrowLeft" })
+    expect(current()).toBe("2026-11-23")
+    fireEvent.keyDown(dialog, { key: "ArrowLeft" })
+    fireEvent.keyDown(dialog, { key: "ArrowRight" })
+    expect(current()).toBe("2026-11-23")
+    // The anchor day is the last slot: → stops there.
+    fireEvent.keyDown(dialog, { key: "ArrowRight" })
+    fireEvent.keyDown(dialog, { key: "ArrowRight" })
+    expect(current()).toBe(date)
+    // Days without a session stay in the strip as empty slots.
+    expect(
+      within(strip).getAllByRole("button", { name: /tidak ada sesi/ }).length
+    ).toBeGreaterThan(0)
+  })
+
+  it("counts Tandai perlu dicek in the KPI and marks the day", () => {
+    render(<Page />)
+    const before = expectTotals("month")
+    const { day, date } = openAdjust(false)
+    const openPhoto = () =>
+      fireEvent.click(
+        within(day).getByRole("button", {
+          name: `Foto keluar ${formatDay(date)}, lihat bukti`,
+        })
+      )
+    const closeDialog = () =>
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+    openPhoto()
+    fireEvent.click(screen.getByRole("button", { name: "Tandai perlu dicek" }))
+    expect(
+      within(screen.getByRole("dialog")).getByText("Ditandai perlu dicek")
+    ).toBeTruthy()
+    closeDialog()
+    expect(kpiText()).toContain(`Perlu dicek${before.issues + 1}`)
+    expect(kpiText()).toContain("1 ditandai")
+    expect(within(day).getByText("Ditandai perlu dicek")).toBeTruthy()
+    openPhoto()
+    fireEvent.click(screen.getByRole("button", { name: "Hapus tanda" }))
+    closeDialog()
+    expect(kpiText()).toContain(`Perlu dicek${before.issues}`)
+  })
+
+  it("opens the employee and day from a deep link", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-rekap?employee=e01&date=2026-11-20"
+    )
+    render(<Page />)
+    expect(
+      within(detail()).getByRole("heading", { name: "Karyawan Contoh 01" })
+    ).toBeTruthy()
+    const target = scrollIntoView.mock.contexts.find(
+      (item) => (item as HTMLElement).dataset?.date === "2026-11-20"
+    ) as HTMLElement
+    expect(target.getAttribute("data-highlighted")).toBe("true")
+    // 20 Nov: the check-in photo never arrived.
+    expect(within(target).getByText("Tanpa foto")).toBeTruthy()
+    cleanup()
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-rekap?employee=e03&date=2026-10-14"
+    )
+    render(<Page />)
+    expect(screen.getByText("1–31 Okt 2026")).toBeTruthy()
+    expect(
+      detail()
+        .querySelector('[data-date="2026-10-14"]')
+        ?.getAttribute("data-highlighted")
+    ).toBe("true")
   })
 
   it("never uses schedule-absence language", () => {

@@ -1,0 +1,288 @@
+import { Flag, ImageOff, Pencil } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { StatusBadge } from "@/components/backoffice/status-badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  addDays,
+  dayStatus,
+  daysBetween,
+  type Employee,
+  formatDay,
+  outletOf,
+} from "./-data"
+import {
+  EVIDENCE_LABEL,
+  EvidencePhoto,
+  type EvidenceType,
+  evidenceOf,
+} from "./-photo"
+
+/** Days shown in the filmstrip: the opened day and the 13 before it. */
+export const FILMSTRIP_DAYS = 14
+
+export type EvidenceTarget = { date: string; type: EvidenceType } | null
+
+function expiryLabel(expiresAt: string) {
+  return formatDay(expiresAt.slice(0, 10))
+}
+
+export function EvidenceDialog({
+  employee,
+  target,
+  readOnly,
+  onClose,
+  onAdjust,
+  onToggleFlag,
+}: {
+  employee: Employee
+  target: EvidenceTarget
+  readOnly: boolean
+  onClose: () => void
+  onAdjust: (date: string) => void
+  onToggleFlag: (date: string) => void
+}) {
+  const [date, setDate] = useState(target?.date ?? "")
+  const [type, setType] = useState<EvidenceType>(target?.type ?? "check_in")
+  // The strip stays anchored on the day the dialog was opened from.
+  const [anchor, setAnchor] = useState(target?.date ?? "")
+  const selectedSlot = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!target) return
+    setDate(target.date)
+    setAnchor(target.date)
+    setType(target.type)
+  }, [target])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keep the selected slot in view whenever the day changes.
+  useEffect(() => {
+    selectedSlot.current?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+    })
+  }, [date])
+
+  const days = anchor
+    ? daysBetween(addDays(anchor, 1 - FILMSTRIP_DAYS), anchor)
+    : []
+  const index = days.indexOf(date)
+  const session = employee.sessions.find((item) => item.date === date)
+  const evidence = evidenceOf(session, type)
+  const outlet = outletOf(employee.outletId)
+  const status = dayStatus(session, date)
+
+  function move(step: number) {
+    const next = days[index + step]
+    if (next) setDate(next)
+  }
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      open={Boolean(target)}
+    >
+      <DialogContent
+        className="sm:max-w-[880px] nexus:gap-4 nexus:p-5"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") {
+            event.preventDefault()
+            move(-1)
+          }
+          if (event.key === "ArrowRight") {
+            event.preventDefault()
+            move(1)
+          }
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Bukti presensi</DialogTitle>
+          <DialogDescription>
+            {employee.name} · {formatDay(date)} · {outlet.name}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-5">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-muted">
+            {evidence?.available ? (
+              <EvidencePhoto
+                className="size-full"
+                date={date}
+                employee={employee}
+                type={type}
+              />
+            ) : (
+              <div className="flex size-full flex-col items-center justify-center gap-2 text-center">
+                <ImageOff
+                  aria-hidden="true"
+                  className="size-6 text-muted-foreground"
+                />
+                <p className="text-label">
+                  {!session
+                    ? "Tidak ada sesi"
+                    : !evidence
+                      ? `Belum ada absen ${EVIDENCE_LABEL[type].toLowerCase()}`
+                      : "Foto tidak tersedia"}
+                </p>
+                {evidence && !evidence.available && (
+                  <p className="max-w-64 text-caption">
+                    Foto tidak terkirim atau sudah melewati masa simpan.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-4">
+            <div
+              aria-label="Jenis foto"
+              className="grid grid-cols-2 gap-1 rounded-[8px] bg-muted p-1"
+              role="group"
+            >
+              {(["check_in", "check_out"] as const).map((item) => (
+                <Button
+                  aria-pressed={type === item}
+                  key={item}
+                  onClick={() => setType(item)}
+                  size="sm"
+                  type="button"
+                  variant={type === item ? "outline" : "ghost"}
+                >
+                  {EVIDENCE_LABEL[item]}
+                </Button>
+              ))}
+            </div>
+            <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-2 gap-y-2 text-[12px]">
+              <dt className="text-caption">Waktu</dt>
+              <dd className="tabular-nums">
+                {session
+                  ? type === "check_in"
+                    ? session.checkIn
+                    : (session.checkOut ?? "—")
+                  : "—"}
+              </dd>
+              <dt className="text-caption">Outlet</dt>
+              <dd>{session ? outlet.name : "—"}</dd>
+              <dt className="text-caption">Jarak ke outlet</dt>
+              <dd className="tabular-nums">
+                {evidence ? `${evidence.distance_meters} m` : "—"}
+              </dd>
+              <dt className="text-caption">Akurasi GPS</dt>
+              <dd className="tabular-nums">
+                {evidence ? `±${evidence.accuracy_meters} m` : "—"}
+              </dd>
+              <dt className="text-caption">Disimpan sampai</dt>
+              <dd className="tabular-nums">
+                {evidence ? expiryLabel(evidence.expires_at) : "—"}
+              </dd>
+            </dl>
+            <div className="flex flex-wrap gap-1">
+              {status === "missing-checkout" && (
+                <StatusBadge tone="warning">Belum absen keluar</StatusBadge>
+              )}
+              {session?.flagged && (
+                <StatusBadge tone="warning">Ditandai perlu dicek</StatusBadge>
+              )}
+              {evidence && !evidence.available && (
+                <StatusBadge tone="warning">Tanpa foto</StatusBadge>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-label">14 hari terakhir</h3>
+            <span className="text-caption">← → untuk pindah hari</span>
+          </div>
+          <ol
+            aria-label={`Foto ${employee.name}, 14 hari`}
+            className="flex gap-1 overflow-x-auto pb-1"
+          >
+            {days.map((day) => {
+              const daySession = employee.sessions.find(
+                (item) => item.date === day
+              )
+              const selected = day === date
+              return (
+                <li className="shrink-0" key={day}>
+                  <button
+                    aria-current={selected ? "date" : undefined}
+                    aria-label={`${formatDay(day)}${daySession ? "" : ", tidak ada sesi"}`}
+                    className={`flex w-[54px] flex-col items-center gap-1 rounded-[8px] border p-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${selected ? "border-primary bg-primary/10" : daySession ? "border-border hover:border-border-hover" : "border-dashed border-border"}`}
+                    data-backoffice-motion=""
+                    data-date={day}
+                    onClick={() => setDate(day)}
+                    ref={selected ? selectedSlot : undefined}
+                    type="button"
+                  >
+                    <span className="flex gap-0.5">
+                      {(["check_in", "check_out"] as const).map((item) => {
+                        const slot = evidenceOf(daySession, item)
+                        return (
+                          <span
+                            className="relative size-6 overflow-hidden rounded-[4px] bg-muted"
+                            key={item}
+                          >
+                            {slot?.available && (
+                              <EvidencePhoto
+                                className="size-full"
+                                date={day}
+                                employee={employee}
+                                type={item}
+                              />
+                            )}
+                          </span>
+                        )
+                      })}
+                    </span>
+                    <span className="text-[10px] leading-3 whitespace-nowrap tabular-nums text-muted-foreground">
+                      {formatDay(day).replace(/ \w+$/, "")}
+                    </span>
+                    {daySession?.flagged && (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-warning"
+                      />
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+
+        {!readOnly && (
+          <DialogFooter>
+            <Button
+              disabled={!session}
+              onClick={() => onToggleFlag(date)}
+              type="button"
+              variant="outline"
+            >
+              <Flag aria-hidden="true" data-icon="inline-start" />
+              {session?.flagged ? "Hapus tanda" : "Tandai perlu dicek"}
+            </Button>
+            <Button
+              disabled={!session || status === "working"}
+              onClick={() => onAdjust(date)}
+              type="button"
+            >
+              <Pencil aria-hidden="true" data-icon="inline-start" />
+              Ubah jam
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

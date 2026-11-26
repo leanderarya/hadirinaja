@@ -4,14 +4,50 @@
  * shared Perlu ditindak timeline unchanged.
  */
 
+export type CorrectionKind = "close" | "record" | "adjust"
+
+/**
+ * One photo per attendance event. Mirrors `sessions[].evidence[]` of the
+ * management attendance day (`event_id`, `type`, `available`, `expires_at`);
+ * the image itself is GET /management/attendance/events/{event}/evidence
+ * (jpeg/webp binary, 404 "Bukti kehadiran tidak tersedia." when gone).
+ */
+export type SessionEvidence = {
+  event_id: number
+  type: "check_in" | "check_out"
+  available: boolean
+  expires_at: string
+  /** attendance_events.location_accuracy_meters. */
+  accuracy_meters: number
+  /**
+   * Distance from the outlet point. Not a stored column: derived from
+   * location_latitude/longitude; whether the management API exposes it is [BELUM PASTI].
+   */
+  distance_meters: number
+}
+
+/** A correction the Owner submitted that still waits to be finalised (202, applied=false). */
+export type PendingCorrection = {
+  kind: CorrectionKind
+  checkIn: string
+  checkOut: string
+  reason: string
+}
+
 export type Session = {
   id: string
+  /** Backend attendance session id (corrections endpoint path). */
+  apiId: number
   date: string
   checkIn: string
   /** null = no checkout recorded. */
   checkOut: string | null
   /** Set when the Owner changed or created this record administratively. */
-  ownerCorrection?: { kind: "close" | "record"; reason: string }
+  ownerCorrection?: { kind: CorrectionKind; reason: string }
+  pendingCorrection?: PendingCorrection
+  /** Fixture-only "Tandai perlu dicek"; backend endpoint [BELUM PASTI]. */
+  flagged?: boolean
+  evidence: SessionEvidence[]
 }
 
 export type Outlet = {
@@ -20,7 +56,11 @@ export type Outlet = {
   apiId: number
   name: string
   opensAt: string
-  closesAt: string
+  /**
+   * Outlet closing time for the "jam tutup" helpers. Not in the API (no
+   * schedules for Cepat Kopi) — fixture only, [BELUM PASTI].
+   */
+  closingTime?: string
 }
 
 export type Employee = {
@@ -30,6 +70,8 @@ export type Employee = {
   name: string
   outletId: string
   sessions: Session[]
+  /** Owner "Catat presensi" for an empty day that still waits to be finalised. */
+  pendingRecords?: (PendingCorrection & { date: string })[]
 }
 
 export type DayStatus =
@@ -42,7 +84,12 @@ export type DayStatus =
 export type Totals = {
   days: number
   minutes: number
+  /** Days that need a look: missing checkout or flagged by the Owner. */
   issues: number
+  /** Of `issues`, the days with no checkout. */
+  missing: number
+  /** Of `issues`, the days flagged with "Tandai perlu dicek". */
+  flagged: number
 }
 
 /** Fixture "now": Wednesday 25 Nov 2026, late morning. */
@@ -54,14 +101,14 @@ export const OUTLETS: Outlet[] = [
     apiId: 1,
     name: "Outlet Utara",
     opensAt: "08.00",
-    closesAt: "17.00",
+    closingTime: "17.00",
   },
   {
     id: "selatan",
     apiId: 2,
     name: "Outlet Selatan",
     opensAt: "13.00",
-    closesAt: "21.00",
+    closingTime: "21.00",
   },
 ]
 
@@ -225,6 +272,48 @@ const MISSING_CHECKOUT = new Set([
   "e03:2026-10-14",
 ])
 
+/** Photos are kept 30 days after the work date (fixture rule). */
+function evidenceExpiry(date: string) {
+  return `${addDays(date, 30)}T23:59:59+07:00`
+}
+
+function seededEvidence(
+  sessionApiId: number,
+  date: string,
+  seed: number,
+  checkOut: string | null
+): SessionEvidence[] {
+  const events: SessionEvidence[] = [
+    {
+      event_id: sessionApiId * 10 + 1,
+      type: "check_in",
+      // Now and then the check-in photo failed to upload.
+      available: seed % 11 !== 0 && !NO_PHOTO.has(date),
+      expires_at: evidenceExpiry(date),
+      accuracy_meters: 6 + ((seed * 7) % 18),
+      distance_meters: 4 + ((seed * 13) % 31),
+    },
+  ]
+  if (checkOut)
+    events.push({
+      event_id: sessionApiId * 10 + 2,
+      type: "check_out",
+      available: seed % 13 !== 5,
+      expires_at: evidenceExpiry(date),
+      accuracy_meters: 5 + ((seed * 5) % 20),
+      distance_meters: 3 + ((seed * 11) % 37),
+    })
+  return events
+}
+
+/** Recorded checkouts pinned for the "Ubah jam" demo (16.43 → 16.00). */
+const CHECKOUT_OVERRIDE: Record<string, string> = {
+  "e02:2026-11-24": "16.43",
+}
+
+/** Days whose check-in photo is missing for everyone (demo "Tanpa foto"). */
+const NO_PHOTO = new Set(["2026-11-20"])
+
 function seededSessions(seed: Seed, index: number, id: string): Session[] {
   const outlet = outletOf(seed.outletId)
   const sessions: Session[] = []
@@ -244,13 +333,21 @@ function seededSessions(seed: Seed, index: number, id: string): Session[] {
     const start =
       toMinutes(outlet.opensAt) - 12 + ((dayNumber * 13 + index * 7) % 22)
     const end =
-      toMinutes(outlet.closesAt) + ((dayNumber * 17 + index * 5) % 41) - 8
+      toMinutes(outlet.closingTime ?? "17.00") +
+      ((dayNumber * 17 + index * 5) % 41) -
+      8
+    const checkOut =
+      date === TODAY || MISSING_CHECKOUT.has(key)
+        ? null
+        : (CHECKOUT_OVERRIDE[key] ?? fromMinutes(end))
+    const apiId = 5000 + index * 100 + sessions.length
     sessions.push({
       id: `${id}-${date}`,
+      apiId,
       date,
       checkIn: fromMinutes(start),
-      checkOut:
-        date === TODAY || MISSING_CHECKOUT.has(key) ? null : fromMinutes(end),
+      checkOut,
+      evidence: seededEvidence(apiId, date, dayNumber + index, checkOut),
     })
   }
   return sessions
@@ -295,10 +392,20 @@ export function employeeTotals(
       (sum, session) => sum + sessionMinutes(session),
       0
     ),
-    issues: sessions.filter(
+    issues: sessions.filter(needsCheck).length,
+    missing: sessions.filter(
       (session) => dayStatus(session, session.date) === "missing-checkout"
     ).length,
+    flagged: sessions.filter((session) => session.flagged).length,
   }
+}
+
+/** A day counts in "Perlu dicek" when checkout is missing or the Owner flagged it. */
+export function needsCheck(session: Session) {
+  return (
+    session.flagged === true ||
+    dayStatus(session, session.date) === "missing-checkout"
+  )
 }
 
 export function teamTotals(employees: Employee[], from: string, to: string) {
@@ -309,9 +416,11 @@ export function teamTotals(employees: Employee[], from: string, to: string) {
         days: sum.days + value.days,
         minutes: sum.minutes + value.minutes,
         issues: sum.issues + value.issues,
+        missing: sum.missing + value.missing,
+        flagged: sum.flagged + value.flagged,
       }
     },
-    { days: 0, minutes: 0, issues: 0 }
+    { days: 0, minutes: 0, issues: 0, missing: 0, flagged: 0 }
   )
 }
 
@@ -326,16 +435,87 @@ export function hoursBand(minutes: number) {
 
 // ---------- API payload mirrors (ApprovalController, read-only check) ----------
 
-/** POST /management/attendance/sessions/{session}/corrections */
+/**
+ * POST /management/attendance/sessions/{session}/corrections — only the
+ * changed fields plus the required reason. Response: { applied, classification,
+ * request }; an Owner correction is classified "sensitive" → 202, applied=false.
+ */
 export function correctionPayload(
   session: Session,
+  checkIn: string,
   checkOut: string,
   reason: string
 ) {
+  const at = (time: string) => `${session.date}T${toInputTime(time)}:00`
   return {
-    effective_check_out_at: `${session.date}T${toInputTime(checkOut)}:00`,
+    ...(checkIn !== session.checkIn
+      ? { effective_check_in_at: at(checkIn) }
+      : {}),
+    ...(checkOut !== session.checkOut
+      ? { effective_check_out_at: at(checkOut) }
+      : {}),
     reason: reason.trim(),
   }
+}
+
+/** Response shape of the corrections endpoint (fixture mirror). */
+export type CorrectionResponse = {
+  applied: boolean
+  classification: "routine" | "sensitive"
+  request: { id: number; status: "approved" | "pending" }
+}
+
+// ---------- diff preview ----------
+
+/** "−43m", "+1j 05m", "±0m" */
+export function formatDelta(minutes: number) {
+  if (minutes === 0) return "±0m"
+  const sign = minutes < 0 ? "−" : "+"
+  const value = Math.abs(minutes)
+  const hours = Math.floor(value / 60)
+  const rest = value % 60
+  return hours
+    ? `${sign}${hours}j ${String(rest).padStart(2, "0")}m`
+    : `${sign}${rest}m`
+}
+
+/**
+ * Human diff of a proposed change: "Keluar 16.43 → 16.00 · durasi −43m".
+ * Empty string when nothing changed.
+ */
+export function correctionDiff(
+  session: Pick<Session, "checkIn" | "checkOut">,
+  checkIn: string,
+  checkOut: string
+) {
+  const parts: string[] = []
+  if (checkIn && checkIn !== session.checkIn)
+    parts.push(`Masuk ${session.checkIn} → ${checkIn}`)
+  if (checkOut && checkOut !== session.checkOut)
+    parts.push(`Keluar ${session.checkOut ?? "—"} → ${checkOut}`)
+  if (!parts.length) return ""
+  if (session.checkOut && checkIn && checkOut) {
+    const before = toMinutes(session.checkOut) - toMinutes(session.checkIn)
+    const after = toMinutes(checkOut) - toMinutes(checkIn)
+    parts.push(`durasi ${formatDelta(after - before)}`)
+  } else if (checkIn && checkOut) {
+    parts.push(
+      `durasi ${formatDuration(Math.max(0, toMinutes(checkOut) - toMinutes(checkIn)))}`
+    )
+  }
+  return parts.join(" · ")
+}
+
+/** Row note for a pending correction: "Usulan keluar 16.00". */
+export function pendingLabel(session: Session) {
+  const pending = session.pendingCorrection
+  if (!pending) return ""
+  const inChanged = pending.checkIn !== session.checkIn
+  const outChanged = pending.checkOut !== session.checkOut
+  if (inChanged && outChanged)
+    return `Usulan ${pending.checkIn}–${pending.checkOut}`
+  if (inChanged) return `Usulan masuk ${pending.checkIn}`
+  return `Usulan keluar ${pending.checkOut}`
 }
 
 /** POST /management/attendance/reconstructions */
@@ -381,4 +561,13 @@ export function rekapCsv(
       row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")
     )
     .join("\r\n")
+}
+
+/** Perlu ditindak search for the queue that holds Owner corrections waiting for a decision. */
+export const PERLU_DITINDAK_SEARCH = {
+  stage: "decision",
+  type: "all",
+  outlet: "all",
+  q: "",
+  case: "",
 }
