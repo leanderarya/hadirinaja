@@ -762,6 +762,43 @@ describe("offline Rekap preview", () => {
     expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
   })
 
+  it("preserves overnight checkout meaning and duration in the decision queue", () => {
+    render(
+      <>
+        <Page />
+        <QueuePage />
+      </>
+    )
+    const { day } = openAdjust()
+    const form = within(day).getByRole("form", { name: /Ubah jam/ })
+    fireEvent.change(within(form).getByLabelText("Masuk"), {
+      target: { value: "22:00" },
+    })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "06:00" },
+    })
+    fireEvent.click(
+      within(form).getByRole("checkbox", { name: "Keluar keesokan hari" })
+    )
+    fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
+      target: { value: "Shift malam dikonfirmasi Owner" },
+    })
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+
+    const ownerRow = screen.getByRole("button", {
+      name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+    })
+    fireEvent.click(ownerRow)
+    expect(screen.getByText("06.00 keesokan hari")).toBeTruthy()
+    expect(screen.getByText("8j 00m")).toBeTruthy()
+    expect(screen.getByText("−0j 55m")).toBeTruthy()
+    expect(
+      screen.getByRole("img", {
+        name: /usulan 22\.00–06\.00 keesokan hari/,
+      })
+    ).toBeTruthy()
+  })
+
   it("opens Bukti presensi with a 14-day filmstrip and moves days with the arrow keys", () => {
     render(<Page />)
     const { day, date } = openAdjust(false)

@@ -437,6 +437,7 @@ function RekapPreview() {
         recordedOut: session?.checkOut ?? "—",
         proposedIn: input.checkIn,
         proposedOut: input.checkOut,
+        proposedOutNextDay: input.checkOutNextDay,
         reason: input.reason,
         status: "pending",
         finalized: false,

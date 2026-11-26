@@ -8,6 +8,7 @@ export type PreviewOwnerCorrection = {
   recordedOut: string
   proposedIn: string
   proposedOut: string
+  proposedOutNextDay?: boolean
   reason: string
   status: "pending" | "approved" | "rejected"
   finalized: boolean

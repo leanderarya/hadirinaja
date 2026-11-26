@@ -16,6 +16,7 @@ export type QueueItem = {
   recordedOut: string
   proposedIn: string
   proposedOut: string
+  proposedOutNextDay?: boolean
   permission: boolean
   employeeRequest: boolean
   mixedUnscheduled?: boolean

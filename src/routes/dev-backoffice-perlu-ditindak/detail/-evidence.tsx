@@ -14,7 +14,7 @@ function evidenceFor(item: QueueItem): EvidenceItem[] {
     ? item.proposedIn
     : item.proposedOut === "—"
       ? item.recordedOut
-      : item.proposedOut
+      : `${item.proposedOut}${item.proposedOutNextDay ? " keesokan hari" : ""}`
   const label = proposedInChanged ? "Foto masuk" : "Foto keluar"
   return [
     { title: `${label} · ${time}`, icon: "photo" },

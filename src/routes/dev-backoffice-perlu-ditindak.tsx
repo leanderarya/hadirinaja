@@ -355,6 +355,7 @@ function previewCorrectionToQueueItem(
     recordedOut: correction.recordedOut,
     proposedIn: correction.proposedIn,
     proposedOut: correction.proposedOut,
+    proposedOutNextDay: correction.proposedOutNextDay,
     permission: true,
     employeeRequest: false,
     status: correction.status,
