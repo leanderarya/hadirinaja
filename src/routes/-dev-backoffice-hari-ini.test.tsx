@@ -263,3 +263,26 @@ describe("Hari ini states", () => {
     expect(tab(/^Sedang bekerja 6\/9$/)).toBeTruthy()
   })
 })
+
+describe("Hari ini review fixes", () => {
+  it("uses the synthetic tenant name only", () => {
+    render(<Page />)
+    expect(screen.getAllByText("Organisasi Contoh").length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(/kopi/i)
+  })
+
+  it("stacks the open sheet above the feedback toolbar", () => {
+    render(<Page />)
+    fireEvent.click(screen.getByRole("button", { name: /Karyawan Contoh 01,/ }))
+    expect(
+      screen.getByRole("dialog").classList.contains("sheet-above-review-fab")
+    ).toBe(true)
+  })
+
+  it("draws every photo through AttendancePhoto", () => {
+    render(<Page />)
+    const photos = document.querySelectorAll("#papan-kehadiran [data-photo]")
+    expect(photos).toHaveLength(8)
+    expect(photos[0].getAttribute("aria-label")).toBe("Foto masuk 06.55")
+  })
+})

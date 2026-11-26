@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { AttendanceBoard } from "./dev-backoffice-hari-ini/-board"
 import { AttendanceDetailSheet } from "./dev-backoffice-hari-ini/-detail-sheet"
 import {
+  ORGANIZATION,
   OUTLETS,
   type OutletId,
   SUPERVISOR_OUTLET_IDS,
@@ -112,7 +113,7 @@ export function HariIniPreview() {
           value={mode}
         />
       }
-      organization="Cepat Kopi"
+      organization={ORGANIZATION}
     >
       <main
         className="flex h-full min-h-0 w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5"

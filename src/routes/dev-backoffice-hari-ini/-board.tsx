@@ -1,4 +1,4 @@
-import { ImageOff, TriangleAlert, UserRound } from "lucide-react"
+import { TriangleAlert } from "lucide-react"
 
 import { SelectableRow } from "@/components/backoffice/selectable-row"
 import {
@@ -7,7 +7,7 @@ import {
 } from "@/components/backoffice/status-badge"
 import { cn } from "@/lib/utils"
 import type { Evidence } from "./-fixture"
-import { REVIEW_LABEL } from "./-fixture"
+import { REVIEW_LABEL, TODAY } from "./-fixture"
 import {
   type BoardRow,
   formatDuration,
@@ -17,6 +17,7 @@ import {
   PRESENCE_LABEL,
   type Presence,
 } from "./-model"
+import { AttendancePhoto } from "./-photo"
 
 export const PRESENCE_TONE: Record<Presence, StatusTone> = {
   bekerja: "success",
@@ -43,51 +44,6 @@ export function EmployeeAvatar({
       )}
     >
       {initials(name)}
-    </span>
-  )
-}
-
-/** Stand-in for the check-in selfie (no real photos offline). */
-export function PhotoThumb({
-  evidence,
-  label,
-  size = "sm",
-}: {
-  evidence: Evidence | null
-  label: string
-  size?: "sm" | "lg"
-}) {
-  const box =
-    size === "sm" ? "size-8 rounded-[6px]" : "aspect-[4/3] w-full rounded-[8px]"
-  if (!evidence) return <span aria-hidden="true" className={box} />
-  if (!evidence.photo_url)
-    return (
-      <span
-        aria-label={`${label}: tidak ada foto`}
-        className={cn(
-          "grid place-items-center border border-dashed border-border-strong text-muted-foreground",
-          box
-        )}
-        role="img"
-      >
-        <ImageOff aria-hidden="true" className="size-3.5" />
-      </span>
-    )
-  return (
-    <span
-      aria-label={`${label} ${formatTime(evidence.at)}`}
-      className={cn(
-        "grid place-items-end justify-center overflow-hidden bg-gradient-to-b from-muted to-secondary text-muted-foreground",
-        box
-      )}
-      data-photo=""
-      role="img"
-    >
-      <UserRound
-        aria-hidden="true"
-        className={size === "sm" ? "-mb-1 size-6" : "-mb-3 size-28"}
-        strokeWidth={1.25}
-      />
     </span>
   )
 }
@@ -172,7 +128,12 @@ function Row({
               ? formatTime(session.check_out_at)
               : formatDuration(session.check_in_at, now)}
         </span>
-        <PhotoThumb evidence={session?.check_in ?? null} label="Foto masuk" />
+        <AttendancePhoto
+          date={TODAY}
+          employee={employee}
+          evidence={session?.check_in ?? null}
+          type="check_in"
+        />
         <LocationChip evidence={session?.check_in ?? null} radius={radius} />
       </SelectableRow>
     </li>

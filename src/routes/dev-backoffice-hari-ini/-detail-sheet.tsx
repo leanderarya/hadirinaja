@@ -11,19 +11,21 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
+import { EmployeeAvatar, LocationChip, PRESENCE_TONE } from "./-board"
 import {
-  EmployeeAvatar,
-  LocationChip,
-  PhotoThumb,
-  PRESENCE_TONE,
-} from "./-board"
-import { type Evidence, OUTLETS, REVIEW_LABEL, TODAY } from "./-fixture"
+  type Employee,
+  type Evidence,
+  OUTLETS,
+  REVIEW_LABEL,
+  TODAY,
+} from "./-fixture"
 import {
   type BoardRow,
   formatDuration,
   formatTime,
   PRESENCE_LABEL,
 } from "./-model"
+import { AttendancePhoto } from "./-photo"
 
 export function rekapHref(employeeId: string, range?: "7d") {
   const params = new URLSearchParams({ employee: employeeId, date: TODAY })
@@ -32,21 +34,25 @@ export function rekapHref(employeeId: string, range?: "7d") {
 }
 
 function EvidenceCard({
+  employee,
   evidence,
   label,
   radius,
 }: {
   evidence: Evidence | null
+  employee: Employee
   label: "Masuk" | "Keluar"
   radius: number
 }) {
   return (
     <figure className="flex min-w-0 flex-col gap-2">
       {evidence ? (
-        <PhotoThumb
+        <AttendancePhoto
+          date={TODAY}
+          employee={employee}
           evidence={evidence}
-          label={`Foto ${label.toLowerCase()}`}
           size="lg"
+          type={label === "Masuk" ? "check_in" : "check_out"}
         />
       ) : (
         <span className="grid aspect-[4/3] w-full place-items-center rounded-[8px] border border-dashed border-border text-caption text-muted-foreground">
@@ -93,7 +99,7 @@ export function AttendanceDetailSheet({
       }}
       open={row !== null}
     >
-      <SheetContent className="w-[440px] gap-0 overflow-y-auto data-[side=right]:sm:max-w-[440px]">
+      <SheetContent className="sheet-above-review-fab w-[440px] gap-0 overflow-y-auto data-[side=right]:sm:max-w-[440px]">
         {row && outlet && (
           <>
             <SheetHeader className="flex-row items-center gap-3 p-5 pr-14">
@@ -138,11 +144,13 @@ export function AttendanceDetailSheet({
                 {row.session ? (
                   <div className="grid grid-cols-2 gap-4">
                     <EvidenceCard
+                      employee={row.employee}
                       evidence={row.session.check_in}
                       label="Masuk"
                       radius={outlet.radius_meters}
                     />
                     <EvidenceCard
+                      employee={row.employee}
                       evidence={row.session.check_out}
                       label="Keluar"
                       radius={outlet.radius_meters}

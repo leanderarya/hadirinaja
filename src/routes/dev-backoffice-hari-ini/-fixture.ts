@@ -1,11 +1,14 @@
 /*
- * Offline fixture for the "Hari ini" preview (Cepat Kopi, no schedules).
+ * Offline fixture for the "Hari ini" preview (synthetic tenant without schedules).
  * Field names mirror backend AttendanceSession / attendance events
  * (`work_date`, `check_in_at`, `check_out_at`, `status`,
  * `review_indicators`, `accuracy_meters`, outlet `radius_meters`).
  * [BELUM PASTI] `distance_meters` and `photo_url` are not exposed by the API
  * yet; the names here are placeholders.
  */
+
+/** Synthetic tenant name, like every other preview (no real customer names). */
+export const ORGANIZATION = "Organisasi Contoh"
 
 export const TODAY = "2026-11-26"
 /** Fixture clock start: Kamis, 26 Nov 2026 08.41 WIB. */
