@@ -1,6 +1,7 @@
 import { Copy, Send, UserPlus } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import type { PreviewEmailChangeLink } from "@/components/backoffice/preview-store"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -15,6 +16,8 @@ import {
   type ApiResult,
   CURRENT_EMPLOYEE_ID,
   type DeletionPreview,
+  type EmailChangeViewerRole,
+  type IssuedEmailChangeLink,
   type IssuedReset,
   type LooseMember,
   type ResetRecord,
@@ -33,14 +36,16 @@ import {
   clockWib,
   EMAIL_PATTERN,
   effectiveStatus,
-  emailConfirmationExpiry,
+  emailChangeExpiry,
   formatDate,
   maskEmail,
   maskedLink,
+  NOW,
   outletName,
   ROLE_LABELS,
   relativeFuture,
   relativeTime,
+  SUPERVISOR_OUTLET_IDS,
 } from "./-fixture"
 import type { Employee } from "./-types"
 
@@ -51,11 +56,15 @@ export type AccessClient = {
     outlet_ids: number[]
   }) => Promise<ApiResult<{ updated: true }>>
   reissue: (payload: { email: string }) => Promise<ApiResult<unknown>>
-  changeActiveEmail: (payload: {
-    email: string
-  }) => Promise<ApiResult<{ email: string }>>
-  resendActiveEmailConfirmation: () => Promise<ApiResult<{ email: string }>>
-  cancelActiveEmailChange: () => Promise<ApiResult<{ canceled: true }>>
+  issueEmailChangeLink: (
+    password: string,
+    viewerRole: EmailChangeViewerRole
+  ) => Promise<ApiResult<IssuedEmailChangeLink>>
+  revokeEmailChangeLink: (
+    link: PreviewEmailChangeLink,
+    viewerRole: EmailChangeViewerRole
+  ) => Promise<ApiResult<{ revoked: true }>>
+  copyEmailChangeLink: (url: string) => Promise<boolean>
   cancelInvitation: () => Promise<ApiResult<unknown>>
   revokeMember: () => Promise<ApiResult<unknown>>
   issueReset: (password: string) => Promise<ApiResult<IssuedReset>>
@@ -117,6 +126,7 @@ export function AccessSection({
   pending,
   readOnly,
   reset,
+  emailChangeLink,
 }: {
   actions: AccountActions
   client: AccessClient
@@ -127,31 +137,36 @@ export function AccessSection({
   readOnly: boolean
   /** Unrevoked reset of this account (server row, no token). */
   reset: ResetRecord | undefined
+  emailChangeLink: PreviewEmailChangeLink | undefined
 }) {
   const status = effectiveStatus(employee)
   const member = status === "active" || status === "deactivated"
   const invitation = status === "invited" || status === "expired"
   const self = employee.id === CURRENT_EMPLOYEE_ID
   const canManage = !readOnly && !self
-  const canChangeEmail =
-    canManage &&
-    employee.role !== "supervisor" &&
-    (status === "active" || invitation)
+  const viewerRole: EmailChangeViewerRole = readOnly ? "supervisor" : "owner"
+  const canIssueEmailChangeLink =
+    !self &&
+    status === "active" &&
+    (!readOnly ||
+      (employee.role === "employee" &&
+        SUPERVISOR_OUTLET_IDS.includes(employee.outletId)))
+  const canEditInvitation =
+    canManage && invitation && employee.role === "employee"
+  const canChangeEmail = canIssueEmailChangeLink || canEditInvitation
   const [dialog, setDialog] = useState<DialogKind>("")
   const [revealed, setRevealed] = useState<IssuedReset | null>(null)
   const [revokedNotice, setRevokedNotice] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
-  const [emailChangeAction, setEmailChangeAction] = useState<
-    "resend" | "cancel" | null
-  >(null)
+  const [revokingEmailLink, setRevokingEmailLink] = useState(false)
   const close = (open: boolean) => !open && setDialog("")
-  async function runEmailChangeAction(action: "resend" | "cancel") {
-    setEmailChangeAction(action)
+  async function revokeEmailLink() {
+    if (!emailChangeLink) return
+    setRevokingEmailLink(true)
     try {
-      if (action === "resend") await client.resendActiveEmailConfirmation()
-      else await client.cancelActiveEmailChange()
+      await client.revokeEmailChangeLink(emailChangeLink, viewerRole)
     } finally {
-      setEmailChangeAction(null)
+      setRevokingEmailLink(false)
     }
   }
 
@@ -266,7 +281,16 @@ export function AccessSection({
         )}
         <Row action={statusAction} label="Status akun" value={statusText} />
         <Row
-          action={canChangeEmail ? quiet("Ubah email", "email") : null}
+          action={
+            canChangeEmail
+              ? quiet(
+                  canIssueEmailChangeLink
+                    ? "Buat tautan ubah email"
+                    : "Ubah email",
+                  "email"
+                )
+              : null
+          }
           label="Email masuk"
           nowrap
           value={member || invitation ? (employee.email ?? "—") : "Belum ada"}
@@ -287,48 +311,43 @@ export function AccessSection({
         {statusLine(employee)}
       </p>
 
-      {employee.pendingEmailChange && (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-caption" data-testid="pending-email-change">
-            Menunggu konfirmasi: {employee.pendingEmailChange.email} · berlaku
-            sampai{" "}
-            {emailConfirmationExpiry(employee.pendingEmailChange.expiresAt)}
+      {emailChangeLink && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-caption" data-testid="email-change-link-status">
+            {emailChangeLink.status === "active" &&
+            Date.parse(emailChangeLink.expiresAt) > NOW.getTime()
+              ? `Tautan ubah email aktif sampai ${emailChangeExpiry(emailChangeLink.expiresAt)}.`
+              : emailChangeLink.status === "used"
+                ? "Tautan ubah email sudah digunakan."
+                : emailChangeLink.status === "revoked"
+                  ? "Tautan ubah email sudah dicabut."
+                  : "Tautan ubah email kedaluwarsa."}
           </p>
-          {canManage && (
-            <div className="flex flex-wrap items-center gap-2">
+          {emailChangeLink.status === "active" &&
+            Date.parse(emailChangeLink.expiresAt) > NOW.getTime() &&
+            canIssueEmailChangeLink && (
               <Button
                 className={ROW_ACTION}
-                disabled={emailChangeAction !== null}
-                onClick={() => void runEmailChangeAction("resend")}
+                disabled={revokingEmailLink}
+                onClick={() => void revokeEmailLink()}
                 size="xs"
                 type="button"
                 variant="ghost"
               >
-                {emailChangeAction === "resend" ? (
+                {revokingEmailLink ? (
                   <>
                     <Spinner data-icon="inline-start" />
-                    Mengirim ulang…
+                    Mencabut…
                   </>
                 ) : (
-                  "Kirim ulang"
+                  "Cabut"
                 )}
               </Button>
-              <Button
-                className={ROW_ACTION}
-                disabled={emailChangeAction !== null}
-                onClick={() => void runEmailChangeAction("cancel")}
-                size="xs"
-                type="button"
-                variant="ghost"
-              >
-                {emailChangeAction === "cancel" ? "Membatalkan…" : "Batalkan"}
-              </Button>
-            </div>
-          )}
+            )}
         </div>
       )}
 
-      {readOnly ? (
+      {readOnly && !canIssueEmailChangeLink ? (
         <p className="text-caption">
           Akses ke pengelolaan akun tidak tersedia untuk akun Anda.
         </p>
@@ -559,7 +578,10 @@ export function AccessSection({
           employee={employee}
           employees={employees}
           looseMembers={looseMembers}
-          onChangeActiveEmail={client.changeActiveEmail}
+          onCopyLink={client.copyEmailChangeLink}
+          onCreateLink={(password) =>
+            client.issueEmailChangeLink(password, viewerRole)
+          }
           onOpenChange={close}
           onReissue={client.reissue}
           open={dialog === "email"}

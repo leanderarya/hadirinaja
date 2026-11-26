@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
+import type { PreviewEmailChangeLink } from "@/components/backoffice/preview-store"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -48,6 +49,7 @@ export function EmployeeDetail({
     employees: Employee[]
     looseMembers: LooseMember[]
     reset: ResetRecord | undefined
+    emailChangeLink: PreviewEmailChangeLink | undefined
   }
   actions: DetailActions
   dirty: boolean
@@ -97,6 +99,7 @@ export function EmployeeDetail({
           pending={pending}
           readOnly={readOnly}
           reset={access.reset}
+          emailChangeLink={access.emailChangeLink}
         />
 
         <DetailSection id="profil" title="Profil kerja">

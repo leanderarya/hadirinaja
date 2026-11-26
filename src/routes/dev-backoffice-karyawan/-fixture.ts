@@ -21,6 +21,8 @@ import type {
 /** Fixed clock so relative copy is stable in tests and screenshots. */
 export const NOW = new Date(`${PREVIEW_TODAY}T09:00:00+07:00`)
 export const TODAY = PREVIEW_TODAY
+export const EMAIL_CHANGE_LINK_EXPIRES_AT = "2026-11-27T01:40:00.000Z"
+export const ACTIVITY_OCCURRED_AT = "2026-11-26T10:30:00.000Z"
 /** [BELUM PASTI] Real invitation lifetime is decided by the server. */
 export const INVITATION_DAYS = 7
 
@@ -233,7 +235,7 @@ const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
   timeZone: PREVIEW_TIMEZONE,
 })
 
-export function emailConfirmationExpiry(iso: string) {
+export function emailChangeExpiry(iso: string) {
   return `${WIB_DATE.format(new Date(iso))} ${WIB_TIME.format(new Date(iso)).replace(":", ".")}`
 }
 
@@ -311,6 +313,13 @@ export function fixtureToken(seed: string) {
     { length: 64 },
     (_, index) => alphabet[(hash + index * 7) % alphabet.length]
   ).join("")
+}
+
+export function createEmailChangeToken() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    ""
+  )
 }
 
 export function maskedLink(token: string) {

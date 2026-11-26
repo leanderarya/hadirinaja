@@ -1,7 +1,24 @@
 import { UserPlus } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
+import {
+  getEmailChangeLinks,
+  getPreviewEmployeeEmail,
+  type PreviewActivityEvent,
+  type PreviewEmailChangeLink,
+  subscribe as subscribePreviewStore,
+  updateEmailChangeLink,
+  upsertEmailChangeLink,
+  upsertPreviewActivityEvent,
+} from "@/components/backoffice/preview-store"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -15,9 +32,12 @@ import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
 import { DeactivateDialog } from "./-deactivate-dialog"
 import { EmployeeDetail } from "./-detail"
 import {
+  ACTIVITY_OCCURRED_AT,
   ageInDays,
+  createEmailChangeToken,
   draftOf,
   effectiveStatus,
+  emailChangeExpiry,
   fixtureToken,
   INITIAL_EMPLOYEES,
   INVITATION_DAYS,
@@ -46,18 +66,6 @@ export const SEND_DELAY_MS = 500
 export const SAVE_DELAY_MS = 400
 
 type UrlState = ListFilters & { tab: KpiTab; id: string }
-
-export type PendingEmailConfirmationControl = {
-  employeeId: string
-  employeeName: string
-  email: string
-  onConfirm: () => void
-}
-
-const ignorePendingEmailConfirmation = (
-  _employeeId: string,
-  _pending: PendingEmailConfirmationControl | null
-) => {}
 
 const DEFAULT_URL: UrlState = {
   tab: "active",
@@ -104,21 +112,24 @@ function inviteFields(id: string, sequence: number) {
 }
 
 export function KaryawanWorkspace({
-  onPendingEmailConfirmationChange = ignorePendingEmailConfirmation,
   simulation,
   usesKiosk,
   onRetry,
 }: {
-  onPendingEmailConfirmationChange?: (
-    employeeId: string,
-    pending: PendingEmailConfirmationControl | null
-  ) => void
   simulation: Simulation
   usesKiosk: boolean
   onRetry: () => void
 }) {
+  const emailChangeLinks = useSyncExternalStore(
+    subscribePreviewStore,
+    getEmailChangeLinks,
+    getEmailChangeLinks
+  )
   const [store, setStore] = useState<api.AccessStore>(() => ({
-    employees: INITIAL_EMPLOYEES,
+    employees: INITIAL_EMPLOYEES.map((employee) => ({
+      ...employee,
+      email: getPreviewEmployeeEmail(employee.id) ?? employee.email,
+    })),
     looseMembers: api.INITIAL_LOOSE_MEMBERS,
     resets: [],
     sequence: 0,
@@ -135,6 +146,30 @@ export function KaryawanWorkspace({
   // Latest store for fixture requests that resolve after a delay.
   const storeRef = useRef(store)
   storeRef.current = store
+  useEffect(() => {
+    const current = storeRef.current
+    const employees = current.employees.map((employee) => {
+      const link = [...emailChangeLinks]
+        .reverse()
+        .find((candidate) => candidate.employeeId === employee.id)
+      const email =
+        link?.status === "used"
+          ? (link.updatedEmail ?? link.currentEmail)
+          : link?.currentEmail
+      return email && email !== employee.email
+        ? { ...employee, email }
+        : employee
+    })
+    if (
+      employees.every(
+        (employee, index) => employee === current.employees[index]
+      )
+    )
+      return
+    const next = { ...current, employees }
+    storeRef.current = next
+    setStore(next)
+  }, [emailChangeLinks])
   const addTrigger = useRef<HTMLElement | null>(null)
   const [url, setUrlState] = useState<UrlState>(() => readUrlState())
   const [selection, setSelection] = useState<string[]>([])
@@ -373,12 +408,11 @@ export function KaryawanWorkspace({
   async function copyLink(employee: Employee) {
     if (!employee.activationToken) return
     const link = `${window.location.origin}/activate#${employee.activationToken}`
-    try {
-      await navigator.clipboard?.writeText(link)
-    } catch {
-      // Clipboard can be blocked in previews; the toast still confirms intent.
-    }
-    show("Tautan disalin")
+    show(
+      (await copyToClipboard(link))
+        ? "Tautan disalin"
+        : "Tautan belum tersalin. Salin dari alamat halaman."
+    )
   }
 
   function bulk(kind: "invite" | "resend") {
@@ -474,19 +508,10 @@ export function KaryawanWorkspace({
     )
   }
 
-  function simulateEmailConfirmation(id: string) {
-    void request((current) =>
-      api.confirmActiveMemberEmailChange(current, id)
-    ).then((result) => {
-      if (!result.ok) return show(errorText(result))
-      show("Email diperbarui. Karyawan perlu masuk ulang.")
-      onPendingEmailConfirmationChange(id, null)
-    })
-  }
-
   /** Fixture client for the selected employee; toasts on success. */
   function accessClient(employee: Employee): AccessClient {
     const id = employee.id
+    const actorRole = readOnly ? "supervisor" : "owner"
     const toastOn =
       <T,>(message: string) =>
       (result: api.ApiResult<T>) => {
@@ -509,44 +534,47 @@ export function KaryawanWorkspace({
           (current) => api.reissueInvitation(current, id, payload),
           SEND_DELAY_MS
         ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
-      changeActiveEmail: (payload) =>
+      issueEmailChangeLink: (password, requestedViewerRole) =>
         request((current) =>
-          api.changeActiveMemberEmail(current, id, payload)
+          api.issueActiveMemberEmailChangeLink(current, id, {
+            password,
+            token: createEmailChangeToken(),
+            viewerRole: requestedViewerRole,
+          })
         ).then((result) => {
-          if (result.ok) {
-            show(`Tautan konfirmasi dikirim ke ${result.body.email}`)
-            onPendingEmailConfirmationChange(id, {
-              employeeId: id,
-              employeeName: employee.name,
-              email: result.body.email,
-              onConfirm: () => simulateEmailConfirmation(id),
-            })
-          } else {
+          if (!result.ok) {
             show(errorText(result))
+            return result
           }
+          const link: PreviewEmailChangeLink = {
+            ...result.body,
+            status: "active",
+          }
+          const revoked = upsertEmailChangeLink(link)
+          for (const previous of revoked)
+            recordEmailChangeEvent(previous, "email-link-revoked", actorRole)
+          recordEmailChangeEvent(link, "email-link-created", actorRole)
+          show("Tautan ubah email dibuat")
           return result
         }),
-      resendActiveEmailConfirmation: () =>
+      revokeEmailChangeLink: (link, requestedViewerRole) =>
         request((current) =>
-          api.resendActiveMemberEmailConfirmation(current, id)
+          api.revokeActiveMemberEmailChangeLink(current, link)
         ).then((result) => {
-          if (result.ok)
-            show(`Tautan konfirmasi dikirim ulang ke ${result.body.email}`)
-          else show(errorText(result))
-          return result
-        }),
-      cancelActiveEmailChange: () =>
-        request((current) =>
-          api.cancelActiveMemberEmailChange(current, id)
-        ).then((result) => {
-          if (result.ok) {
-            show("Perubahan email dibatalkan")
-            onPendingEmailConfirmationChange(id, null)
-          } else {
+          if (!result.ok) {
             show(errorText(result))
+            return result
           }
+          updateEmailChangeLink(link.token, { status: "revoked" })
+          recordEmailChangeEvent(
+            link,
+            "email-link-revoked",
+            requestedViewerRole
+          )
+          show("Tautan ubah email dicabut")
           return result
         }),
+      copyEmailChangeLink: async (url) => copyToClipboard(url),
       cancelInvitation: () =>
         request((current) => api.cancelInvitation(current, id)).then(
           toastOn("Undangan dibatalkan")
@@ -725,6 +753,9 @@ export function KaryawanWorkspace({
                 employees,
                 looseMembers: store.looseMembers,
                 reset: api.activeReset(store, selected.id),
+                emailChangeLink: [...emailChangeLinks]
+                  .reverse()
+                  .find((link) => link.employeeId === selected.id),
               }}
               actions={{
                 onResend: () => resend(selected),
@@ -779,4 +810,55 @@ export function KaryawanWorkspace({
 
 function errorText(result: { body: api.ApiFailure }) {
   return Object.values(result.body.errors).flat().join(" ")
+}
+
+function recordEmailChangeEvent(
+  link: PreviewEmailChangeLink,
+  type: "email-link-created" | "email-link-revoked",
+  viewerRole: "owner" | "supervisor"
+) {
+  const actorName =
+    viewerRole === "owner" ? "Pemilik Contoh" : "Supervisor Contoh"
+  const created = type === "email-link-created"
+  const event: PreviewActivityEvent = {
+    id: `${type}:${link.token}`,
+    type,
+    occurredAt: ACTIVITY_OCCURRED_AT,
+    actorName,
+    employeeId: link.employeeId,
+    employeeName: link.employeeName,
+    outletId: link.outletId,
+    outletName: link.outletName,
+    changes: [
+      {
+        field: "Status tautan",
+        before: created ? "Belum dibuat" : "Aktif",
+        after: created
+          ? `Aktif sampai ${emailChangeExpiry(link.expiresAt)}`
+          : "Dicabut",
+      },
+    ],
+  }
+  upsertPreviewActivityEvent(event)
+}
+
+async function copyToClipboard(value: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      return true
+    }
+  } catch {
+    // Try the selection-based fallback below.
+  }
+  const input = document.createElement("textarea")
+  input.value = value
+  input.setAttribute("readonly", "")
+  input.style.position = "fixed"
+  input.style.opacity = "0"
+  document.body.append(input)
+  input.select()
+  const copied = document.execCommand?.("copy") ?? false
+  input.remove()
+  return copied
 }

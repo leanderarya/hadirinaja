@@ -9,6 +9,11 @@ import {
 } from "@testing-library/react"
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  type PreviewActivityEvent,
+  removePreviewActivityEvent,
+  upsertPreviewActivityEvent,
+} from "@/components/backoffice/preview-store"
 import { Route } from "./dev-backoffice-lainnya"
 import { filterActivity } from "./dev-backoffice-lainnya/-activity"
 import {
@@ -20,6 +25,49 @@ import {
 import { ISSUE_DELAY_MS } from "./dev-backoffice-lainnya/-kiosk"
 
 const Page = Route.options.component as ComponentType
+const TEST_EMAIL_ACTIVITY: PreviewActivityEvent[] = [
+  {
+    id: "email-link-created:test",
+    type: "email-link-created",
+    occurredAt: "2026-11-26T10:30:00.000Z",
+    actorName: "Pemilik Contoh",
+    employeeId: "emp-04",
+    employeeName: "Karyawan Contoh 04",
+    outletId: "utara",
+    outletName: "Outlet Utara",
+    changes: [
+      { field: "Status tautan", before: "Belum dibuat", after: "Aktif" },
+    ],
+  },
+  {
+    id: "email-link-revoked:test",
+    type: "email-link-revoked",
+    occurredAt: "2026-11-26T10:31:00.000Z",
+    actorName: "Supervisor Contoh",
+    employeeId: "emp-04",
+    employeeName: "Karyawan Contoh 04",
+    outletId: "utara",
+    outletName: "Outlet Utara",
+    changes: [{ field: "Status tautan", before: "Aktif", after: "Dicabut" }],
+  },
+  {
+    id: "employee-email-changed:test",
+    type: "employee-email-changed",
+    occurredAt: "2026-11-26T10:32:00.000Z",
+    actorName: "Karyawan Contoh 04",
+    employeeId: "emp-04",
+    employeeName: "Karyawan Contoh 04",
+    outletId: "utara",
+    outletName: "Outlet Utara",
+    changes: [
+      {
+        field: "Email masuk",
+        before: "karyawan04@contoh.id",
+        after: "baru04@contoh.id",
+      },
+    ],
+  },
+]
 
 function open(search = "") {
   window.history.replaceState({}, "", `/dev-backoffice-lainnya${search}`)
@@ -36,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  for (const event of TEST_EMAIL_ACTIVITY) removePreviewActivityEvent(event.id)
   vi.useRealTimers()
 })
 
@@ -239,6 +288,37 @@ describe("development Lainnya preview", () => {
     expect(within(sheet).getByText("Koreksi oleh Owner")).toBeTruthy()
     expect(within(sheet).queryByText(/Persetujuan/)).toBeNull()
     expect(within(sheet).queryByRole("textbox")).toBeNull()
+  })
+
+  it("shows email-link creation, revocation, and employee email changes", () => {
+    for (const event of TEST_EMAIL_ACTIVITY) upsertPreviewActivityEvent(event)
+    open("?tab=riwayat")
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>("[data-activity-row]"),
+    ]
+    expect(
+      rows.some((row) =>
+        row.textContent?.includes(
+          "Pemilik Contoh membuat tautan ubah email untuk Karyawan Contoh 04"
+        )
+      )
+    ).toBe(true)
+    expect(
+      rows.some((row) =>
+        row.textContent?.includes(
+          "Supervisor Contoh mencabut tautan ubah email untuk Karyawan Contoh 04"
+        )
+      )
+    ).toBe(true)
+    const changedEmail = rows.find((row) =>
+      row.textContent?.includes("Karyawan Contoh 04 mengubah email masuk")
+    )
+    expect(changedEmail).toBeTruthy()
+    fireEvent.click(changedEmail as HTMLElement)
+    const detail = screen.getByRole("dialog")
+    expect(
+      within(detail).getByRole("row", { name: /Email masuk/ }).textContent
+    ).toContain("baru04@contoh.id")
   })
 
   it("labels every fixture entry with a kind that matches its sentence", () => {

@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { PreviewCorrection } from "./preview-store"
+import type {
+  PreviewActivityEvent,
+  PreviewCorrection,
+  PreviewEmailChangeLink,
+} from "./preview-store"
 
 const STORAGE_KEY = "hadirinaja:backoffice-preview-corrections:v1"
+const EMAIL_CHANGE_LINKS_KEY =
+  "hadirinaja:backoffice-preview-email-change-links:v1"
+const ACTIVITY_KEY = "hadirinaja:backoffice-preview-activity:v1"
 
 const correction: PreviewCorrection = {
   id: "rekap-e02-2026-11-24",
@@ -27,6 +34,8 @@ const correction: PreviewCorrection = {
 
 afterEach(() => {
   window.sessionStorage.removeItem(STORAGE_KEY)
+  window.localStorage.removeItem(EMAIL_CHANGE_LINKS_KEY)
+  window.localStorage.removeItem(ACTIVITY_KEY)
   vi.resetModules()
 })
 
@@ -49,5 +58,59 @@ describe("preview correction store", () => {
 
     const store = await import("./preview-store")
     expect(store.getSnapshot()).toEqual([])
+  })
+
+  it("shares email-change links and activity across tabs", async () => {
+    const link: PreviewEmailChangeLink = {
+      token: "a".repeat(64),
+      employeeId: "emp-04",
+      employeeName: "Karyawan Contoh 04",
+      currentEmail: "karyawan04@contoh.id",
+      outletId: "utara",
+      outletName: "Outlet Utara",
+      expiresAt: "2026-11-27T01:40:00.000Z",
+      status: "active",
+    }
+    const activity: PreviewActivityEvent = {
+      id: "email-link-created:fixture",
+      type: "email-link-created",
+      occurredAt: "2026-11-26T10:00:00.000Z",
+      actorName: "Pemilik Contoh",
+      employeeId: link.employeeId,
+      employeeName: link.employeeName,
+      outletId: link.outletId,
+      outletName: link.outletName,
+    }
+    const firstTab = await import("./preview-store")
+    firstTab.upsertEmailChangeLink(link)
+    firstTab.upsertPreviewActivityEvent(activity)
+
+    expect(window.localStorage.getItem(EMAIL_CHANGE_LINKS_KEY)).toContain(
+      link.token
+    )
+    expect(window.localStorage.getItem(ACTIVITY_KEY)).toContain(activity.id)
+
+    vi.resetModules()
+    const secondTab = await import("./preview-store")
+    expect(secondTab.getEmailChangeLink(link.token)).toEqual(link)
+    expect(secondTab.getActivityEvents()).toEqual([activity])
+
+    const usedLink = {
+      ...link,
+      status: "used" as const,
+      updatedEmail: "new@example.com",
+    }
+    window.localStorage.setItem(
+      EMAIL_CHANGE_LINKS_KEY,
+      JSON.stringify([usedLink])
+    )
+    const storageEvent = new StorageEvent("storage", {
+      key: EMAIL_CHANGE_LINKS_KEY,
+      newValue: JSON.stringify([usedLink]),
+      storageArea: window.localStorage,
+    })
+    window.dispatchEvent(storageEvent)
+
+    expect(secondTab.getEmailChangeLink(link.token)).toEqual(usedLink)
   })
 })

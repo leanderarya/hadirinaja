@@ -11,7 +11,9 @@ import {
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  getActivityEvents,
   previewCorrectionId,
+  removePreviewActivityEvent,
   removePreviewCorrection,
 } from "@/components/backoffice/preview-store"
 import { TOAST_ACTION_VISIBLE_MS } from "@/components/backoffice/toast"
@@ -53,17 +55,22 @@ const TEST_CORRECTION_IDS = [
   previewCorrectionId("e02", "2026-11-24"),
   previewCorrectionId("e04", "2026-10-01"),
 ]
+const TEST_ACTIVITY_IDS = TEST_CORRECTION_IDS.map(
+  (id) => `owner-correction:${id}`
+)
 const scrollIntoView = vi.fn()
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/dev-backoffice-rekap")
   for (const id of TEST_CORRECTION_IDS) removePreviewCorrection(id)
+  for (const id of TEST_ACTIVITY_IDS) removePreviewActivityEvent(id)
   scrollIntoView.mockReset()
   Element.prototype.scrollIntoView = scrollIntoView
 })
 afterEach(() => {
   cleanup()
   for (const id of TEST_CORRECTION_IDS) removePreviewCorrection(id)
+  for (const id of TEST_ACTIVITY_IDS) removePreviewActivityEvent(id)
   vi.useRealTimers()
 })
 
@@ -748,6 +755,13 @@ describe("offline Rekap preview", () => {
     expect(within(day).getByText(`${session.checkIn}–${earlier}`)).toBeTruthy()
     expect(within(day).getByText("Diperbarui oleh Owner")).toBeTruthy()
     expect(header()).toBe(formatDuration(before.minutes - 43))
+    expect(getActivityEvents()).toContainEqual(
+      expect.objectContaining({
+        id: `owner-correction:${previewCorrectionId(employee.id, "2026-11-24")}`,
+        type: "owner-correction",
+        employeeName: employee.name,
+      })
+    )
 
     fireEvent.click(screen.getByRole("button", { name: "Batalkan" }))
     expect(
@@ -755,6 +769,13 @@ describe("offline Rekap preview", () => {
     ).toBeTruthy()
     expect(within(day).queryByText("Diperbarui oleh Owner")).toBeNull()
     expect(header()).toBe(formatDuration(before.minutes))
+    expect(
+      getActivityEvents().some(
+        (event) =>
+          event.id ===
+          `owner-correction:${previewCorrectionId(employee.id, "2026-11-24")}`
+      )
+    ).toBe(false)
   })
 
   it("applies a routine Supervisor correction immediately", () => {

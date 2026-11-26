@@ -9,8 +9,11 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import {
+  type PreviewActivityEvent,
   previewCorrectionId,
+  removePreviewActivityEvent,
   removePreviewCorrection,
+  upsertPreviewActivityEvent,
   upsertPreviewCorrection,
 } from "@/components/backoffice/preview-store"
 import {
@@ -454,9 +457,41 @@ function RekapPreview() {
       )
     )
     const correctionId = previewCorrectionId(employee.id, date)
+    const activityId = `owner-correction:${correctionId}`
     if (applies) {
       removePreviewCorrection(correctionId)
+      if (correctionActor === "owner") {
+        const changes = [
+          {
+            field: "Absen masuk",
+            before: previousSession?.checkIn ?? "Belum ada",
+            after: input.checkIn,
+          },
+          {
+            field: "Absen keluar",
+            before: previousSession?.checkOut ?? "Belum ada",
+            after: input.checkOut,
+          },
+        ].filter(({ before, after }) => before !== after)
+        const activity: PreviewActivityEvent = {
+          id: activityId,
+          type: "owner-correction",
+          occurredAt: new Date().toISOString(),
+          actorName: "Pemilik Contoh",
+          employeeId: employee.id,
+          employeeName: employee.name,
+          outletId: employee.outletId,
+          outletName: outletOf(employee.outletId).name,
+          reason: input.reason,
+          date: formatDay(date),
+          changes,
+        }
+        upsertPreviewActivityEvent(activity)
+      } else {
+        removePreviewActivityEvent(activityId)
+      }
     } else {
+      removePreviewActivityEvent(activityId)
       const outlet = outletOf(employee.outletId)
       upsertPreviewCorrection({
         id: correctionId,
@@ -497,6 +532,8 @@ function RekapPreview() {
               )
             )
           )
+          if (correctionActor === "owner")
+            removePreviewActivityEvent(activityId)
           show("Koreksi dibatalkan")
         },
       })

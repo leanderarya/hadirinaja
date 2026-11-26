@@ -5,7 +5,15 @@
  * OwnerPasswordReset}Controller.php and their services (read-only check).
  * Nothing here talks to a network; every call is a pure state transition.
  */
-import { EMAIL_PATTERN, fixtureToken, NOW } from "./-fixture"
+import type { PreviewEmailChangeLink } from "@/components/backoffice/preview-store"
+import {
+  EMAIL_CHANGE_LINK_EXPIRES_AT,
+  EMAIL_PATTERN,
+  fixtureToken,
+  NOW,
+  outletName,
+  SUPERVISOR_OUTLET_IDS,
+} from "./-fixture"
 import type { Employee, Role } from "./-types"
 
 /** The Owner viewing the preview (Pemilik Contoh). */
@@ -160,8 +168,7 @@ function emailInUse(store: AccessStore, exceptId: string, email: string) {
     store.employees.some(
       (employee) =>
         employee.id !== exceptId &&
-        (employee.email?.trim().toLowerCase() === email ||
-          employee.pendingEmailChange?.email.trim().toLowerCase() === email)
+        employee.email?.trim().toLowerCase() === email
     ) ||
     store.looseMembers.some(
       (member) => member.email.trim().toLowerCase() === email
@@ -444,94 +451,115 @@ export function reissueInvitation(
   })
 }
 
-/** Fixture-only request to change an active account email after confirmation. */
-export function changeActiveMemberEmail(
+export type EmailChangeViewerRole = "owner" | "supervisor"
+
+export type IssuedEmailChangeLink = {
+  token: string
+  employeeId: string
+  employeeName: string
+  currentEmail: string
+  outletId: string
+  outletName: string
+  expiresAt: string
+}
+
+function passwordFailure(password: string) {
+  if (!password)
+    return fail(422, "password", "Tulis password Anda untuk melanjutkan.")
+  if (password === FIXTURE_WRONG_PASSWORD)
+    return fail(422, "password", "Password Anda tidak sesuai.")
+  return null
+}
+
+/** Fixture-only link issue. It never sends email or contacts an API. */
+export function issueActiveMemberEmailChangeLink(
   store: AccessStore,
   id: string,
-  payload: { email: string }
-): ApiResult<{ email: string }> {
+  payload: {
+    password: string
+    token: string
+    viewerRole: EmailChangeViewerRole
+  }
+): ApiResult<IssuedEmailChangeLink> {
   const target = find(store, id)
   if (target?.account !== "active")
+    return fail(422, "membership", "Tautan hanya bisa dibuat untuk akun aktif.")
+  if (target.id === CURRENT_EMPLOYEE_ID)
     return fail(
       422,
       "membership",
-      "Hanya akun aktif yang dapat mengubah email."
+      "Anda tidak dapat membuat tautan untuk akun sendiri."
     )
-  if (target.id === CURRENT_EMPLOYEE_ID)
-    return fail(422, "membership", "Email Owner tidak dapat diubah sendiri.")
-  if (target.role === "supervisor")
+  if (
+    payload.viewerRole === "supervisor" &&
+    (target.role !== "employee" ||
+      !SUPERVISOR_OUTLET_IDS.includes(target.outletId))
+  )
     return fail(
       422,
       "role",
-      "Email Supervisor tidak dapat diubah dari pratinjau."
+      "Supervisor hanya dapat membuat tautan untuk Karyawan di Outlet yang diizinkan."
     )
+  const denied = passwordFailure(payload.password)
+  if (denied) return denied
+  if (!/^[a-f0-9]{64}$/.test(payload.token))
+    return fail(422, "token", "Tautan ubah email tidak valid.")
+  return ok(store, {
+    token: payload.token,
+    employeeId: target.id,
+    employeeName: target.name,
+    currentEmail: target.email ?? "",
+    outletId: target.outletId,
+    outletName: outletName(target.outletId),
+    expiresAt: EMAIL_CHANGE_LINK_EXPIRES_AT,
+  })
+}
+
+/** Fixture-only link revocation. */
+export function revokeActiveMemberEmailChangeLink(
+  store: AccessStore,
+  link: PreviewEmailChangeLink
+): ApiResult<{ revoked: true }> {
+  if (link.status !== "active" || Date.parse(link.expiresAt) <= NOW.getTime())
+    return fail(422, "token", "Tautan ubah email tidak aktif.")
+  return ok(store, { revoked: true })
+}
+
+/** Fixture-only submission from the public one-time link. */
+export function completeEmailChangeFromLink(
+  store: AccessStore,
+  link: PreviewEmailChangeLink,
+  payload: { email: string; confirmation: string; password: string }
+): ApiResult<{ employeeId: string; email: string }> {
+  const target = find(store, link.employeeId)
+  if (
+    link.status !== "active" ||
+    Date.parse(link.expiresAt) <= NOW.getTime() ||
+    target?.account !== "active" ||
+    target.email !== link.currentEmail
+  )
+    return fail(422, "token", "Tautan ubah email sudah tidak tersedia.")
 
   const email = payload.email.trim().toLowerCase()
+  const confirmationEmail = payload.confirmation.trim().toLowerCase()
+  if (!email) return fail(422, "email", "Tulis email baru.")
   if (!EMAIL_PATTERN.test(email))
     return fail(422, "email", "Tulis alamat email yang valid.")
   if (email === target.email?.trim().toLowerCase())
     return fail(422, "email", "Email baru sama dengan email saat ini.")
-  if (emailInUse(store, id, email))
+  if (emailInUse(store, target.id, email))
     return fail(422, "email", "Email sudah digunakan akun lain.")
+  if (!confirmationEmail)
+    return fail(422, "confirmation", "Konfirmasi email baru.")
+  if (confirmationEmail !== email)
+    return fail(422, "confirmation", "Konfirmasi email belum sama.")
+  const denied = passwordFailure(payload.password)
+  if (denied) return denied
 
-  return ok(
-    patchEmployee(store, id, {
-      pendingEmailChange: {
-        email,
-        expiresAt: "2026-11-27T01:40:00.000Z",
-      },
-    }),
-    { email }
-  )
-}
-
-/** Fixture-only resend for the current active-account confirmation link. */
-export function resendActiveMemberEmailConfirmation(
-  store: AccessStore,
-  id: string
-): ApiResult<{ email: string }> {
-  const target = find(store, id)
-  if (target?.account !== "active" || !target.pendingEmailChange)
-    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
-  return ok(
-    patchEmployee(store, id, {
-      pendingEmailChange: {
-        ...target.pendingEmailChange,
-        expiresAt: new Date(NOW.getTime() + 24 * 60 * 60_000).toISOString(),
-      },
-    }),
-    { email: target.pendingEmailChange.email }
-  )
-}
-
-/** Fixture-only cancellation; the current login email stays unchanged. */
-export function cancelActiveMemberEmailChange(
-  store: AccessStore,
-  id: string
-): ApiResult<{ canceled: true }> {
-  const target = find(store, id)
-  if (target?.account !== "active" || !target.pendingEmailChange)
-    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
-  return ok(patchEmployee(store, id, { pendingEmailChange: undefined }), {
-    canceled: true,
+  return ok(patchEmployee(store, target.id, { email }), {
+    employeeId: target.id,
+    email,
   })
-}
-
-/** Simulates following the confirmation link in the offline preview. */
-export function confirmActiveMemberEmailChange(
-  store: AccessStore,
-  id: string
-): ApiResult<{ email: string }> {
-  const target = find(store, id)
-  if (target?.account !== "active" || !target.pendingEmailChange)
-    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
-  return ok(
-    patchEmployee(store, id, {
-      email: target.pendingEmailChange.email,
-      pendingEmailChange: undefined,
-    }),
-    { email: target.pendingEmailChange.email }
-  )
 }
 
 /** POST /access/invitations/{id}/cancel → { canceled: true } */

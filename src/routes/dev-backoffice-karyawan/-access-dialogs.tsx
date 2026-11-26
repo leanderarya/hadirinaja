@@ -27,12 +27,19 @@ import {
   type ApiResult,
   blockerLabel,
   type DeletionPreview,
+  type IssuedEmailChangeLink,
   type LooseMember,
   outletApiId,
   profileApiId,
   roleChangeGuard,
 } from "./-access-api"
-import { EMAIL_PATTERN, maskEmail, OUTLETS, ROLE_LABELS } from "./-fixture"
+import {
+  EMAIL_PATTERN,
+  emailChangeExpiry,
+  maskEmail,
+  OUTLETS,
+  ROLE_LABELS,
+} from "./-fixture"
 import type { Employee, Role } from "./-types"
 
 /** Opacity + 0.98→1 scale, 160 ms in / 120 ms out, none under reduced motion. */
@@ -715,8 +722,7 @@ function emailValidationError(
     employees.some(
       (candidate) =>
         candidate.id !== employee.id &&
-        (candidate.email?.trim().toLowerCase() === email ||
-          candidate.pendingEmailChange?.email.trim().toLowerCase() === email)
+        candidate.email?.trim().toLowerCase() === email
     ) ||
     looseMembers.some((member) => member.email.trim().toLowerCase() === email)
   )
@@ -724,12 +730,13 @@ function emailValidationError(
   return ""
 }
 
-/** Fixture-backed email change with a confirmation specific to account state. */
+/** Active members get a link; pending invitations keep editing their address. */
 export function EmailDialog({
   employee,
   employees,
   looseMembers,
-  onChangeActiveEmail,
+  onCopyLink,
+  onCreateLink,
   onOpenChange,
   onReissue,
   open,
@@ -737,17 +744,24 @@ export function EmailDialog({
   employee: Employee
   employees: Employee[]
   looseMembers: LooseMember[]
-  onChangeActiveEmail: (payload: {
-    email: string
-  }) => Promise<ApiResult<{ email: string }>>
+  onCopyLink: (url: string) => Promise<boolean>
+  onCreateLink: (password: string) => Promise<ApiResult<IssuedEmailChangeLink>>
   onOpenChange: (open: boolean) => void
   onReissue: (payload: { email: string }) => Promise<ApiResult<unknown>>
   open: boolean
 }) {
   const [step, setStep] = useState<"edit" | "confirm">("edit")
   const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [issuedLink, setIssuedLink] = useState<IssuedEmailChangeLink | null>(
+    null
+  )
+  const [copyStatus, setCopyStatus] = useState<
+    "" | "copying" | "copied" | "failed"
+  >("")
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const request = useRequest()
   const unactivated =
     employee.account === "invited" || employee.account === "expired"
@@ -755,20 +769,43 @@ export function EmailDialog({
     emailValidationError(email, employee, employees, looseMembers) ||
     (submitAttempted && !email.trim() ? "Tulis alamat email baru." : "")
   const valid = Boolean(email.trim()) && !validationError
+  const passwordError =
+    submitAttempted && !password.trim() ? "Tulis password Anda." : ""
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on open only
   useEffect(() => {
     if (!open) return
     setStep("edit")
     setEmail("")
+    setPassword("")
+    setIssuedLink(null)
+    setCopyStatus("")
     setSubmitAttempted(false)
     request.reset()
   }, [open])
 
-  async function confirm() {
+  async function reissueInvitation() {
     const payload = { email: email.trim().toLowerCase() }
-    const call = unactivated ? onReissue(payload) : onChangeActiveEmail(payload)
-    if (await request.run(call)) onOpenChange(false)
+    if (await request.run(onReissue(payload))) onOpenChange(false)
+  }
+
+  async function createLink(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSubmitAttempted(true)
+    if (!password.trim()) {
+      passwordRef.current?.focus()
+      return
+    }
+    const body = await request.run(onCreateLink(password))
+    if (body) setIssuedLink(body)
+  }
+
+  async function copyIssuedLink() {
+    if (!issuedLink) return
+    setCopyStatus("copying")
+    setCopyStatus(
+      (await onCopyLink(emailChangeUrl(issuedLink.token))) ? "copied" : "failed"
+    )
   }
 
   return (
@@ -779,23 +816,116 @@ export function EmailDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {step === "edit"
-              ? "Ubah email"
-              : unactivated
-                ? "Konfirmasi perubahan email"
-                : "Kirim konfirmasi ke email baru?"}
+            {unactivated ? "Ubah email undangan" : "Buat tautan ubah email"}
           </DialogTitle>
           <DialogDescription>
-            {step === "edit"
-              ? unactivated
+            {unactivated
+              ? step === "edit"
                 ? "Ganti alamat email pada undangan yang belum diaktifkan."
-                : "Masukkan email baru. Email masuk tetap sama sampai tautan konfirmasi digunakan."
-              : unactivated
-                ? `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
-                : `Kami kirim tautan ke ${email.trim().toLowerCase()} (berlaku 24 jam). Email masuk tetap ${employee.email ?? ""} sampai tautan dikonfirmasi, lalu karyawan perlu masuk ulang.`}
+                : `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
+              : "Karyawan mengganti emailnya sendiri melalui tautan sekali pakai."}
           </DialogDescription>
         </DialogHeader>
-        {step === "edit" ? (
+        {!unactivated ? (
+          issuedLink ? (
+            <section
+              aria-label="Tautan ubah email"
+              className="flex flex-col gap-3"
+              data-testid="email-change-link"
+            >
+              <a
+                className="break-all text-body text-primary underline underline-offset-4"
+                href={emailChangeUrl(issuedLink.token)}
+              >
+                {emailChangeUrl(issuedLink.token)}
+              </a>
+              <p className="text-caption">
+                Kirim tautan ini ke {employee.name} lewat WhatsApp. Tautan hanya
+                bisa digunakan sekali.
+              </p>
+              <p className="text-caption">
+                Tautan berlaku sampai {emailChangeExpiry(issuedLink.expiresAt)}.
+              </p>
+              <p aria-live="polite" className="text-caption" role="status">
+                {copyStatus === "copied"
+                  ? "Tautan disalin."
+                  : copyStatus === "failed"
+                    ? "Tautan belum tersalin. Pilih dan salin tautan di atas."
+                    : ""}
+              </p>
+              <DialogFooter>
+                <Button
+                  onClick={() => onOpenChange(false)}
+                  type="button"
+                  variant="outline"
+                >
+                  Tutup
+                </Button>
+                <Button
+                  disabled={copyStatus === "copying"}
+                  onClick={() => void copyIssuedLink()}
+                  type="button"
+                >
+                  {copyStatus === "copying" ? "Menyalin…" : "Salin tautan"}
+                </Button>
+              </DialogFooter>
+            </section>
+          ) : (
+            <form className="flex flex-col gap-4" onSubmit={createLink}>
+              <Labeled htmlFor="email-change-password" label="Password Anda">
+                <Input
+                  aria-describedby={
+                    passwordError
+                      ? "email-change-password-error"
+                      : request.error
+                        ? "email-change-request-error"
+                        : undefined
+                  }
+                  aria-invalid={
+                    Boolean(passwordError || request.error) || undefined
+                  }
+                  autoComplete="current-password"
+                  id="email-change-password"
+                  name="password"
+                  onChange={(event) => setPassword(event.target.value)}
+                  ref={passwordRef}
+                  type="password"
+                  value={password}
+                />
+              </Labeled>
+              {passwordError && (
+                <p
+                  className="-mt-3 text-caption text-danger-strong"
+                  id="email-change-password-error"
+                >
+                  {passwordError}
+                </p>
+              )}
+              {request.error && (
+                <p
+                  className="-mt-3 text-caption text-danger-strong"
+                  id="email-change-request-error"
+                  role="alert"
+                >
+                  {request.error}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  onClick={() => onOpenChange(false)}
+                  type="button"
+                  variant="outline"
+                >
+                  Batal
+                </Button>
+                <Button disabled={request.pending} type="submit">
+                  {request.pending && <Spinner data-icon="inline-start" />}
+                  Buat tautan
+                </Button>
+              </DialogFooter>
+            </form>
+          )
+        ) : step === "edit" ? (
           <form
             className="flex flex-col gap-4"
             noValidate
@@ -877,8 +1007,11 @@ export function EmailDialog({
               >
                 Kembali
               </Button>
-              <Submit onClick={() => void confirm()} pending={request.pending}>
-                {unactivated ? "Ubah email undangan" : "Kirim tautan"}
+              <Submit
+                onClick={() => void reissueInvitation()}
+                pending={request.pending}
+              >
+                Ubah email undangan
               </Submit>
             </DialogFooter>
           </>
@@ -886,6 +1019,10 @@ export function EmailDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+function emailChangeUrl(token: string) {
+  return `http://127.0.0.1:4176/ubah-email#token=${token}`
 }
 
 /** POST /access/members/{m}/employee-link for an account without profile. */
