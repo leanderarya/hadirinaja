@@ -40,6 +40,7 @@ export const KPI_TABS: { id: KpiTab; label: string }[] = [
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+const MINUTE = 60_000
 
 function ago(ms: number) {
   return new Date(NOW.getTime() - ms).toISOString()
@@ -58,7 +59,7 @@ function base(
   overrides: Partial<Employee>
 ): Employee {
   const number = String(index).padStart(2, "0")
-  return {
+  const employee: Employee = {
     id: `emp-${number}`,
     name: `Karyawan Contoh ${number}`,
     email: `karyawan${number}@contoh.id`,
@@ -69,11 +70,18 @@ function base(
     scopeOutletIds: [],
     account: "active",
     activeSince: "2026-09-03",
-    lastAttendanceAt: ago(((index * 7) % 20) * HOUR + HOUR),
+    // Check-ins spread over this morning's shift start (06.52–08.52 WIB).
+    lastAttendanceAt: ago((((index * 29) % 120) + 8) * MINUTE),
     monthDays: 14 + (index % 6),
     monthMinutes: (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
     ...overrides,
   }
+  // Fixture ids mirror `members[].id` / `invitations[].id` from GET /access.
+  if (employee.account === "active" || employee.account === "deactivated")
+    employee.membershipId = 100 + index
+  if (employee.account === "invited" || employee.account === "expired")
+    employee.invitationId = 200 + index
+  return employee
 }
 
 export const INITIAL_EMPLOYEES: Employee[] = [
@@ -93,7 +101,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   base(6, "selatan", {}),
   base(7, "selatan", { phone: null }),
   base(8, "timur", {}),
-  base(9, "timur", { lastAttendanceAt: ago(3 * DAY) }),
+  base(9, "timur", { lastAttendanceAt: ago(3 * DAY - 8 * HOUR + 4 * MINUTE) }),
   // Pending invitations: expired first, then oldest.
   base(10, "utara", {
     account: "expired",
@@ -139,14 +147,16 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   base(15, "utara", {
     account: "deactivated",
     deactivatedReason: "Kontrak selesai.",
-    lastAttendanceAt: ago(21 * DAY),
+    lastAttendanceAt: ago(21 * DAY + 47 * MINUTE),
     monthDays: 0,
     monthMinutes: 0,
   }),
   base(16, "timur", {
     account: "deactivated",
     deactivatedReason: "Pindah ke organisasi lain.",
-    lastAttendanceAt: ago(40 * DAY),
+    // No attendance or history: the deletable example for "Hapus permanen".
+    activeSince: "2026-11-02",
+    lastAttendanceAt: null,
     monthDays: 0,
     monthMinutes: 0,
   }),
@@ -251,8 +261,6 @@ export function initials(name: string) {
 
 export function draftOf(employee: Employee): EmployeeDraft {
   return {
-    role: employee.role,
-    scopeOutletIds: employee.scopeOutletIds,
     outletId: employee.outletId,
     effectiveFrom: employee.effectiveFrom,
     phone: employee.phone ?? "",
@@ -262,12 +270,9 @@ export function draftOf(employee: Employee): EmployeeDraft {
 export function isDraftDirty(employee: Employee, draft: EmployeeDraft) {
   const original = draftOf(employee)
   return (
-    original.role !== draft.role ||
     original.outletId !== draft.outletId ||
     original.effectiveFrom !== draft.effectiveFrom ||
-    original.phone !== draft.phone.trim() ||
-    [...original.scopeOutletIds].sort().join() !==
-      [...draft.scopeOutletIds].sort().join()
+    original.phone !== draft.phone.trim()
   )
 }
 
@@ -287,3 +292,8 @@ export function maskedLink(token: string) {
 }
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** "09.30 WIB" for an ISO instant. */
+export function clockWib(iso: string) {
+  return `${WIB_TIME.format(new Date(iso)).replace(":", ".")} WIB`
+}

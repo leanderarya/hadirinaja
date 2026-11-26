@@ -1,43 +1,37 @@
-import { Copy, KeyRound, Send, UserPlus, UserRound } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { KeyRound, UserRound } from "lucide-react"
+import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Spinner } from "@/components/ui/spinner"
+import type { LooseMember, ResetRecord } from "./-access-api"
 import {
-  EMAIL_PATTERN,
-  effectiveStatus,
+  type AccessClient,
+  AccessSection,
+  type AccountActions,
+} from "./-access-section"
+import {
   formatDate,
   formatMinutes,
   initials,
   lastAttendanceLabel,
-  maskEmail,
-  maskedLink,
   OUTLETS,
   outletName,
   ROLE_LABELS,
-  relativeFuture,
-  relativeTime,
 } from "./-fixture"
 import { StatusPill } from "./-status"
 import type { Employee, EmployeeDraft } from "./-types"
 
-export type DetailActions = {
-  onResend: () => void
-  onInvite: (email: string) => void
-  onCopyLink: () => void
-  onDeactivate: () => void
-  onReactivate: () => void
+export type DetailActions = AccountActions & {
   onDraftChange: (next: Partial<EmployeeDraft>) => void
   onSave: () => void
   onDiscard: () => void
 }
 
 export function EmployeeDetail({
+  access,
   actions,
   dirty,
   draft,
@@ -47,6 +41,12 @@ export function EmployeeDetail({
   saveError,
   usesKiosk,
 }: {
+  access: {
+    client: AccessClient
+    employees: Employee[]
+    looseMembers: LooseMember[]
+    reset: ResetRecord | undefined
+  }
   actions: DetailActions
   dirty: boolean
   draft: EmployeeDraft
@@ -56,8 +56,6 @@ export function EmployeeDetail({
   saveError: string
   usesKiosk: boolean
 }) {
-  const status = effectiveStatus(employee)
-  const isOwner = employee.role === "owner"
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
       <div
@@ -87,68 +85,17 @@ export function EmployeeDetail({
           </div>
         </header>
 
-        <DetailSection id="akun" title="Akun & akses">
-          <AccountBlock
-            actions={actions}
-            employee={employee}
-            pending={pending}
-            readOnly={readOnly}
-          />
-          {!isOwner && status !== "deactivated" && (
-            <div className="flex flex-col gap-2 pt-1">
-              <FieldRow label="Peran" htmlFor="karyawan-role">
-                <NativeSelect
-                  className="w-full"
-                  disabled={readOnly}
-                  id="karyawan-role"
-                  onChange={(event) =>
-                    actions.onDraftChange({
-                      role: event.target.value as EmployeeDraft["role"],
-                    })
-                  }
-                  value={draft.role}
-                >
-                  <NativeSelectOption value="employee">
-                    Karyawan
-                  </NativeSelectOption>
-                  <NativeSelectOption value="supervisor">
-                    Supervisor
-                  </NativeSelectOption>
-                </NativeSelect>
-              </FieldRow>
-              {draft.role === "supervisor" && (
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1.5 text-caption">
-                    Outlet yang dapat diakses Supervisor
-                  </legend>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                    {OUTLETS.map((outlet) => (
-                      <label
-                        className="inline-flex min-h-7 items-center gap-2 text-[12px]"
-                        key={outlet.id}
-                      >
-                        <Checkbox
-                          checked={draft.scopeOutletIds.includes(outlet.id)}
-                          disabled={readOnly}
-                          onCheckedChange={(checked) =>
-                            actions.onDraftChange({
-                              scopeOutletIds: checked
-                                ? [...draft.scopeOutletIds, outlet.id]
-                                : draft.scopeOutletIds.filter(
-                                    (id) => id !== outlet.id
-                                  ),
-                            })
-                          }
-                        />
-                        {outlet.name}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-            </div>
-          )}
-        </DetailSection>
+        <AccessSection
+          actions={actions}
+          client={access.client}
+          employee={employee}
+          employees={access.employees}
+          key={employee.id}
+          looseMembers={access.looseMembers}
+          pending={pending}
+          readOnly={readOnly}
+          reset={access.reset}
+        />
 
         <DetailSection id="profil" title="Profil kerja">
           <div className="grid grid-cols-2 gap-2">
@@ -265,158 +212,6 @@ export function EmployeeDetail({
         />
       )}
     </Card>
-  )
-}
-
-function AccountBlock({
-  actions,
-  employee,
-  pending,
-  readOnly,
-}: {
-  actions: DetailActions
-  employee: Employee
-  pending: "" | "resend" | "invite" | "save"
-  readOnly: boolean
-}) {
-  const status = effectiveStatus(employee)
-  const [inviteEmail, setInviteEmail] = useState("")
-  const emailValid = EMAIL_PATTERN.test(inviteEmail.trim())
-
-  let line: ReactNode = null
-  if (status === "active")
-    line = (
-      <>
-        Masuk dengan {maskEmail(employee.email ?? "")}
-        {employee.activeSince &&
-          ` · aktif sejak ${formatDate(employee.activeSince)}`}
-      </>
-    )
-  else if (status === "invited" && employee.invitedAt && employee.expiresAt)
-    line = (
-      <>
-        Undangan terkirim ke {maskEmail(employee.email ?? "")} ·{" "}
-        {relativeTime(employee.invitedAt)} ·{" "}
-        {relativeFuture(employee.expiresAt)}
-      </>
-    )
-  else if (status === "expired" && employee.expiresAt)
-    line = (
-      <>
-        Undangan ke {maskEmail(employee.email ?? "")} kedaluwarsa{" "}
-        {relativeTime(employee.expiresAt)}
-      </>
-    )
-  else if (status === "none")
-    line = employee.email
-      ? `Belum punya akun. Undang ke ${maskEmail(employee.email)} agar bisa presensi lewat aplikasi.`
-      : "Belum punya akun. Tambahkan email untuk mengirim undangan."
-  else if (status === "deactivated")
-    line = `Akses dinonaktifkan${employee.deactivatedReason ? ` · ${employee.deactivatedReason}` : ""} Riwayat presensi tetap tersimpan.`
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-body" data-testid="account-status-line">
-        {line}
-      </p>
-      {readOnly ? (
-        <p className="text-caption">
-          Mengubah akun dan peran tidak tersedia untuk akun Anda.
-        </p>
-      ) : employee.role === "owner" ? (
-        <p className="text-caption">
-          Akses Owner tidak diubah dari halaman ini.
-        </p>
-      ) : status === "invited" || status === "expired" ? (
-        <div className="flex flex-col items-start gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              disabled={pending === "resend"}
-              onClick={actions.onResend}
-              type="button"
-            >
-              {pending === "resend" ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <Send aria-hidden="true" data-icon="inline-start" />
-              )}
-              {pending === "resend"
-                ? "Mengirim ulang…"
-                : "Kirim ulang undangan"}
-            </Button>
-            {employee.activationToken && (
-              <Button
-                onClick={actions.onCopyLink}
-                type="button"
-                variant="outline"
-              >
-                <Copy aria-hidden="true" data-icon="inline-start" />
-                Salin tautan aktivasi
-              </Button>
-            )}
-          </div>
-          {employee.activationToken ? (
-            <span className="text-mono text-muted-foreground">
-              {maskedLink(employee.activationToken)} · sekali pakai
-            </span>
-          ) : (
-            <span
-              className="text-[12px] leading-4 text-muted-foreground"
-              data-testid="link-hint"
-            >
-              Tautan bisa disalin setelah kirim ulang.
-            </span>
-          )}
-        </div>
-      ) : status === "none" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {!employee.email && (
-            <Input
-              aria-label="Email untuk undangan"
-              className="h-8 max-w-56 text-[12px]"
-              onChange={(event) => setInviteEmail(event.target.value)}
-              placeholder="nama@contoh.id"
-              type="email"
-              value={inviteEmail}
-            />
-          )}
-          <Button
-            disabled={pending === "invite" || (!employee.email && !emailValid)}
-            onClick={() =>
-              actions.onInvite(employee.email ?? inviteEmail.trim())
-            }
-            type="button"
-          >
-            {pending === "invite" ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <UserPlus aria-hidden="true" data-icon="inline-start" />
-            )}
-            Undang
-          </Button>
-        </div>
-      ) : status === "active" ? (
-        <div>
-          <Button
-            onClick={actions.onDeactivate}
-            type="button"
-            variant="destructive-outline"
-          >
-            Nonaktifkan akses
-          </Button>
-        </div>
-      ) : (
-        <div>
-          <Button
-            onClick={actions.onReactivate}
-            type="button"
-            variant="outline"
-          >
-            Aktifkan kembali akses
-          </Button>
-        </div>
-      )}
-    </div>
   )
 }
 
