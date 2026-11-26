@@ -1,8 +1,10 @@
 import { RefreshCw, Search, X } from "lucide-react"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import type { CaseType, QueueItem, Stage } from "./-types"
 
 const TYPE_LABELS: Record<CaseType, string> = {
@@ -14,6 +16,7 @@ const TYPE_LABELS: Record<CaseType, string> = {
 const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
 /** Queue row height; the leaving row's wrapper collapses from this to 0. */
 const ROW_HEIGHT = 48
+const OWNER_CORRECTION_ROW_HEIGHT = 64
 
 type Simulation = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
 
@@ -69,6 +72,28 @@ export function QueuePanel({
   onRetry,
   onTypeChange,
 }: QueuePanelProps) {
+  const groups = [
+    {
+      id: "owner-corrections",
+      title: "Koreksi oleh Owner",
+      items: visibleItems.filter((item) => item.ownerCorrection),
+    },
+    {
+      id: "employee-requests",
+      title: "Permintaan karyawan",
+      items: visibleItems.filter(
+        (item) => !item.ownerCorrection && item.employeeRequest
+      ),
+    },
+    {
+      id: "system-findings",
+      title: "Temuan sistem",
+      items: visibleItems.filter(
+        (item) => !item.ownerCorrection && !item.employeeRequest
+      ),
+    },
+  ]
+
   return (
     <section
       aria-label="Antrean Perlu ditindak"
@@ -237,69 +262,99 @@ export function QueuePanel({
               <span>Outlet · tgl</span>
               <span>{stage === "decision" ? "Usia" : "Status"}</span>
             </div>
-            {(["employeeRequest", "systemFinding"] as const).map((group) => {
-              const groupItems = visibleItems.filter((item) =>
-                group === "employeeRequest"
-                  ? item.employeeRequest
-                  : !item.employeeRequest
-              )
-              if (!groupItems.length) return null
+            {groups.map((group) => {
+              if (!group.items.length) return null
               return (
-                <div key={group}>
-                  <div className="sticky top-8 z-10 bg-card px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                    {group === "employeeRequest"
-                      ? "Permintaan karyawan"
-                      : "Temuan sistem"}
-                  </div>
-                  {groupItems.map((item) => (
-                    <div
-                      className="review-row-collapse overflow-hidden transition-[height,opacity] duration-180 ease-in motion-reduce:transition-none"
-                      key={item.id}
-                      onTransitionEnd={(event) => {
-                        if (
-                          event.target === event.currentTarget &&
-                          event.propertyName === "height" &&
-                          leavingId === item.id
-                        )
-                          onLeaveEnd()
-                      }}
-                      style={{
-                        height: leavingId === item.id ? 0 : ROW_HEIGHT,
-                        opacity: leavingId === item.id ? 0 : 1,
-                      }}
-                    >
-                      <SelectableRow
-                        aria-label={`${item.employee}, ${item.title}, ${item.age}`}
-                        className={`grid h-full min-h-0 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-t-border py-1 pr-5 pl-[17px] focus-visible:z-10 ${selectedId === item.id ? "" : "bg-card"}`}
-                        onSelect={() => onChooseCase(item.id)}
-                        selected={selectedId === item.id}
+                <div key={group.id}>
+                  <h3 className="sticky top-8 z-10 bg-card px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    {group.title}
+                  </h3>
+                  {group.items.map((item) => {
+                    const rowHeight = item.ownerCorrection
+                      ? OWNER_CORRECTION_ROW_HEIGHT
+                      : ROW_HEIGHT
+                    const caption = item.ownerCorrection
+                      ? item.ownerCorrectionKind === "record"
+                        ? "Catat presensi"
+                        : "Ubah jam"
+                      : `${TYPE_LABELS[item.type]}${item.mixedUnscheduled ? " + tanpa jadwal" : ""}`
+                    const badge = item.ownerCorrection
+                      ? "Koreksi oleh Owner"
+                      : ""
+                    return (
+                      <div
+                        className="review-row-collapse overflow-hidden transition-[height,opacity] duration-180 ease-in motion-reduce:transition-none"
+                        key={item.id}
+                        onTransitionEnd={(event) => {
+                          if (
+                            event.target === event.currentTarget &&
+                            event.propertyName === "height" &&
+                            leavingId === item.id
+                          )
+                            onLeaveEnd()
+                        }}
+                        style={{
+                          height: leavingId === item.id ? 0 : rowHeight,
+                          opacity: leavingId === item.id ? 0 : 1,
+                        }}
                       >
-                        <span className="min-w-0">
-                          <span className="block truncate text-label">
-                            {item.employee}
+                        <SelectableRow
+                          aria-label={
+                            item.ownerCorrection
+                              ? `${item.employee}, ${caption}, ${badge}, ${item.age}`
+                              : `${item.employee}, ${item.title}, ${item.age}`
+                          }
+                          className={cn(
+                            "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_84px_70px] items-center gap-2 border-t border-t-border py-1 pr-5 pl-[17px] focus-visible:z-10",
+                            selectedId !== item.id && "bg-card"
+                          )}
+                          onSelect={() => onChooseCase(item.id)}
+                          selected={selectedId === item.id}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-label">
+                              {item.employee}
+                            </span>
+                            <span
+                              className={cn(
+                                "flex min-w-0 items-center gap-1",
+                                item.ownerCorrection &&
+                                  "flex-col items-start gap-0 whitespace-nowrap"
+                              )}
+                            >
+                              <span
+                                className={`${item.ownerCorrection ? "shrink-0" : "truncate"} text-caption text-muted-foreground`}
+                              >
+                                {caption}
+                              </span>
+                              {item.ownerCorrection && (
+                                <StatusBadge
+                                  className="shrink-0 whitespace-nowrap px-1 py-0 text-[9px]"
+                                  tone="info"
+                                >
+                                  {badge}
+                                </StatusBadge>
+                              )}
+                            </span>
                           </span>
-                          <span className="block truncate text-caption text-muted-foreground">
-                            {TYPE_LABELS[item.type]}
-                            {item.mixedUnscheduled && " + tanpa jadwal"}
+                          <span className="truncate text-caption text-muted-foreground">
+                            {item.outlet}
+                            <br />
+                            {item.date}
                           </span>
-                        </span>
-                        <span className="truncate text-caption text-muted-foreground">
-                          {item.outlet}
-                          <br />
-                          {item.date}
-                        </span>
-                        <span className="text-caption text-muted-foreground">
-                          {stage === "decision"
-                            ? item.age
-                            : item.status === "rejected"
-                              ? "Ditolak"
-                              : item.finalized
-                                ? "Diperbarui"
-                                : "Disetujui"}
-                        </span>
-                      </SelectableRow>
-                    </div>
-                  ))}
+                          <span className="text-caption text-muted-foreground">
+                            {stage === "decision"
+                              ? item.age
+                              : item.status === "rejected"
+                                ? "Ditolak"
+                                : item.finalized
+                                  ? "Diperbarui"
+                                  : "Disetujui"}
+                          </span>
+                        </SelectableRow>
+                      </div>
+                    )
+                  })}
                 </div>
               )
             })}

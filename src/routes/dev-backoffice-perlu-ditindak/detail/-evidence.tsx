@@ -1,5 +1,10 @@
 import { Image, MapPin } from "lucide-react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import {
+  EVIDENCE_LABEL,
+  EvidencePhoto,
+  type EvidenceType,
+} from "../../dev-backoffice-rekap/-photo"
 import type { QueueItem } from "../-types"
 
 type EvidenceItem = {
@@ -14,7 +19,7 @@ function evidenceFor(item: QueueItem): EvidenceItem[] {
     ? item.proposedIn
     : item.proposedOut === "—"
       ? item.recordedOut
-      : item.proposedOut
+      : `${item.proposedOut}${item.proposedOutNextDay ? " keesokan hari" : ""}`
   const label = proposedInChanged ? "Foto masuk" : "Foto keluar"
   return [
     { title: `${label} · ${time}`, icon: "photo" },
@@ -29,11 +34,55 @@ export function EvidenceRow({
   item: QueueItem
   onOpen: (title: string) => void
 }) {
+  const photoContext =
+    item.ownerCorrection && item.employeeId && item.outletId && item.sessionDate
+      ? {
+          employeeId: item.employeeId,
+          outletId: item.outletId,
+          date: item.sessionDate,
+        }
+      : null
+  const recordedEvidence = photoContext
+    ? (item.recordedEvidence ?? []).flatMap((type) => {
+        const time = type === "check_in" ? item.recordedIn : item.recordedOut
+        return time === "—"
+          ? []
+          : [
+              {
+                type,
+                time,
+              },
+            ]
+      })
+    : []
   const evidence = evidenceFor(item)
 
   return (
-    <DetailSection className="shrink-0" id="bukti" title="Bukti">
-      {evidence.length ? (
+    <DetailSection
+      className="shrink-0"
+      id="bukti"
+      title={item.ownerCorrection ? "Bukti sesi tercatat" : "Bukti"}
+    >
+      {item.ownerCorrection ? (
+        photoContext && recordedEvidence.length ? (
+          <div className="flex flex-wrap items-start gap-3">
+            {recordedEvidence.map(({ type, time }) => (
+              <RecordedSessionPhoto
+                employeeId={photoContext.employeeId}
+                outletId={photoContext.outletId}
+                date={photoContext.date}
+                key={type}
+                time={time}
+                type={type}
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="text-caption text-muted-foreground">
+            Tidak ada bukti: koreksi administratif
+          </p>
+        )
+      ) : evidence.length ? (
         <div className="flex items-center gap-2">
           {evidence.map(({ title, icon }) => (
             <button
@@ -66,5 +115,33 @@ export function EvidenceRow({
         <p className="text-caption text-muted-foreground">Tidak ada bukti</p>
       )}
     </DetailSection>
+  )
+}
+
+function RecordedSessionPhoto({
+  employeeId,
+  outletId,
+  date,
+  time,
+  type,
+}: {
+  employeeId: string
+  outletId: string
+  date: string
+  time: string
+  type: EvidenceType
+}) {
+  return (
+    <figure className="flex min-w-0 flex-col gap-1">
+      <EvidencePhoto
+        className="size-16 rounded-[6px] border border-border"
+        date={date}
+        employee={{ id: employeeId, outletId }}
+        type={type}
+      />
+      <figcaption className="text-caption tabular-nums">
+        {EVIDENCE_LABEL[type]} · {time}
+      </figcaption>
+    </figure>
   )
 }

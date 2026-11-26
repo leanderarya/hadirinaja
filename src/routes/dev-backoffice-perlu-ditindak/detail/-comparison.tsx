@@ -2,8 +2,17 @@ import { DetailSection } from "@/components/backoffice/detail-section"
 import type { QueueItem } from "../-types"
 import { durationLabel } from "./-time"
 
-function differenceLabel(recorded: string, proposed: string) {
-  if (recorded === proposed || recorded === "—" || proposed === "—") return "—"
+function differenceLabel(
+  recorded: string,
+  proposed: string,
+  proposedNextDay = false
+) {
+  if (
+    (recorded === proposed && !proposedNextDay) ||
+    recorded === "—" ||
+    proposed === "—"
+  )
+    return "—"
   if (recorded.includes("j") && proposed.includes("j")) {
     const toMinutes = (value: string) => {
       const match = value.match(/(\d+)j\s+(\d+)m/)
@@ -20,7 +29,8 @@ function differenceLabel(recorded: string, proposed: string) {
     const [hours, minutes] = value.split(".").map(Number)
     return hours * 60 + minutes
   }
-  const difference = toMinutes(proposed) - toMinutes(recorded)
+  const difference =
+    toMinutes(proposed) + (proposedNextDay ? 24 * 60 : 0) - toMinutes(recorded)
   const sign = difference > 0 ? "+" : "−"
   const absolute = Math.abs(difference)
   return `${sign}${Math.floor(absolute / 60)}j ${String(absolute % 60).padStart(2, "0")}m`
@@ -28,14 +38,30 @@ function differenceLabel(recorded: string, proposed: string) {
 
 export function AttendanceComparison({ item }: { item: QueueItem }) {
   const rows = [
-    ["Masuk", item.recordedIn, item.proposedIn],
-    ["Keluar", item.recordedOut, item.proposedOut],
-    [
-      "Durasi",
-      durationLabel(item.recordedIn, item.recordedOut),
-      durationLabel(item.proposedIn, item.proposedOut),
-    ],
-  ] as const
+    {
+      label: "Masuk",
+      recorded: item.recordedIn,
+      proposed: item.proposedIn,
+    },
+    {
+      label: "Keluar",
+      recorded: item.recordedOut,
+      proposed: item.proposedOut,
+      proposedDisplay: item.proposedOutNextDay
+        ? `${item.proposedOut} keesokan hari`
+        : item.proposedOut,
+      proposedNextDay: item.proposedOutNextDay,
+    },
+    {
+      label: "Durasi",
+      recorded: durationLabel(item.recordedIn, item.recordedOut),
+      proposed: durationLabel(
+        item.proposedIn,
+        item.proposedOut,
+        item.proposedOutNextDay
+      ),
+    },
+  ]
 
   return (
     <DetailSection className="shrink-0" id="bandingkan" title="Bandingkan">
@@ -46,9 +72,14 @@ export function AttendanceComparison({ item }: { item: QueueItem }) {
           <span className="flex items-center">Usulan</span>
           <span className="flex items-center">Selisih</span>
         </div>
-        {rows.map(([label, recorded, proposed]) => {
-          const changed = recorded !== proposed
-          const difference = differenceLabel(recorded, proposed)
+        {rows.map((row) => {
+          const { label, recorded, proposed } = row
+          const changed = recorded !== proposed || row.proposedNextDay === true
+          const difference = differenceLabel(
+            recorded,
+            proposed,
+            row.proposedNextDay
+          )
           return (
             <div
               className="grid h-9 grid-cols-[25%_25%_25%_25%] items-center border-t border-border px-3 text-caption"
@@ -61,10 +92,10 @@ export function AttendanceComparison({ item }: { item: QueueItem }) {
               <span className="min-w-0 truncate tabular-nums">
                 {changed ? (
                   <span className="inline rounded-sm bg-primary/10 px-1.5 font-semibold text-primary">
-                    {proposed}
+                    {row.proposedDisplay ?? proposed}
                   </span>
                 ) : (
-                  proposed
+                  (row.proposedDisplay ?? proposed)
                 )}
               </span>
               <span className="tabular-nums text-muted-foreground">

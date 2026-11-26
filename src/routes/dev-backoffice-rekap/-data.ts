@@ -4,14 +4,53 @@
  * shared Perlu ditindak timeline unchanged.
  */
 
+import { type Coordinates, distanceMeters } from "@/lib/geofence"
+
+export type CorrectionKind = "close" | "record" | "adjust"
+
+/**
+ * One photo per attendance event. Mirrors `sessions[].evidence[]` of the
+ * management attendance day (`event_id`, `type`, `available`, `expires_at`);
+ * the image itself is GET /management/attendance/events/{event}/evidence
+ * (jpeg/webp binary, 404 "Bukti kehadiran tidak tersedia." when gone).
+ */
+export type SessionEvidence = {
+  event_id: number
+  type: "check_in" | "check_out"
+  available: boolean
+  expires_at: string
+  /** attendance_events.location_accuracy_meters. */
+  accuracy_meters: number
+  /** attendance_events.location_latitude / location_longitude. */
+  location_latitude: number
+  location_longitude: number
+}
+
+/** A correction the Owner submitted that still waits to be finalised (202, applied=false). */
+export type PendingCorrection = {
+  kind: CorrectionKind
+  checkIn: string
+  checkOut: string
+  checkOutNextDay: boolean
+  reason: string
+}
+
 export type Session = {
   id: string
+  /** Backend attendance session id (corrections endpoint path). */
+  apiId: number
   date: string
   checkIn: string
   /** null = no checkout recorded. */
   checkOut: string | null
+  /** Checkout belongs to the calendar day after `date`. */
+  checkOutNextDay?: boolean
   /** Set when the Owner changed or created this record administratively. */
-  ownerCorrection?: { kind: "close" | "record"; reason: string }
+  ownerCorrection?: { kind: CorrectionKind; reason: string }
+  pendingCorrection?: PendingCorrection
+  /** Fixture-only "Tandai perlu dicek"; backend endpoint [BELUM PASTI]. */
+  flagged?: boolean
+  evidence: SessionEvidence[]
 }
 
 export type Outlet = {
@@ -19,8 +58,17 @@ export type Outlet = {
   /** Backend `effective_outlet_id` mirror. */
   apiId: number
   name: string
+  /** Outlet calendar timezone. */
+  timezone: string
   opensAt: string
-  closesAt: string
+  /** Outlet point (outlets.latitude / outlets.longitude), as in the geofence editor. */
+  latitude: number
+  longitude: number
+  /**
+   * Outlet closing time for the "jam tutup" helpers. Not in the API (no
+   * schedules for Cepat Kopi) — fixture only, [BELUM PASTI].
+   */
+  closingTime?: string
 }
 
 export type Employee = {
@@ -30,6 +78,8 @@ export type Employee = {
   name: string
   outletId: string
   sessions: Session[]
+  /** Owner "Catat presensi" for an empty day that still waits to be finalised. */
+  pendingRecords?: (PendingCorrection & { date: string })[]
 }
 
 export type DayStatus =
@@ -42,7 +92,12 @@ export type DayStatus =
 export type Totals = {
   days: number
   minutes: number
+  /** Days that need a look: missing checkout or flagged by the Owner. */
   issues: number
+  /** Of `issues`, the days with no checkout. */
+  missing: number
+  /** Of `issues`, the days flagged with "Tandai perlu dicek". */
+  flagged: number
 }
 
 /** Fixture "now": Wednesday 25 Nov 2026, late morning. */
@@ -53,15 +108,22 @@ export const OUTLETS: Outlet[] = [
     id: "utara",
     apiId: 1,
     name: "Outlet Utara",
+    timezone: "Asia/Jakarta",
     opensAt: "08.00",
-    closesAt: "17.00",
+    // Sample coordinates, not a real outlet.
+    latitude: -6.2,
+    longitude: 106.8166,
+    closingTime: "17.00",
   },
   {
     id: "selatan",
     apiId: 2,
     name: "Outlet Selatan",
+    timezone: "Asia/Jakarta",
     opensAt: "13.00",
-    closesAt: "21.00",
+    latitude: -6.2615,
+    longitude: 106.8106,
+    closingTime: "21.00",
   },
 ]
 
@@ -90,6 +152,15 @@ const MONTHS = [
 function toUtc(date: string) {
   const [year, month, day] = date.split("-").map(Number)
   return new Date(Date.UTC(year, month - 1, day))
+}
+
+export function isValidCalendarDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const value = new Date(`${date}T00:00:00Z`)
+  return (
+    Number.isFinite(value.getTime()) &&
+    value.toISOString().slice(0, 10) === date
+  )
 }
 
 function fromUtc(date: Date) {
@@ -166,9 +237,106 @@ export function fromMinutes(total: number) {
 export const toInputTime = (time: string) => time.replace(".", ":")
 export const fromInputTime = (time: string) => time.replace(":", ".")
 
-export function sessionMinutes(session: Session) {
+/** Format an outlet wall-clock time as an ISO datetime with its UTC offset. */
+export function toOutletIso(date: string, time: string, timeZone: string) {
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const timeParts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
+  if (!dateParts || !timeParts) {
+    throw new RangeError("Outlet datetime must use YYYY-MM-DD and HH:mm.")
+  }
+  const [, yearText, monthText, dayText] = dateParts
+  const [, hourText, minuteText] = timeParts
+  const year = Number(yearText)
+  const month = Number(monthText)
+  const day = Number(dayText)
+  const hour = Number(hourText)
+  const minute = Number(minuteText)
+  if (new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    throw new RangeError("Outlet date must be a valid calendar date.")
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    calendar: "iso8601",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    numberingSystem: "latn",
+    second: "2-digit",
+    timeZone,
+    year: "numeric",
+  })
+  function partsAt(timestamp: number) {
+    const parts = Object.fromEntries(
+      formatter
+        .formatToParts(new Date(timestamp))
+        .filter(({ type }) => type !== "literal")
+        .map(({ type, value }) => [type, Number(value)])
+    )
+    return {
+      year: parts.year,
+      month: parts.month,
+      day: parts.day,
+      hour: parts.hour,
+      minute: parts.minute,
+      second: parts.second,
+    }
+  }
+  const asUtc = (parts: ReturnType<typeof partsAt>) =>
+    Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second
+    )
+  const wallClock = Date.UTC(year, month - 1, day, hour, minute)
+  const initialParts = partsAt(wallClock)
+  const instant = wallClock - (asUtc(initialParts) - wallClock)
+  const local = partsAt(instant)
+  if (
+    local.year !== year ||
+    local.month !== month ||
+    local.day !== day ||
+    local.hour !== hour ||
+    local.minute !== minute
+  ) {
+    throw new RangeError("Outlet datetime does not exist in this timezone.")
+  }
+
+  const offsetMinutes = (asUtc(local) - instant) / 60_000
+  const sign = offsetMinutes < 0 ? "-" : "+"
+  const offset = Math.abs(offsetMinutes)
+  const offsetText = `${sign}${String(Math.floor(offset / 60)).padStart(2, "0")}:${String(offset % 60).padStart(2, "0")}`
+  return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00${offsetText}`
+}
+
+export function intervalMinutes(
+  date: string,
+  checkIn: string,
+  checkOut: string,
+  checkOutNextDay = false,
+  timeZone = "Asia/Jakarta"
+) {
+  const checkoutDate = checkOutNextDay ? addDays(date, 1) : date
+  const start = Date.parse(toOutletIso(date, toInputTime(checkIn), timeZone))
+  const end = Date.parse(
+    toOutletIso(checkoutDate, toInputTime(checkOut), timeZone)
+  )
+  return Math.max(0, (end - start) / 60_000)
+}
+
+export function sessionMinutes(session: Session, timeZone = "Asia/Jakarta") {
   if (!session.checkOut) return 0
-  return Math.max(0, toMinutes(session.checkOut) - toMinutes(session.checkIn))
+  return intervalMinutes(
+    session.date,
+    session.checkIn,
+    session.checkOut,
+    session.checkOutNextDay ?? false,
+    timeZone
+  )
 }
 
 /** "8j 52m" */
@@ -225,6 +393,77 @@ const MISSING_CHECKOUT = new Set([
   "e03:2026-10-14",
 ])
 
+/** Photos are kept 30 days after the work date (fixture rule). */
+function evidenceExpiry(date: string) {
+  return `${addDays(date, 30)}T23:59:59+07:00`
+}
+
+/** A point `north`/`east` metres away from `origin` (small offsets only). */
+function offsetPoint(origin: Coordinates, north: number, east: number) {
+  const metresPerDegree = 111_320
+  return {
+    location_latitude: origin.latitude + north / metresPerDegree,
+    location_longitude:
+      origin.longitude +
+      east / (metresPerDegree * Math.cos((origin.latitude * Math.PI) / 180)),
+  }
+}
+
+/**
+ * Distance from the outlet point, computed client-side from the event's
+ * location_latitude/longitude and the outlet coordinates (same haversine as
+ * the check-in geofence). Whole metres, rounded up like the geofence message.
+ */
+export function evidenceDistance(evidence: SessionEvidence, outlet: Outlet) {
+  return Math.ceil(
+    distanceMeters(
+      { latitude: outlet.latitude, longitude: outlet.longitude },
+      {
+        latitude: evidence.location_latitude,
+        longitude: evidence.location_longitude,
+      }
+    )
+  )
+}
+
+function seededEvidence(
+  sessionApiId: number,
+  date: string,
+  seed: number,
+  checkOut: string | null,
+  outlet: Outlet
+): SessionEvidence[] {
+  const events: SessionEvidence[] = [
+    {
+      event_id: sessionApiId * 10 + 1,
+      type: "check_in",
+      // Now and then the check-in photo failed to upload.
+      available: seed % 11 !== 0 && !NO_PHOTO.has(date),
+      expires_at: evidenceExpiry(date),
+      accuracy_meters: 6 + ((seed * 7) % 18),
+      ...offsetPoint(outlet, ((seed * 13) % 31) - 12, ((seed * 7) % 23) - 9),
+    },
+  ]
+  if (checkOut)
+    events.push({
+      event_id: sessionApiId * 10 + 2,
+      type: "check_out",
+      available: seed % 13 !== 5,
+      expires_at: evidenceExpiry(date),
+      accuracy_meters: 5 + ((seed * 5) % 20),
+      ...offsetPoint(outlet, ((seed * 11) % 37) - 15, ((seed * 5) % 19) - 8),
+    })
+  return events
+}
+
+/** Recorded checkouts pinned for the "Ubah jam" demo (16.43 → 16.00). */
+const CHECKOUT_OVERRIDE: Record<string, string> = {
+  "e02:2026-11-24": "16.43",
+}
+
+/** Days whose check-in photo is missing for everyone (demo "Tanpa foto"). */
+const NO_PHOTO = new Set(["2026-11-20"])
+
 function seededSessions(seed: Seed, index: number, id: string): Session[] {
   const outlet = outletOf(seed.outletId)
   const sessions: Session[] = []
@@ -244,13 +483,27 @@ function seededSessions(seed: Seed, index: number, id: string): Session[] {
     const start =
       toMinutes(outlet.opensAt) - 12 + ((dayNumber * 13 + index * 7) % 22)
     const end =
-      toMinutes(outlet.closesAt) + ((dayNumber * 17 + index * 5) % 41) - 8
+      toMinutes(outlet.closingTime ?? "17.00") +
+      ((dayNumber * 17 + index * 5) % 41) -
+      8
+    const checkOut =
+      date === TODAY || MISSING_CHECKOUT.has(key)
+        ? null
+        : (CHECKOUT_OVERRIDE[key] ?? fromMinutes(end))
+    const apiId = 5000 + index * 100 + sessions.length
     sessions.push({
       id: `${id}-${date}`,
+      apiId,
       date,
       checkIn: fromMinutes(start),
-      checkOut:
-        date === TODAY || MISSING_CHECKOUT.has(key) ? null : fromMinutes(end),
+      checkOut,
+      evidence: seededEvidence(
+        apiId,
+        date,
+        dayNumber + index,
+        checkOut,
+        outlet
+      ),
     })
   }
   return sessions
@@ -289,16 +542,27 @@ export function employeeTotals(
   to: string
 ): Totals {
   const sessions = sessionsInRange(employee, from, to)
+  const timeZone = outletOf(employee.outletId).timezone
   return {
     days: sessions.length,
     minutes: sessions.reduce(
-      (sum, session) => sum + sessionMinutes(session),
+      (sum, session) => sum + sessionMinutes(session, timeZone),
       0
     ),
-    issues: sessions.filter(
+    issues: sessions.filter(needsCheck).length,
+    missing: sessions.filter(
       (session) => dayStatus(session, session.date) === "missing-checkout"
     ).length,
+    flagged: sessions.filter((session) => session.flagged).length,
   }
+}
+
+/** A day counts in "Perlu dicek" when checkout is missing or the Owner flagged it. */
+export function needsCheck(session: Session) {
+  return (
+    session.flagged === true ||
+    dayStatus(session, session.date) === "missing-checkout"
+  )
 }
 
 export function teamTotals(employees: Employee[], from: string, to: string) {
@@ -309,9 +573,11 @@ export function teamTotals(employees: Employee[], from: string, to: string) {
         days: sum.days + value.days,
         minutes: sum.minutes + value.minutes,
         issues: sum.issues + value.issues,
+        missing: sum.missing + value.missing,
+        flagged: sum.flagged + value.flagged,
       }
     },
-    { days: 0, minutes: 0, issues: 0 }
+    { days: 0, minutes: 0, issues: 0, missing: 0, flagged: 0 }
   )
 }
 
@@ -326,16 +592,120 @@ export function hoursBand(minutes: number) {
 
 // ---------- API payload mirrors (ApprovalController, read-only check) ----------
 
-/** POST /management/attendance/sessions/{session}/corrections */
+/**
+ * POST /management/attendance/sessions/{session}/corrections — only the
+ * changed fields plus the required reason. Response: { applied, classification,
+ * request }; an Owner correction is classified "sensitive" → 202, applied=false.
+ */
 export function correctionPayload(
   session: Session,
+  checkIn: string,
   checkOut: string,
-  reason: string
+  reason: string,
+  timeZone = "Asia/Jakarta",
+  checkOutNextDay = false
 ) {
+  const at = (time: string) =>
+    toOutletIso(session.date, toInputTime(time), timeZone)
   return {
-    effective_check_out_at: `${session.date}T${toInputTime(checkOut)}:00`,
+    ...(checkIn !== session.checkIn
+      ? { effective_check_in_at: at(checkIn) }
+      : {}),
+    ...(checkOut !== session.checkOut ||
+    checkOutNextDay !== (session.checkOutNextDay ?? false)
+      ? {
+          effective_check_out_at: toOutletIso(
+            checkOutNextDay ? addDays(session.date, 1) : session.date,
+            toInputTime(checkOut),
+            timeZone
+          ),
+        }
+      : {}),
     reason: reason.trim(),
   }
+}
+
+/** Response shape of the corrections endpoint (fixture mirror). */
+export type CorrectionResponse = {
+  applied: boolean
+  classification: "routine" | "sensitive"
+  request: { id: number; status: "approved" | "pending" }
+}
+
+// ---------- diff preview ----------
+
+/** "−43m", "+1j 05m", "±0m" */
+export function formatDelta(minutes: number) {
+  if (minutes === 0) return "±0m"
+  const sign = minutes < 0 ? "−" : "+"
+  const value = Math.abs(minutes)
+  const hours = Math.floor(value / 60)
+  const rest = value % 60
+  return hours
+    ? `${sign}${hours}j ${String(rest).padStart(2, "0")}m`
+    : `${sign}${rest}m`
+}
+
+/**
+ * Human diff of a proposed change: "Keluar 16.43 → 16.00 · durasi −43m".
+ * Empty string when nothing changed.
+ */
+export function correctionDiff(
+  session: Pick<Session, "date" | "checkIn" | "checkOut" | "checkOutNextDay">,
+  checkIn: string,
+  checkOut: string,
+  checkOutNextDay = false,
+  timeZone = "Asia/Jakarta"
+) {
+  const parts: string[] = []
+  if (checkIn && checkIn !== session.checkIn)
+    parts.push(`Masuk ${session.checkIn} → ${checkIn}`)
+  if (
+    checkOut &&
+    (checkOut !== session.checkOut ||
+      checkOutNextDay !== (session.checkOutNextDay ?? false))
+  )
+    parts.push(
+      `Keluar ${session.checkOut ?? "—"} → ${checkOut}${checkOutNextDay ? " keesokan hari" : ""}`
+    )
+  if (!parts.length) return ""
+  if (session.checkOut && checkIn && checkOut) {
+    const before = intervalMinutes(
+      session.date,
+      session.checkIn,
+      session.checkOut,
+      session.checkOutNextDay ?? false,
+      timeZone
+    )
+    const after = intervalMinutes(
+      session.date,
+      checkIn,
+      checkOut,
+      checkOutNextDay,
+      timeZone
+    )
+    parts.push(`durasi ${formatDelta(after - before)}`)
+  } else if (checkIn && checkOut) {
+    parts.push(
+      `durasi ${formatDuration(intervalMinutes(session.date, checkIn, checkOut, checkOutNextDay, timeZone))}`
+    )
+  }
+  return parts.join(" · ")
+}
+
+/** Row note for a pending correction: "Usulan keluar 16.00". */
+export function pendingLabel(session: Session) {
+  const pending = session.pendingCorrection
+  if (!pending) return ""
+  const inChanged = pending.checkIn !== session.checkIn
+  const outChanged =
+    pending.checkOut !== session.checkOut ||
+    pending.checkOutNextDay !== (session.checkOutNextDay ?? false)
+  const nextDay = pending.checkOutNextDay ? " keesokan hari" : ""
+  if (inChanged && outChanged)
+    return `Usulan ${pending.checkIn}–${pending.checkOut}${nextDay}`
+  if (inChanged) return `Usulan masuk ${pending.checkIn}`
+  return `Usulan keluar ${pending.checkOut}${nextDay}`
 }
 
 /** POST /management/attendance/reconstructions */
@@ -344,14 +714,25 @@ export function reconstructionPayload(
   date: string,
   checkIn: string,
   checkOut: string,
-  reason: string
+  reason: string,
+  checkOutNextDay = false
 ) {
+  const outlet = outletOf(employee.outletId)
+  const checkOutDate = checkOutNextDay ? addDays(date, 1) : date
   return {
     employee_id: employee.apiId,
     work_date: date,
-    effective_check_in_at: `${date}T${toInputTime(checkIn)}:00`,
-    effective_check_out_at: `${date}T${toInputTime(checkOut)}:00`,
-    effective_outlet_id: outletOf(employee.outletId).apiId,
+    effective_check_in_at: toOutletIso(
+      date,
+      toInputTime(checkIn),
+      outlet.timezone
+    ),
+    effective_check_out_at: toOutletIso(
+      checkOutDate,
+      toInputTime(checkOut),
+      outlet.timezone
+    ),
+    effective_outlet_id: outlet.apiId,
     reason: reason.trim(),
   }
 }
@@ -381,4 +762,13 @@ export function rekapCsv(
       row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")
     )
     .join("\r\n")
+}
+
+/** Perlu ditindak search for the queue that holds Owner corrections waiting for a decision. */
+export const PERLU_DITINDAK_SEARCH = {
+  stage: "decision",
+  type: "all",
+  outlet: "all",
+  q: "",
+  case: "",
 }

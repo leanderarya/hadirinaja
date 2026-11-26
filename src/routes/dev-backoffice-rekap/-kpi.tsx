@@ -99,7 +99,11 @@ export function RekapKpis({
             hint={
               unavailable ? undefined : totals.issues ? (
                 <span className="text-warning-strong">
-                  {issuesOnly ? "Tampilkan semua" : "belum absen keluar"}
+                  {issuesOnly
+                    ? "Tampilkan semua"
+                    : totals.flagged
+                      ? `${totals.missing} lupa keluar · ${totals.flagged} ditandai`
+                      : "belum absen keluar"}
                 </span>
               ) : (
                 "Semua lengkap"
