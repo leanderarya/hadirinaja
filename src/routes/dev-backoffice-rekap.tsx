@@ -21,10 +21,13 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { CorrectionInput } from "./dev-backoffice-rekap/-correction-form"
 import {
+  type CorrectionActor,
   type CorrectionKind,
   type CorrectionResponse,
+  correctionClassification,
   correctionPayload,
   DATA_START,
   daysBetween,
@@ -69,7 +72,9 @@ export type Simulation =
   | "tidak-berwenang"
 
 export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
-export const OWNER_PENDING = "Koreksi tersimpan · menunggu ditetapkan"
+export const SUPERVISOR_UPDATED = "Catatan presensi diperbarui oleh Supervisor"
+export const SUPERVISOR_PENDING =
+  "Koreksi sensitif tersimpan · menunggu keputusan"
 
 function updateEmployee(
   employees: Employee[],
@@ -94,24 +99,31 @@ function updateSession(
   }
 }
 
-/** Applied correction: the record changes and is marked as updated by the Owner. */
+/** Applied correction: update the session and mark who made the change. */
 function applyCorrection(
   employee: Employee,
   date: string,
   kind: CorrectionKind,
-  input: CorrectionInput
+  input: CorrectionInput,
+  actor: CorrectionActor
 ): Employee {
   const existing = employee.sessions.find((item) => item.date === date)
-  const ownerCorrection = { kind, reason: input.reason }
+  const administrativeCorrection = { actor, kind, reason: input.reason }
+  const pendingRecords = employee.pendingRecords?.filter(
+    (item) => item.date !== date
+  )
   if (existing)
-    return updateSession(employee, date, (session) => ({
-      ...session,
-      checkIn: input.checkIn,
-      checkOut: input.checkOut,
-      checkOutNextDay: input.checkOutNextDay,
-      ownerCorrection,
-      pendingCorrection: undefined,
-    }))
+    return {
+      ...updateSession(employee, date, (session) => ({
+        ...session,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+        checkOutNextDay: input.checkOutNextDay,
+        administrativeCorrection,
+        pendingCorrection: undefined,
+      })),
+      pendingRecords,
+    }
   const created: Session = {
     id: `${employee.id}-${date}`,
     apiId: 0,
@@ -119,12 +131,13 @@ function applyCorrection(
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     checkOutNextDay: input.checkOutNextDay,
-    ownerCorrection,
+    administrativeCorrection,
     // An Owner-recorded day has no attendance photos.
     evidence: [],
   }
   return {
     ...employee,
+    pendingRecords,
     sessions: [...employee.sessions, created].sort((a, b) =>
       a.date.localeCompare(b.date)
     ),
@@ -168,13 +181,19 @@ function withdrawProposal(employee: Employee, date: string): Employee {
 export function restoreAppliedCorrection(
   employee: Employee,
   date: string,
-  previous: Session | undefined
+  previous: Session | undefined,
+  previousPendingRecord?: NonNullable<Employee["pendingRecords"]>[number]
 ): Employee {
   const current = employee.sessions.find((session) => session.date === date)
+  const pendingRecords = [
+    ...(employee.pendingRecords ?? []).filter((item) => item.date !== date),
+    ...(previousPendingRecord ? [previousPendingRecord] : []),
+  ]
   if (!previous)
     return {
       ...employee,
       sessions: employee.sessions.filter((session) => session.date !== date),
+      pendingRecords,
     }
   if (!current)
     return {
@@ -182,15 +201,19 @@ export function restoreAppliedCorrection(
       sessions: [...employee.sessions, previous].sort((a, b) =>
         a.date.localeCompare(b.date)
       ),
+      pendingRecords,
     }
-  return updateSession(employee, date, (session) => ({
-    ...session,
-    checkIn: previous.checkIn,
-    checkOut: previous.checkOut,
-    checkOutNextDay: previous.checkOutNextDay,
-    ownerCorrection: previous.ownerCorrection,
-    pendingCorrection: previous.pendingCorrection,
-  }))
+  return {
+    ...updateSession(employee, date, (session) => ({
+      ...session,
+      checkIn: previous.checkIn,
+      checkOut: previous.checkOut,
+      checkOutNextDay: previous.checkOutNextDay,
+      administrativeCorrection: previous.administrativeCorrection,
+      pendingCorrection: previous.pendingCorrection,
+    })),
+    pendingRecords,
+  }
 }
 
 /** Deep link: ?employee=e04&date=2026-11-20 */
@@ -240,8 +263,8 @@ function RekapPreview() {
   )
   const [deepLink] = useState(initialDeepLink)
   const [supervisorCanView, setSupervisorCanView] = useState(true)
-  // The checked state only previews a future backend change; default remains off.
-  const [ownerCorrectionApplies, setOwnerCorrectionApplies] = useState(false)
+  const [correctionActor, setCorrectionActor] =
+    useState<CorrectionActor>("owner")
   const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
   const [period, setPeriod] = useState<Period>(deepLink.period ?? "month")
   const [customRange, setCustomRange] = useState({
@@ -370,11 +393,17 @@ function RekapPreview() {
   ) {
     const session = employee.sessions.find((item) => item.date === date)
     const previousSession = session ? { ...session } : undefined
-    const applies = ownerCorrectionApplies && kind !== "record"
-    // This is hypothetical only: the current API returns 202/applied=false.
+    const previousPendingRecord = employee.pendingRecords?.find(
+      (item) => item.date === date
+    )
+    const classification =
+      correctionActor === "owner"
+        ? "routine"
+        : correctionClassification(employee.id, date, session, kind, input)
+    const applies = correctionActor === "owner" || classification === "routine"
     const response: CorrectionResponse = {
       applied: applies,
-      classification: applies ? "routine" : "sensitive",
+      classification,
       request: {
         id: 9000 + (Date.now() % 1000),
         status: applies ? "approved" : "pending",
@@ -395,12 +424,8 @@ function RekapPreview() {
             response: {
               status: applies ? 200 : 202,
               ...response,
-              ...(applies
-                ? {
-                    hypothetical: true,
-                    note: "Simulasi hipotetis; backend saat ini tetap mengembalikan 202 dengan applied=false.",
-                  }
-                : {}),
+              fixtureOnly: true,
+              note: "Pratinjau fixture saja; tidak ada permintaan yang dikirim ke API.",
             },
           }
         : {
@@ -413,13 +438,18 @@ function RekapPreview() {
               input.reason,
               input.checkOutNextDay
             ),
-            response: { status: 201, request: response.request },
+            response: {
+              status: 201,
+              ...response,
+              fixtureOnly: true,
+              note: "Pratinjau fixture saja; tidak ada permintaan yang dikirim ke API.",
+            },
           }
     setLastPayload(JSON.stringify(request, null, 2))
     setEmployees((current) =>
       updateEmployee(current, employee.id, (item) =>
         applies
-          ? applyCorrection(item, date, kind, input)
+          ? applyCorrection(item, date, kind, input, correctionActor)
           : proposeCorrection(item, date, kind, input)
       )
     )
@@ -447,6 +477,7 @@ function RekapPreview() {
         proposedOut: input.checkOut,
         proposedOutNextDay: input.checkOutNextDay,
         reason: input.reason,
+        requestedBy: "supervisor",
         status: "pending",
         finalized: false,
       })
@@ -454,11 +485,16 @@ function RekapPreview() {
     setEditing(null)
     setScrollToDate(`${date}#${Date.now()}`)
     if (applies) {
-      show(OWNER_UPDATED, {
+      show(correctionActor === "owner" ? OWNER_UPDATED : SUPERVISOR_UPDATED, {
         onClick: () => {
           setEmployees((current) =>
             updateEmployee(current, employee.id, (item) =>
-              restoreAppliedCorrection(item, date, previousSession)
+              restoreAppliedCorrection(
+                item,
+                date,
+                previousSession,
+                previousPendingRecord
+              )
             )
           )
           show("Koreksi dibatalkan")
@@ -467,7 +503,7 @@ function RekapPreview() {
       return
     }
     // The row carries "Tetapkan di Perlu ditindak"; the toast offers the undo.
-    show(OWNER_PENDING, {
+    show(SUPERVISOR_PENDING, {
       label: "Batalkan usulan",
       onClick: () => undoPending(employee, date),
     })
@@ -539,13 +575,23 @@ function RekapPreview() {
           options={devStateOptions(DEV_STATES)}
           value={simulation}
         >
-          <label className="flex items-center gap-2 text-[12px]">
-            <Checkbox
-              checked={ownerCorrectionApplies}
-              onCheckedChange={(checked) => setOwnerCorrectionApplies(checked)}
-            />
-            Simulasi: koreksi Owner langsung berlaku (butuh perubahan backend)
-          </label>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-[12px] font-medium">Peran pratinjau</legend>
+            <ToggleGroup
+              aria-label="Peran pratinjau"
+              onValueChange={(values) => {
+                const next = values[0] as CorrectionActor | undefined
+                if (next) setCorrectionActor(next)
+              }}
+              size="sm"
+              spacing={0}
+              value={[correctionActor]}
+              variant="outline"
+            >
+              <ToggleGroupItem value="owner">Owner</ToggleGroupItem>
+              <ToggleGroupItem value="supervisor">Supervisor</ToggleGroupItem>
+            </ToggleGroup>
+          </fieldset>
           <label className="flex items-center gap-2 text-[12px]">
             <Checkbox
               checked={supervisorCanView}
@@ -708,7 +754,7 @@ function RekapPreview() {
           {selected && (
             <div className="col-span-6 min-h-0 min-w-0">
               <RekapDetail
-                appliesImmediately={ownerCorrectionApplies}
+                correctionActor={correctionActor}
                 days={days}
                 editing={editing}
                 employee={selected}
@@ -747,7 +793,7 @@ function RekapPreview() {
   )
 }
 
-// Offline DEV preview: Absensi → Rekap + Owner administrative corrections. Fixture data only.
+// Offline DEV preview: Absensi → Rekap + manager corrections. Fixture data only.
 export const Route = createFileRoute("/dev-backoffice-rekap")({
   // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
   ssr: false,

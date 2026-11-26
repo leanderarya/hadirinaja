@@ -4,7 +4,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { AttendanceTimeline } from "../dev-backoffice-perlu-ditindak/detail/-timeline"
 import {
+  type CorrectionActor,
   type CorrectionKind,
+  correctionClassification,
   correctionDiff,
   type Employee,
   formatDay,
@@ -15,7 +17,7 @@ import {
   toMinutes,
 } from "./-data"
 
-export type { CorrectionKind } from "./-data"
+export type { CorrectionActor, CorrectionKind } from "./-data"
 
 export type CorrectionInput = {
   checkIn: string
@@ -64,20 +66,19 @@ function initialTimes(
  * session for an empty day. Reason is always required.
  */
 export function CorrectionForm({
+  actor,
   kind,
   employee,
   date,
   session,
-  appliesImmediately,
   onCancel,
   onSave,
 }: {
+  actor: CorrectionActor
   kind: CorrectionKind
   employee: Employee
   date: string
   session?: Session
-  /** false: the correction waits to be finalised in Perlu ditindak. */
-  appliesImmediately: boolean
   onCancel: () => void
   onSave: (input: CorrectionInput) => void
 }) {
@@ -127,6 +128,13 @@ export function CorrectionForm({
           checkOutNextDay,
           outlet.timezone
         )
+  const appliesImmediately =
+    actor === "owner" ||
+    correctionClassification(employee.id, date, session, kind, {
+      checkIn,
+      checkOut,
+      checkOutNextDay,
+    }) === "routine"
   const checkoutEarlier =
     Boolean(checkIn && checkOut) && toMinutes(checkOut) < toMinutes(checkIn)
 
@@ -182,9 +190,11 @@ export function CorrectionForm({
           }}
         >
           <p className="text-caption">
-            {appliesImmediately
-              ? "Koreksi administratif. Catatan presensi langsung diperbarui dan tercatat atas nama Owner."
-              : "Koreksi administratif atas nama Owner. Jam tercatat tetap sampai koreksi ditetapkan di Perlu ditindak."}
+            {actor === "owner"
+              ? "Koreksi administratif oleh Owner. Catatan presensi langsung diperbarui."
+              : appliesImmediately
+                ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
+                : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {checkInEditable ? (
@@ -359,7 +369,11 @@ export function CorrectionForm({
               Batal
             </Button>
             <Button size="sm" type="submit">
-              {appliesImmediately ? "Simpan koreksi" : "Kirim koreksi"}
+              {actor === "owner" && kind === "record"
+                ? "Catat presensi"
+                : appliesImmediately
+                  ? "Simpan koreksi"
+                  : "Kirim koreksi"}
             </Button>
           </div>
         </form>

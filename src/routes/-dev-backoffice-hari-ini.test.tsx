@@ -207,7 +207,7 @@ describe("preview fixture consistency", () => {
     }
   })
 
-  it("matches the sidebar badge to Perlu keputusan including Owner items", () => {
+  it("matches the sidebar badge to Perlu keputusan including Supervisor items", () => {
     upsertPreviewCorrection({
       id: TEST_OWNER_CORRECTION_ID,
       employee: "Karyawan Contoh 03",
@@ -223,6 +223,7 @@ describe("preview fixture consistency", () => {
       proposedIn: "06.02",
       proposedOut: "08.15",
       reason: "Waktu keluar perlu dikoreksi.",
+      requestedBy: "supervisor",
       status: "pending",
       finalized: false,
     })

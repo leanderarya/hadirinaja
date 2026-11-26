@@ -14,6 +14,7 @@ import {
 import { type Coordinates, distanceMeters } from "@/lib/geofence"
 
 export type CorrectionKind = "close" | "record" | "adjust"
+export type CorrectionActor = "owner" | "supervisor"
 
 /**
  * One photo per attendance event. Mirrors `sessions[].evidence[]` of the
@@ -33,7 +34,7 @@ export type SessionEvidence = {
   location_longitude: number
 }
 
-/** A correction the Owner submitted that still waits to be finalised (202, applied=false). */
+/** A Supervisor correction awaiting the Owner's decision (202, applied=false). */
 export type PendingCorrection = {
   kind: CorrectionKind
   checkIn: string
@@ -52,8 +53,12 @@ export type Session = {
   checkOut: string | null
   /** Checkout belongs to the calendar day after `date`. */
   checkOutNextDay?: boolean
-  /** Set when the Owner changed or created this record administratively. */
-  ownerCorrection?: { kind: CorrectionKind; reason: string }
+  /** Set when a manager changed or created this record in the preview. */
+  administrativeCorrection?: {
+    actor: CorrectionActor
+    kind: CorrectionKind
+    reason: string
+  }
   pendingCorrection?: PendingCorrection
   /** Fixture-only "Tandai perlu dicek"; backend endpoint [BELUM PASTI]. */
   flagged?: boolean
@@ -85,7 +90,7 @@ export type Employee = {
   name: string
   outletId: string
   sessions: Session[]
-  /** Owner "Catat presensi" for an empty day that still waits to be finalised. */
+  /** Reconstruction for an unrecorded day awaiting a Supervisor decision. */
   pendingRecords?: (PendingCorrection & { date: string })[]
 }
 
@@ -347,6 +352,40 @@ export function sessionMinutes(session: Session, timeZone = "Asia/Jakarta") {
     session.checkOutNextDay ?? false,
     timeZone
   )
+}
+
+/** Offline approximation of the Supervisor routine-correction fixture rule. */
+export function correctionClassification(
+  employeeId: string,
+  date: string,
+  session: Session | undefined,
+  kind: CorrectionKind,
+  proposed: {
+    checkIn: string
+    checkOut: string
+    checkOutNextDay: boolean
+  }
+): "routine" | "sensitive" {
+  const recentDays = daysBetween(date, TODAY).length
+  if (
+    kind !== "adjust" ||
+    !session?.checkOut ||
+    employeeId === "e02" ||
+    session.flagged ||
+    session.pendingCorrection ||
+    Boolean(session.checkOutNextDay) !== proposed.checkOutNextDay ||
+    recentDays === 0 ||
+    recentDays > 8
+  )
+    return "sensitive"
+
+  const startDelta = Math.abs(
+    toMinutes(session.checkIn) - toMinutes(proposed.checkIn)
+  )
+  const endDelta = Math.abs(
+    toMinutes(session.checkOut) - toMinutes(proposed.checkOut)
+  )
+  return startDelta <= 15 && endDelta <= 15 ? "routine" : "sensitive"
 }
 
 /** "8j 52m" */

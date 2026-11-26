@@ -16,7 +16,7 @@ const TYPE_LABELS: Record<CaseType, string> = {
 const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
 /** Queue row height; the leaving row's wrapper collapses from this to 0. */
 const ROW_HEIGHT = 48
-const OWNER_CORRECTION_ROW_HEIGHT = 64
+const SUPERVISOR_CORRECTION_ROW_HEIGHT = 64
 
 type Simulation = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
 
@@ -74,22 +74,22 @@ export function QueuePanel({
 }: QueuePanelProps) {
   const groups = [
     {
-      id: "owner-corrections",
-      title: "Koreksi oleh Owner",
-      items: visibleItems.filter((item) => item.ownerCorrection),
+      id: "supervisor-corrections",
+      title: "Koreksi Supervisor",
+      items: visibleItems.filter((item) => item.supervisorCorrection),
     },
     {
       id: "employee-requests",
       title: "Permintaan karyawan",
       items: visibleItems.filter(
-        (item) => !item.ownerCorrection && item.employeeRequest
+        (item) => !item.supervisorCorrection && item.employeeRequest
       ),
     },
     {
       id: "system-findings",
       title: "Temuan sistem",
       items: visibleItems.filter(
-        (item) => !item.ownerCorrection && !item.employeeRequest
+        (item) => !item.supervisorCorrection && !item.employeeRequest
       ),
     },
   ]
@@ -270,16 +270,16 @@ export function QueuePanel({
                     {group.title}
                   </h3>
                   {group.items.map((item) => {
-                    const rowHeight = item.ownerCorrection
-                      ? OWNER_CORRECTION_ROW_HEIGHT
+                    const rowHeight = item.supervisorCorrection
+                      ? SUPERVISOR_CORRECTION_ROW_HEIGHT
                       : ROW_HEIGHT
-                    const caption = item.ownerCorrection
-                      ? item.ownerCorrectionKind === "record"
+                    const caption = item.supervisorCorrection
+                      ? item.supervisorCorrectionKind === "record"
                         ? "Catat presensi"
                         : "Ubah jam"
                       : `${TYPE_LABELS[item.type]}${item.mixedUnscheduled ? " + tanpa jadwal" : ""}`
-                    const badge = item.ownerCorrection
-                      ? "Koreksi oleh Owner"
+                    const badge = item.supervisorCorrection
+                      ? "Koreksi oleh Supervisor"
                       : ""
                     return (
                       <div
@@ -300,7 +300,7 @@ export function QueuePanel({
                       >
                         <SelectableRow
                           aria-label={
-                            item.ownerCorrection
+                            item.supervisorCorrection
                               ? `${item.employee}, ${caption}, ${badge}, ${item.age}`
                               : `${item.employee}, ${item.title}, ${item.age}`
                           }
@@ -318,16 +318,16 @@ export function QueuePanel({
                             <span
                               className={cn(
                                 "flex min-w-0 items-center gap-1",
-                                item.ownerCorrection &&
+                                item.supervisorCorrection &&
                                   "flex-col items-start gap-0 whitespace-nowrap"
                               )}
                             >
                               <span
-                                className={`${item.ownerCorrection ? "shrink-0" : "truncate"} text-caption text-muted-foreground`}
+                                className={`${item.supervisorCorrection ? "shrink-0" : "truncate"} text-caption text-muted-foreground`}
                               >
                                 {caption}
                               </span>
-                              {item.ownerCorrection && (
+                              {item.supervisorCorrection && (
                                 <StatusBadge
                                   className="shrink-0 whitespace-nowrap px-1 py-0 text-[9px]"
                                   tone="info"

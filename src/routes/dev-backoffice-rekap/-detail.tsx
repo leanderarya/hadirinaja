@@ -9,6 +9,7 @@ import {
   type CorrectionKind,
 } from "./-correction-form"
 import {
+  type CorrectionActor,
   dayStatus,
   type Employee,
   employeeTotals,
@@ -43,7 +44,7 @@ export function RekapDetail({
   readOnly,
   editing,
   scrollToDate,
-  appliesImmediately,
+  correctionActor,
   onEdit,
   onCancelEdit,
   onSave,
@@ -58,8 +59,7 @@ export function RekapDetail({
   editing: Editing
   /** Bring this day into view and mark it: "YYYY-MM-DD", optionally "#nonce" to repeat. */
   scrollToDate: string
-  /** Fixture toggle `ownerCorrectionApplies`: false = corrections wait in Perlu ditindak. */
-  appliesImmediately: boolean
+  correctionActor: CorrectionActor
   onEdit: (date: string, kind: CorrectionKind) => void
   onCancelEdit: () => void
   onSave: (date: string, kind: CorrectionKind, input: CorrectionInput) => void
@@ -169,7 +169,7 @@ export function RekapDetail({
               data-highlighted={highlighted || undefined}
               key={date}
             >
-              <div className="grid min-h-10 grid-cols-[96px_minmax(0,1fr)_auto] items-start gap-2">
+              <div className="grid min-h-10 grid-cols-[80px_minmax(0,1fr)_auto] items-start gap-2 xl:grid-cols-[96px_minmax(0,1fr)_auto]">
                 <span className="flex h-6 items-center gap-1.5 text-label tabular-nums">
                   {flaggedOrMissing && (
                     // Same amber hatch as the strip cell for this day.
@@ -183,7 +183,7 @@ export function RekapDetail({
                 <div className="flex min-w-0 flex-col gap-1">
                   {session ? (
                     <>
-                      <span className="flex h-6 items-center gap-2">
+                      <span className="flex h-6 items-center gap-1 xl:gap-2">
                         <span className="shrink-0 text-[12px] whitespace-nowrap tabular-nums">
                           {session.checkIn}–{session.checkOut ?? ""}
                         </span>
@@ -235,9 +235,12 @@ export function RekapDetail({
                         {noPhoto && (
                           <StatusBadge tone="warning">Tanpa foto</StatusBadge>
                         )}
-                        {session.ownerCorrection && (
+                        {session.administrativeCorrection && (
                           <StatusBadge tone="info">
-                            Diperbarui oleh Owner
+                            Diperbarui oleh{" "}
+                            {session.administrativeCorrection.actor === "owner"
+                              ? "Owner"
+                              : "Supervisor"}
                           </StatusBadge>
                         )}
                       </span>
@@ -331,16 +334,14 @@ export function RekapDetail({
                   </Button>
                 </div>
               )}
-              {session?.ownerCorrection && (
+              {session?.administrativeCorrection && (
                 <p className={`${indent} mt-1 text-caption`}>
-                  Alasan: {session.ownerCorrection.reason}
+                  Alasan: {session.administrativeCorrection.reason}
                 </p>
               )}
               {active && editing && (
                 <CorrectionForm
-                  appliesImmediately={
-                    appliesImmediately && editing.kind !== "record"
-                  }
+                  actor={correctionActor}
                   date={date}
                   employee={employee}
                   kind={editing.kind}

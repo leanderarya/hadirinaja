@@ -20,7 +20,7 @@ import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
   getSnapshot,
-  type PreviewOwnerCorrection,
+  type PreviewCorrection,
   subscribe,
   updatePreviewCorrection,
 } from "@/components/backoffice/preview-store"
@@ -340,19 +340,19 @@ const STAGES: { id: Stage; label: string }[] = [
 ]
 
 function previewCorrectionToQueueItem(
-  correction: PreviewOwnerCorrection
+  correction: PreviewCorrection
 ): QueueItem {
   return {
     id: correction.id,
     type: "correction",
-    title: "Koreksi presensi oleh Owner",
+    title: "Koreksi presensi oleh Supervisor",
     employee: correction.employee,
     employeeId: correction.employeeId,
     outletId: correction.outletId,
     outlet: correction.outlet,
     date: correction.date,
     sessionDate: correction.sessionDate,
-    ownerCorrectionKind: correction.correctionKind,
+    supervisorCorrectionKind: correction.correctionKind,
     age: "Baru diajukan",
     reason: correction.reason,
     recordedIn: correction.recordedIn,
@@ -365,7 +365,7 @@ function previewCorrectionToQueueItem(
     employeeRequest: false,
     status: correction.status,
     finalized: correction.finalized,
-    ownerCorrection: true,
+    supervisorCorrection: true,
     previewCorrectionId: correction.id,
     decisionNote: correction.decisionNote,
     finalizationNote: correction.finalizationNote,
@@ -504,7 +504,7 @@ export function actionableQueue<T extends { onlyUnscheduled?: boolean }>(
 }
 
 export function previewDecisionCount(
-  corrections: readonly PreviewOwnerCorrection[]
+  corrections: readonly PreviewCorrection[]
 ) {
   const items = [
     ...INITIAL_ITEMS,
@@ -603,12 +603,7 @@ function OfflinePerluDitindakPreview() {
     // navigation and auto-advance follow what is on screen.
     const visible = baseFiltered
       .filter((item) => matchesType(item, urlState.type))
-      .sort(
-        (a, b) =>
-          Number(Boolean(b.ownerCorrection)) -
-            Number(Boolean(a.ownerCorrection)) ||
-          Number(b.employeeRequest) - Number(a.employeeRequest)
-      )
+      .sort((a, b) => Number(b.employeeRequest) - Number(a.employeeRequest))
     // The decided row has already left its stage; keep it in place while it collapses.
     if (
       leavingItem &&
@@ -1003,13 +998,14 @@ function OfflinePerluDitindakPreview() {
                     </div>
                     <StatusBadge
                       tone={
-                        selected.ownerCorrection || selected.employeeRequest
+                        selected.supervisorCorrection ||
+                        selected.employeeRequest
                           ? "info"
                           : "muted"
                       }
                     >
-                      {selected.ownerCorrection
-                        ? "Koreksi oleh Owner"
+                      {selected.supervisorCorrection
+                        ? "Koreksi oleh Supervisor"
                         : selected.employeeRequest
                           ? "Permintaan karyawan"
                           : "Temuan sistem"}
@@ -1056,8 +1052,8 @@ function OfflinePerluDitindakPreview() {
                     className="shrink-0"
                     id="alasan"
                     title={
-                      selected.ownerCorrection
-                        ? "Alasan Owner"
+                      selected.supervisorCorrection
+                        ? "Alasan Supervisor"
                         : "Alasan karyawan"
                     }
                   >

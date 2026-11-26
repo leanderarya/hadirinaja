@@ -35,7 +35,10 @@ export function EvidenceRow({
   onOpen: (title: string) => void
 }) {
   const photoContext =
-    item.ownerCorrection && item.employeeId && item.outletId && item.sessionDate
+    item.previewCorrectionId &&
+    item.employeeId &&
+    item.outletId &&
+    item.sessionDate
       ? {
           employeeId: item.employeeId,
           outletId: item.outletId,
@@ -61,9 +64,9 @@ export function EvidenceRow({
     <DetailSection
       className="shrink-0"
       id="bukti"
-      title={item.ownerCorrection ? "Bukti sesi tercatat" : "Bukti"}
+      title={item.previewCorrectionId ? "Bukti sesi tercatat" : "Bukti"}
     >
-      {item.ownerCorrection ? (
+      {item.previewCorrectionId ? (
         photoContext && recordedEvidence.length ? (
           <div className="flex flex-wrap items-start gap-3">
             {recordedEvidence.map(({ type, time }) => (
