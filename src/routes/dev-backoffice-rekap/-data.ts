@@ -4,6 +4,8 @@
  * shared Perlu ditindak timeline unchanged.
  */
 
+import { type Coordinates, distanceMeters } from "@/lib/geofence"
+
 export type CorrectionKind = "close" | "record" | "adjust"
 
 /**
@@ -19,11 +21,9 @@ export type SessionEvidence = {
   expires_at: string
   /** attendance_events.location_accuracy_meters. */
   accuracy_meters: number
-  /**
-   * Distance from the outlet point. Not a stored column: derived from
-   * location_latitude/longitude; whether the management API exposes it is [BELUM PASTI].
-   */
-  distance_meters: number
+  /** attendance_events.location_latitude / location_longitude. */
+  location_latitude: number
+  location_longitude: number
 }
 
 /** A correction the Owner submitted that still waits to be finalised (202, applied=false). */
@@ -56,6 +56,9 @@ export type Outlet = {
   apiId: number
   name: string
   opensAt: string
+  /** Outlet point (outlets.latitude / outlets.longitude), as in the geofence editor. */
+  latitude: number
+  longitude: number
   /**
    * Outlet closing time for the "jam tutup" helpers. Not in the API (no
    * schedules for Cepat Kopi) — fixture only, [BELUM PASTI].
@@ -101,6 +104,9 @@ export const OUTLETS: Outlet[] = [
     apiId: 1,
     name: "Outlet Utara",
     opensAt: "08.00",
+    // Sample coordinates, not a real outlet.
+    latitude: -6.2,
+    longitude: 106.8166,
     closingTime: "17.00",
   },
   {
@@ -108,6 +114,8 @@ export const OUTLETS: Outlet[] = [
     apiId: 2,
     name: "Outlet Selatan",
     opensAt: "13.00",
+    latitude: -6.2615,
+    longitude: 106.8106,
     closingTime: "21.00",
   },
 ]
@@ -277,11 +285,40 @@ function evidenceExpiry(date: string) {
   return `${addDays(date, 30)}T23:59:59+07:00`
 }
 
+/** A point `north`/`east` metres away from `origin` (small offsets only). */
+function offsetPoint(origin: Coordinates, north: number, east: number) {
+  const metresPerDegree = 111_320
+  return {
+    location_latitude: origin.latitude + north / metresPerDegree,
+    location_longitude:
+      origin.longitude +
+      east / (metresPerDegree * Math.cos((origin.latitude * Math.PI) / 180)),
+  }
+}
+
+/**
+ * Distance from the outlet point, computed client-side from the event's
+ * location_latitude/longitude and the outlet coordinates (same haversine as
+ * the check-in geofence). Whole metres, rounded up like the geofence message.
+ */
+export function evidenceDistance(evidence: SessionEvidence, outlet: Outlet) {
+  return Math.ceil(
+    distanceMeters(
+      { latitude: outlet.latitude, longitude: outlet.longitude },
+      {
+        latitude: evidence.location_latitude,
+        longitude: evidence.location_longitude,
+      }
+    )
+  )
+}
+
 function seededEvidence(
   sessionApiId: number,
   date: string,
   seed: number,
-  checkOut: string | null
+  checkOut: string | null,
+  outlet: Outlet
 ): SessionEvidence[] {
   const events: SessionEvidence[] = [
     {
@@ -291,7 +328,7 @@ function seededEvidence(
       available: seed % 11 !== 0 && !NO_PHOTO.has(date),
       expires_at: evidenceExpiry(date),
       accuracy_meters: 6 + ((seed * 7) % 18),
-      distance_meters: 4 + ((seed * 13) % 31),
+      ...offsetPoint(outlet, ((seed * 13) % 31) - 12, ((seed * 7) % 23) - 9),
     },
   ]
   if (checkOut)
@@ -301,7 +338,7 @@ function seededEvidence(
       available: seed % 13 !== 5,
       expires_at: evidenceExpiry(date),
       accuracy_meters: 5 + ((seed * 5) % 20),
-      distance_meters: 3 + ((seed * 11) % 37),
+      ...offsetPoint(outlet, ((seed * 11) % 37) - 15, ((seed * 5) % 19) - 8),
     })
   return events
 }
@@ -347,7 +384,13 @@ function seededSessions(seed: Seed, index: number, id: string): Session[] {
       date,
       checkIn: fromMinutes(start),
       checkOut,
-      evidence: seededEvidence(apiId, date, dayNumber + index, checkOut),
+      evidence: seededEvidence(
+        apiId,
+        date,
+        dayNumber + index,
+        checkOut,
+        outlet
+      ),
     })
   }
   return sessions

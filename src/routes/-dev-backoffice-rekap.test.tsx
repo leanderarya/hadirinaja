@@ -16,11 +16,13 @@ import {
   correctionDiff,
   correctionPayload,
   employeeTotals,
+  evidenceDistance,
   formatDay,
   formatDuration,
   formatHoursTotal,
   fromMinutes,
   INITIAL_EMPLOYEES,
+  OUTLETS,
   PRESET_PERIODS,
   reconstructionPayload,
   teamTotals,
@@ -541,6 +543,21 @@ describe("offline Rekap preview", () => {
     ).toBeGreaterThan(0)
   })
 
+  it("computes Jarak ke outlet from the event and outlet coordinates", () => {
+    const outlet = OUTLETS[0]
+    const evidence = {
+      event_id: 1,
+      type: "check_in" as const,
+      available: true,
+      expires_at: "2026-12-24T23:59:59+07:00",
+      accuracy_meters: 8,
+      // ~20 m north of the outlet point.
+      location_latitude: outlet.latitude + 20 / 111_320,
+      location_longitude: outlet.longitude,
+    }
+    expect(evidenceDistance(evidence, outlet)).toBe(20)
+  })
+
   it("counts Tandai perlu dicek in the KPI and marks the day", () => {
     render(<Page />)
     const before = expectTotals("month")
@@ -566,6 +583,31 @@ describe("offline Rekap preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hapus tanda" }))
     closeDialog()
     expect(kpiText()).toContain(`Perlu dicek${before.issues}`)
+  })
+
+  it("keeps Ubah jam visible on the highlighted day and reveals it on focus elsewhere", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dev-backoffice-rekap?employee=e02&date=2026-11-24"
+    )
+    render(<Page />)
+    const button = (date: string) =>
+      within(
+        detail().querySelector(`[data-date="${date}"]`) as HTMLElement
+      ).getByRole("button", { name: `Ubah jam, ${formatDay(date)}` })
+    const highlighted = button("2026-11-24")
+    expect(highlighted.dataset.reveal).toBe("always")
+    expect(highlighted.className).not.toContain("opacity-0")
+    const other = button("2026-11-22")
+    expect(other.dataset.reveal).toBe("hover-focus")
+    expect(other.className).toContain("opacity-0")
+    expect(other.className).toContain("focus-visible:opacity-100")
+    expect(other.className).toContain("group-focus-within/day:opacity-100")
+    // Reachable by keyboard: in the tab order, not hidden from assistive tech.
+    other.focus()
+    expect(document.activeElement).toBe(other)
+    expect(other.getAttribute("tabindex")).not.toBe("-1")
   })
 
   it("opens the employee and day from a deep link", () => {

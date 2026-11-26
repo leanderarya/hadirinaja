@@ -221,7 +221,7 @@ export function CorrectionForm({
           {diff && (
             <p
               aria-live="polite"
-              className="-mt-1 rounded-[6px] bg-info-soft px-2 py-1 text-caption text-info tabular-nums"
+              className="-mt-1 rounded-[6px] bg-brand-50 px-2 py-1 text-caption text-brand-700 tabular-nums"
               data-testid="correction-diff"
             >
               {diff}

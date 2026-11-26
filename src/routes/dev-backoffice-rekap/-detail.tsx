@@ -1,7 +1,7 @@
 import { Lock, Pencil, Plus, X } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { StatusBadge } from "@/components/backoffice/status-badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import {
   CorrectionForm,
@@ -33,6 +33,9 @@ import { averageMinutes, HATCH } from "./-table"
 export type Editing = { date: string; kind: CorrectionKind } | null
 
 const indent = "pl-[104px]"
+/** Row actions appear on hover, on keyboard focus anywhere in the row, and stay on the highlighted day. */
+export const REVEAL =
+  "opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 focus-visible:opacity-100"
 
 export function RekapDetail({
   employee,
@@ -192,8 +195,9 @@ export function RekapDetail({
                         {canEdit && status === "complete" && (
                           <Button
                             aria-label={`Ubah jam, ${day}`}
-                            className="ml-auto shrink-0 opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                            className={`ml-auto shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${highlighted ? "" : REVEAL}`}
                             data-backoffice-motion=""
+                            data-reveal={highlighted ? "always" : "hover-focus"}
                             onClick={() => onEdit(date, "adjust")}
                             size="xs"
                             type="button"
@@ -238,8 +242,9 @@ export function RekapDetail({
                       </span>
                       {canEdit && status === "empty" && (
                         <Button
-                          className="ml-auto shrink-0 opacity-0 transition-opacity duration-150 group-hover/day:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                          className={`ml-auto shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${highlighted ? "" : REVEAL}`}
                           data-backoffice-motion=""
+                          data-reveal={highlighted ? "always" : "hover-focus"}
                           onClick={() => onEdit(date, "record")}
                           size="xs"
                           type="button"
@@ -275,12 +280,16 @@ export function RekapDetail({
                   className={`${indent} mt-1 flex flex-col items-start gap-1`}
                   data-testid="pending-correction"
                 >
-                  <p className="text-caption text-info tabular-nums">
+                  <p className="text-caption text-brand-700 tabular-nums">
                     {proposal} · menunggu ditetapkan
                   </p>
-                  <span className="flex flex-wrap items-center gap-2">
+                  <span className="-ml-2 flex flex-wrap items-center gap-1">
+                    {/* A link (it navigates) styled like its sibling xs ghost button. */}
                     <a
-                      className="text-caption font-medium text-primary underline-offset-2 hover:underline"
+                      className={buttonVariants({
+                        size: "xs",
+                        variant: "ghost",
+                      })}
                       href={`/dev-backoffice-perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`}
                       onClick={(event) => {
                         // Client-side navigation; the href keeps open-in-new-tab working.
