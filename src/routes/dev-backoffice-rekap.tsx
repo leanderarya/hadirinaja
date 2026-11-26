@@ -26,12 +26,14 @@ import {
   type CorrectionKind,
   type CorrectionResponse,
   correctionPayload,
+  DATA_START,
   daysBetween,
   type Employee,
   employeeTotals,
   formatDay,
   formatRange,
   INITIAL_EMPLOYEES,
+  isValidCalendarDate,
   needsCheck,
   outletOf,
   PERLU_DITINDAK_SEARCH,
@@ -162,6 +164,34 @@ function withdrawProposal(employee: Employee, date: string): Employee {
   }
 }
 
+export function restoreAppliedCorrection(
+  employee: Employee,
+  date: string,
+  previous: Session | undefined
+): Employee {
+  const current = employee.sessions.find((session) => session.date === date)
+  if (!previous)
+    return {
+      ...employee,
+      sessions: employee.sessions.filter((session) => session.date !== date),
+    }
+  if (!current)
+    return {
+      ...employee,
+      sessions: [...employee.sessions, previous].sort((a, b) =>
+        a.date.localeCompare(b.date)
+      ),
+    }
+  return updateSession(employee, date, (session) => ({
+    ...session,
+    checkIn: previous.checkIn,
+    checkOut: previous.checkOut,
+    checkOutNextDay: previous.checkOutNextDay,
+    ownerCorrection: previous.ownerCorrection,
+    pendingCorrection: previous.pendingCorrection,
+  }))
+}
+
 /** Deep link: ?employee=e04&date=2026-11-20 */
 function readSearch() {
   if (typeof window === "undefined") return new URLSearchParams()
@@ -185,12 +215,20 @@ function initialDeepLink() {
   const employeeId = search.get("employee") ?? ""
   const date = search.get("date") ?? ""
   const known = INITIAL_EMPLOYEES.some(({ id }) => id === employeeId)
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= TODAY
-  if (!known) return { employeeId: "", date: "", period: null }
+  const supportedDate =
+    isValidCalendarDate(date) && date >= DATA_START && date <= TODAY
+  if (!known)
+    return {
+      employeeId: "",
+      date: "",
+      period: null,
+      dateUnsupported: false,
+    }
   return {
     employeeId,
-    date: valid ? date : "",
-    period: valid ? periodFor(date) : null,
+    date: supportedDate ? date : "",
+    period: supportedDate ? periodFor(date) : null,
+    dateUnsupported: Boolean(date) && !supportedDate,
   }
 }
 
@@ -329,8 +367,8 @@ function RekapPreview() {
     kind: CorrectionKind,
     input: CorrectionInput
   ) {
-    const snapshot = employees
     const session = employee.sessions.find((item) => item.date === date)
+    const previousSession = session ? { ...session } : undefined
     const applies = ownerCorrectionApplies && kind !== "record"
     // This is hypothetical only: the current API returns 202/applied=false.
     const response: CorrectionResponse = {
@@ -409,7 +447,11 @@ function RekapPreview() {
     if (applies) {
       show(OWNER_UPDATED, {
         onClick: () => {
-          setEmployees(snapshot)
+          setEmployees((current) =>
+            updateEmployee(current, employee.id, (item) =>
+              restoreAppliedCorrection(item, date, previousSession)
+            )
+          )
           show("Koreksi dibatalkan")
         },
       })
@@ -532,6 +574,12 @@ function RekapPreview() {
           query={query}
           range={range}
         />
+        {deepLink.dateUnsupported && (
+          <p className="-mt-3 text-caption text-warning-strong" role="status">
+            Tanggal tautan tidak valid atau di luar data pratinjau. Menampilkan
+            bulan ini.
+          </p>
+        )}
         <RekapKpis
           employeeCount={scoped.length}
           issuesOnly={issuesOnly && ready}

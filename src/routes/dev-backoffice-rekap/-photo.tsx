@@ -1,7 +1,13 @@
 import { ImageOff } from "lucide-react"
-import type { Employee, Session, SessionEvidence } from "./-data"
+import {
+  type Employee,
+  type Session,
+  type SessionEvidence,
+  TODAY,
+} from "./-data"
 
 export type EvidenceType = SessionEvidence["type"]
+const PREVIEW_NOW = Date.parse(`${TODAY}T23:59:59+07:00`)
 
 export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
   check_in: "Masuk",
@@ -12,9 +18,19 @@ export function evidenceOf(session: Session | undefined, type: EvidenceType) {
   return session?.evidence.find((item) => item.type === type)
 }
 
+export function evidenceAvailable(
+  evidence: SessionEvidence,
+  now = PREVIEW_NOW
+) {
+  const expiresAt = Date.parse(evidence.expires_at)
+  return evidence.available && Number.isFinite(expiresAt) && expiresAt > now
+}
+
 /** A recorded event whose photo is missing or no longer available. */
-export function missingPhotos(session: Session | undefined) {
-  return (session?.evidence ?? []).filter((item) => !item.available)
+export function missingPhotos(session: Session | undefined, now = PREVIEW_NOW) {
+  return (session?.evidence ?? []).filter(
+    (item) => !evidenceAvailable(item, now)
+  )
 }
 
 function hash(text: string) {
@@ -106,9 +122,10 @@ export function PhotoThumb({
   onOpen: () => void
 }) {
   const label = EVIDENCE_LABEL[type]
+  const available = evidence ? evidenceAvailable(evidence) : false
   const status = !evidence
     ? "belum ada"
-    : evidence.available
+    : available
       ? "lihat bukti"
       : "tanpa foto"
   return (
@@ -121,7 +138,7 @@ export function PhotoThumb({
       title={`${label}: ${status}`}
       type="button"
     >
-      {evidence?.available ? (
+      {available ? (
         <EvidencePhoto
           className="size-full"
           date={date}

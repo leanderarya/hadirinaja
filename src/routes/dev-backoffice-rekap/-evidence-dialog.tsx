@@ -23,6 +23,7 @@ import {
   EVIDENCE_LABEL,
   EvidencePhoto,
   type EvidenceType,
+  evidenceAvailable,
   evidenceOf,
 } from "./-photo"
 
@@ -77,6 +78,7 @@ export function EvidenceDialog({
   const index = days.indexOf(date)
   const session = employee.sessions.find((item) => item.date === date)
   const evidence = evidenceOf(session, type)
+  const photoAvailable = evidence ? evidenceAvailable(evidence) : false
   const outlet = outletOf(employee.outletId)
   const status = dayStatus(session, date)
 
@@ -115,7 +117,7 @@ export function EvidenceDialog({
 
           <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-5">
             <div className="relative aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-muted">
-              {evidence?.available ? (
+              {photoAvailable ? (
                 <EvidencePhoto
                   className="size-full"
                   date={date}
@@ -135,7 +137,7 @@ export function EvidenceDialog({
                         ? `Belum ada absen ${EVIDENCE_LABEL[type].toLowerCase()}`
                         : "Foto tidak tersedia"}
                   </p>
-                  {evidence && !evidence.available && (
+                  {evidence && !photoAvailable && (
                     <p className="max-w-64 text-caption">
                       Foto tidak terkirim atau sudah melewati masa simpan.
                     </p>
@@ -194,7 +196,7 @@ export function EvidenceDialog({
                 {session?.flagged && (
                   <StatusBadge tone="warning">Ditandai perlu dicek</StatusBadge>
                 )}
-                {evidence && !evidence.available && (
+                {evidence && !photoAvailable && (
                   <StatusBadge tone="warning">Tanpa foto</StatusBadge>
                 )}
               </div>
@@ -235,7 +237,7 @@ export function EvidenceDialog({
                               className="relative size-6 overflow-hidden rounded-[4px] bg-muted"
                               key={item}
                             >
-                              {slot?.available && (
+                              {slot && evidenceAvailable(slot) && (
                                 <EvidencePhoto
                                   className="size-full"
                                   date={day}

@@ -16,7 +16,12 @@ import {
 } from "@/components/backoffice/preview-store"
 import { TOAST_ACTION_VISIBLE_MS } from "@/components/backoffice/toast"
 import { Route as QueueRoute } from "./dev-backoffice-perlu-ditindak"
-import { OWNER_PENDING, OWNER_UPDATED, Route } from "./dev-backoffice-rekap"
+import {
+  OWNER_PENDING,
+  OWNER_UPDATED,
+  Route,
+  restoreAppliedCorrection,
+} from "./dev-backoffice-rekap"
 import {
   correctionDiff,
   correctionPayload,
@@ -28,12 +33,18 @@ import {
   fromMinutes,
   INITIAL_EMPLOYEES,
   intervalMinutes,
+  isValidCalendarDate,
   OUTLETS,
   PRESET_PERIODS,
   reconstructionPayload,
   teamTotals,
   toMinutes,
 } from "./dev-backoffice-rekap/-data"
+import {
+  evidenceAvailable,
+  evidenceOf,
+  missingPhotos,
+} from "./dev-backoffice-rekap/-photo"
 
 const Page = Route.options.component as ComponentType
 const QueuePage = QueueRoute.options.component as ComponentType
@@ -226,6 +237,75 @@ describe("offline Rekap preview", () => {
     )
     expect(dates.every((date) => date >= "2026-10-01")).toBe(true)
     expect(dates.every((date) => date <= "2026-11-25")).toBe(true)
+  })
+
+  it("validates calendar dates and derives photo availability from expiry", () => {
+    expect(isValidCalendarDate("2024-02-29")).toBe(true)
+    expect(isValidCalendarDate("2026-02-29")).toBe(false)
+    expect(isValidCalendarDate("2026-11-31")).toBe(false)
+
+    const session = INITIAL_EMPLOYEES[0].sessions.find(
+      ({ date }) => date === "2026-10-01"
+    )
+    const photo = evidenceOf(session, "check_in")
+    expect(photo?.available).toBe(true)
+    expect(photo && evidenceAvailable(photo)).toBe(false)
+    expect(missingPhotos(session)).toContain(photo)
+    if (photo) {
+      expect(
+        evidenceAvailable(
+          {
+            ...photo,
+            available: true,
+            expires_at: "2026-12-01T00:00:00+07:00",
+          },
+          Date.parse("2026-11-01T00:00:00+07:00")
+        )
+      ).toBe(true)
+      expect(
+        evidenceAvailable(
+          {
+            ...photo,
+            available: false,
+            expires_at: "2026-12-01T00:00:00+07:00",
+          },
+          Date.parse("2026-11-01T00:00:00+07:00")
+        )
+      ).toBe(false)
+    }
+  })
+
+  it("undoes an applied correction without replacing unrelated employee state", () => {
+    const employee = INITIAL_EMPLOYEES[0]
+    const date = "2026-11-24"
+    const previous = employee.sessions.find((session) => session.date === date)
+    const unrelatedDate = "2026-11-23"
+    const changed = {
+      ...employee,
+      sessions: employee.sessions.map((session) =>
+        session.date === date
+          ? {
+              ...session,
+              checkOut: "16.00",
+              ownerCorrection: { kind: "adjust" as const, reason: "Updated" },
+            }
+          : session.date === unrelatedDate
+            ? { ...session, flagged: true }
+            : session
+      ),
+    }
+
+    const restored = restoreAppliedCorrection(changed, date, previous)
+    expect(
+      restored.sessions.find((session) => session.date === date)
+    ).toMatchObject({
+      checkOut: previous?.checkOut,
+      ownerCorrection: previous?.ownerCorrection,
+    })
+    expect(
+      restored.sessions.find((session) => session.date === unrelatedDate)
+        ?.flagged
+    ).toBe(true)
   })
 
   it("recomputes KPI totals when switching periods, including last month", () => {
@@ -536,6 +616,30 @@ describe("offline Rekap preview", () => {
     ).toBe("Keluar 16.43 → 16.00 · durasi −43m")
   })
 
+  it("accepts 1–1000 trimmed reason characters and rejects 1001", () => {
+    render(<Page />)
+    const { day, session } = openAdjust()
+    const form = within(day).getByRole("form", { name: /Ubah jam/ })
+    const checkout = fromMinutes(toMinutes(session.checkOut as string) - 1)
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: checkout.replace(".", ":") },
+    })
+    const reason = within(form).getByLabelText(/Alasan koreksi/)
+    expect(reason.getAttribute("maxlength")).toBe("1000")
+    fireEvent.change(reason, { target: { value: "x".repeat(1001) } })
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(
+      within(form).getByText("Alasan koreksi maksimal 1.000 karakter.")
+    ).toBeTruthy()
+
+    fireEvent.change(reason, { target: { value: "x".repeat(1000) } })
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(within(day).getByTestId("pending-correction")).toBeTruthy()
+    fireEvent.click(
+      within(day).getByRole("button", { name: "Batalkan usulan" })
+    )
+  })
+
   it("requires opting in before an earlier checkout can cross midnight", () => {
     render(<Page />)
     const { day } = openAdjust()
@@ -784,6 +888,28 @@ describe("offline Rekap preview", () => {
         .querySelector('[data-date="2026-10-14"]')
         ?.getAttribute("data-highlighted")
     ).toBe("true")
+  })
+
+  it("falls back to the current period for impossible or unsupported deep-link dates", () => {
+    for (const date of ["2026-11-31", "2026-09-30"]) {
+      cleanup()
+      window.history.replaceState(
+        {},
+        "",
+        `/dev-backoffice-rekap?employee=e01&date=${date}`
+      )
+      render(<Page />)
+      expect(
+        within(detail()).getByRole("heading", { name: "Karyawan Contoh 01" })
+      ).toBeTruthy()
+      expect(screen.getByText("1–30 Nov 2026")).toBeTruthy()
+      expect(
+        screen.getByText(
+          "Tanggal tautan tidak valid atau di luar data pratinjau. Menampilkan bulan ini."
+        )
+      ).toBeTruthy()
+      expect(detail().querySelector(`[data-date="${date}"]`)).toBeNull()
+    }
   })
 
   it("never uses schedule-absence language", () => {

@@ -132,6 +132,7 @@ export function CorrectionForm({
 
   function submit() {
     const next: typeof errors = {}
+    const normalizedReason = reason.trim()
     if (!checkIn || !checkOut) next.time = "Isi jam masuk dan keluar."
     else if (checkoutEarlier && !checkOutNextDay)
       next.time =
@@ -140,7 +141,9 @@ export function CorrectionForm({
       next.time = "Jam keluar harus setelah jam masuk."
     else if (kind === "adjust" && !diff)
       next.time = "Jam belum berubah. Ubah jam masuk atau keluar."
-    if (!reason.trim()) next.reason = "Tulis alasan koreksi."
+    if (!normalizedReason) next.reason = "Tulis alasan koreksi."
+    else if (normalizedReason.length > 1000)
+      next.reason = "Alasan koreksi maksimal 1.000 karakter."
     setErrors(next)
     if (next.time) {
       firstField.current?.focus()
@@ -150,7 +153,7 @@ export function CorrectionForm({
       reasonField.current?.focus()
       return
     }
-    onSave({ checkIn, checkOut, checkOutNextDay, reason: reason.trim() })
+    onSave({ checkIn, checkOut, checkOutNextDay, reason: normalizedReason })
   }
 
   const title = TITLES[kind]
@@ -334,6 +337,7 @@ export function CorrectionForm({
               aria-required="true"
               className="mt-1 min-h-16 text-[12px]"
               id={`${id}-reason`}
+              maxLength={1000}
               onChange={(event) => setReason(event.target.value)}
               placeholder="Contoh: karyawan lupa absen keluar, dikonfirmasi lewat telepon"
               ref={reasonField}
