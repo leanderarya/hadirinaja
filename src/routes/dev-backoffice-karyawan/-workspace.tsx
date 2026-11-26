@@ -9,6 +9,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import * as api from "./-access-api"
+import type { AccessClient } from "./-access-section"
 import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
 import { DeactivateDialog } from "./-deactivate-dialog"
 import { EmployeeDetail } from "./-detail"
@@ -85,6 +87,7 @@ function inviteFields(id: string, sequence: number) {
       NOW.getTime() + INVITATION_DAYS * 86_400_000
     ).toISOString(),
     activationToken: fixtureToken(`${id}-${sequence}`),
+    invitationId: 300 + sequence,
   }
 }
 
@@ -97,7 +100,25 @@ export function KaryawanWorkspace({
   usesKiosk: boolean
   onRetry: () => void
 }) {
-  const [employees, setEmployees] = useState<Employee[]>(INITIAL_EMPLOYEES)
+  const [store, setStore] = useState<api.AccessStore>(() => ({
+    employees: INITIAL_EMPLOYEES,
+    looseMembers: api.INITIAL_LOOSE_MEMBERS,
+    resets: [],
+    sequence: 0,
+  }))
+  const employees = store.employees
+  const setEmployees = useCallback(
+    (update: (current: Employee[]) => Employee[]) =>
+      setStore((current) => ({
+        ...current,
+        employees: update(current.employees),
+      })),
+    []
+  )
+  // Latest store for fixture requests that resolve after a delay.
+  const storeRef = useRef(store)
+  storeRef.current = store
+  const addTrigger = useRef<HTMLElement | null>(null)
   const [url, setUrlState] = useState<UrlState>(() => readUrlState())
   const [selection, setSelection] = useState<string[]>([])
   const [drafts, setDrafts] = useState<Record<string, EmployeeDraft>>({})
@@ -117,6 +138,25 @@ export function KaryawanWorkspace({
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(setTimeout(fn, ms))
   }, [])
+
+  /** One fixture request: resolves after the simulated latency. */
+  const request = useCallback(
+    <T,>(
+      call: (current: api.AccessStore) => api.ApiResult<T>,
+      ms = SAVE_DELAY_MS
+    ) =>
+      new Promise<api.ApiResult<T>>((resolve) => {
+        later(() => {
+          const result = call(storeRef.current)
+          if (result.ok) {
+            storeRef.current = result.store
+            setStore(result.store)
+          }
+          resolve(result)
+        }, ms)
+      }),
+    [later]
+  )
 
   // Latest URL state, so history writes stay outside React state updaters.
   const urlRef = useRef(url)
@@ -268,24 +308,49 @@ export function KaryawanWorkspace({
 
   function resend(employee: Employee) {
     setPending({ id: employee.id, kind: "resend" })
-    sequence.current += 1
-    const fields = inviteFields(employee.id, sequence.current)
-    later(() => {
-      patch(employee.id, fields)
+    void request(
+      (current) => api.reissueInvitation(current, employee.id),
+      SEND_DELAY_MS
+    ).then((result) => {
       setPending(null)
-      show(`Undangan dikirim ulang ke ${maskEmail(employee.email ?? "")}`)
-    }, SEND_DELAY_MS)
+      if (result.ok)
+        show(
+          `Undangan dikirim ulang ke ${maskEmail(result.body.invitation.email)}`
+        )
+    })
   }
 
   function invite(employee: Employee, email: string) {
     setPending({ id: employee.id, kind: "invite" })
-    sequence.current += 1
-    const fields = inviteFields(employee.id, sequence.current)
-    later(() => {
-      patch(employee.id, { ...fields, email })
+    void request(
+      (current) =>
+        api.createInvitation(
+          current,
+          employee.id,
+          employee.role === "supervisor"
+            ? {
+                email,
+                role: "supervisor",
+                outlet_ids: (employee.scopeOutletIds.length
+                  ? employee.scopeOutletIds
+                  : [employee.outletId]
+                ).map(api.outletApiId),
+              }
+            : {
+                email,
+                role: "employee",
+                employee_id: api.profileApiId(employee),
+              }
+        ),
+      SEND_DELAY_MS
+    ).then((result) => {
       setPending(null)
-      show(`Undangan terkirim ke ${maskEmail(email)}`)
-    }, SEND_DELAY_MS)
+      show(
+        result.ok
+          ? `Undangan terkirim ke ${maskEmail(email)}`
+          : Object.values(result.body.errors).flat().join(" ")
+      )
+    })
   }
 
   async function copyLink(employee: Employee) {
@@ -340,11 +405,6 @@ export function KaryawanWorkspace({
         // A new placement starts today by default; reverting restores the original date.
         merged.effectiveFrom =
           next.outletId === employee.outletId ? employee.effectiveFrom : TODAY
-      if (next.role && next.role !== "supervisor") merged.scopeOutletIds = []
-      if (next.role === "supervisor" && merged.scopeOutletIds.length === 0)
-        merged.scopeOutletIds = employee.scopeOutletIds.length
-          ? employee.scopeOutletIds
-          : [merged.outletId]
       return { ...current, [employee.id]: merged }
     })
   }
@@ -356,10 +416,6 @@ export function KaryawanWorkspace({
 
   function save(employee: Employee) {
     const draft = draftFor(employee)
-    if (draft.role === "supervisor" && draft.scopeOutletIds.length === 0) {
-      setSaveError("Pilih setidaknya satu Outlet untuk Supervisor.")
-      return
-    }
     if (!draft.effectiveFrom) {
       setSaveError("Isi tanggal berlaku mulai.")
       return
@@ -367,8 +423,6 @@ export function KaryawanWorkspace({
     setPending({ id: employee.id, kind: "save" })
     later(() => {
       patch(employee.id, {
-        role: draft.role,
-        scopeOutletIds: draft.role === "supervisor" ? draft.scopeOutletIds : [],
         outletId: draft.outletId,
         effectiveFrom: draft.effectiveFrom,
         phone: draft.phone.trim() || null,
@@ -380,18 +434,101 @@ export function KaryawanWorkspace({
   }
 
   function deactivate(employee: Employee, reason: string) {
-    patch(employee.id, {
-      account: "deactivated",
-      deactivatedReason: reason,
-      activationToken: undefined,
-    })
     setDeactivateId("")
-    show(`Akses ${employee.name} dinonaktifkan`)
+    void request((current) =>
+      api.setMemberActive(current, employee.id, { is_active: false })
+    ).then((result) => {
+      if (!result.ok) return show(errorText(result))
+      // [BELUM PASTI] PATCH /access/members/{m} takes no reason; preview only.
+      patch(employee.id, { deactivatedReason: reason })
+      show(`Akses ${employee.name} dinonaktifkan`)
+    })
   }
 
   function reactivate(employee: Employee) {
-    patch(employee.id, { account: "active", deactivatedReason: undefined })
-    show(`Akses ${employee.name} diaktifkan kembali`)
+    void request((current) =>
+      api.setMemberActive(current, employee.id, { is_active: true })
+    ).then((result) =>
+      show(
+        result.ok
+          ? `Akses ${employee.name} diaktifkan kembali`
+          : errorText(result)
+      )
+    )
+  }
+
+  /** Fixture client for the selected employee; toasts on success. */
+  function accessClient(employee: Employee): AccessClient {
+    const id = employee.id
+    const toastOn =
+      <T,>(message: string) =>
+      (result: api.ApiResult<T>) => {
+        if (result.ok) show(message)
+        return result
+      }
+    return {
+      changeRole: (payload) =>
+        request((current) => api.changeRole(current, id, payload)).then(
+          toastOn(
+            `Peran ${employee.name} diubah ke ${ROLE_LABELS[payload.role]}`
+          )
+        ),
+      replaceScope: (payload) =>
+        request((current) =>
+          api.replaceSupervisorScope(current, id, payload)
+        ).then(toastOn("Outlet Supervisor tersimpan")),
+      reissue: (payload) =>
+        request(
+          (current) => api.reissueInvitation(current, id, payload),
+          SEND_DELAY_MS
+        ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
+      cancelInvitation: () =>
+        request((current) => api.cancelInvitation(current, id)).then(
+          toastOn("Undangan dibatalkan")
+        ),
+      inviteSupervisor: (payload) =>
+        request(
+          (current) => api.createInvitation(current, id, payload),
+          SEND_DELAY_MS
+        ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
+      revokeAndInvite: (payload) =>
+        // Two calls: the API rejects a Karyawan invitation while linked.
+        request((current) => {
+          const revoked = api.revokeMember(current, id)
+          if (!revoked.ok) return revoked
+          return api.createInvitation(revoked.store, id, payload)
+        }, SEND_DELAY_MS).then(
+          toastOn(
+            `Akses lama dicabut · undangan terkirim ke ${maskEmail(payload.email)}`
+          )
+        ),
+      revokeMember: () =>
+        request((current) => api.revokeMember(current, id)).then(
+          toastOn(`Akses ${employee.name} dicabut`)
+        ),
+      issueReset: (password) =>
+        request((current) => api.issuePasswordReset(current, id, { password })),
+      revokeReset: (resetId, password) =>
+        request((current) =>
+          api.revokePasswordReset(current, resetId, { password })
+        ).then(toastOn("Tautan reset dicabut")),
+      previewDeletion: () =>
+        request((current) => api.previewDeletion(current, id)),
+      deletePermanently: (payload) =>
+        request((current) => api.deletePermanently(current, id, payload)).then(
+          toastOn(`${employee.name} dihapus permanen`)
+        ),
+      link: (memberId) =>
+        request((current) =>
+          api.linkMemberToEmployee(current, memberId, {
+            employee_id: api.profileApiId(employee),
+          })
+        ).then(toastOn(`Akun terhubung ke ${employee.name}`)),
+      unlink: () =>
+        request((current) => api.unlinkMemberEmployee(current, id)).then(
+          toastOn(`Akun dilepas dari ${employee.name}`)
+        ),
+    }
   }
 
   function addEmployee(input: NewEmployeeInput) {
@@ -429,6 +566,13 @@ export function KaryawanWorkspace({
     )
   }
 
+  /** Remembers the opener: Safari and jsdom do not focus a clicked button. */
+  function openAdd(event?: { currentTarget: EventTarget | null }) {
+    const opener = event?.currentTarget ?? document.activeElement
+    addTrigger.current = opener instanceof HTMLElement ? opener : null
+    setAddOpen(true)
+  }
+
   const deactivating = employees.find(
     (employee) => employee.id === deactivateId
   )
@@ -444,7 +588,7 @@ export function KaryawanWorkspace({
           readOnly ? undefined : (
             <Button
               disabled={simulation === "memuat" || simulation === "gagal"}
-              onClick={() => setAddOpen(true)}
+              onClick={(event) => openAdd(event)}
               type="button"
             >
               <UserPlus aria-hidden="true" data-icon="inline-start" />
@@ -490,7 +634,7 @@ export function KaryawanWorkspace({
           simulation={simulation}
           tab={url.tab}
           totalCount={ready ? scoped.length : -1}
-          onAdd={() => setAddOpen(true)}
+          onAdd={openAdd}
           onBulkInvite={() => bulk("invite")}
           onBulkResend={() => bulk("resend")}
           onClearSelection={() => setSelection([])}
@@ -527,6 +671,12 @@ export function KaryawanWorkspace({
             </Card>
           ) : selected && selectedDraft ? (
             <EmployeeDetail
+              access={{
+                client: accessClient(selected),
+                employees,
+                looseMembers: store.looseMembers,
+                reset: api.activeReset(store, selected.id),
+              }}
               actions={{
                 onResend: () => resend(selected),
                 onInvite: (email) => invite(selected, email),
@@ -564,6 +714,7 @@ export function KaryawanWorkspace({
           onOpenChange={setAddOpen}
           onSubmit={addEmployee}
           open={addOpen}
+          returnFocus={addTrigger}
         />
       )}
       <DeactivateDialog
@@ -575,4 +726,8 @@ export function KaryawanWorkspace({
       <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )
+}
+
+function errorText(result: { body: api.ApiFailure }) {
+  return Object.values(result.body.errors).flat().join(" ")
 }

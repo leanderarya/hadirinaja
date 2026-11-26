@@ -47,12 +47,22 @@ export type Employee = {
    * or reissuing an invitation. The preview keeps it for the session only.
    */
   activationToken?: string
+  /** `members[].id` from GET /access when the profile has an account. */
+  membershipId?: number
+  /** `invitations[].id` from GET /access while an invitation is pending. */
+  invitationId?: number
+  /** Access was revoked (DELETE /access/members/{m}); invite again to restore. */
+  accessRevoked?: boolean
+  /** Invitation to a new login email sent next to the current account. */
+  pendingEmailInvite?: {
+    invitationId: number
+    email: string
+    expiresAt: string
+  }
 }
 
-/** Fields that are drafted on screen and saved once. */
+/** Profile fields drafted on screen and saved once (access changes save directly). */
 export type EmployeeDraft = {
-  role: Role
-  scopeOutletIds: string[]
   outletId: string
   effectiveFrom: string
   phone: string

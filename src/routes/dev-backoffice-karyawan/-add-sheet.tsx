@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type RefObject, useState } from "react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
+import { DIALOG_MOTION } from "./-access-dialogs"
 import { EMAIL_PATTERN, OUTLETS, TODAY } from "./-fixture"
 import type { Role } from "./-types"
 
@@ -70,10 +71,13 @@ export function AddEmployeeDialog({
   open,
   onOpenChange,
   onSubmit,
+  returnFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (input: NewEmployeeInput) => void
+  /** The button that opened the dialog; focus returns there on close. */
+  returnFocus?: RefObject<HTMLElement | null>
 }) {
   const [step, setStep] = useState<1 | 2>(1)
   const [input, setInput] = useState<NewEmployeeInput>(EMPTY)
@@ -133,8 +137,9 @@ export function AddEmployeeDialog({
         open={open}
       >
         <DialogContent
-          className="flex max-h-[min(760px,calc(100dvh-40px))] max-w-[560px] flex-col gap-0 overflow-hidden p-0 data-open:animate-in data-open:fade-in data-open:zoom-in-[0.98] data-open:duration-160 data-closed:animate-out data-closed:fade-out data-closed:zoom-out-[0.98] data-closed:duration-120 motion-reduce:animate-none motion-reduce:transition-none"
+          className={`flex max-h-[min(760px,calc(100dvh-40px))] max-w-[560px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px] nexus:gap-0 nexus:p-0 ${DIALOG_MOTION}`}
           data-backoffice-motion=""
+          finalFocus={returnFocus}
         >
           <DialogHeader className="shrink-0 border-b border-border p-5">
             <DialogTitle className="text-subtitle">Tambah karyawan</DialogTitle>

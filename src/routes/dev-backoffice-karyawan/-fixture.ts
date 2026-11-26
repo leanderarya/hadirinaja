@@ -58,7 +58,7 @@ function base(
   overrides: Partial<Employee>
 ): Employee {
   const number = String(index).padStart(2, "0")
-  return {
+  const employee: Employee = {
     id: `emp-${number}`,
     name: `Karyawan Contoh ${number}`,
     email: `karyawan${number}@contoh.id`,
@@ -74,6 +74,12 @@ function base(
     monthMinutes: (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
     ...overrides,
   }
+  // Fixture ids mirror `members[].id` / `invitations[].id` from GET /access.
+  if (employee.account === "active" || employee.account === "deactivated")
+    employee.membershipId = 100 + index
+  if (employee.account === "invited" || employee.account === "expired")
+    employee.invitationId = 200 + index
+  return employee
 }
 
 export const INITIAL_EMPLOYEES: Employee[] = [
@@ -146,7 +152,9 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   base(16, "timur", {
     account: "deactivated",
     deactivatedReason: "Pindah ke organisasi lain.",
-    lastAttendanceAt: ago(40 * DAY),
+    // No attendance or history: the deletable example for "Hapus permanen".
+    activeSince: "2026-11-02",
+    lastAttendanceAt: null,
     monthDays: 0,
     monthMinutes: 0,
   }),
@@ -251,8 +259,6 @@ export function initials(name: string) {
 
 export function draftOf(employee: Employee): EmployeeDraft {
   return {
-    role: employee.role,
-    scopeOutletIds: employee.scopeOutletIds,
     outletId: employee.outletId,
     effectiveFrom: employee.effectiveFrom,
     phone: employee.phone ?? "",
@@ -262,12 +268,9 @@ export function draftOf(employee: Employee): EmployeeDraft {
 export function isDraftDirty(employee: Employee, draft: EmployeeDraft) {
   const original = draftOf(employee)
   return (
-    original.role !== draft.role ||
     original.outletId !== draft.outletId ||
     original.effectiveFrom !== draft.effectiveFrom ||
-    original.phone !== draft.phone.trim() ||
-    [...original.scopeOutletIds].sort().join() !==
-      [...draft.scopeOutletIds].sort().join()
+    original.phone !== draft.phone.trim()
   )
 }
 
@@ -287,3 +290,8 @@ export function maskedLink(token: string) {
 }
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** "09.30 WIB" for an ISO instant. */
+export function clockWib(iso: string) {
+  return `${WIB_TIME.format(new Date(iso)).replace(":", ".")} WIB`
+}
