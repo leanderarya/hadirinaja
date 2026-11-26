@@ -179,6 +179,47 @@ describe("development Karyawan workspace", () => {
     ).toBeTruthy()
   })
 
+  it("re-validates add-employee fields on change after the first submit", async () => {
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Tambah karyawan" }))
+    const sheet = await screen.findByRole("dialog")
+    const name = within(sheet).getByLabelText("Nama")
+    expect(name.getAttribute("aria-invalid")).not.toBe("true")
+    fireEvent.change(name, { target: { value: "" } })
+    // No errors before the first submit.
+    expect(within(sheet).queryByText("Isi nama karyawan.")).toBeNull()
+
+    fireEvent.click(within(sheet).getByRole("button", { name: "Lanjut" }))
+    expect(within(sheet).getByText("Isi nama karyawan.")).toBeTruthy()
+    expect(within(sheet).getByText("Isi telepon atau email.")).toBeTruthy()
+    expect(within(sheet).getByText("Pilih Outlet utama.")).toBeTruthy()
+
+    fireEvent.change(name, { target: { value: "Karyawan Contoh 30" } })
+    expect(within(sheet).queryByText("Isi nama karyawan.")).toBeNull()
+    expect(name.getAttribute("aria-invalid")).toBe("false")
+
+    // Telepon-or-email: filling email clears the error on both fields.
+    fireEvent.change(within(sheet).getByLabelText("Email"), {
+      target: { value: "karyawan30@contoh.id" },
+    })
+    expect(within(sheet).queryByText("Isi telepon atau email.")).toBeNull()
+    expect(
+      within(sheet).getByLabelText("Telepon").getAttribute("aria-invalid")
+    ).toBe("false")
+    expect(
+      within(sheet).getByLabelText("Email").getAttribute("aria-invalid")
+    ).toBe("false")
+
+    fireEvent.change(within(sheet).getByLabelText("Outlet utama"), {
+      target: { value: "timur" },
+    })
+    expect(within(sheet).queryByText("Pilih Outlet utama.")).toBeNull()
+
+    // Clearing a valid field brings its error back immediately.
+    fireEvent.change(name, { target: { value: " " } })
+    expect(within(sheet).getByText("Isi nama karyawan.")).toBeTruthy()
+  })
+
   it("validates the add-employee sheet and selects the new row", async () => {
     open()
     fireEvent.click(screen.getByRole("button", { name: "Tambah karyawan" }))

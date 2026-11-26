@@ -150,8 +150,9 @@ export function AccessSection({
   ) => (
     <Button
       aria-label={ariaLabel}
+      className={ROW_ACTION}
       onClick={typeof kind === "function" ? kind : () => setDialog(kind)}
-      size="sm"
+      size="xs"
       type="button"
       variant="ghost"
     >
@@ -201,7 +202,9 @@ export function AccessSection({
 
   const menu = menuItems.length ? (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" variant="ghost" />}>
+      <DropdownMenuTrigger
+        render={<Button className={ROW_ACTION} size="xs" variant="ghost" />}
+      >
         Lainnya
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
@@ -228,7 +231,7 @@ export function AccessSection({
 
   return (
     <DetailSection action={menu} id="akun" title="Akun & akses">
-      <dl className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+      <dl className="flex flex-col gap-1">
         <Row
           action={
             canManage && status === "active"
@@ -257,6 +260,7 @@ export function AccessSection({
               : null
           }
           label="Email masuk"
+          nowrap
           value={member || invitation ? (employee.email ?? "—") : "Belum ada"}
         />
         <Row
@@ -515,21 +519,34 @@ export function AccessSection({
   )
 }
 
+/** Row actions: xs ghost buttons in brand text so they read as clickable. */
+const ROW_ACTION =
+  "nexus:text-brand-700 nexus:hover:bg-brand-50 nexus:hover:text-brand-700 nexus:data-pressed:bg-brand-50 nexus:aria-expanded:bg-brand-50"
+
 function Row({
   action,
   label,
+  nowrap,
   value,
 }: {
   action?: ReactNode
   label: string
+  /** Never break inside the value (emails); truncate with a title instead. */
+  nowrap?: boolean
   value: string
 }) {
+  // Each row sizes its own action, so the value gets the remaining width.
   return (
-    <>
-      <dt className="text-caption">{label}</dt>
-      <dd className="py-1.5 text-label [overflow-wrap:anywhere]">{value}</dd>
-      <dd className="justify-self-end">{action}</dd>
-    </>
+    <div className="flex min-h-7 items-center gap-3">
+      <dt className="w-[84px] shrink-0 text-caption">{label}</dt>
+      <dd
+        className={`min-w-0 flex-1 py-1 text-label ${nowrap ? "truncate" : "[overflow-wrap:anywhere]"}`}
+        title={nowrap ? value : undefined}
+      >
+        {value}
+      </dd>
+      {action && <dd className="shrink-0">{action}</dd>}
+    </div>
   )
 }
 

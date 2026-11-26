@@ -40,6 +40,7 @@ export const KPI_TABS: { id: KpiTab; label: string }[] = [
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+const MINUTE = 60_000
 
 function ago(ms: number) {
   return new Date(NOW.getTime() - ms).toISOString()
@@ -69,7 +70,8 @@ function base(
     scopeOutletIds: [],
     account: "active",
     activeSince: "2026-09-03",
-    lastAttendanceAt: ago(((index * 7) % 20) * HOUR + HOUR),
+    // Check-ins spread over this morning's shift start (06.52–08.52 WIB).
+    lastAttendanceAt: ago((((index * 29) % 120) + 8) * MINUTE),
     monthDays: 14 + (index % 6),
     monthMinutes: (14 + (index % 6)) * 8 * 60 + (index % 4) * 15,
     ...overrides,
@@ -99,7 +101,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   base(6, "selatan", {}),
   base(7, "selatan", { phone: null }),
   base(8, "timur", {}),
-  base(9, "timur", { lastAttendanceAt: ago(3 * DAY) }),
+  base(9, "timur", { lastAttendanceAt: ago(3 * DAY - 8 * HOUR + 4 * MINUTE) }),
   // Pending invitations: expired first, then oldest.
   base(10, "utara", {
     account: "expired",
@@ -145,7 +147,7 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   base(15, "utara", {
     account: "deactivated",
     deactivatedReason: "Kontrak selesai.",
-    lastAttendanceAt: ago(21 * DAY),
+    lastAttendanceAt: ago(21 * DAY + 47 * MINUTE),
     monthDays: 0,
     monthMinutes: 0,
   }),

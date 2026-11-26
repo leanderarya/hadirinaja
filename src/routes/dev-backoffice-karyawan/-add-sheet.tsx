@@ -82,19 +82,26 @@ export function AddEmployeeDialog({
   const [step, setStep] = useState<1 | 2>(1)
   const [input, setInput] = useState<NewEmployeeInput>(EMPTY)
   const [errors, setErrors] = useState<Errors>({})
+  // After the first failed "Lanjut", errors re-validate on every change.
+  const [attempted, setAttempted] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   const dirty = JSON.stringify(input) !== JSON.stringify(EMPTY)
   const hasEmail = input.email.trim().length > 0
 
   function update(next: Partial<NewEmployeeInput>) {
-    setInput((current) => ({ ...current, ...next }))
+    const merged = { ...input, ...next }
+    setInput(merged)
+    if (step === 1 && attempted) setErrors(validateProfile(merged))
+    if (step === 2 && errors.scope && merged.scopeOutletIds.length > 0)
+      setErrors({})
   }
 
   function reset() {
     setStep(1)
     setInput(EMPTY)
     setErrors({})
+    setAttempted(false)
   }
 
   function requestClose() {
@@ -108,6 +115,7 @@ export function AddEmployeeDialog({
   function next() {
     const found = validateProfile(input)
     setErrors(found)
+    setAttempted(true)
     if (Object.keys(found).length) {
       const first = Object.keys(found)[0]
       document
