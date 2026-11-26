@@ -27,6 +27,7 @@ export function KpiTabs<T extends string>({
   items,
   label,
   loading = false,
+  onClear,
   onSelect,
   selected,
 }: {
@@ -39,8 +40,13 @@ export function KpiTabs<T extends string>({
   /** Tablist name. */
   label: string
   loading?: boolean
+  /**
+   * Optional "no filter" state: clicking the selected tab again calls this,
+   * and `selected` may be `null` (the first tab then takes the tab stop).
+   */
+  onClear?: () => void
   onSelect: (id: T) => void
-  selected: T
+  selected: T | null
 }) {
   const grid = cn("grid shrink-0 gap-5", className)
 
@@ -101,9 +107,11 @@ export function KpiTabs<T extends string>({
             )}
             id={`${idPrefix}-${id}`}
             key={id}
-            onClick={() => onSelect(id)}
+            onClick={() => (isSelected && onClear ? onClear() : onSelect(id))}
             role="tab"
-            tabIndex={isSelected ? 0 : -1}
+            tabIndex={
+              isSelected || (selected === null && id === items[0]?.id) ? 0 : -1
+            }
             type="button"
           >
             <Card

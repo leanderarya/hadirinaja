@@ -1,676 +1,317 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import {
-  AlertCircle,
-  BarChart2,
-  Check,
-  Clock3,
-  PieChart,
-  ShieldAlert,
-} from "lucide-react"
-import { useState } from "react"
+import { AlertCircle, ArrowUpRight, ShieldCheck } from "lucide-react"
+import { useMemo, useState } from "react"
+
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
+  DEV_STATES,
   type DevState,
   DevStatePopover,
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import { EmptyState } from "@/components/backoffice/empty-state"
+import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
-import { StatusBadge } from "@/components/backoffice/status-badge"
-import { StatCard } from "@/components/backoffice-blocks"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AttendanceBoard } from "./dev-backoffice-hari-ini/-board"
+import { AttendanceDetailSheet } from "./dev-backoffice-hari-ini/-detail-sheet"
+import {
+  ORGANIZATION,
+  OUTLETS,
+  type OutletId,
+  SUPERVISOR_OUTLET_IDS,
+} from "./dev-backoffice-hari-ini/-fixture"
+import {
+  type BoardFilter,
+  boardRows,
+  filterCounts,
+  formatDay,
+  formatTime,
+  groupByOutlet,
+  latestEvents,
+  useFixtureClock,
+} from "./dev-backoffice-hari-ini/-model"
+import { ActivityFeed, ArrivalsChart } from "./dev-backoffice-hari-ini/-side"
 
-type PreviewMode = DevState
-
-type StatusFilter = "all" | "working" | "finished"
-
-type SessionFixture = {
-  employee: string
-  checkIn: string
-  checkOut: string | null
-}
-
-type OutletFixture = {
-  id: string
-  name: string
-  workDate: string
-  timezone: string
-  sessions: SessionFixture[]
-}
-
-const OUTLETS: OutletFixture[] = [
-  {
-    id: "jakarta",
-    name: "Outlet Contoh Jakarta",
-    workDate: "2026-11-24",
-    timezone: "Asia/Jakarta",
-    sessions: [
-      { employee: "Karyawan Contoh 01", checkIn: "08:14", checkOut: null },
-      { employee: "Karyawan Contoh 02", checkIn: "08:02", checkOut: "17:06" },
-    ],
-  },
-  {
-    id: "makassar",
-    name: "Outlet Contoh Makassar",
-    workDate: "2026-11-24",
-    timezone: "Asia/Makassar",
-    sessions: [
-      { employee: "Karyawan Contoh 03", checkIn: "09:03", checkOut: null },
-    ],
-  },
-  {
-    id: "jayapura",
-    name: "Outlet Contoh Jayapura",
-    workDate: "2026-11-24",
-    timezone: "Asia/Jayapura",
-    sessions: [
-      { employee: "Karyawan Contoh 04", checkIn: "08:35", checkOut: "16:58" },
-    ],
-  },
-]
-
-const PREVIEW_MODES = [
-  "berisi",
+/** Default set + `sebagian`; `tidak-berwenang` = Supervisor (own outlets, read-only). */
+export const PREVIEW_MODES = [
+  ...DEV_STATES.slice(0, 1),
   "sebagian",
-  "memuat",
-  "kosong",
-  "gagal",
-  "tidak-berwenang",
-] as const satisfies readonly PreviewMode[]
+  ...DEV_STATES.slice(1),
+] as const satisfies readonly DevState[]
 
-const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
-  { value: "all", label: "Semua" },
-  { value: "working", label: "Sedang bekerja" },
-  { value: "finished", label: "Sudah pulang" },
-]
-
-function dateLabel(workDate: string, timezone: string) {
-  const date = new Date(`${workDate}T12:00:00Z`)
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: timezone,
-  }).format(date)
+const FILTER_EMPTY: Record<BoardFilter, string> = {
+  bekerja: "Tidak ada yang sedang bekerja.",
+  pulang: "Belum ada yang pulang.",
+  belum: "Semua sudah absen hari ini.",
+  dicek: "Tidak ada yang perlu dicek.",
 }
 
-function displayedOutlets(outletId: string): OutletFixture[] {
-  return outletId === "all"
-    ? OUTLETS
-    : OUTLETS.filter((outlet) => outlet.id === outletId)
-}
+export const PERLU_DITINDAK_HREF = "/dev-backoffice-perlu-ditindak"
 
-function sessionsForStatus(
-  sessions: SessionFixture[],
-  statusFilter: StatusFilter
-) {
-  if (statusFilter === "working") {
-    return sessions.filter((session) => session.checkOut === null)
-  }
-  if (statusFilter === "finished") {
-    return sessions.filter((session) => session.checkOut !== null)
-  }
-  return sessions
-}
-
-function sessionTime(workDate: string, time: string) {
-  return `${workDate}T${time}:00`
-}
-
-function SessionRow({
-  session,
-  workDate,
-}: {
-  session: SessionFixture
-  workDate: string
-}) {
-  const active = session.checkOut === null
+function LiveIndicator({ now }: { now: Date }) {
   return (
-    <li className="flex min-w-0 flex-col gap-2 border-t border-border py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between">
-      <span className="min-w-0 text-body font-medium text-foreground">
-        {session.employee}
-      </span>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge tone={active ? "success" : "neutral"}>
-          {active ? "Sedang bekerja" : "Sudah pulang"}
-        </StatusBadge>
-        <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-          <Clock3 aria-hidden="true" className="size-3.5" />
-          <time dateTime={sessionTime(workDate, session.checkIn)}>
-            Masuk {session.checkIn.replace(":", ".")}
-          </time>
-          {session.checkOut ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <time dateTime={sessionTime(workDate, session.checkOut)}>
-                Keluar {session.checkOut.replace(":", ".")}
-              </time>
-            </>
-          ) : null}
-        </span>
-      </div>
-    </li>
+    <span
+      aria-live="polite"
+      className="flex items-center gap-2 text-caption text-muted-foreground tabular-nums"
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+      Diperbarui {formatTime(now)} · otomatis tiap 1 menit
+    </span>
   )
 }
 
-function SessionRows({
-  outlet,
-  sessions,
-}: {
-  outlet: OutletFixture
-  sessions: SessionFixture[]
-}) {
-  return sessions.map((session) => (
-    <SessionRow
-      key={`${outlet.id}-${session.employee}`}
-      session={session}
-      workDate={outlet.workDate}
-    />
-  ))
-}
+export function HariIniPreview() {
+  const [mode, setMode] = useDevState(PREVIEW_MODES, "berisi")
+  const supervisor = mode === "tidak-berwenang"
+  const scope: OutletId[] = supervisor
+    ? SUPERVISOR_OUTLET_IDS
+    : OUTLETS.map((outlet) => outlet.id)
+  const [outletId, setOutletId] = useState<"all" | OutletId>("all")
+  const [filter, setFilter] = useState<BoardFilter | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const now = useFixtureClock()
 
-// Design rationale: ENERGY 2 / RHYTHM 2 / MOTION 1 follows the supplied dashboard's KPI row and 7/5 chart layout; its Inter type, indigo/teal palette, 14px cards and 64px header are reused, with clock/check/chart glyphs identifying session and chart roles.
-function HariIniPreview() {
-  const [outletId, setOutletId] = useState("all")
-  const [mode, setModeState] = useDevState<PreviewMode>(PREVIEW_MODES, "berisi")
-  function setMode(next: PreviewMode) {
-    setModeState(next)
-    setStatusFilter("all")
-  }
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
-  const outlets = displayedOutlets(outletId)
-  const loadedOutlets =
+  const visibleOutlets =
+    outletId !== "all" && scope.includes(outletId) ? [outletId] : scope
+  const rows = useMemo(() => {
+    const all = boardRows(visibleOutlets, { noSessions: mode === "kosong" })
+    // "Sebagian": Outlet Timur failed to load; its rows are unknown.
+    return mode === "sebagian"
+      ? all.filter((row) => row.employee.outlet_id !== "timur")
+      : all
+  }, [visibleOutlets, mode])
+  const counts = filterCounts(rows)
+  const groups = groupByOutlet(
+    rows,
     mode === "sebagian"
-      ? outlets.filter((outlet) => outlet.id !== "jayapura")
-      : outlets
-  const allSessions =
-    mode === "kosong" ? [] : loadedOutlets.flatMap((outlet) => outlet.sessions)
-  const sessions = sessionsForStatus(allSessions, statusFilter)
-  const sessionsByOutlet = (outlet: OutletFixture) =>
-    sessionsForStatus(
-      mode === "kosong" || (mode === "sebagian" && outlet.id === "jayapura")
-        ? []
-        : outlet.sessions,
-      statusFilter
-    )
-  const working = sessions.filter((session) => session.checkOut === null).length
-  const finished = sessions.length - working
-  const maxOutletSessions = Math.max(
-    1,
-    ...loadedOutlets.map((outlet) => sessionsByOutlet(outlet).length)
+      ? visibleOutlets.filter((id) => id !== "timur")
+      : visibleOutlets,
+    filter
   )
-  const metricsAvailable = mode === "berisi" && sessions.length > 0
-  const clearFilters = () => {
-    setOutletId("all")
-    setStatusFilter("all")
-  }
-  const isPartialOutlet = (outlet: OutletFixture) =>
-    mode === "sebagian" && outlet.id === "jayapura"
+  const selectedRow = rows.find((row) => row.employee.id === selectedId) ?? null
+  const loading = mode === "memuat"
 
   return (
     <BackofficePreviewShell
       activeRoute="hari-ini"
+      counts={{ "perlu-ditindak": supervisor ? 1 : 4 }}
       devControls={
         <DevStatePopover
           id="preview-state"
-          onChange={setMode}
+          onChange={(next) => {
+            setMode(next)
+            setSelectedId(null)
+            setFilter(null)
+            setOutletId("all")
+          }}
           options={devStateOptions(PREVIEW_MODES)}
           value={mode}
         />
       }
+      organization={ORGANIZATION}
     >
       <main
-        className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5"
+        className="flex h-full min-h-0 w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5"
         id="hari-ini"
       >
-        <PageHeader className="md:min-h-8 md:items-center" title="Hari ini" />
+        <PageHeader
+          actions={
+            <div className="flex items-center gap-4">
+              {mode !== "gagal" && !loading && <LiveIndicator now={now} />}
+              <NativeSelect
+                aria-label="Outlet"
+                id="outlet-filter"
+                onChange={(event) =>
+                  setOutletId(event.target.value as "all" | OutletId)
+                }
+                size="sm"
+                value={outletId}
+              >
+                <NativeSelectOption value="all">
+                  {supervisor ? "Outlet saya" : "Semua outlet"}
+                </NativeSelectOption>
+                {OUTLETS.filter((outlet) => scope.includes(outlet.id)).map(
+                  (outlet) => (
+                    <NativeSelectOption key={outlet.id} value={outlet.id}>
+                      {outlet.name}
+                    </NativeSelectOption>
+                  )
+                )}
+              </NativeSelect>
+            </div>
+          }
+          className="shrink-0 md:min-h-8 md:items-center"
+          description={formatDay(now)}
+          title="Hari ini"
+        />
 
-        <div
-          aria-label="Filter sesi"
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-        >
-          <NativeSelect
-            aria-label="Outlet"
-            id="outlet-filter"
-            onChange={(event) => setOutletId(event.target.value)}
-            value={outletId}
-          >
-            <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
-            {OUTLETS.map((outlet) => (
-              <NativeSelectOption key={outlet.id} value={outlet.id}>
-                {outlet.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            aria-label="Status sesi"
-            id="status-filter"
-            onChange={(event) =>
-              setStatusFilter(event.target.value as StatusFilter)
-            }
-            value={statusFilter}
-          >
-            {STATUS_FILTERS.map((filter) => (
-              <NativeSelectOption key={filter.value} value={filter.value}>
-                {filter.value === "all" ? "Semua status" : filter.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          {outletId !== "all" || statusFilter !== "all" ? (
-            <Button
-              onClick={clearFilters}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Atur ulang
-            </Button>
-          ) : null}
-        </div>
-
-        {mode === "memuat" ? (
-          <section
-            aria-busy="true"
-            aria-label="Memuat catatan sesi"
-            className="flex flex-col gap-3"
-          >
-            <Skeleton className="h-28 rounded-[var(--radius-card)] motion-reduce:animate-none" />
-            <Skeleton className="h-[360px] rounded-[var(--radius-card)] motion-reduce:animate-none" />
-            <span className="sr-only">Memuat catatan sesi.</span>
-          </section>
-        ) : mode === "gagal" ? (
+        {mode === "gagal" ? (
           <EmptyState
             action={
-              <Button
-                className="min-h-11 rounded-[8px]"
-                onClick={() => setMode("berisi")}
-                size="sm"
-                type="button"
-              >
+              <Button onClick={() => setMode("berisi")} size="sm" type="button">
                 Coba lagi
               </Button>
             }
-            description="Catatan sesi tidak dapat dimuat."
+            description="Data kehadiran hari ini tidak dapat dimuat. Periksa koneksi, lalu coba lagi."
             icon={AlertCircle}
-            title="Gagal memuat catatan sesi"
+            title="Kehadiran gagal dimuat"
             tone="error"
-          />
-        ) : mode === "tidak-berwenang" ? (
-          <EmptyState
-            description="Akses ke catatan sesi tidak tersedia."
-            icon={ShieldAlert}
-            title="Tidak berizin"
           />
         ) : (
           <>
-            {mode === "sebagian" ? (
-              <Alert role="status" variant="warning">
-                <AlertTitle>Data belum lengkap</AlertTitle>
+            {mode === "sebagian" && (
+              <Alert className="shrink-0" role="status" variant="warning">
+                <AlertTitle>Outlet Timur belum dimuat</AlertTitle>
                 <AlertDescription>
-                  Catatan Outlet yang belum dimuat dapat dicoba kembali.
+                  Angka di bawah belum termasuk Outlet Timur.
                 </AlertDescription>
               </Alert>
-            ) : null}
+            )}
+            {supervisor && (
+              <Alert className="shrink-0" role="status">
+                <ShieldCheck aria-hidden="true" />
+                <AlertTitle>Anda melihat outlet yang Anda pegang</AlertTitle>
+                <AlertDescription>
+                  Mode lihat saja. Perubahan jam dilakukan oleh Owner.
+                </AlertDescription>
+              </Alert>
+            )}
 
-            {metricsAvailable ? (
+            <KpiTabs
+              className="grid-cols-4"
+              controls="papan-panel"
+              idPrefix="kpi"
+              items={[
+                {
+                  id: "bekerja",
+                  label: "Sedang bekerja",
+                  value: loading ? null : `${counts.bekerja}/${counts.total}`,
+                },
+                {
+                  id: "pulang",
+                  label: "Sudah pulang",
+                  value: loading ? null : counts.pulang,
+                },
+                {
+                  id: "belum",
+                  label: "Belum absen",
+                  value: loading ? null : counts.belum,
+                  hint: loading ? undefined : "hari ini",
+                },
+                {
+                  id: "dicek",
+                  label: "Perlu dicek",
+                  value: loading ? null : counts.dicek,
+                  hint: !loading && counts.dicek ? "lihat detail" : undefined,
+                },
+              ]}
+              label="Saring papan kehadiran"
+              onClear={() => setFilter(null)}
+              onSelect={setFilter}
+              selected={filter}
+            />
+
+            <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
               <section
-                aria-label="Ringkasan sesi"
-                className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5"
+                aria-busy={loading || undefined}
+                aria-labelledby={filter ? `kpi-${filter}` : "papan-title"}
+                className="col-span-8 flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-(--shadow-surface)"
+                id="papan-panel"
+                role={filter ? "tabpanel" : "region"}
               >
-                <StatCard
-                  icon={Clock3}
-                  label="Sedang bekerja"
-                  value={working}
-                />
-                <StatCard icon={Check} label="Sudah pulang" value={finished} />
-                <StatCard label="Total sesi" value={sessions.length} />
-              </section>
-            ) : null}
-
-            {mode === "berisi" && sessions.length > 0 ? (
-              <>
-                <section className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
-                  <article className="flex min-w-0 flex-col justify-between rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none lg:col-span-7">
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
-                        <BarChart2
-                          aria-hidden="true"
-                          className="size-4 text-muted-foreground"
-                        />
-                        Sesi per Outlet
-                      </h2>
-                      <span className="text-[11px] text-muted-foreground">
-                        {dateLabel(
-                          outlets[0]?.workDate ?? "2026-11-24",
-                          outlets[0]?.timezone ?? "Asia/Jakarta"
-                        )}
-                      </span>
-                    </div>
-                    <div
-                      aria-label="Jumlah sesi menurut Outlet"
-                      className="grid h-[220px] grid-cols-3 items-end gap-3 pt-6 sm:gap-6"
-                      role="group"
-                    >
-                      {outlets.map((outlet) => {
-                        const outletSessions = sessionsByOutlet(outlet)
-                        const outletWorking = outletSessions.filter(
-                          (session) => session.checkOut === null
-                        ).length
-                        const outletFinished =
-                          outletSessions.length - outletWorking
-                        const scale = (154 / maxOutletSessions) * 1
-                        return (
-                          <button
-                            aria-label={`${outlet.name}: ${outletSessions.length} sesi`}
-                            aria-pressed={outletId === outlet.id}
-                            className="group flex h-full min-w-0 flex-col items-center justify-end rounded-[8px] focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted/60 aria-pressed:ring-2 aria-pressed:ring-primary/20"
-                            key={outlet.id}
-                            onClick={() =>
-                              setOutletId(
-                                outletId === outlet.id ? "all" : outlet.id
-                              )
-                            }
-                            type="button"
-                          >
-                            <span className="mb-1.5 text-[11px] font-semibold tabular-nums text-foreground">
-                              {outletSessions.length}
-                            </span>
-                            <span className="flex w-full max-w-[54px] flex-col-reverse gap-[2px]">
-                              {outletFinished > 0 ? (
-                                <span
-                                  className="rounded-[3px] bg-chart-1"
-                                  style={{
-                                    height: `${Math.max(8, outletFinished * scale)}px`,
-                                  }}
-                                />
-                              ) : null}
-                              {outletWorking > 0 ? (
-                                <span
-                                  className="rounded-[3px] bg-chart-4"
-                                  style={{
-                                    height: `${Math.max(8, outletWorking * scale)}px`,
-                                  }}
-                                />
-                              ) : null}
-                            </span>
-                            <span className="mt-2.5 max-w-full truncate text-[11px] font-medium text-muted-foreground group-aria-pressed:font-semibold group-aria-pressed:text-foreground">
-                              {outlet.name.replace("Outlet Contoh ", "")}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-4 border-t border-transparent pt-3 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-[2px] bg-chart-4" />
-                        Sedang bekerja
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-[2px] bg-chart-1" />
-                        Sudah pulang
-                      </span>
-                    </div>
-                  </article>
-
-                  <article className="flex min-w-0 flex-col justify-between rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface) transition-[border-color,box-shadow] duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none lg:col-span-5">
-                    <div>
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
-                          <PieChart
-                            aria-hidden="true"
-                            className="size-4 text-muted-foreground"
-                          />
-                          Status sesi
-                        </h2>
-                      </div>
-                      <div className="mb-4 grid grid-cols-2 gap-3">
-                        <button
-                          aria-pressed={statusFilter === "working"}
-                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:text-primary"
-                          onClick={() =>
-                            setStatusFilter(
-                              statusFilter === "working" ? "all" : "working"
-                            )
-                          }
-                          type="button"
-                        >
-                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                            <span className="h-3 w-[3px] rounded-full bg-chart-4" />
-                            Sedang bekerja
-                          </span>
-                          <span className="text-[16px] font-bold tabular-nums sm:text-[17px]">
-                            {working}
-                          </span>
-                        </button>
-                        <button
-                          aria-pressed={statusFilter === "finished"}
-                          className="min-h-11 rounded-[7px] text-left focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-muted aria-pressed:text-primary"
-                          onClick={() =>
-                            setStatusFilter(
-                              statusFilter === "finished" ? "all" : "finished"
-                            )
-                          }
-                          type="button"
-                        >
-                          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                            <span className="h-3 w-[3px] rounded-full bg-chart-1" />
-                            Sudah pulang
-                          </span>
-                          <span className="text-[16px] font-bold tabular-nums sm:text-[17px]">
-                            {finished}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-end justify-center pt-2">
-                      <svg
-                        aria-label={`Status sesi, ${working} sedang bekerja dan ${finished} sudah pulang`}
-                        className="h-auto w-full max-w-[270px]"
-                        role="img"
-                        viewBox="0 0 280 145"
+                <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-4">
+                  <h2 className="text-subtitle" id="papan-title">
+                    Papan kehadiran
+                  </h2>
+                  <span className="flex items-center gap-3">
+                    {filter === "dicek" && counts.dicek > 0 && (
+                      <a
+                        className="flex items-center gap-1 text-caption text-primary hover:text-primary-hover"
+                        href={PERLU_DITINDAK_HREF}
                       >
-                        <path
-                          d="M 32 135 A 108 108 0 0 1 248 135"
-                          fill="none"
-                          pathLength="100"
-                          stroke="var(--color-border)"
-                          strokeWidth="26"
-                        />
-                        <path
-                          d="M 32 135 A 108 108 0 0 1 248 135"
-                          fill="none"
-                          pathLength="100"
-                          stroke="var(--color-chart-4)"
-                          strokeDasharray={`${sessions.length ? (working / sessions.length) * 100 : 0} 100`}
-                          strokeWidth="26"
-                        />
-                        <path
-                          d="M 32 135 A 108 108 0 0 1 248 135"
-                          fill="none"
-                          pathLength="100"
-                          stroke="var(--color-chart-1)"
-                          strokeDasharray={`${sessions.length ? (finished / sessions.length) * 100 : 0} 100`}
-                          strokeDashoffset={`${sessions.length ? -(working / sessions.length) * 100 : 0}`}
-                          strokeWidth="26"
-                        />
-                      </svg>
-                    </div>
-                  </article>
-                </section>
-
-                <article className="rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
-                  <div className="mb-4 flex items-center justify-between gap-2">
-                    <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground">
-                      <Clock3
-                        aria-hidden="true"
-                        className="size-4 text-muted-foreground"
-                      />
-                      Catatan sesi
-                    </h2>
-                    {outletId !== "all" ? (
-                      <button
-                        className="min-h-11 px-2 text-[12px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary"
-                        onClick={() => setOutletId("all")}
-                        type="button"
-                      >
-                        Semua Outlet
-                      </button>
-                    ) : null}
-                  </div>
-                  {sessions.length === 0 ? (
-                    <EmptyState
-                      action={
-                        <Button
-                          className="min-h-11 rounded-[8px]"
-                          onClick={clearFilters}
-                          size="sm"
-                          type="button"
-                          variant="outline"
-                        >
-                          Atur ulang
-                        </Button>
-                      }
-                      description="Tidak ada sesi yang cocok dengan filter."
-                      icon={Clock3}
-                      title="Tidak ada catatan sesi"
-                    />
-                  ) : (
-                    <div className="flex flex-col">
-                      {outlets.map((outlet) => {
-                        const outletSessions = sessionsByOutlet(outlet)
-                        if (isPartialOutlet(outlet)) {
-                          return (
-                            <section
-                              aria-label={outlet.name}
-                              className="border-t border-border py-3 first:border-t-0"
-                              key={outlet.id}
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="text-[13px] font-medium">
-                                  {outlet.name}
-                                </h3>
-                                <Button
-                                  className="min-h-11 rounded-[8px] text-[12px] sm:h-8"
-                                  onClick={() => setMode("berisi")}
-                                  size="sm"
-                                  type="button"
-                                  variant="outline"
-                                >
-                                  Coba lagi
-                                </Button>
-                              </div>
-                            </section>
-                          )
-                        }
-                        if (outletSessions.length === 0) return null
-                        return (
-                          <section
-                            aria-label={outlet.name}
-                            className="border-t border-border py-3 first:border-t-0"
-                            key={outlet.id}
-                          >
-                            <header className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                              <h3 className="text-[13px] font-medium">
-                                {outlet.name}
-                              </h3>
-                              <span className="text-[11px] text-muted-foreground">
-                                {dateLabel(outlet.workDate, outlet.timezone)}
-                              </span>
-                            </header>
-                            <ul aria-label={`Catatan sesi ${outlet.name}`}>
-                              <SessionRows
-                                outlet={outlet}
-                                sessions={outletSessions}
-                              />
-                            </ul>
-                          </section>
-                        )
-                      })}
-                    </div>
-                  )}
-                </article>
-              </>
-            ) : mode === "sebagian" ||
-              mode === "kosong" ||
-              mode === "berisi" ? (
-              <article className="rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
-                <h2 className="mb-4 text-[14px] font-medium">Catatan sesi</h2>
-                {mode === "kosong" ? (
-                  <EmptyState
-                    description="Belum ada sesi pada tanggal kerja ini."
-                    icon={Clock3}
-                    title="Tidak ada catatan sesi"
-                  />
-                ) : mode === "berisi" ? (
-                  <EmptyState
-                    action={
+                        Tindak lanjuti di Perlu ditindak
+                        <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                      </a>
+                    )}
+                    {filter && (
                       <Button
-                        className="min-h-11 rounded-[8px]"
-                        onClick={clearFilters}
+                        onClick={() => setFilter(null)}
                         size="sm"
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                       >
-                        Atur ulang
+                        Tampilkan semua
                       </Button>
-                    }
-                    description="Tidak ada sesi yang cocok dengan filter."
-                    icon={Clock3}
-                    title="Tidak ada catatan sesi"
-                  />
-                ) : (
-                  <div className="flex flex-col">
-                    {outlets.map((outlet) =>
-                      isPartialOutlet(outlet) ? (
-                        <section
-                          aria-label={outlet.name}
-                          className="border-t border-border py-3 first:border-t-0"
-                          key={outlet.id}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-[13px] font-medium">
-                              {outlet.name}
-                            </h3>
-                            <Button
-                              className="min-h-11 rounded-[8px] text-[12px] sm:h-8"
-                              onClick={() => setMode("berisi")}
-                              size="sm"
-                              type="button"
-                              variant="outline"
-                            >
-                              Coba lagi
-                            </Button>
-                          </div>
-                        </section>
-                      ) : (
-                        <section
-                          aria-label={outlet.name}
-                          className="border-t border-border py-3 first:border-t-0"
-                          key={outlet.id}
-                        >
-                          <h3 className="mb-1 text-[13px] font-medium">
-                            {outlet.name}
-                          </h3>
-                          <ul aria-label={`Catatan sesi ${outlet.name}`}>
-                            <SessionRows
-                              outlet={outlet}
-                              sessions={outlet.sessions}
-                            />
-                          </ul>
-                        </section>
-                      )
                     )}
+                  </span>
+                </div>
+                {loading ? (
+                  <div className="flex flex-col gap-2 px-5 pb-5">
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <Skeleton
+                        className="h-12 rounded-[8px] motion-reduce:animate-none"
+                        key={index}
+                      />
+                    ))}
+                    <span className="sr-only">Memuat papan kehadiran.</span>
                   </div>
+                ) : (
+                  <AttendanceBoard
+                    emptyLabel={filter ? FILTER_EMPTY[filter] : ""}
+                    groups={groups}
+                    now={now}
+                    onSelect={setSelectedId}
+                    selectedId={selectedId}
+                  />
                 )}
-              </article>
-            ) : null}
+              </section>
+
+              <aside
+                aria-label="Ringkasan hari ini"
+                className="col-span-4 flex min-h-0 flex-col gap-5"
+              >
+                {loading ? (
+                  <>
+                    <div className="flex h-44 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
+                      <Skeleton className="h-5 w-40 motion-reduce:animate-none" />
+                      <Skeleton className="flex-1 motion-reduce:animate-none" />
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
+                      <Skeleton className="h-5 w-36 motion-reduce:animate-none" />
+                      {Array.from({ length: 4 }, (_, index) => (
+                        <Skeleton
+                          className="h-10 motion-reduce:animate-none"
+                          key={index}
+                        />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <ArrivalsChart rows={rows} />
+                    <ActivityFeed
+                      events={latestEvents(rows)}
+                      now={now}
+                      onSelect={setSelectedId}
+                      selectedId={selectedId}
+                    />
+                  </>
+                )}
+              </aside>
+            </div>
           </>
         )}
+        <AttendanceDetailSheet
+          now={now}
+          onClose={() => setSelectedId(null)}
+          readOnly={supervisor}
+          row={selectedRow}
+        />
       </main>
     </BackofficePreviewShell>
   )

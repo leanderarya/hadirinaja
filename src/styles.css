@@ -820,6 +820,15 @@ agentation-toolbar.dev-backoffice-review-feedback {
   right: 152px;
   bottom: auto;
 }
+/* A sheet docked over the header band (Hari ini detail) stacks above the
+   feedback toolbar's shadow layers (z 99994–100002) while open; the FAB itself
+   is not moved or hidden. Applies only to sheets that opt in. */
+[data-slot="sheet-content"].sheet-above-review-fab,
+[data-slot="sheet-overlay"]:has(
+  ~ [data-slot="sheet-content"].sheet-above-review-fab
+) {
+  z-index: 100010;
+}
 .employee-today-content,
 .employee-today-details {
   display: flex;
