@@ -332,7 +332,7 @@ export function AddEmployeeDialog({
             )}
           </div>
 
-          <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t border-border p-5">
+          <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t border-border p-5 nexus:m-0 nexus:p-5">
             {step === 1 ? (
               <>
                 <Button onClick={requestClose} type="button" variant="outline">

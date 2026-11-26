@@ -228,7 +228,7 @@ export function AccessSection({
 
   return (
     <DetailSection action={menu} id="akun" title="Akun & akses">
-      <dl className="grid grid-cols-[112px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+      <dl className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
         <Row
           action={
             canManage && status === "active"
@@ -527,9 +527,7 @@ function Row({
   return (
     <>
       <dt className="text-caption">{label}</dt>
-      <dd className="min-h-8 truncate py-1.5 text-body" title={value}>
-        {value}
-      </dd>
+      <dd className="py-1.5 text-label [overflow-wrap:anywhere]">{value}</dd>
       <dd className="justify-self-end">{action}</dd>
     </>
   )
