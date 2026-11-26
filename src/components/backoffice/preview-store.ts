@@ -1,11 +1,18 @@
+export type PreviewCorrectionKind = "close" | "record" | "adjust"
+export type PreviewEvidenceType = "check_in" | "check_out"
+
 export type PreviewOwnerCorrection = {
   id: string
   employee: string
   employeeId: string
+  outletId: string
   outlet: string
   date: string
+  sessionDate: string
+  correctionKind: PreviewCorrectionKind
   recordedIn: string
   recordedOut: string
+  recordedEvidence: PreviewEvidenceType[]
   proposedIn: string
   proposedOut: string
   proposedOutNextDay?: boolean

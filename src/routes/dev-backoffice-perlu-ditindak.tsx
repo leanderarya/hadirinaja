@@ -347,12 +347,17 @@ function previewCorrectionToQueueItem(
     type: "correction",
     title: "Koreksi presensi oleh Owner",
     employee: correction.employee,
+    employeeId: correction.employeeId,
+    outletId: correction.outletId,
     outlet: correction.outlet,
     date: correction.date,
+    sessionDate: correction.sessionDate,
+    ownerCorrectionKind: correction.correctionKind,
     age: "Baru diajukan",
     reason: correction.reason,
     recordedIn: correction.recordedIn,
     recordedOut: correction.recordedOut,
+    recordedEvidence: correction.recordedEvidence,
     proposedIn: correction.proposedIn,
     proposedOut: correction.proposedOut,
     proposedOutNextDay: correction.proposedOutNextDay,
@@ -588,7 +593,12 @@ function OfflinePerluDitindakPreview() {
     // navigation and auto-advance follow what is on screen.
     const visible = baseFiltered
       .filter((item) => matchesType(item, urlState.type))
-      .sort((a, b) => Number(b.employeeRequest) - Number(a.employeeRequest))
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.ownerCorrection)) -
+            Number(Boolean(a.ownerCorrection)) ||
+          Number(b.employeeRequest) - Number(a.employeeRequest)
+      )
     // The decided row has already left its stage; keep it in place while it collapses.
     if (
       leavingItem &&
@@ -1035,7 +1045,11 @@ function OfflinePerluDitindakPreview() {
                   <DetailSection
                     className="shrink-0"
                     id="alasan"
-                    title="Alasan karyawan"
+                    title={
+                      selected.ownerCorrection
+                        ? "Alasan Owner"
+                        : "Alasan karyawan"
+                    }
                   >
                     <p className="text-caption">{selected.reason}</p>
                   </DetailSection>

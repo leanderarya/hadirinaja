@@ -16,10 +16,11 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
   const recordedStart = timePosition(item.recordedIn)
   const recordedEnd = timePosition(item.recordedOut)
   const proposedStart = timePosition(item.proposedIn)
-  const proposedEnd =
-    item.proposedOutNextDay && item.proposedOut !== "—"
-      ? timePosition("24.00")
-      : timePosition(item.proposedOut)
+  const continuesNextDay =
+    item.proposedOutNextDay === true && item.proposedOut !== "—"
+  const proposedEnd = continuesNextDay
+    ? timePosition("24.00")
+    : timePosition(item.proposedOut)
   const openEnd = timePosition(
     item.proposedOut === "—" ? OPEN_SESSION_DISPLAY_END : item.proposedOut
   )
@@ -27,7 +28,7 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
   return (
     <DetailSection className="shrink-0" id="timeline" title="Timeline">
       <div
-        aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut, item.proposedOutNextDay)}.`}
+        aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut, item.proposedOutNextDay)}.${continuesNextDay ? " Lanjutan: → besok 06.00." : ""}`}
         className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5"
         role="img"
       >
@@ -65,7 +66,9 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
         <span className="text-caption leading-none text-muted-foreground">
           Usulan
         </span>
-        <div className="relative h-3 rounded-sm bg-muted">
+        <div
+          className={`relative rounded-sm bg-muted ${continuesNextDay ? "h-6" : "h-3"}`}
+        >
           <span className="absolute top-0 bottom-0 left-0 border-l border-dashed border-border-strong" />
           <span className="absolute top-0 bottom-0 left-[33.333%] border-l border-dashed border-border-strong" />
           <span className="absolute top-0 bottom-0 left-[66.667%] border-l border-dashed border-border-strong" />
@@ -79,6 +82,11 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
                 width: `${Math.max(0, proposedEnd - proposedStart)}%`,
               }}
             />
+          )}
+          {continuesNextDay && (
+            <span className="absolute top-3 right-0 whitespace-nowrap text-[10px] leading-none font-medium text-primary">
+              → besok 06.00
+            </span>
           )}
         </div>
         <span />

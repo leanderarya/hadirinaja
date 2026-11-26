@@ -51,6 +51,7 @@ import {
   type EvidenceTarget,
 } from "./dev-backoffice-rekap/-evidence-dialog"
 import { RekapKpis } from "./dev-backoffice-rekap/-kpi"
+import { evidenceAvailable } from "./dev-backoffice-rekap/-photo"
 import {
   nextSort,
   RekapTable,
@@ -431,10 +432,17 @@ function RekapPreview() {
         id: correctionId,
         employee: employee.name,
         employeeId: employee.id,
+        outletId: employee.outletId,
         outlet: outlet.name,
         date: formatDay(date),
+        sessionDate: date,
+        correctionKind: kind,
         recordedIn: session?.checkIn ?? "—",
         recordedOut: session?.checkOut ?? "—",
+        recordedEvidence:
+          session?.evidence
+            .filter((evidence) => evidenceAvailable(evidence))
+            .map(({ type }) => type) ?? [],
         proposedIn: input.checkIn,
         proposedOut: input.checkOut,
         proposedOutNextDay: input.checkOutNextDay,

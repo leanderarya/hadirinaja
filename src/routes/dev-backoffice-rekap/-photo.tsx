@@ -51,7 +51,7 @@ export function EvidencePhoto({
   type,
   className,
 }: {
-  employee: Employee
+  employee: Pick<Employee, "id" | "outletId">
   date: string
   type: EvidenceType
   className?: string

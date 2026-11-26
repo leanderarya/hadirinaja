@@ -1,3 +1,8 @@
+import type {
+  PreviewCorrectionKind,
+  PreviewEvidenceType,
+} from "@/components/backoffice/preview-store"
+
 export type Stage = "decision" | "finalization" | "history"
 export type CaseType = "correction" | "leave" | "missing" | "conflict"
 
@@ -24,6 +29,11 @@ export type QueueItem = {
   finalized: boolean
   onlyUnscheduled?: boolean
   ownerCorrection?: boolean
+  ownerCorrectionKind?: PreviewCorrectionKind
+  employeeId?: string
+  outletId?: string
+  sessionDate?: string
+  recordedEvidence?: PreviewEvidenceType[]
   previewCorrectionId?: string
   decisionNote?: string
   finalizationNote?: string

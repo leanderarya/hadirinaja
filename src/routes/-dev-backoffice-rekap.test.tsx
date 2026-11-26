@@ -92,7 +92,9 @@ const OWNER_APPLY_LABEL =
 function enableOwnerApplies() {
   if (!screen.queryByRole("checkbox", { name: OWNER_APPLY_LABEL }))
     fireEvent.click(
-      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+      screen.getAllByRole("button", {
+        name: "Pratinjau DEV, atur keadaan",
+      })[0]
     )
   fireEvent.click(screen.getByRole("checkbox", { name: OWNER_APPLY_LABEL }))
 }
@@ -480,7 +482,12 @@ describe("offline Rekap preview", () => {
   })
 
   it("records attendance on an empty past day with time and reason validation", () => {
-    render(<Page />)
+    render(
+      <>
+        <Page />
+        <QueuePage />
+      </>
+    )
     enableOwnerApplies()
     fireEvent.click(screen.getByRole("button", { name: "Bulan lalu" }))
     const before = expectTotals("last-month")
@@ -515,11 +522,21 @@ describe("offline Rekap preview", () => {
       target: { value: "17:00" },
     })
     fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
-    expect(screen.getByRole("status").textContent).toContain(OWNER_PENDING)
+    expect(screen.getByText(OWNER_PENDING)).toBeTruthy()
     expect(within(day).getByTestId("pending-correction").textContent).toContain(
       "Usulan 08.00–17.00 · menunggu ditetapkan"
     )
     expect(within(day).queryByText("Diperbarui oleh Owner")).toBeNull()
+    const ownerRow = screen.getByRole("button", {
+      name: "Karyawan Contoh 04, Catat presensi, Koreksi oleh Owner, Baru diajukan",
+    })
+    fireEvent.click(ownerRow)
+    const ownerEvidence = screen.getByRole("region", {
+      name: "Bukti sesi tercatat",
+    })
+    expect(
+      within(ownerEvidence).getByText("Tidak ada bukti: koreksi administratif")
+    ).toBeTruthy()
     expect(kpiText()).toContain(`Hari masuk${before.days}`)
     // Future days are never offered for recording.
     fireEvent.click(screen.getByRole("button", { name: "Bulan ini" }))
@@ -742,13 +759,26 @@ describe("offline Rekap preview", () => {
 
     expect(within(day).getByTestId("pending-correction")).toBeTruthy()
     expect(screen.getByRole("tab", { name: /Perlu keputusan 10/ })).toBeTruthy()
+    const queue = screen.getByRole("region", { name: "Antrean Perlu ditindak" })
+    const ownerGroup = within(queue).getByRole("heading", {
+      name: "Koreksi oleh Owner",
+    })
+    const employeeGroup = within(queue).getByRole("heading", {
+      name: "Permintaan karyawan",
+    })
+    expect(
+      ownerGroup.compareDocumentPosition(employeeGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     const ownerRow = screen.getByRole("button", {
-      name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+      name: "Karyawan Contoh 02, Ubah jam, Koreksi oleh Owner, Baru diajukan",
     })
     expect(ownerRow).toBeTruthy()
-    expect(screen.getByText("Koreksi oleh Owner")).toBeTruthy()
+    expect(within(ownerRow).getByText("Ubah jam")).toBeTruthy()
+    expect(within(ownerRow).getByText("Koreksi oleh Owner")).toBeTruthy()
     fireEvent.click(ownerRow)
     expect(screen.getAllByText("Koreksi oleh Owner").length).toBeGreaterThan(1)
+    expect(screen.getByText("Alasan Owner")).toBeTruthy()
 
     fireEvent.click(
       within(day).getByRole("button", { name: "Batalkan usulan" })
@@ -756,7 +786,7 @@ describe("offline Rekap preview", () => {
     expect(within(day).queryByTestId("pending-correction")).toBeNull()
     expect(
       screen.queryByRole("button", {
-        name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+        name: "Karyawan Contoh 02, Ubah jam, Koreksi oleh Owner, Baru diajukan",
       })
     ).toBeNull()
     expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
@@ -786,17 +816,26 @@ describe("offline Rekap preview", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
 
     const ownerRow = screen.getByRole("button", {
-      name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+      name: "Karyawan Contoh 02, Ubah jam, Koreksi oleh Owner, Baru diajukan",
     })
     fireEvent.click(ownerRow)
+    const evidence = screen.getByRole("region", {
+      name: "Bukti sesi tercatat",
+    })
+    expect(within(evidence).getByText("Masuk · 07.48")).toBeTruthy()
+    expect(within(evidence).getByText("Keluar · 16.43")).toBeTruthy()
+    expect(within(evidence).queryByText(/Lokasi/)).toBeNull()
+    expect(within(evidence).queryByText(/22\.00/)).toBeNull()
+    expect(screen.getByText("Alasan Owner")).toBeTruthy()
     expect(screen.getByText("06.00 keesokan hari")).toBeTruthy()
     expect(screen.getByText("8j 00m")).toBeTruthy()
     expect(screen.getByText("−0j 55m")).toBeTruthy()
     expect(
       screen.getByRole("img", {
-        name: /usulan 22\.00–06\.00 keesokan hari/,
+        name: /usulan 22\.00–06\.00 keesokan hari.*→ besok 06\.00/,
       })
     ).toBeTruthy()
+    expect(screen.getByText("→ besok 06.00")).toBeTruthy()
   })
 
   it("opens Bukti presensi with a 14-day filmstrip and moves days with the arrow keys", () => {
