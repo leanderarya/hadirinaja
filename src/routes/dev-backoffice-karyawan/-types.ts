@@ -59,6 +59,10 @@ export type Employee = {
     email: string
     expiresAt: string
   }
+  pendingEmailChange?: {
+    email: string
+    expiresAt: string
+  }
 }
 
 /** Profile fields drafted on screen and saved once (access changes save directly). */

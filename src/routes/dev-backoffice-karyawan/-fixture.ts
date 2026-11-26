@@ -233,6 +233,10 @@ const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
   timeZone: PREVIEW_TIMEZONE,
 })
 
+export function emailConfirmationExpiry(iso: string) {
+  return `${WIB_DATE.format(new Date(iso))} ${WIB_TIME.format(new Date(iso)).replace(":", ".")}`
+}
+
 /** "Terakhir absen kemarin 17.02" style label, calendar days in WIB. */
 export function lastAttendanceLabel(iso: string | null) {
   if (!iso) return "Belum pernah absen"

@@ -160,7 +160,8 @@ function emailInUse(store: AccessStore, exceptId: string, email: string) {
     store.employees.some(
       (employee) =>
         employee.id !== exceptId &&
-        employee.email?.trim().toLowerCase() === email
+        (employee.email?.trim().toLowerCase() === email ||
+          employee.pendingEmailChange?.email.trim().toLowerCase() === email)
     ) ||
     store.looseMembers.some(
       (member) => member.email.trim().toLowerCase() === email
@@ -443,7 +444,7 @@ export function reissueInvitation(
   })
 }
 
-/** Fixture-only active-account email update; this is not a backend endpoint. */
+/** Fixture-only request to change an active account email after confirmation. */
 export function changeActiveMemberEmail(
   store: AccessStore,
   id: string,
@@ -473,7 +474,64 @@ export function changeActiveMemberEmail(
   if (emailInUse(store, id, email))
     return fail(422, "email", "Email sudah digunakan akun lain.")
 
-  return ok(patchEmployee(store, id, { email }), { email })
+  return ok(
+    patchEmployee(store, id, {
+      pendingEmailChange: {
+        email,
+        expiresAt: "2026-11-27T01:40:00.000Z",
+      },
+    }),
+    { email }
+  )
+}
+
+/** Fixture-only resend for the current active-account confirmation link. */
+export function resendActiveMemberEmailConfirmation(
+  store: AccessStore,
+  id: string
+): ApiResult<{ email: string }> {
+  const target = find(store, id)
+  if (target?.account !== "active" || !target.pendingEmailChange)
+    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
+  return ok(
+    patchEmployee(store, id, {
+      pendingEmailChange: {
+        ...target.pendingEmailChange,
+        expiresAt: new Date(NOW.getTime() + 24 * 60 * 60_000).toISOString(),
+      },
+    }),
+    { email: target.pendingEmailChange.email }
+  )
+}
+
+/** Fixture-only cancellation; the current login email stays unchanged. */
+export function cancelActiveMemberEmailChange(
+  store: AccessStore,
+  id: string
+): ApiResult<{ canceled: true }> {
+  const target = find(store, id)
+  if (target?.account !== "active" || !target.pendingEmailChange)
+    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
+  return ok(patchEmployee(store, id, { pendingEmailChange: undefined }), {
+    canceled: true,
+  })
+}
+
+/** Simulates following the confirmation link in the offline preview. */
+export function confirmActiveMemberEmailChange(
+  store: AccessStore,
+  id: string
+): ApiResult<{ email: string }> {
+  const target = find(store, id)
+  if (target?.account !== "active" || !target.pendingEmailChange)
+    return fail(422, "email", "Tidak ada konfirmasi email yang menunggu.")
+  return ok(
+    patchEmployee(store, id, {
+      email: target.pendingEmailChange.email,
+      pendingEmailChange: undefined,
+    }),
+    { email: target.pendingEmailChange.email }
+  )
 }
 
 /** POST /access/invitations/{id}/cancel → { canceled: true } */

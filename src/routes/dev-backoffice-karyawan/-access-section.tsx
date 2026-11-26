@@ -33,6 +33,7 @@ import {
   clockWib,
   EMAIL_PATTERN,
   effectiveStatus,
+  emailConfirmationExpiry,
   formatDate,
   maskEmail,
   maskedLink,
@@ -53,6 +54,8 @@ export type AccessClient = {
   changeActiveEmail: (payload: {
     email: string
   }) => Promise<ApiResult<{ email: string }>>
+  resendActiveEmailConfirmation: () => Promise<ApiResult<{ email: string }>>
+  cancelActiveEmailChange: () => Promise<ApiResult<{ canceled: true }>>
   cancelInvitation: () => Promise<ApiResult<unknown>>
   revokeMember: () => Promise<ApiResult<unknown>>
   issueReset: (password: string) => Promise<ApiResult<IssuedReset>>
@@ -138,7 +141,19 @@ export function AccessSection({
   const [revealed, setRevealed] = useState<IssuedReset | null>(null)
   const [revokedNotice, setRevokedNotice] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
+  const [emailChangeAction, setEmailChangeAction] = useState<
+    "resend" | "cancel" | null
+  >(null)
   const close = (open: boolean) => !open && setDialog("")
+  async function runEmailChangeAction(action: "resend" | "cancel") {
+    setEmailChangeAction(action)
+    try {
+      if (action === "resend") await client.resendActiveEmailConfirmation()
+      else await client.cancelActiveEmailChange()
+    } finally {
+      setEmailChangeAction(null)
+    }
+  }
 
   const quiet = (
     label: string,
@@ -271,6 +286,47 @@ export function AccessSection({
       <p className="text-caption" data-testid="account-status-line">
         {statusLine(employee)}
       </p>
+
+      {employee.pendingEmailChange && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-caption" data-testid="pending-email-change">
+            Menunggu konfirmasi: {employee.pendingEmailChange.email} · berlaku
+            sampai{" "}
+            {emailConfirmationExpiry(employee.pendingEmailChange.expiresAt)}
+          </p>
+          {canManage && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                className={ROW_ACTION}
+                disabled={emailChangeAction !== null}
+                onClick={() => void runEmailChangeAction("resend")}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                {emailChangeAction === "resend" ? (
+                  <>
+                    <Spinner data-icon="inline-start" />
+                    Mengirim ulang…
+                  </>
+                ) : (
+                  "Kirim ulang"
+                )}
+              </Button>
+              <Button
+                className={ROW_ACTION}
+                disabled={emailChangeAction !== null}
+                onClick={() => void runEmailChangeAction("cancel")}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                {emailChangeAction === "cancel" ? "Membatalkan…" : "Batalkan"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {readOnly ? (
         <p className="text-caption">

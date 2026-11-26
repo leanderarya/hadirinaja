@@ -12,8 +12,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Route } from "./dev-backoffice-karyawan"
 import {
   type AccessStore,
+  cancelActiveMemberEmailChange,
   changeActiveMemberEmail,
   changeRole,
+  confirmActiveMemberEmailChange,
   FIXTURE_WRONG_PASSWORD,
   INITIAL_LOOSE_MEMBERS,
   roleChangeGuard,
@@ -289,6 +291,11 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
     open("?id=emp-04")
     fireEvent.click(screen.getByRole("button", { name: "Ubah email" }))
     const dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByText(
+        "Masukkan email baru. Email masuk tetap sama sampai tautan konfirmasi digunakan."
+      )
+    ).toBeTruthy()
     const input = within(dialog).getByLabelText("Email baru")
     const continueButton = within(dialog).getByRole("button", {
       name: "Lanjutkan",
@@ -304,7 +311,7 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
     expect(document.activeElement).toBe(input)
     expect(
       within(dialog).queryByRole("heading", {
-        name: "Konfirmasi perubahan email",
+        name: "Kirim konfirmasi ke email baru?",
       })
     ).toBeNull()
 
@@ -330,24 +337,89 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
     expect(continueButton).toHaveProperty("disabled", false)
     fireEvent.click(continueButton)
     expect(
-      within(dialog).getByText(/Akun tetap aktif.*fixture pratinjau/)
+      within(dialog).getByRole("heading", {
+        name: "Kirim konfirmasi ke email baru?",
+      })
     ).toBeTruthy()
+    expect(
+      within(dialog).getByText(
+        "Kami kirim tautan ke baru04@contoh.id (berlaku 24 jam). Email masuk tetap karyawan04@contoh.id sampai tautan dikonfirmasi, lalu karyawan perlu masuk ulang."
+      )
+    ).toBeTruthy()
+    expect(within(dialog).queryByText(/fixture pratinjau/)).toBeNull()
     fireEvent.click(within(dialog).getByRole("button", { name: "Kembali" }))
     expect(
       (within(dialog).getByLabelText("Email baru") as HTMLInputElement).value
     ).toBe("baru04@contoh.id")
     fireEvent.click(within(dialog).getByRole("button", { name: "Lanjutkan" }))
-    fireEvent.click(within(dialog).getByRole("button", { name: "Ubah email" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Kirim tautan" })
+    )
+    await waitFor(
+      () => expect(rowValue("Email masuk")).toBe("karyawan04@contoh.id"),
+      WAIT
+    )
+    expect(screen.getByRole("status").textContent).toContain(
+      "Tautan konfirmasi dikirim ke baru04@contoh.id"
+    )
+    expect(screen.getByTestId("account-status-line").textContent).toContain(
+      "Masuk dengan k***@contoh.id"
+    )
+    expect(screen.getByTestId("pending-email-change").textContent).toBe(
+      "Menunggu konfirmasi: baru04@contoh.id · berlaku sampai 27 Nov 08.40"
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+    )
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Simulasikan konfirmasi email untuk Karyawan Contoh 04",
+      })
+    )
     await waitFor(
       () => expect(rowValue("Email masuk")).toBe("baru04@contoh.id"),
       WAIT
     )
+    expect(screen.queryByTestId("pending-email-change")).toBeNull()
     expect(screen.getByRole("status").textContent).toContain(
-      "Email masuk Karyawan Contoh 04 diubah"
+      "Email diperbarui. Karyawan perlu masuk ulang."
     )
-    expect(screen.getByTestId("account-status-line").textContent).toContain(
-      "Masuk dengan b***@contoh.id"
+  })
+
+  it("resends or cancels a pending active-member email confirmation", async () => {
+    open("?id=emp-04")
+    fireEvent.click(screen.getByRole("button", { name: "Ubah email" }))
+    const dialog = await screen.findByRole("dialog")
+    fill(dialog, "Email baru", "baru04@contoh.id")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lanjutkan" }))
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Kirim tautan" })
     )
+    await waitFor(
+      () => expect(screen.getByTestId("pending-email-change")).toBeTruthy(),
+      WAIT
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim ulang" }))
+    await waitFor(
+      () =>
+        expect(screen.getByRole("status").textContent).toContain(
+          "Tautan konfirmasi dikirim ulang ke baru04@contoh.id"
+        ),
+      WAIT
+    )
+    expect(rowValue("Email masuk")).toBe("karyawan04@contoh.id")
+    expect(screen.getByTestId("pending-email-change").textContent).toContain(
+      "berlaku sampai 27 Nov 09.00"
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }))
+    await waitFor(
+      () => expect(screen.queryByTestId("pending-email-change")).toBeNull(),
+      WAIT
+    )
+    expect(rowValue("Email masuk")).toBe("karyawan04@contoh.id")
   })
 
   it("reissues an unactivated invitation after a separate confirmation", async () => {
@@ -390,6 +462,33 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
       email: "new04@contoh.id",
     })
     expect(changed.ok).toBe(true)
+    if (changed.ok) {
+      const employee = changed.store.employees.find(
+        (candidate) => candidate.id === "emp-04"
+      )
+      expect(employee?.email).toBe("karyawan04@contoh.id")
+      expect(employee?.pendingEmailChange?.email).toBe("new04@contoh.id")
+
+      const confirmed = confirmActiveMemberEmailChange(changed.store, "emp-04")
+      expect(confirmed.ok).toBe(true)
+      if (confirmed.ok) {
+        const confirmedEmployee = confirmed.store.employees.find(
+          (candidate) => candidate.id === "emp-04"
+        )
+        expect(confirmedEmployee?.email).toBe("new04@contoh.id")
+        expect(confirmedEmployee?.pendingEmailChange).toBeUndefined()
+      }
+
+      const canceled = cancelActiveMemberEmailChange(changed.store, "emp-04")
+      expect(canceled.ok).toBe(true)
+      if (canceled.ok) {
+        const canceledEmployee = canceled.store.employees.find(
+          (candidate) => candidate.id === "emp-04"
+        )
+        expect(canceledEmployee?.email).toBe("karyawan04@contoh.id")
+        expect(canceledEmployee?.pendingEmailChange).toBeUndefined()
+      }
+    }
     const duplicate = changeActiveMemberEmail(initial, "emp-04", {
       email: "akun.lepas@contoh.id",
     })

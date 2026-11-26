@@ -715,7 +715,8 @@ function emailValidationError(
     employees.some(
       (candidate) =>
         candidate.id !== employee.id &&
-        candidate.email?.trim().toLowerCase() === email
+        (candidate.email?.trim().toLowerCase() === email ||
+          candidate.pendingEmailChange?.email.trim().toLowerCase() === email)
     ) ||
     looseMembers.some((member) => member.email.trim().toLowerCase() === email)
   )
@@ -773,21 +774,25 @@ export function EmailDialog({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        className={`${DIALOG_MOTION} max-h-[calc(100dvh-2rem)] overflow-y-auto`}
+        className={`${DIALOG_MOTION} max-h-[calc(100dvh-2rem)]`}
         data-backoffice-motion=""
       >
         <DialogHeader>
           <DialogTitle>
-            {step === "edit" ? "Ubah email" : "Konfirmasi perubahan email"}
+            {step === "edit"
+              ? "Ubah email"
+              : unactivated
+                ? "Konfirmasi perubahan email"
+                : "Kirim konfirmasi ke email baru?"}
           </DialogTitle>
           <DialogDescription>
             {step === "edit"
               ? unactivated
                 ? "Ganti alamat email pada undangan yang belum diaktifkan."
-                : "Perbarui alamat email yang dipakai akun ini untuk masuk."
+                : "Masukkan email baru. Email masuk tetap sama sampai tautan konfirmasi digunakan."
               : unactivated
                 ? `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
-                : `Email masuk berubah dari ${employee.email ?? ""} ke ${email.trim()}. Akun tetap aktif. Perubahan ini hanya berlaku pada fixture pratinjau.`}
+                : `Kami kirim tautan ke ${email.trim().toLowerCase()} (berlaku 24 jam). Email masuk tetap ${employee.email ?? ""} sampai tautan dikonfirmasi, lalu karyawan perlu masuk ulang.`}
           </DialogDescription>
         </DialogHeader>
         {step === "edit" ? (
@@ -873,7 +878,7 @@ export function EmailDialog({
                 Kembali
               </Button>
               <Submit onClick={() => void confirm()} pending={request.pending}>
-                {unactivated ? "Ubah email undangan" : "Ubah email"}
+                {unactivated ? "Ubah email undangan" : "Kirim tautan"}
               </Submit>
             </DialogFooter>
           </>

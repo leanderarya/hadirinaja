@@ -47,6 +47,18 @@ export const SAVE_DELAY_MS = 400
 
 type UrlState = ListFilters & { tab: KpiTab; id: string }
 
+export type PendingEmailConfirmationControl = {
+  employeeId: string
+  employeeName: string
+  email: string
+  onConfirm: () => void
+}
+
+const ignorePendingEmailConfirmation = (
+  _employeeId: string,
+  _pending: PendingEmailConfirmationControl | null
+) => {}
+
 const DEFAULT_URL: UrlState = {
   tab: "active",
   q: "",
@@ -92,10 +104,15 @@ function inviteFields(id: string, sequence: number) {
 }
 
 export function KaryawanWorkspace({
+  onPendingEmailConfirmationChange = ignorePendingEmailConfirmation,
   simulation,
   usesKiosk,
   onRetry,
 }: {
+  onPendingEmailConfirmationChange?: (
+    employeeId: string,
+    pending: PendingEmailConfirmationControl | null
+  ) => void
   simulation: Simulation
   usesKiosk: boolean
   onRetry: () => void
@@ -457,6 +474,16 @@ export function KaryawanWorkspace({
     )
   }
 
+  function simulateEmailConfirmation(id: string) {
+    void request((current) =>
+      api.confirmActiveMemberEmailChange(current, id)
+    ).then((result) => {
+      if (!result.ok) return show(errorText(result))
+      show("Email diperbarui. Karyawan perlu masuk ulang.")
+      onPendingEmailConfirmationChange(id, null)
+    })
+  }
+
   /** Fixture client for the selected employee; toasts on success. */
   function accessClient(employee: Employee): AccessClient {
     const id = employee.id
@@ -485,11 +512,41 @@ export function KaryawanWorkspace({
       changeActiveEmail: (payload) =>
         request((current) =>
           api.changeActiveMemberEmail(current, id, payload)
-        ).then(
-          toastOn(
-            `Email masuk ${employee.name} diubah ke ${maskEmail(payload.email)}`
-          )
-        ),
+        ).then((result) => {
+          if (result.ok) {
+            show(`Tautan konfirmasi dikirim ke ${result.body.email}`)
+            onPendingEmailConfirmationChange(id, {
+              employeeId: id,
+              employeeName: employee.name,
+              email: result.body.email,
+              onConfirm: () => simulateEmailConfirmation(id),
+            })
+          } else {
+            show(errorText(result))
+          }
+          return result
+        }),
+      resendActiveEmailConfirmation: () =>
+        request((current) =>
+          api.resendActiveMemberEmailConfirmation(current, id)
+        ).then((result) => {
+          if (result.ok)
+            show(`Tautan konfirmasi dikirim ulang ke ${result.body.email}`)
+          else show(errorText(result))
+          return result
+        }),
+      cancelActiveEmailChange: () =>
+        request((current) =>
+          api.cancelActiveMemberEmailChange(current, id)
+        ).then((result) => {
+          if (result.ok) {
+            show("Perubahan email dibatalkan")
+            onPendingEmailConfirmationChange(id, null)
+          } else {
+            show(errorText(result))
+          }
+          return result
+        }),
       cancelInvitation: () =>
         request((current) => api.cancelInvitation(current, id)).then(
           toastOn("Undangan dibatalkan")
