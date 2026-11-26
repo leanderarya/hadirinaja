@@ -191,7 +191,7 @@ describe("Hari ini detail sheet", () => {
     ).toBe("/dev-backoffice-rekap?employee=e03&date=2026-11-26")
     expect(
       within(sheet)
-        .getByRole("link", { name: "Lihat 7 hari terakhir" })
+        .getByRole("link", { name: "Lihat rekap" })
         .getAttribute("href")
     ).toBe("/dev-backoffice-rekap?employee=e03")
   })
@@ -237,7 +237,7 @@ describe("Hari ini Supervisor", () => {
     const sheet = screen.getByRole("dialog")
     expect(within(sheet).queryByRole("link", { name: "Ubah jam" })).toBeNull()
     expect(
-      within(sheet).getByRole("link", { name: "Lihat 7 hari terakhir" })
+      within(sheet).getByRole("link", { name: "Lihat rekap" })
     ).toBeTruthy()
   })
 })

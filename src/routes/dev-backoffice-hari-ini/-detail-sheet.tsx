@@ -189,7 +189,7 @@ export function AttendanceDetailSheet({
                   )}
                   href={rekapEmployeeHref(row.employee.id)}
                 >
-                  Lihat 7 hari terakhir
+                  Lihat rekap
                 </a>
               </div>
             </div>
