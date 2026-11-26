@@ -338,7 +338,9 @@ export function RekapDetail({
               )}
               {active && editing && (
                 <CorrectionForm
-                  appliesImmediately={appliesImmediately}
+                  appliesImmediately={
+                    appliesImmediately && editing.kind !== "record"
+                  }
                   date={date}
                   employee={employee}
                   kind={editing.kind}

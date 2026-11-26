@@ -63,13 +63,15 @@ function setState(value: string) {
   })
 }
 
-/** Owner corrections apply at once (fixture toggle `ownerCorrectionApplies`). */
-function withOwnerApplies() {
-  window.history.replaceState(
-    {},
-    "",
-    "/dev-backoffice-rekap?ownerCorrectionApplies=1"
-  )
+const OWNER_APPLY_LABEL =
+  "Simulasi: koreksi Owner langsung berlaku (butuh perubahan backend)"
+
+function enableOwnerApplies() {
+  if (!screen.queryByRole("checkbox", { name: OWNER_APPLY_LABEL }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+    )
+  fireEvent.click(screen.getByRole("checkbox", { name: OWNER_APPLY_LABEL }))
 }
 
 function expectTotals(period: keyof typeof PRESET_PERIODS) {
@@ -318,8 +320,8 @@ describe("offline Rekap preview", () => {
   })
 
   it("requires a reason for Tutup absen keluar, recomputes totals and undoes", () => {
-    withOwnerApplies()
     render(<Page />)
+    enableOwnerApplies()
     const before = expectTotals("month")
     fireEvent.click(issuesButton())
     fireEvent.click(
@@ -370,8 +372,8 @@ describe("offline Rekap preview", () => {
 
   it("keeps an undo toast for 6 s", () => {
     vi.useFakeTimers()
-    withOwnerApplies()
     render(<Page />)
+    enableOwnerApplies()
     fireEvent.click(issuesButton())
     fireEvent.click(screen.getByRole("button", { name: "Tutup absen keluar" }))
     fireEvent.change(screen.getByLabelText(/Alasan koreksi/), {
@@ -386,8 +388,8 @@ describe("offline Rekap preview", () => {
   })
 
   it("records attendance on an empty past day with time and reason validation", () => {
-    withOwnerApplies()
     render(<Page />)
+    enableOwnerApplies()
     fireEvent.click(screen.getByRole("button", { name: "Bulan lalu" }))
     const before = expectTotals("last-month")
     fireEvent.click(
@@ -410,9 +412,7 @@ describe("offline Rekap preview", () => {
     fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
       target: { value: "Absen manual, HP karyawan rusak" },
     })
-    fireEvent.click(
-      within(form).getByRole("button", { name: "Simpan koreksi" })
-    )
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
     expect(within(form).getByRole("alert").textContent).toBe(
       "Jam keluar harus setelah jam masuk."
     )
@@ -422,13 +422,13 @@ describe("offline Rekap preview", () => {
     fireEvent.change(within(form).getByLabelText("Keluar"), {
       target: { value: "17:00" },
     })
-    fireEvent.click(
-      within(form).getByRole("button", { name: "Simpan koreksi" })
+    fireEvent.click(within(form).getByRole("button", { name: "Kirim koreksi" }))
+    expect(screen.getByRole("status").textContent).toContain(OWNER_PENDING)
+    expect(within(day).getByTestId("pending-correction").textContent).toContain(
+      "Usulan 08.00–17.00 · menunggu ditetapkan"
     )
-    expect(screen.getByText(OWNER_UPDATED)).toBeTruthy()
-    expect(within(day).getByText("08.00–17.00")).toBeTruthy()
-    expect(within(day).getByText("Diperbarui oleh Owner")).toBeTruthy()
-    expect(kpiText()).toContain(`Hari masuk${before.days + 1}`)
+    expect(within(day).queryByText("Diperbarui oleh Owner")).toBeNull()
+    expect(kpiText()).toContain(`Hari masuk${before.days}`)
     // Future days are never offered for recording.
     fireEvent.click(screen.getByRole("button", { name: "Bulan ini" }))
     fireEvent.click(
@@ -590,15 +590,27 @@ describe("offline Rekap preview", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
     )
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: "Koreksi Owner langsung berlaku" })
-    )
+    const ownerApplyToggle = screen.getByRole("checkbox", {
+      name: OWNER_APPLY_LABEL,
+    })
+    expect(ownerApplyToggle.getAttribute("aria-checked")).toBe("false")
+    fireEvent.click(ownerApplyToggle)
     fireEvent.click(within(day).getByRole("button", { name: /^Ubah jam/ }))
     submitAdjust(day, earlier, "Simpan koreksi")
     expect(screen.getByRole("status").textContent).toContain(OWNER_UPDATED)
     expect(within(day).getByText(`${session.checkIn}–${earlier}`)).toBeTruthy()
     expect(within(day).getByText("Diperbarui oleh Owner")).toBeTruthy()
     expect(header()).toBe(formatDuration(before.minutes - 43))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pratinjau DEV, atur keadaan" })
+    )
+    fireEvent.click(screen.getByText("Payload terakhir"))
+    expect(screen.getByText(/"hypothetical": true/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        /Simulasi hipotetis; backend saat ini tetap mengembalikan/
+      )
+    ).toBeTruthy()
   })
 
   it("opens Bukti presensi with a 14-day filmstrip and moves days with the arrow keys", () => {

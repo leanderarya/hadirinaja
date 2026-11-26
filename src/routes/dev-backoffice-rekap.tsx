@@ -156,7 +156,7 @@ function withdrawProposal(employee: Employee, date: string): Employee {
   }
 }
 
-/** URL flags: ?ownerCorrectionApplies=1, ?employee=e04&date=2026-11-20 */
+/** Deep link: ?employee=e04&date=2026-11-20 */
 function readSearch() {
   if (typeof window === "undefined") return new URLSearchParams()
   return new URLSearchParams(window.location.search)
@@ -195,11 +195,8 @@ function RekapPreview() {
   )
   const [deepLink] = useState(initialDeepLink)
   const [supervisorCanView, setSupervisorCanView] = useState(true)
-  // OPEN OWNER DECISION: may an Owner correction apply in one step? The API
-  // classifies it "sensitive" (202, applied=false), so the default is false.
-  const [ownerCorrectionApplies, setOwnerCorrectionApplies] = useState(
-    () => readSearch().get("ownerCorrectionApplies") === "1"
-  )
+  // The checked state only previews a future backend change; default remains off.
+  const [ownerCorrectionApplies, setOwnerCorrectionApplies] = useState(false)
   const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
   const [period, setPeriod] = useState<Period>(deepLink.period ?? "month")
   const [customRange, setCustomRange] = useState({
@@ -328,8 +325,8 @@ function RekapPreview() {
   ) {
     const snapshot = employees
     const session = employee.sessions.find((item) => item.date === date)
-    const applies = ownerCorrectionApplies
-    // Fixture mirror of the API answer; the real one decides, not the toggle.
+    const applies = ownerCorrectionApplies && kind !== "record"
+    // This is hypothetical only: the current API returns 202/applied=false.
     const response: CorrectionResponse = {
       applied: applies,
       classification: applies ? "routine" : "sensitive",
@@ -350,7 +347,16 @@ function RekapPreview() {
               outletOf(employee.outletId).timezone,
               input.checkOutNextDay
             ),
-            response: { status: applies ? 200 : 202, ...response },
+            response: {
+              status: applies ? 200 : 202,
+              ...response,
+              ...(applies
+                ? {
+                    hypothetical: true,
+                    note: "Simulasi hipotetis; backend saat ini tetap mengembalikan 202 dengan applied=false.",
+                  }
+                : {}),
+            },
           }
         : {
             endpoint: "POST /management/attendance/reconstructions",
@@ -460,7 +466,7 @@ function RekapPreview() {
               checked={ownerCorrectionApplies}
               onCheckedChange={(checked) => setOwnerCorrectionApplies(checked)}
             />
-            Koreksi Owner langsung berlaku
+            Simulasi: koreksi Owner langsung berlaku (butuh perubahan backend)
           </label>
           <label className="flex items-center gap-2 text-[12px]">
             <Checkbox
