@@ -22,6 +22,8 @@ export type QueueItem = {
   status: "pending" | "approved" | "rejected"
   finalized: boolean
   onlyUnscheduled?: boolean
+  ownerCorrection?: boolean
+  previewCorrectionId?: string
   decisionNote?: string
   finalizationNote?: string
 }

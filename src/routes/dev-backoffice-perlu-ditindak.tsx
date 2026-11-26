@@ -1,6 +1,13 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { Check, FileSearch, UserRound } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import {
@@ -11,6 +18,12 @@ import {
 } from "@/components/backoffice/dev-state-popover"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
+import {
+  getSnapshot,
+  type PreviewOwnerCorrection,
+  subscribe,
+  updatePreviewCorrection,
+} from "@/components/backoffice/preview-store"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
   BackofficeToast,
@@ -325,6 +338,34 @@ const STAGES: { id: Stage; label: string }[] = [
   { id: "finalization", label: "Menunggu penetapan" },
   { id: "history", label: "Riwayat" },
 ]
+
+function previewCorrectionToQueueItem(
+  correction: PreviewOwnerCorrection
+): QueueItem {
+  return {
+    id: correction.id,
+    type: "correction",
+    title: "Koreksi presensi oleh Owner",
+    employee: correction.employee,
+    outlet: correction.outlet,
+    date: correction.date,
+    age: "Baru diajukan",
+    reason: correction.reason,
+    recordedIn: correction.recordedIn,
+    recordedOut: correction.recordedOut,
+    proposedIn: correction.proposedIn,
+    proposedOut: correction.proposedOut,
+    permission: true,
+    employeeRequest: false,
+    status: correction.status,
+    finalized: correction.finalized,
+    ownerCorrection: true,
+    previewCorrectionId: correction.id,
+    decisionNote: correction.decisionNote,
+    finalizationNote: correction.finalizationNote,
+  }
+}
+
 const DISCOVERED_ITEMS: QueueItem[] = [
   {
     id: "discovered-501",
@@ -458,7 +499,19 @@ export function actionableQueue<T extends { onlyUnscheduled?: boolean }>(
 
 function OfflinePerluDitindakPreview() {
   const initialUrl = useRef(readUrlState())
-  const [items, setItems] = useState<QueueItem[]>(INITIAL_ITEMS)
+  const [fixtureItems, setFixtureItems] = useState<QueueItem[]>(INITIAL_ITEMS)
+  const previewCorrections = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot
+  )
+  const items = useMemo(
+    () => [
+      ...fixtureItems,
+      ...previewCorrections.map(previewCorrectionToQueueItem),
+    ],
+    [fixtureItems, previewCorrections]
+  )
   const [urlState, setUrlState] = useState(initialUrl.current)
   const [outletFilter, setOutletFilter] = useState(urlState.outlet)
   const [query, setQuery] = useState(urlState.q)
@@ -626,13 +679,18 @@ function OfflinePerluDitindakPreview() {
     setLeavingId(selected.id)
     setLeavingItem(selected)
     setLeavingIndex(index)
-    setItems((current) =>
-      current.map((item) =>
-        item.id === selected.id
-          ? { ...item, status: decision, decisionNote: decisionReason.trim() }
-          : item
+    const changes = {
+      status: decision,
+      decisionNote: decisionReason.trim(),
+    } as const
+    if (selected.previewCorrectionId)
+      updatePreviewCorrection(selected.previewCorrectionId, changes)
+    else
+      setFixtureItems((current) =>
+        current.map((item) =>
+          item.id === selected.id ? { ...item, ...changes } : item
+        )
       )
-    )
     setDecisionReason("")
     setApproveReasonOpen(false)
   }
@@ -663,9 +721,17 @@ function OfflinePerluDitindakPreview() {
   }, [leavingId])
 
   function undoDecision(undoItem: QueueItem) {
-    setItems((current) =>
-      current.map((item) => (item.id === undoItem.id ? undoItem : item))
-    )
+    if (undoItem.previewCorrectionId)
+      updatePreviewCorrection(undoItem.previewCorrectionId, {
+        status: undoItem.status,
+        finalized: undoItem.finalized,
+        decisionNote: undoItem.decisionNote,
+        finalizationNote: undoItem.finalizationNote,
+      })
+    else
+      setFixtureItems((current) =>
+        current.map((item) => (item.id === undoItem.id ? undoItem : item))
+      )
     setSelectedId(undoItem.id)
     setLeavingItem(null)
     setLeavingIndex(-1)
@@ -676,13 +742,18 @@ function OfflinePerluDitindakPreview() {
 
   function finalize() {
     if (selected?.status !== "approved" || !finalReason.trim()) return
-    setItems((current) =>
-      current.map((item) =>
-        item.id === selected.id
-          ? { ...item, finalized: true, finalizationNote: finalReason.trim() }
-          : item
+    const changes = {
+      finalized: true,
+      finalizationNote: finalReason.trim(),
+    }
+    if (selected.previewCorrectionId)
+      updatePreviewCorrection(selected.previewCorrectionId, changes)
+    else
+      setFixtureItems((current) =>
+        current.map((item) =>
+          item.id === selected.id ? { ...item, ...changes } : item
+        )
       )
-    )
     setFinalReason("")
     showToast("Catatan presensi sudah diperbarui")
   }
@@ -699,7 +770,7 @@ function OfflinePerluDitindakPreview() {
         setDiscovery("empty")
         return
       }
-      setItems((current) => [...current, ...fresh])
+      setFixtureItems((current) => [...current, ...fresh])
       setDiscovery("done")
       setUrl({ stage: "decision", type: "all" })
     }, 650)
@@ -910,11 +981,17 @@ function OfflinePerluDitindakPreview() {
                       </p>
                     </div>
                     <StatusBadge
-                      tone={selected.employeeRequest ? "info" : "muted"}
+                      tone={
+                        selected.ownerCorrection || selected.employeeRequest
+                          ? "info"
+                          : "muted"
+                      }
                     >
-                      {selected.employeeRequest
-                        ? "Permintaan karyawan"
-                        : "Temuan sistem"}
+                      {selected.ownerCorrection
+                        ? "Koreksi oleh Owner"
+                        : selected.employeeRequest
+                          ? "Permintaan karyawan"
+                          : "Temuan sistem"}
                     </StatusBadge>
                   </div>
                 </CardHeader>

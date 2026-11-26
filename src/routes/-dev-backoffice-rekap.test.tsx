@@ -10,7 +10,12 @@ import {
 } from "@testing-library/react"
 import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  previewCorrectionId,
+  removePreviewCorrection,
+} from "@/components/backoffice/preview-store"
 import { TOAST_ACTION_VISIBLE_MS } from "@/components/backoffice/toast"
+import { Route as QueueRoute } from "./dev-backoffice-perlu-ditindak"
 import { OWNER_PENDING, OWNER_UPDATED, Route } from "./dev-backoffice-rekap"
 import {
   correctionDiff,
@@ -31,15 +36,22 @@ import {
 } from "./dev-backoffice-rekap/-data"
 
 const Page = Route.options.component as ComponentType
+const QueuePage = QueueRoute.options.component as ComponentType
+const TEST_CORRECTION_IDS = [
+  previewCorrectionId("e02", "2026-11-24"),
+  previewCorrectionId("e04", "2026-10-01"),
+]
 const scrollIntoView = vi.fn()
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/dev-backoffice-rekap")
+  for (const id of TEST_CORRECTION_IDS) removePreviewCorrection(id)
   scrollIntoView.mockReset()
   Element.prototype.scrollIntoView = scrollIntoView
 })
 afterEach(() => {
   cleanup()
+  for (const id of TEST_CORRECTION_IDS) removePreviewCorrection(id)
   vi.useRealTimers()
 })
 
@@ -611,6 +623,39 @@ describe("offline Rekap preview", () => {
         /Simulasi hipotetis; backend saat ini tetap mengembalikan/
       )
     ).toBeTruthy()
+  })
+
+  it("shares a pending Owner correction with the queue and removes it on cancellation", () => {
+    render(
+      <>
+        <Page />
+        <QueuePage />
+      </>
+    )
+    const { day, session } = openAdjust()
+    const earlier = fromMinutes(toMinutes(session.checkOut as string) - 43)
+    submitAdjust(day, earlier)
+
+    expect(within(day).getByTestId("pending-correction")).toBeTruthy()
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 10/ })).toBeTruthy()
+    const ownerRow = screen.getByRole("button", {
+      name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+    })
+    expect(ownerRow).toBeTruthy()
+    expect(screen.getByText("Koreksi oleh Owner")).toBeTruthy()
+    fireEvent.click(ownerRow)
+    expect(screen.getAllByText("Koreksi oleh Owner").length).toBeGreaterThan(1)
+
+    fireEvent.click(
+      within(day).getByRole("button", { name: "Batalkan usulan" })
+    )
+    expect(within(day).queryByTestId("pending-correction")).toBeNull()
+    expect(
+      screen.queryByRole("button", {
+        name: "Karyawan Contoh 02, Koreksi presensi oleh Owner, Baru diajukan",
+      })
+    ).toBeNull()
+    expect(screen.getByRole("tab", { name: /Perlu keputusan 9/ })).toBeTruthy()
   })
 
   it("opens Bukti presensi with a 14-day filmstrip and moves days with the arrow keys", () => {

@@ -9,6 +9,11 @@ import {
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import {
+  previewCorrectionId,
+  removePreviewCorrection,
+  upsertPreviewCorrection,
+} from "@/components/backoffice/preview-store"
+import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
@@ -24,6 +29,7 @@ import {
   daysBetween,
   type Employee,
   employeeTotals,
+  formatDay,
   formatRange,
   INITIAL_EMPLOYEES,
   needsCheck,
@@ -378,6 +384,26 @@ function RekapPreview() {
           : proposeCorrection(item, date, kind, input)
       )
     )
+    const correctionId = previewCorrectionId(employee.id, date)
+    if (applies) {
+      removePreviewCorrection(correctionId)
+    } else {
+      const outlet = outletOf(employee.outletId)
+      upsertPreviewCorrection({
+        id: correctionId,
+        employee: employee.name,
+        employeeId: employee.id,
+        outlet: outlet.name,
+        date: formatDay(date),
+        recordedIn: session?.checkIn ?? "—",
+        recordedOut: session?.checkOut ?? "—",
+        proposedIn: input.checkIn,
+        proposedOut: input.checkOut,
+        reason: input.reason,
+        status: "pending",
+        finalized: false,
+      })
+    }
     setEditing(null)
     setScrollToDate(`${date}#${Date.now()}`)
     if (applies) {
@@ -409,6 +435,7 @@ function RekapPreview() {
         withdrawProposal(item, date)
       )
     )
+    removePreviewCorrection(previewCorrectionId(employee.id, date))
     show("Usulan koreksi dibatalkan")
   }
 

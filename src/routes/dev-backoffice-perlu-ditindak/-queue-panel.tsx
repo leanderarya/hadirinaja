@@ -1,5 +1,6 @@
 import { RefreshCw, Search, X } from "lucide-react"
 import { SelectableRow } from "@/components/backoffice/selectable-row"
+import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -278,9 +279,19 @@ export function QueuePanel({
                           <span className="block truncate text-label">
                             {item.employee}
                           </span>
-                          <span className="block truncate text-caption text-muted-foreground">
-                            {TYPE_LABELS[item.type]}
-                            {item.mixedUnscheduled && " + tanpa jadwal"}
+                          <span className="flex min-w-0 items-center gap-1">
+                            <span className="truncate text-caption text-muted-foreground">
+                              {TYPE_LABELS[item.type]}
+                              {item.mixedUnscheduled && " + tanpa jadwal"}
+                            </span>
+                            {item.ownerCorrection && (
+                              <StatusBadge
+                                className="px-1 py-0 text-[9px]"
+                                tone="info"
+                              >
+                                Koreksi oleh Owner
+                              </StatusBadge>
+                            )}
                           </span>
                         </span>
                         <span className="truncate text-caption text-muted-foreground">
