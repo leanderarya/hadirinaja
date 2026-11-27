@@ -1,10 +1,10 @@
-import { KeyRound, UserRound } from "lucide-react"
+import { UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
 import type { PreviewEmailChangeLink } from "@/components/backoffice/preview-store"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -42,7 +42,6 @@ export function EmployeeDetail({
   pending,
   readOnly,
   saveError,
-  usesKiosk,
 }: {
   access: {
     client: AccessClient
@@ -58,7 +57,6 @@ export function EmployeeDetail({
   pending: "" | "resend" | "invite" | "save"
   readOnly: boolean
   saveError: string
-  usesKiosk: boolean
 }) {
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
@@ -182,25 +180,6 @@ export function EmployeeDetail({
             </a>
           </div>
         </DetailSection>
-
-        {usesKiosk && (
-          <DetailSection id="kiosk" title="PIN kiosk">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-caption">
-                PIN dipakai untuk presensi di perangkat kiosk Outlet.
-              </p>
-              <Button
-                disabled={readOnly}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <KeyRound aria-hidden="true" data-icon="inline-start" />
-                Buat PIN
-              </Button>
-            </div>
-          </DetailSection>
-        )}
       </div>
 
       {dirty && !readOnly && (

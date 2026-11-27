@@ -26,22 +26,26 @@ import {
 export function RekapHeader({
   canDownload,
   onDownload,
+  showDownload = true,
 }: {
   canDownload: boolean
   onDownload: () => void
+  showDownload?: boolean
 }) {
   return (
     <PageHeader
       actions={
-        <Button
-          disabled={!canDownload}
-          onClick={onDownload}
-          type="button"
-          variant="outline"
-        >
-          <Download aria-hidden="true" data-icon="inline-start" />
-          Unduh CSV
-        </Button>
+        showDownload ? (
+          <Button
+            disabled={!canDownload}
+            onClick={onDownload}
+            type="button"
+            variant="outline"
+          >
+            <Download aria-hidden="true" data-icon="inline-start" />
+            Unduh CSV
+          </Button>
+        ) : undefined
       }
       className="shrink-0 md:min-h-8 md:items-center"
       title="Rekap"

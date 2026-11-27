@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Slider } from "@/components/ui/slider"
-import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
   TooltipContent,
@@ -22,7 +22,6 @@ import {
   changeSummary,
   clampRadius,
   effectiveRules,
-  FORGOT_CHECKOUT_OPTIONS,
   formatDate,
   formatRule,
   formatShortDate,
@@ -55,10 +54,14 @@ export type DetailActions = {
   onSchedule: (input: { effectiveFrom: string; reason: string }) => void
   onDiscard: () => void
   onCancelScheduled: (change: PolicyChange) => void
+  onAddressChange: (value: string) => void
+  onSaveAddress: () => void
+  onDiscardAddress: () => void
 }
 
 export function OutletDetail({
   actions,
+  addressDraft,
   changes,
   draft,
   outlet,
@@ -68,6 +71,7 @@ export function OutletDetail({
   scope,
 }: {
   actions: DetailActions
+  addressDraft: string
   changes: PolicyChange[]
   /** Organization: full rules. Outlet: override set (absent key = inherited). */
   draft: Overrides
@@ -87,6 +91,7 @@ export function OutletDetail({
   const scheduled = scheduledChange(changes, scope)
   const currentOverrides = isOrg ? {} : overridesOn(changes, scope)
   const custom = Object.keys(currentOverrides).length > 0
+  const addressDirty = Boolean(outlet && addressDraft !== outlet.address)
 
   function setRule<K extends RuleKey>(key: K, value: Rules[K]) {
     actions.onDraftChange({ ...draft, [key]: value })
@@ -189,7 +194,7 @@ export function OutletDetail({
           <p className="truncate text-caption">
             {isOrg
               ? orgMeta(changes, outlets)
-              : `${outlet?.address} · ${outlet?.employeeCount} karyawan`}
+              : `${outlet?.employeeCount} karyawan`}
           </p>
         </div>
       </header>
@@ -216,6 +221,41 @@ export function OutletDetail({
                   )}
               </div>
             </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-label" htmlFor="outlet-address">
+                Alamat (opsional)
+              </label>
+              <Textarea
+                id="outlet-address"
+                maxLength={500}
+                onChange={(event) =>
+                  actions.onAddressChange(event.target.value)
+                }
+                readOnly={readOnly}
+                rows={3}
+                value={addressDraft}
+              />
+              <p className="text-caption">{addressDraft.length}/500 karakter</p>
+              {addressDirty && !readOnly && (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    onClick={actions.onDiscardAddress}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Buang
+                  </Button>
+                  <Button
+                    onClick={actions.onSaveAddress}
+                    size="sm"
+                    type="button"
+                  >
+                    Simpan alamat
+                  </Button>
+                </div>
+              )}
+            </div>
             <Consequence outside={outside} radius={values.radiusMeters} />
           </DetailSection>
         )}
@@ -235,46 +275,15 @@ export function OutletDetail({
               </div>
             )}
             <RuleRow>
-              <RuleField
-                {...field("photoRequired")}
-                label={RULE_LABELS.photoRequired}
-              >
-                {editable("photoRequired") && (
-                  <label className="flex items-center gap-2 text-label">
-                    <Switch
-                      aria-label={RULE_LABELS.photoRequired}
-                      checked={values.photoRequired}
-                      onCheckedChange={(checked) =>
-                        setRule("photoRequired", checked)
-                      }
-                    />
-                    {formatRule("photoRequired", values.photoRequired)}
-                  </label>
-                )}
-              </RuleField>
+              <p className="text-body font-medium text-foreground">
+                Foto selalu wajib saat absen
+              </p>
             </RuleRow>
             <RuleRow>
-              <RuleField
-                {...field("forgotCheckoutHours")}
-                label={RULE_LABELS.forgotCheckoutHours}
-              >
-                {editable("forgotCheckoutHours") && (
-                  <NativeSelect
-                    aria-label={RULE_LABELS.forgotCheckoutHours}
-                    className="w-32"
-                    onChange={(event) =>
-                      setRule("forgotCheckoutHours", Number(event.target.value))
-                    }
-                    value={values.forgotCheckoutHours}
-                  >
-                    {FORGOT_CHECKOUT_OPTIONS.map((hours) => (
-                      <NativeSelectOption key={hours} value={hours}>
-                        {hours} jam
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                )}
-              </RuleField>
+              <p className="text-body font-medium text-foreground">
+                Absen keluar ditutup otomatis setelah{" "}
+                {values.forgotCheckoutHours} jam
+              </p>
             </RuleRow>
             {ORGANIZATION.usesSchedules && (
               <RuleRow>

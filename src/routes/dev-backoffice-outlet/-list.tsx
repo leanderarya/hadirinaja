@@ -108,7 +108,7 @@ export function OutletList({
                       </span>
                     </span>
                     <span className="truncate text-caption">
-                      {outlet.address}
+                      {outlet.address || "Alamat belum diisi"}
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge tone="neutral">

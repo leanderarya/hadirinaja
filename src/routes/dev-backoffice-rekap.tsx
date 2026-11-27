@@ -651,6 +651,7 @@ function RekapPreview() {
         <RekapHeader
           canDownload={ready && hasAttendance}
           onDownload={downloadCsv}
+          showDownload={!readOnly && correctionActor === "owner"}
         />
         <RekapFilters
           disabled={!ready}

@@ -3,7 +3,6 @@ import {
   CalendarOff,
   History,
   Info,
-  MonitorSmartphone,
   ShieldCheck,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -18,12 +17,11 @@ import {
 } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ORGANIZATION, ROLE_SUMMARY } from "./-fixture"
-import type { Tab } from "./-types"
 
+const CARD =
+  "h-full py-0 motion-reduce:transition-none nexus:motion-reduce:transition-none"
 const FRAME =
   "h-full rounded-[var(--radius-card)] text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-const CARD =
-  "h-full py-0 transition-colors duration-150 ease-out hover:border-border-hover motion-reduce:transition-none nexus:motion-reduce:transition-none"
 
 function EntryBody({
   icon,
@@ -53,34 +51,26 @@ function EntryBody({
   )
 }
 
-/** Entry cards: Kiosk and Riwayat select the panel; the other two explain or link. */
+/** Summary cards for the remaining modules. */
 export function EntryCards({
-  activeKiosks,
-  inactiveKiosks,
   activityCount,
   loading,
   readOnly,
-  tab,
-  onSelect,
 }: {
-  activeKiosks: number | null
-  inactiveKiosks: string
   activityCount: number | null
   loading: boolean
   readOnly: boolean
-  tab: Tab
-  onSelect: (tab: Tab) => void
 }) {
   if (loading) {
     return (
       <div
         aria-label="Memuat ringkasan…"
-        className="grid shrink-0 grid-cols-12 gap-5"
+        className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
         role="status"
       >
-        {[0, 1, 2, 3].map((key) => (
+        {[0, 1, 2].map((key) => (
           <Skeleton
-            className="col-span-3 h-[92px] rounded-[var(--radius-card)] motion-reduce:animate-none"
+            className="h-[92px] rounded-[var(--radius-card)] motion-reduce:animate-none"
             key={key}
           />
         ))}
@@ -88,59 +78,28 @@ export function EntryCards({
     )
   }
 
-  const pick = (id: Tab, label: string, body: ReactNode) => (
-    <button
-      aria-controls="lainnya-panel"
-      aria-label={label}
-      aria-pressed={tab === id}
-      className={`w-full ${FRAME} ${tab === id ? "ring-2 ring-primary" : ""}`}
-      id={`lainnya-entry-${id}`}
-      onClick={() => onSelect(id)}
-      type="button"
-    >
-      <Card className={CARD}>{body}</Card>
-    </button>
-  )
-
-  const kioskValue = readOnly
-    ? "Dikelola Owner"
-    : activeKiosks === null
-      ? "—"
-      : `${activeKiosks} aktif`
-  const kioskCaption = readOnly ? "" : inactiveKiosks
   const activityValue =
     activityCount === null ? "—" : `${activityCount} aktivitas`
 
   return (
-    <ul aria-label="Fitur lainnya" className="grid shrink-0 grid-cols-12 gap-5">
-      <li className="col-span-3 min-w-0">
-        {pick(
-          "kiosk",
-          `Kiosk, ${kioskValue}`,
-          <EntryBody
-            caption={kioskCaption}
-            icon={<MonitorSmartphone aria-hidden="true" className="size-4" />}
-            title="Kiosk"
-            value={kioskValue}
-          />
-        )}
-      </li>
-      <li className="col-span-3 min-w-0">
-        {pick(
-          "riwayat",
-          `Riwayat aktivitas, ${activityValue} dalam 7 hari`,
+    <ul
+      aria-label="Fitur lainnya"
+      className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
+    >
+      <li className="min-w-0">
+        <Card className={CARD}>
           <EntryBody
             caption="7 hari · hanya baca"
             icon={<History aria-hidden="true" className="size-4" />}
             title="Riwayat aktivitas"
             value={activityValue}
           />
-        )}
+        </Card>
       </li>
-      <li className="col-span-3 min-w-0">
+      <li className="min-w-0">
         <ScheduleCard />
       </li>
-      <li className="col-span-3 min-w-0">
+      <li className="min-w-0">
         {readOnly ? (
           <Card className={`${CARD} bg-card/60`}>
             <EntryBody
@@ -153,7 +112,7 @@ export function EntryCards({
         ) : (
           <a
             aria-label={`Akses & peran: ${ROLE_SUMMARY.employee} karyawan, ${ROLE_SUMMARY.owner} Owner, ${ROLE_SUMMARY.supervisor} Supervisor. Kelola undangan di Karyawan`}
-            className={`block ${FRAME}`}
+            className="block h-full rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             href="/dev-backoffice-karyawan?tab=pending"
           >
             <Card className={CARD}>

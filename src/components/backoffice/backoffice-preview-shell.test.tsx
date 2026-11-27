@@ -47,6 +47,14 @@ describe("BackofficePreviewShell", () => {
     ])
   })
 
+  it("routes the brand to Hari ini and omits Ringkasan", () => {
+    renderShell()
+    expect(
+      screen.getByRole("link", { name: "HadirinAja" }).getAttribute("href")
+    ).toBe("/dev-backoffice-hari-ini")
+    expect(within(nav()).queryByText("Ringkasan")).toBeNull()
+  })
+
   it.each(
     ENABLED
   )("marks %s as the current page and links every enabled module", (route, label) => {

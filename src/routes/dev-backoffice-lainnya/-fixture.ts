@@ -1,9 +1,4 @@
-import type {
-  ActivityKind,
-  AuditEntry,
-  KioskDevice,
-  KioskStatus,
-} from "./-types"
+import type { ActivityKind, AuditEntry } from "./-types"
 
 /** Fixed preview clock: 26 Nov 2026, 17.30 WIB. */
 export const NOW = new Date("2026-11-26T10:30:00Z")
@@ -20,67 +15,6 @@ export const OUTLETS = [
 export const SUPERVISOR_OUTLET_IDS = [1, 2]
 
 export const ROLE_SUMMARY = { owner: 1, supervisor: 1, employee: 9 }
-
-/** Backend issues 12 uppercase characters valid for 5 minutes (KioskPairingService). */
-export const PAIRING_TTL_MS = 5 * 60 * 1000
-
-export const KIOSKS: KioskDevice[] = [
-  {
-    id: 11,
-    name: "Tablet kasir Utara",
-    outlet_id: 1,
-    outlet_name: "Outlet Utara",
-    paired_at: "2026-10-02T02:10:00Z",
-    credential_expires_at: "2027-01-02T02:10:00Z",
-    last_seen_at: "2026-11-26T10:24:00Z",
-    revoked_at: null,
-  },
-  {
-    id: 12,
-    name: "Tablet dapur Selatan",
-    outlet_id: 2,
-    outlet_name: "Outlet Selatan",
-    paired_at: "2026-10-05T03:00:00Z",
-    credential_expires_at: "2026-12-05T03:00:00Z",
-    last_seen_at: "2026-11-26T08:02:00Z",
-    revoked_at: null,
-  },
-  {
-    id: 13,
-    name: "Tablet lama Timur",
-    outlet_id: 3,
-    outlet_name: "Outlet Timur",
-    paired_at: "2026-08-14T01:00:00Z",
-    credential_expires_at: "2026-11-14T01:00:00Z",
-    last_seen_at: "2026-11-13T11:40:00Z",
-    revoked_at: null,
-  },
-  {
-    id: 14,
-    name: "HP cadangan Utara",
-    outlet_id: 1,
-    outlet_name: "Outlet Utara",
-    paired_at: "2026-09-01T01:00:00Z",
-    credential_expires_at: "2026-12-01T01:00:00Z",
-    last_seen_at: "2026-10-20T09:00:00Z",
-    revoked_at: "2026-10-21T02:00:00Z",
-  },
-]
-
-/** Same rule as production /workspace kiosk list. */
-export function kioskStatus(device: KioskDevice, now = NOW): KioskStatus {
-  if (device.revoked_at) return "revoked"
-  if (
-    !device.credential_expires_at ||
-    Date.parse(device.credential_expires_at) <= now.getTime()
-  )
-    return "expired"
-  return "active"
-}
-
-export function activeKioskCount(devices: KioskDevice[]) {
-  return devices.filter((device) => kioskStatus(device) === "active").length
-}
 
 const TIME = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
@@ -124,42 +58,9 @@ export function dayHeading(iso: string, now = NOW) {
   return label
 }
 
-export function lastSeenLabel(iso: string | null, now = NOW) {
-  if (!iso) return "Belum pernah"
-  const minutes = Math.round((now.getTime() - Date.parse(iso)) / 60_000)
-  if (minutes < 1) return "Baru saja"
-  if (minutes < 60) return `${minutes} menit lalu`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} jam lalu`
-  return `${formatDay(iso)} ${formatTime(iso)}`
-}
-
-/** Remaining time as "4 menit 59 detik". */
-export function remainingLabel(ms: number) {
-  const total = Math.max(0, Math.ceil(ms / 1000))
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  if (minutes === 0) return `${seconds} detik`
-  return `${minutes} menit ${seconds} detik`
-}
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-/** Deterministic 12-character preview code (no real pairing). */
-export function previewPairingCode(seed: number) {
-  let value = seed * 7919 + 104729
-  let code = ""
-  for (let index = 0; index < 12; index += 1) {
-    value = (value * 1103515245 + 12345) % 2147483648
-    code += CODE_ALPHABET[(value >>> 16) % CODE_ALPHABET.length]
-  }
-  return code
-}
-
 export const KIND_LABEL: Record<ActivityKind, string> = {
   persetujuan: "Persetujuan permintaan",
   koreksi: "Koreksi oleh Owner",
-  kiosk: "Kiosk",
   outlet: "Outlet & aturan",
   karyawan: "Karyawan & akses",
 }
@@ -240,20 +141,6 @@ export const ACTIVITY: AuditEntry[] = [
     resource_type: "approval_leave",
     changes: [
       { field: "Status permintaan", before: "Menunggu", after: "Disetujui" },
-    ],
-  }),
-  entry({
-    kind: "kiosk",
-    source_type: "management_change",
-    source_id: 7301,
-    occurred_at: "2026-11-26T01:58:00Z",
-    actor_name: "Pemilik Contoh",
-    outlet_name: "Outlet Utara",
-    action: "kiosk.pairing_issued",
-    summary: "Pemilik Contoh memperbarui akses kiosk Tablet kasir Utara",
-    resource_type: "kiosk_device",
-    changes: [
-      { field: "Akses berlaku sampai", before: "2 Des", after: "2 Jan 2027" },
     ],
   }),
   entry({

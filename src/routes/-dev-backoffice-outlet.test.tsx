@@ -80,45 +80,25 @@ describe("development Outlet workspace", () => {
     )
   })
 
-  it("switches a rule between the organization value and an outlet override", () => {
+  it("keeps photo and automatic checkout rules fixed while radius stays editable", () => {
     open("?id=selatan")
     expect(screen.getByTestId("rule-source").textContent).toBe(
       "Aturan organisasi"
     )
-    // Inherited rows show text values, never disabled controls.
-    expect(screen.getByTestId("inherit-photoRequired").textContent).toBe(
-      "Mengikuti organisasi"
-    )
-    expect(screen.getByTestId("value-photoRequired").textContent).toBe("Wajib")
+    expect(screen.getByText("Foto selalu wajib saat absen")).toBeTruthy()
+    expect(
+      screen.getByText("Absen keluar ditutup otomatis setelah 16 jam")
+    ).toBeTruthy()
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("100 m")
     expect(screen.getByTestId("inherit-radiusMeters").textContent).toBe(
       "Mengikuti organisasi"
     )
     expect(screen.queryByRole("switch")).toBeNull()
-    expect(screen.queryByRole("combobox")).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Atur khusus untuk Foto wajib" })
+    ).toBeNull()
     expect(screen.queryByLabelText("Radius absen")).toBeNull()
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Atur khusus untuk Foto wajib" })
-    )
-    expect(screen.getByTestId("inherit-photoRequired").textContent).toBe(
-      "Khusus outlet ini"
-    )
-    const photo = screen.getByRole("switch", { name: "Foto wajib" })
-    expect(photo.hasAttribute("data-disabled")).toBe(false)
-    expect(
-      screen.getByRole("region", { name: "Perubahan belum disimpan" })
-    ).toBeTruthy()
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ikuti organisasi untuk Foto wajib" })
-    )
-    expect(
-      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
-    ).toBeNull()
-    expect(screen.queryByRole("switch")).toBeNull()
-
-    // Radius uses the same pattern.
     fireEvent.click(
       screen.getByRole("button", { name: "Atur khusus untuk Radius absen" })
     )
@@ -128,6 +108,34 @@ describe("development Outlet workspace", () => {
     expect(
       (screen.getByLabelText("Radius absen") as HTMLInputElement).value
     ).toBe("100")
+
+    cleanup()
+    open("?id=timur")
+    expect(
+      screen.getByText("Absen keluar ditutup otomatis setelah 12 jam")
+    ).toBeTruthy()
+  })
+
+  it("edits an optional outlet address with a 500-character limit", () => {
+    open("?id=utara")
+    const address = screen.getByLabelText(
+      "Alamat (opsional)"
+    ) as HTMLTextAreaElement
+    expect(address.value).toBe("Jl. Contoh Raya No. 12, Semarang")
+    expect(address.maxLength).toBe(500)
+
+    fireEvent.change(address, { target: { value: "Jl. Baru No. 8" } })
+    expect(screen.getByRole("button", { name: "Simpan alamat" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Simpan alamat" }))
+    expect(
+      (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement).value
+    ).toBe("Jl. Baru No. 8")
+    expect(screen.queryByRole("button", { name: "Simpan alamat" })).toBeNull()
+    expect(
+      within(screen.getByRole("list", { name: "Outlet" })).getByText(
+        "Jl. Baru No. 8"
+      )
+    ).toBeTruthy()
   })
 
   it("hides lateness rules when the tenant has no schedules", () => {
@@ -250,13 +258,32 @@ describe("development Outlet workspace", () => {
       })
     ).toEqual({
       name: "Isi nama outlet.",
-      address: "Isi alamat outlet.",
       coordinates: "Tempel koordinat dengan format -6.9667, 110.4167.",
       radiusMeters: "Radius minimal 25 m.",
     })
+    expect(
+      validateOutlet({
+        name: "Outlet Baru",
+        address: "",
+        coordinates: "-6.95, 110.42",
+        radiusMeters: "50",
+      })
+    ).toEqual({})
+    expect(
+      validateOutlet({
+        name: "Outlet Baru",
+        address: "x".repeat(501),
+        coordinates: "-6.95, 110.42",
+        radiusMeters: "50",
+      }).address
+    ).toBe("Alamat maksimal 500 karakter.")
     open()
     fireEvent.click(screen.getAllByRole("button", { name: "Tambah outlet" })[0])
     const sheet = await screen.findByRole("dialog")
+    const address = within(sheet).getByLabelText(
+      "Alamat (opsional)"
+    ) as HTMLTextAreaElement
+    expect(address.maxLength).toBe(500)
     fireEvent.click(
       within(sheet).getByRole("button", { name: "Tambah outlet" })
     )
@@ -264,7 +291,7 @@ describe("development Outlet workspace", () => {
     fireEvent.change(within(sheet).getByLabelText("Nama outlet"), {
       target: { value: "Outlet Pelabuhan" },
     })
-    fireEvent.change(within(sheet).getByLabelText("Alamat"), {
+    fireEvent.change(within(sheet).getByLabelText("Alamat (opsional)"), {
       target: { value: "Jl. Contoh Pelabuhan 1" },
     })
     fireEvent.change(within(sheet).getByLabelText("Titik lokasi"), {
@@ -297,6 +324,10 @@ describe("development Outlet workspace", () => {
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("50 m")
     expect(screen.queryByRole("slider")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
+    expect(
+      (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement)
+        .readOnly
+    ).toBe(true)
     expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.queryByText("Ikuti organisasi")).toBeNull()
   })

@@ -1,52 +1,14 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
   getActivityEvents,
   type PreviewActivityEvent,
   subscribe as subscribePreviewStore,
 } from "@/components/backoffice/preview-store"
-import {
-  BackofficeToast,
-  useBackofficeToast,
-} from "@/components/backoffice/toast"
 import { ActivityPanel } from "./-activity"
 import { EntryCards } from "./-entries"
-import {
-  ACTIVITY,
-  activeKioskCount,
-  KIOSKS,
-  kioskStatus,
-  NOW,
-  OUTLETS,
-  SUPERVISOR_OUTLET_IDS,
-} from "./-fixture"
-import { KioskPanel } from "./-kiosk"
-import type { AuditEntry, KioskDevice, Simulation, Tab } from "./-types"
-
-export function readTab(): Tab {
-  if (typeof window === "undefined") return "kiosk"
-  return new URLSearchParams(window.location.search).get("tab") === "riwayat"
-    ? "riwayat"
-    : "kiosk"
-}
-
-function writeTab(tab: Tab) {
-  const url = new URL(window.location.href)
-  if (tab === "kiosk") url.searchParams.delete("tab")
-  else url.searchParams.set("tab", tab)
-  window.history.replaceState({}, "", url)
-}
-
-function kioskCaption(devices: KioskDevice[]) {
-  if (devices.length === 0) return "Belum ada kiosk"
-  const expired = devices.filter((d) => kioskStatus(d) === "expired").length
-  const revoked = devices.filter((d) => kioskStatus(d) === "revoked").length
-  const parts = [
-    expired > 0 && `${expired} perlu diperbarui`,
-    revoked > 0 && `${revoked} dicabut`,
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(" · ") : "Semua aktif"
-}
+import { ACTIVITY, OUTLETS, SUPERVISOR_OUTLET_IDS } from "./-fixture"
+import type { AuditEntry, Simulation } from "./-types"
 
 export function LainnyaWorkspace({
   simulation,
@@ -57,9 +19,6 @@ export function LainnyaWorkspace({
 }) {
   const readOnly = simulation === "tidak-berwenang"
   const empty = simulation === "kosong"
-  const [tab, setTab] = useState<Tab>(readTab)
-  const [devices, setDevices] = useState<KioskDevice[]>(empty ? [] : KIOSKS)
-  const { toast, show, dismiss, hold } = useBackofficeToast()
   const previewEvents = useSyncExternalStore(
     subscribePreviewStore,
     getActivityEvents,
@@ -72,11 +31,6 @@ export function LainnyaWorkspace({
       ),
     [previewEvents]
   )
-
-  const select = useCallback((next: Tab) => {
-    setTab(next)
-    writeTab(next)
-  }, [])
 
   const activity = empty
     ? []
@@ -96,18 +50,6 @@ export function LainnyaWorkspace({
     : null
   const known = simulation !== "memuat" && simulation !== "gagal"
 
-  function revoke(device: KioskDevice, _reason: string) {
-    // The real API takes no reason (ManagementController::revokeKiosk); see ia-proposal.md.
-    setDevices((current) =>
-      current.map((item) =>
-        item.id === device.id
-          ? { ...item, revoked_at: NOW.toISOString() }
-          : item
-      )
-    )
-    show(`Akses ${device.name} dicabut`)
-  }
-
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
       <PageHeader
@@ -116,13 +58,9 @@ export function LainnyaWorkspace({
       />
 
       <EntryCards
-        activeKiosks={known ? activeKioskCount(devices) : null}
         activityCount={known ? activity.length : null}
-        inactiveKiosks={known ? kioskCaption(devices) : ""}
         loading={simulation === "memuat"}
-        onSelect={select}
         readOnly={readOnly}
-        tab={tab}
       />
 
       <section
@@ -130,31 +68,13 @@ export function LainnyaWorkspace({
         className="min-h-0 flex-1"
         id="lainnya-panel"
       >
-        {tab === "kiosk" ? (
-          <KioskPanel
-            devices={devices}
-            onIssued={(name, renewal) =>
-              show(
-                renewal
-                  ? `Kode pembaruan untuk ${name} dibuat`
-                  : `Kode untuk ${name} dibuat · kiosk muncul setelah dipasangkan`
-              )
-            }
-            onRetry={onRetry}
-            onRevoke={revoke}
-            simulation={simulation}
-          />
-        ) : (
-          <ActivityPanel
-            entries={activity}
-            onRetry={onRetry}
-            scopeCaption={scopeCaption}
-            simulation={simulation}
-          />
-        )}
+        <ActivityPanel
+          entries={activity}
+          onRetry={onRetry}
+          scopeCaption={scopeCaption}
+          simulation={simulation}
+        />
       </section>
-
-      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )
 }

@@ -38,8 +38,8 @@ function LainnyaPreviewPage() {
   )
 }
 
-// Offline DEV preview: rarely used features (Kiosk, activity history, unused
-// schedules, access summary) in one place. Fixture data only.
+// Offline DEV preview: activity history, unused schedules, and access summary.
+// Fixture data only.
 export const Route = createFileRoute("/dev-backoffice-lainnya")({
   // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
   ssr: false,

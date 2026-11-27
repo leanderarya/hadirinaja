@@ -618,6 +618,26 @@ describe("offline Rekap preview", () => {
     expect(issuesButton().getAttribute("aria-pressed")).toBe("false")
   })
 
+  it("lets a Supervisor view Rekap without the CSV download action", () => {
+    render(<Page />)
+    chooseCorrectionActor("Supervisor")
+    setState("tidak-berwenang")
+
+    expect(screen.getByRole("heading", { name: "Rekap" })).toBeTruthy()
+    expect(
+      screen.getByRole("region", { name: "Ringkasan periode" })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("region", { name: "Kehadiran karyawan" })
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Unduh CSV/ })).toBeNull()
+    expect(rowNames().length).toBeGreaterThan(0)
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /lihat rincian harian/ })[0]
+    )
+    expect(screen.getByText(/Mode Supervisor: hanya melihat/)).toBeTruthy()
+  })
+
   it("renders loading, empty and failed states", () => {
     render(<Page />)
     setState("memuat")

@@ -11,7 +11,6 @@ import type { ComponentType } from "react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Route } from "./dev-backoffice-karyawan"
 import { INITIAL_EMPLOYEES } from "./dev-backoffice-karyawan/-fixture"
-import { KaryawanWorkspace } from "./dev-backoffice-karyawan/-workspace"
 
 const Page = Route.options.component as ComponentType
 
@@ -342,22 +341,12 @@ describe("development Karyawan workspace", () => {
     ).toBeNull()
   })
 
-  it("hides the kiosk PIN section unless the organization uses kiosk", () => {
-    window.history.replaceState({}, "", "/dev-backoffice-karyawan?id=emp-04")
-    const { unmount } = render(
-      <KaryawanWorkspace
-        onRetry={() => {}}
-        simulation="berisi"
-        usesKiosk={false}
-      />
-    )
+  it("keeps Kiosk PIN controls out of the V1.0 preview", () => {
+    open("?id=emp-04")
     expect(screen.getByRole("heading", { name: "Akun & akses" })).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "PIN kiosk" })).toBeNull()
-    unmount()
-    render(
-      <KaryawanWorkspace onRetry={() => {}} simulation="berisi" usesKiosk />
-    )
-    expect(screen.getByRole("heading", { name: "PIN kiosk" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Buat PIN" })).toBeNull()
+    expect(screen.queryByText("Organisasi memakai kiosk")).toBeNull()
   })
 
   it("requires a reason before deactivating access", async () => {

@@ -5,28 +5,6 @@ export type Simulation =
   | "gagal"
   | "tidak-berwenang"
 
-export type Tab = "kiosk" | "riwayat"
-
-/** Mirrors `KioskDevice` in src/lib/api.ts (GET /management/kiosks). */
-export type KioskDevice = {
-  id: number
-  name: string
-  outlet_id: number
-  outlet_name: string
-  paired_at: string
-  credential_expires_at: string | null
-  last_seen_at: string | null
-  revoked_at: string | null
-}
-
-export type KioskStatus = "active" | "expired" | "revoked"
-
-/** Mirrors POST /management/kiosks/pairing-codes (KioskPairingService). */
-export type PairingCode = {
-  pairing_code: string
-  expires_at: string
-}
-
 /** Audit sources from backend AuditTrailQueryService::SOURCES. */
 export type AuditSource =
   | "attendance_event"
@@ -43,12 +21,7 @@ export type AuditSource =
  * Product rule: approving an employee request is not the same as an Owner
  * correction, so each gets its own kind.
  */
-export type ActivityKind =
-  | "persetujuan"
-  | "koreksi"
-  | "kiosk"
-  | "outlet"
-  | "karyawan"
+export type ActivityKind = "persetujuan" | "koreksi" | "outlet" | "karyawan"
 
 /** Before/after pair for one changed field. Shape is [BELUM PASTI]. */
 export type ActivityChange = { field: string; before: string; after: string }

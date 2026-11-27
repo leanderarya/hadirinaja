@@ -1,5 +1,4 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { useState } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
   DEV_STATES,
@@ -7,7 +6,6 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
-import { Checkbox } from "@/components/ui/checkbox"
 import { TENANT } from "./dev-backoffice-karyawan/-fixture"
 import type { Simulation } from "./dev-backoffice-karyawan/-types"
 import { KaryawanWorkspace } from "./dev-backoffice-karyawan/-workspace"
@@ -17,8 +15,6 @@ function KaryawanPreviewPage() {
     DEV_STATES,
     "berisi"
   )
-  const [usesKiosk, setUsesKiosk] = useState(TENANT.usesKiosk)
-
   return (
     <BackofficePreviewShell
       activeRoute="karyawan"
@@ -28,19 +24,13 @@ function KaryawanPreviewPage() {
           onChange={changeSimulation}
           options={devStateOptions(DEV_STATES)}
           value={simulation}
-        >
-          <label className="flex items-center gap-2 text-[12px]">
-            <Checkbox checked={usesKiosk} onCheckedChange={setUsesKiosk} />
-            Organisasi memakai kiosk
-          </label>
-        </DevStatePopover>
+        ></DevStatePopover>
       }
       organization={TENANT.name}
     >
       <KaryawanWorkspace
         onRetry={() => changeSimulation("berisi")}
         simulation={simulation}
-        usesKiosk={usesKiosk}
       />
     </BackofficePreviewShell>
   )

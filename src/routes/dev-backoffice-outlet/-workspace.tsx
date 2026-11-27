@@ -71,6 +71,7 @@ export function OutletWorkspace({
   const [outlets, setOutlets] = useState<Outlet[]>(OUTLETS)
   const [changes, setChanges] = useState<PolicyChange[]>(CHANGES)
   const [drafts, setDrafts] = useState<Record<Scope, Overrides>>({})
+  const [addressDrafts, setAddressDrafts] = useState<Record<string, string>>({})
   const [requested, setRequested] = useState(readSelected)
   const [pending, setPending] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -101,6 +102,9 @@ export function OutletWorkspace({
       ? null
       : (visible.find((outlet) => outlet.id === selectedId) ?? null)
   const draft = drafts[selectedId] ?? baseValues(changes, selectedId)
+  const addressDraft = selectedOutlet
+    ? (addressDrafts[selectedOutlet.id] ?? selectedOutlet.address)
+    : ""
 
   const select = useCallback((id: Scope) => {
     setRequested(id)
@@ -116,6 +120,33 @@ export function OutletWorkspace({
       const { [selectedId]: _removed, ...rest } = current
       return rest
     })
+  }
+
+  function changeAddress(value: string) {
+    if (!selectedOutlet) return
+    setAddressDrafts((current) => ({
+      ...current,
+      [selectedOutlet.id]: value,
+    }))
+  }
+
+  function discardAddress() {
+    if (!selectedOutlet) return
+    setAddressDrafts((current) => {
+      const { [selectedOutlet.id]: _removed, ...rest } = current
+      return rest
+    })
+  }
+
+  function saveAddress() {
+    if (!selectedOutlet) return
+    const id = selectedOutlet.id
+    const address = addressDraft.trim()
+    setOutlets((current) =>
+      current.map((item) => (item.id === id ? { ...item, address } : item))
+    )
+    discardAddress()
+    show(`Alamat ${selectedOutlet.name} diperbarui`)
   }
 
   function schedule({
@@ -281,7 +312,11 @@ export function OutletWorkspace({
                 onSchedule: schedule,
                 onDiscard: discard,
                 onCancelScheduled: setCancelling,
+                onAddressChange: changeAddress,
+                onSaveAddress: saveAddress,
+                onDiscardAddress: discardAddress,
               }}
+              addressDraft={addressDraft}
               changes={changes}
               draft={draft}
               outlet={selectedOutlet}

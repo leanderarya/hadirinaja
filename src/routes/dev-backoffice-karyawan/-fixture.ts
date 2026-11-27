@@ -26,7 +26,7 @@ export const ACTIVITY_OCCURRED_AT = "2026-11-26T10:30:00.000Z"
 /** [BELUM PASTI] Real invitation lifetime is decided by the server. */
 export const INVITATION_DAYS = 7
 
-export const TENANT: Tenant = { name: "Organisasi Contoh", usesKiosk: false }
+export const TENANT: Tenant = { name: "Organisasi Contoh" }
 
 export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
   ({ id }) => id !== "barat"

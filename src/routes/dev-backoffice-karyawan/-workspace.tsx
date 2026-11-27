@@ -113,11 +113,9 @@ function inviteFields(id: string, sequence: number) {
 
 export function KaryawanWorkspace({
   simulation,
-  usesKiosk,
   onRetry,
 }: {
   simulation: Simulation
-  usesKiosk: boolean
   onRetry: () => void
 }) {
   const emailChangeLinks = useSyncExternalStore(
@@ -773,7 +771,6 @@ export function KaryawanWorkspace({
               pending={pending?.id === selected.id ? pending.kind : ""}
               readOnly={readOnly}
               saveError={saveError}
-              usesKiosk={usesKiosk}
             />
           ) : (
             <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">

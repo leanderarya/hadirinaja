@@ -19,6 +19,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
 import { RADIUS_MAX, RADIUS_MIN, RADIUS_STEP } from "./-fixture"
 
 export type NewOutletInput = {
@@ -43,7 +44,8 @@ export function parseCoordinates(value: string) {
 export function validateOutlet(input: NewOutletInput): Errors {
   const errors: Errors = {}
   if (!input.name.trim()) errors.name = "Isi nama outlet."
-  if (!input.address.trim()) errors.address = "Isi alamat outlet."
+  if (input.address.length > 500)
+    errors.address = "Alamat maksimal 500 karakter."
   if (!parseCoordinates(input.coordinates))
     errors.coordinates = "Tempel koordinat dengan format -6.9667, 110.4167."
   const radius = Number(input.radiusMeters)
@@ -158,7 +160,33 @@ export function AddOutletSheet({
             }}
           >
             {field("name", "Nama outlet", { autoComplete: "off" })}
-            {field("address", "Alamat")}
+            <div className="flex flex-col gap-1">
+              <label className="text-caption" htmlFor="new-address">
+                Alamat (opsional)
+              </label>
+              <Textarea
+                aria-describedby={
+                  errors.address ? "new-address-error" : undefined
+                }
+                aria-invalid={errors.address ? true : undefined}
+                id="new-address"
+                maxLength={500}
+                onChange={(event) => update("address", event.target.value)}
+                rows={3}
+                value={input.address}
+              />
+              <p className="text-caption">
+                {input.address.length}/500 karakter
+              </p>
+              {errors.address && (
+                <p
+                  className="text-caption text-destructive"
+                  id="new-address-error"
+                >
+                  {errors.address}
+                </p>
+              )}
+            </div>
             {field("coordinates", "Titik lokasi", {
               inputMode: "decimal",
               placeholder: "-6.9667, 110.4167",

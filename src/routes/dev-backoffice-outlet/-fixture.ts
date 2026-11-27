@@ -24,7 +24,6 @@ export const RADIUS_MIN = 25
 export const RADIUS_MAX = 500
 export const RADIUS_STEP = 5
 
-export const FORGOT_CHECKOUT_OPTIONS = [8, 12, 16, 24]
 export const LATE_TOLERANCE_OPTIONS = [0, 5, 10, 15, 30]
 
 export const RULE_KEYS: RuleKey[] = [
@@ -113,20 +112,12 @@ export const CHANGES: PolicyChange[] = [
     values: { radiusMeters: 50 },
   },
   {
-    id: "timur-1",
-    scope: "timur",
-    effectiveFrom: "2026-09-15",
-    actor: "Pemilik Contoh",
-    reason: "Kamera ponsel karyawan lapangan sering rusak",
-    values: { photoRequired: false },
-  },
-  {
     id: "timur-2",
     scope: "timur",
     effectiveFrom: "2026-11-02",
     actor: "Pemilik Contoh",
     reason: "Shift malam sampai pagi",
-    values: { photoRequired: false, forgotCheckoutHours: 12 },
+    values: { forgotCheckoutHours: 12 },
   },
 ]
 
