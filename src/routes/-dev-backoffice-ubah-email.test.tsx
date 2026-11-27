@@ -20,10 +20,8 @@ import {
   INITIAL_EMPLOYEES,
 } from "./dev-backoffice-karyawan/-fixture"
 import { Route as DevRoute } from "./dev-backoffice-ubah-email"
-import { Route as PublicRoute } from "./ubah-email"
 
 const DevPage = DevRoute.options.component as ComponentType
-const PublicPage = PublicRoute.options.component as ComponentType
 
 function openDev(search = "") {
   window.history.replaceState({}, "", `/dev-backoffice-ubah-email${search}`)
@@ -131,7 +129,7 @@ describe("public email-change preview", () => {
     ).toBeTruthy()
   })
 
-  it("opens a fixture link on the public route and reports duplicate email", async () => {
+  it("opens a fixture link on the DEV route and reports duplicate email", async () => {
     const token = fixtureToken("email-change-public-link")
     upsertEmailChangeLink({
       token,
@@ -143,8 +141,8 @@ describe("public email-change preview", () => {
       expiresAt: "2026-11-27T01:40:00.000Z",
       status: "active",
     })
-    window.history.replaceState({}, "", `/ubah-email#token=${token}`)
-    render(<PublicPage />)
+    window.history.replaceState({}, "", `/dev-backoffice-ubah-email#token=${token}`)
+    render(<DevPage />)
 
     fireEvent.change(await screen.findByLabelText("Email baru"), {
       target: { value: "akun.lepas@contoh.id" },

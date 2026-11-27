@@ -106,7 +106,7 @@ export function EmailChangePage({
   onModeChange?: (next: EmailChangeMode) => void
 }) {
   const [token] = useState(() =>
-    devPreview ? DEV_EMAIL_CHANGE_TOKEN : readToken()
+    devPreview ? readToken() || DEV_EMAIL_CHANGE_TOKEN : readToken()
   )
   const [email, setEmail] = useState("")
   const [confirmation, setConfirmation] = useState("")

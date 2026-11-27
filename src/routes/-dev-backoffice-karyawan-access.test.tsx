@@ -366,7 +366,7 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
     const linkPanel = await screen.findByTestId("email-change-link", {}, WAIT)
     const anchor = within(linkPanel).getByRole("link")
     expect(anchor.getAttribute("href")).toMatch(
-      /^http:\/\/127\.0\.0\.1:4176\/ubah-email#token=[a-f0-9]{64}$/
+      /^http:\/\/127\.0\.0\.1:4176\/dev-backoffice-ubah-email#token=[a-f0-9]{64}$/
     )
     expect(
       within(linkPanel).getByText(/Tautan berlaku sampai 27 Nov 08\.40/)

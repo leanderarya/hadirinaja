@@ -1022,7 +1022,7 @@ export function EmailDialog({
 }
 
 function emailChangeUrl(token: string) {
-  return `http://127.0.0.1:4176/ubah-email#token=${token}`
+  return `http://127.0.0.1:4176/dev-backoffice-ubah-email#token=${token}`
 }
 
 /** POST /access/members/{m}/employee-link for an account without profile. */
