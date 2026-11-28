@@ -21,8 +21,9 @@ import {
   formatDay,
   formatDuration,
   hoursBand,
-  outletOf,
+  outletForEmployee,
   sessionMinutes,
+  TODAY,
   type Totals,
 } from "./-data"
 
@@ -44,11 +45,12 @@ export function sortEmployees(
   employees: Employee[],
   sort: SortState,
   from: string,
-  to: string
+  to: string,
+  today = TODAY
 ) {
   const factor = sort.direction === "ascending" ? 1 : -1
   const value = (employee: Employee) => {
-    const totals = employeeTotals(employee, from, to)
+    const totals = employeeTotals(employee, from, to, today)
     if (sort.key === "days") return totals.days
     if (sort.key === "minutes") return totals.minutes
     return averageMinutes(totals)
@@ -82,9 +84,9 @@ const BAND_CLASS = [
 export const HATCH =
   "bg-warning-soft bg-[repeating-linear-gradient(135deg,var(--color-warning)_0_2px,transparent_2px_5px)]"
 
-export function dayLabel(employee: Employee, date: string) {
+export function dayLabel(employee: Employee, date: string, today = TODAY) {
   const session = employee.sessions.find((item) => item.date === date)
-  const status = dayStatus(session, date)
+  const status = dayStatus(session, date, today)
   const day = formatDay(date)
   if (!session) return `${day} · tidak ada sesi`
   if (status === "working")
@@ -93,7 +95,7 @@ export function dayLabel(employee: Employee, date: string) {
     return `${day} · ${session.checkIn}– · belum absen keluar`
   const flag = session.flagged ? " · ditandai perlu dicek" : ""
   const nextDay = session.checkOutNextDay ? " · Keluar keesokan hari" : ""
-  return `${day} · ${session.checkIn}–${session.checkOut}${nextDay} · ${formatDuration(sessionMinutes(session, outletOf(employee.outletId).timezone))}${flag}`
+  return `${day} · ${session.checkIn}–${session.checkOut}${nextDay} · ${formatDuration(sessionMinutes(session, outletForEmployee(employee).timezone))}${flag}`
 }
 
 /** "1 lupa keluar", "1 ditandai", "1 lupa keluar · 1 ditandai" */
@@ -104,8 +106,16 @@ export function issueCaption(totals: Totals) {
   return parts.join(" · ")
 }
 
-function DayStrip({ employee, days }: { employee: Employee; days: string[] }) {
-  const totals = employeeTotals(employee, days[0], days[days.length - 1])
+function DayStrip({
+  employee,
+  days,
+  today,
+}: {
+  employee: Employee
+  days: string[]
+  today: string
+}) {
+  const totals = employeeTotals(employee, days[0], days[days.length - 1], today)
   return (
     <div
       aria-label={`Strip harian ${employee.name}: ${totals.days} hari masuk dari ${days.length} hari${totals.missing ? `, ${totals.missing} belum absen keluar` : ""}${totals.flagged ? `, ${totals.flagged} ditandai` : ""}`}
@@ -114,7 +124,7 @@ function DayStrip({ employee, days }: { employee: Employee; days: string[] }) {
     >
       {days.map((date) => {
         const session = employee.sessions.find((item) => item.date === date)
-        const status = dayStatus(session, date)
+        const status = dayStatus(session, date, today)
         const className =
           status === "future"
             ? "border border-dashed border-border bg-transparent"
@@ -141,7 +151,7 @@ function DayStrip({ employee, days }: { employee: Employee; days: string[] }) {
               }
             />
             <TooltipContent className="tabular-nums">
-              {dayLabel(employee, date)}
+              {dayLabel(employee, date, today)}
             </TooltipContent>
           </Tooltip>
         )
@@ -190,6 +200,7 @@ export function RekapTable({
   sort,
   selectedId,
   compact,
+  today = TODAY,
   onSort,
   onSelect,
 }: {
@@ -197,6 +208,8 @@ export function RekapTable({
   days: string[]
   sort: SortState
   selectedId: string
+  /** The current WIB day; future cells stay dashed. */
+  today?: string
   /** Detail panel open: the detail lists the days, so drop Rata-rata and the strip. */
   compact: boolean
   onSort: (key: SortKey) => void
@@ -231,7 +244,7 @@ export function RekapTable({
         </TableHeader>
         <TableBody>
           {employees.map((employee) => {
-            const totals = employeeTotals(employee, from, to)
+            const totals = employeeTotals(employee, from, to, today)
             const selected = employee.id === selectedId
             const issueLabel = issueCaption(totals)
             return (
@@ -258,7 +271,7 @@ export function RekapTable({
                       {employee.name}
                     </span>
                     <span className="block truncate text-caption">
-                      {outletOf(employee.outletId).name}
+                      {outletForEmployee(employee).name}
                     </span>
                     {issueLabel && (
                       // The issue caption has priority: own line, never truncated.
@@ -283,7 +296,7 @@ export function RekapTable({
                 )}
                 {!compact && (
                   <TableCell>
-                    <DayStrip days={days} employee={employee} />
+                    <DayStrip days={days} employee={employee} today={today} />
                   </TableCell>
                 )}
               </TableRow>

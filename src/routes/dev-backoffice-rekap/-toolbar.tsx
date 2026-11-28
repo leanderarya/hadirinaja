@@ -14,8 +14,8 @@ import {
 import { toggleVariants } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  DATA_START,
   formatRange,
+  MAX_RANGE_DAYS,
   OUTLETS,
   type Period,
   PRESET_PERIODS,
@@ -23,30 +23,40 @@ import {
   TODAY,
 } from "./-data"
 
+export type OutletOption = { id: string; name: string }
+
 export function RekapHeader({
   canDownload,
+  downloadBusy = false,
   onDownload,
   showDownload = true,
+  showTitle = true,
+  downloadLabel = "Unduh CSV",
 }: {
   canDownload: boolean
+  downloadBusy?: boolean
   onDownload: () => void
   showDownload?: boolean
+  /** The production page frame already renders the "Rekap" title. */
+  showTitle?: boolean
+  downloadLabel?: string
 }) {
+  const action = showDownload ? (
+    <Button
+      disabled={!canDownload || downloadBusy}
+      onClick={onDownload}
+      type="button"
+      variant="outline"
+    >
+      <Download aria-hidden="true" data-icon="inline-start" />
+      {downloadBusy ? "Menyiapkan…" : downloadLabel}
+    </Button>
+  ) : null
+  if (!showTitle)
+    return <div className="flex shrink-0 justify-end">{action}</div>
   return (
     <PageHeader
-      actions={
-        showDownload ? (
-          <Button
-            disabled={!canDownload}
-            onClick={onDownload}
-            type="button"
-            variant="outline"
-          >
-            <Download aria-hidden="true" data-icon="inline-start" />
-            Unduh CSV
-          </Button>
-        ) : undefined
-      }
+      actions={action ?? undefined}
       className="shrink-0 md:min-h-8 md:items-center"
       title="Rekap"
     />
@@ -54,27 +64,46 @@ export function RekapHeader({
 }
 
 const PRESETS = Object.keys(PRESET_PERIODS) as PresetPeriod[]
+const PRESET_LABEL_BY_PERIOD: Record<PresetPeriod, string> = {
+  week: PRESET_PERIODS.week.label,
+  month: PRESET_PERIODS.month.label,
+  "last-month": PRESET_PERIODS["last-month"].label,
+}
 
 function CustomRange({
   active,
   from,
   to,
+  min,
+  max,
   onApply,
 }: {
   active: boolean
   from: string
   to: string
+  min?: string
+  max: string
   onApply: (from: string, to: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const [draftFrom, setDraftFrom] = useState(from)
   const [draftTo, setDraftTo] = useState(to)
+  const days =
+    draftFrom && draftTo && draftFrom <= draftTo
+      ? Math.round(
+          (Date.parse(`${draftTo}T00:00:00Z`) -
+            Date.parse(`${draftFrom}T00:00:00Z`)) /
+            86_400_000
+        ) + 1
+      : 0
   const error =
     !draftFrom || !draftTo
       ? "Isi kedua tanggal."
       : draftFrom > draftTo
         ? "Tanggal akhir harus sama atau setelah tanggal awal."
-        : ""
+        : days > MAX_RANGE_DAYS
+          ? `Rentang maksimal ${MAX_RANGE_DAYS} hari. Persempit tanggal.`
+          : ""
   return (
     <Popover
       onOpenChange={(next) => {
@@ -102,7 +131,7 @@ function CustomRange({
         <PopoverHeader>
           <PopoverTitle className="text-label">Pilih tanggal</PopoverTitle>
           <PopoverDescription className="text-caption">
-            Data contoh tersedia sejak 1 Okt 2026.
+            Maksimal {MAX_RANGE_DAYS} hari, memakai kalender WIB.
           </PopoverDescription>
         </PopoverHeader>
         <form
@@ -122,8 +151,8 @@ function CustomRange({
                 aria-invalid={Boolean(error) || undefined}
                 className="h-8 rounded-[8px] border border-border bg-card px-2 text-[12px] tabular-nums focus-visible:border-primary focus-visible:outline-none"
                 id="rekap-range-from"
-                max={TODAY}
-                min={DATA_START}
+                max={draftTo || max}
+                min={min || undefined}
                 onChange={(event) => setDraftFrom(event.target.value)}
                 type="date"
                 value={draftFrom}
@@ -136,8 +165,8 @@ function CustomRange({
                 aria-invalid={Boolean(error) || undefined}
                 className="h-8 rounded-[8px] border border-border bg-card px-2 text-[12px] tabular-nums focus-visible:border-primary focus-visible:outline-none"
                 id="rekap-range-to"
-                max={TODAY}
-                min={DATA_START}
+                max={max}
+                min={draftFrom || min || undefined}
                 onChange={(event) => setDraftTo(event.target.value)}
                 type="date"
                 value={draftTo}
@@ -177,6 +206,10 @@ export function RekapFilters({
   outlet,
   query,
   disabled,
+  outlets = OUTLETS,
+  labels = PRESET_LABEL_BY_PERIOD,
+  minDate,
+  maxDate = TODAY,
   onPeriodChange,
   onCustomRange,
   onOutletChange,
@@ -187,6 +220,12 @@ export function RekapFilters({
   outlet: string
   query: string
   disabled: boolean
+  /** The outlet filter options; the preview defaults to its fixture list. */
+  outlets?: OutletOption[]
+  labels?: Record<PresetPeriod, string>
+  /** Lower bound for the custom range; omitted means no floor. */
+  minDate?: string
+  maxDate?: string
   onPeriodChange: (period: PresetPeriod) => void
   onCustomRange: (from: string, to: string) => void
   onOutletChange: (outlet: string) => void
@@ -215,13 +254,15 @@ export function RekapFilters({
         >
           {PRESETS.map((id) => (
             <ToggleGroupItem key={id} value={id}>
-              {PRESET_PERIODS[id].label}
+              {labels[id]}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
         <CustomRange
           active={period === "custom"}
           from={range.from}
+          max={maxDate}
+          min={minDate}
           onApply={onCustomRange}
           to={range.to}
         />
@@ -235,7 +276,7 @@ export function RekapFilters({
         value={outlet}
       >
         <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
-        {OUTLETS.map(({ id, name }) => (
+        {outlets.map(({ id, name }) => (
           <NativeSelectOption key={id} value={id}>
             {name}
           </NativeSelectOption>

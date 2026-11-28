@@ -46,7 +46,7 @@ const PAGES = [
     "Antrean perlu ditindak",
     false,
   ],
-  [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran", true],
+  [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran", false],
 ] as const
 
 beforeEach(() => {
@@ -56,6 +56,16 @@ beforeEach(() => {
       return { pending_count: 0, requests: [] }
     if (path === "/management/organization")
       return { outlets: [], tenant: { id: 2, name: "Kopi Contoh" } }
+    // Rekap loads every page of the attendance report.
+    if (path.startsWith("/management/reports/attendance"))
+      return {
+        data: [],
+        pagination: {
+          current_page: 1,
+          last_page: 1,
+          has_more: false,
+        },
+      }
     return SESSION
   })
   Object.defineProperty(window, "location", {

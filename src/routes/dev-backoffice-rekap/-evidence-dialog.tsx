@@ -17,14 +17,16 @@ import {
   type Employee,
   evidenceDistance,
   formatDay,
-  outletOf,
+  outletForEmployee,
+  TODAY,
 } from "./-data"
 import {
   EVIDENCE_LABEL,
-  EvidencePhoto,
+  EvidenceImage,
   type EvidenceType,
   evidenceAvailable,
   evidenceOf,
+  PREVIEW_NOW,
 } from "./-photo"
 
 /** Days shown in the filmstrip: the opened day and the 13 before it. */
@@ -32,7 +34,8 @@ export const FILMSTRIP_DAYS = 14
 
 export type EvidenceTarget = { date: string; type: EvidenceType } | null
 
-function expiryLabel(expiresAt: string) {
+function expiryLabel(expiresAt: string | null) {
+  if (!expiresAt) return "—"
   return formatDay(expiresAt.slice(0, 10))
 }
 
@@ -40,16 +43,33 @@ export function EvidenceDialog({
   employee,
   target,
   readOnly,
+  now = PREVIEW_NOW,
+  today = TODAY,
   onClose,
   onAdjust,
   onToggleFlag,
+  rangeFrom,
 }: {
   employee: Employee
   target: EvidenceTarget
   readOnly: boolean
+  /** Fixture clock in the preview; the real clock in production. */
+  now?: number
+  /** The current WIB day, for the day status. */
+  today?: string
+  /**
+   * "Tandai perlu dicek" is a preview-only action (no backend endpoint), so the
+   * production page simply omits it. "Ubah jam" appears only when the page
+   * passes `onAdjust`.
+   */
+  onToggleFlag?: (date: string) => void
+  onAdjust?: (date: string) => void
+  /**
+   * First day of the loaded range. Days before it are outside the fetched rows,
+   * so the strip labels them as such instead of claiming "no session".
+   */
+  rangeFrom?: string
   onClose: () => void
-  onAdjust: (date: string) => void
-  onToggleFlag: (date: string) => void
 }) {
   const [date, setDate] = useState(target?.date ?? "")
   const [type, setType] = useState<EvidenceType>(target?.type ?? "check_in")
@@ -78,9 +98,10 @@ export function EvidenceDialog({
   const index = days.indexOf(date)
   const session = employee.sessions.find((item) => item.date === date)
   const evidence = evidenceOf(session, type)
-  const photoAvailable = evidence ? evidenceAvailable(evidence) : false
-  const outlet = outletOf(employee.outletId)
-  const status = dayStatus(session, date)
+  const photoAvailable = evidence ? evidenceAvailable(evidence, now) : false
+  const outlet = outletForEmployee(employee)
+  const status = dayStatus(session, date, today)
+  const distance = evidence ? evidenceDistance(evidence, outlet) : null
 
   function move(step: number) {
     const next = days[index + step]
@@ -118,10 +139,11 @@ export function EvidenceDialog({
           <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-5">
             <div className="relative aspect-[4/3] overflow-hidden rounded-[10px] border border-border bg-muted">
               {photoAvailable ? (
-                <EvidencePhoto
+                <EvidenceImage
                   className="size-full"
                   date={date}
                   employee={employee}
+                  evidence={evidence}
                   type={type}
                 />
               ) : (
@@ -178,11 +200,14 @@ export function EvidenceDialog({
                 <dd>{session ? outlet.name : "—"}</dd>
                 <dt className="text-caption">Jarak ke outlet</dt>
                 <dd className="tabular-nums">
-                  {evidence ? `${evidenceDistance(evidence, outlet)} m` : "—"}
+                  {distance === null ? "—" : `${distance} m`}
                 </dd>
                 <dt className="text-caption">Akurasi GPS</dt>
                 <dd className="tabular-nums">
-                  {evidence ? `±${evidence.accuracy_meters} m` : "—"}
+                  {evidence?.accuracy_meters === null ||
+                  evidence?.accuracy_meters === undefined
+                    ? "—"
+                    : `±${evidence.accuracy_meters} m`}
                 </dd>
                 <dt className="text-caption">Disimpan sampai</dt>
                 <dd className="tabular-nums">
@@ -217,14 +242,22 @@ export function EvidenceDialog({
                   (item) => item.date === day
                 )
                 const selected = day === date
+                const outsideRange = rangeFrom ? day < rangeFrom : false
                 return (
                   <li className="shrink-0" key={day}>
                     <button
                       aria-current={selected ? "date" : undefined}
-                      aria-label={`${formatDay(day)}${daySession ? "" : ", tidak ada sesi"}`}
-                      className={`flex w-[54px] flex-col items-center gap-1 rounded-[8px] border p-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${selected ? "border-primary bg-primary/10" : daySession ? "border-border hover:border-border-hover" : "border-dashed border-border"}`}
+                      aria-label={`${formatDay(day)}${
+                        outsideRange
+                          ? ", di luar rentang"
+                          : daySession
+                            ? ""
+                            : ", tidak ada sesi"
+                      }`}
+                      className={`flex w-[54px] flex-col items-center gap-1 rounded-[8px] border p-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${selected ? "border-primary bg-primary/10" : daySession ? "border-border hover:border-border-hover" : "border-dashed border-border"} ${outsideRange ? "opacity-40" : ""}`}
                       data-backoffice-motion=""
                       data-date={day}
+                      data-outside-range={outsideRange || undefined}
                       onClick={() => setDate(day)}
                       ref={selected ? selectedSlot : undefined}
                       type="button"
@@ -237,11 +270,12 @@ export function EvidenceDialog({
                               className="relative size-6 overflow-hidden rounded-[4px] bg-muted"
                               key={item}
                             >
-                              {slot && evidenceAvailable(slot) && (
-                                <EvidencePhoto
+                              {slot && evidenceAvailable(slot, now) && (
+                                <EvidenceImage
                                   className="size-full"
                                   date={day}
                                   employee={employee}
+                                  evidence={slot}
                                   type={item}
                                 />
                               )}
@@ -266,26 +300,30 @@ export function EvidenceDialog({
           </div>
         </div>
 
-        {!readOnly && (
+        {!readOnly && (onToggleFlag || onAdjust) && (
           // Full-width band inside the clipped dialog: same edges and radius, no bleed.
           <DialogFooter className="nexus:mx-0 nexus:mb-0 nexus:px-5">
-            <Button
-              disabled={!session}
-              onClick={() => onToggleFlag(date)}
-              type="button"
-              variant="outline"
-            >
-              <Flag aria-hidden="true" data-icon="inline-start" />
-              {session?.flagged ? "Hapus tanda" : "Tandai perlu dicek"}
-            </Button>
-            <Button
-              disabled={!session || status === "working"}
-              onClick={() => onAdjust(date)}
-              type="button"
-            >
-              <Pencil aria-hidden="true" data-icon="inline-start" />
-              Ubah jam
-            </Button>
+            {onToggleFlag && (
+              <Button
+                disabled={!session}
+                onClick={() => onToggleFlag(date)}
+                type="button"
+                variant="outline"
+              >
+                <Flag aria-hidden="true" data-icon="inline-start" />
+                {session?.flagged ? "Hapus tanda" : "Tandai perlu dicek"}
+              </Button>
+            )}
+            {onAdjust && (
+              <Button
+                disabled={!session || status === "working"}
+                onClick={() => onAdjust(date)}
+                type="button"
+              >
+                <Pencil aria-hidden="true" data-icon="inline-start" />
+                Ubah jam
+              </Button>
+            )}
           </DialogFooter>
         )}
       </DialogContent>
