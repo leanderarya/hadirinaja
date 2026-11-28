@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest"
+import {
+  changeOn,
+  changeStatus,
+  changeSummary,
+  clampRadius,
+  effectiveRules,
+  formatRule,
+  orgRules,
+  outsideCount,
+  overridesOn,
+  ruleSummary,
+  scheduledChange,
+  visibleRuleKeys,
+  whenLabel,
+} from "./-rules"
+import type { Outlet, PolicyChange } from "./-types"
+
+const TODAY = "2026-11-28"
+const TOMORROW = "2026-11-29"
+
+const CHANGES: PolicyChange[] = [
+  {
+    id: "org-1",
+    scope: "org",
+    effectiveFrom: "2026-09-01",
+    actor: "Owner",
+    reason: "awal",
+    values: {
+      radiusMeters: 100,
+      photoRequired: true,
+      forgotCheckoutHours: 16,
+      lateToleranceMinutes: 5,
+    },
+  },
+  {
+    id: "a-1",
+    scope: "a",
+    effectiveFrom: "2026-10-01",
+    actor: "Owner",
+    reason: "mal",
+    values: { radiusMeters: 50 },
+  },
+  {
+    id: "a-2",
+    scope: "a",
+    effectiveFrom: TOMORROW,
+    actor: "Owner",
+    reason: "baru",
+    values: { radiusMeters: 25 },
+  },
+]
+
+describe("radius helpers", () => {
+  it("clamps to 25–500 m in steps of 5", () => {
+    expect(clampRadius(10)).toBe(25)
+    expect(clampRadius(73)).toBe(75)
+    expect(clampRadius(900)).toBe(500)
+    expect(clampRadius(Number.NaN)).toBe(25)
+  })
+
+  it("counts check-ins beyond a radius", () => {
+    const outlet: Outlet = {
+      id: "a",
+      name: "A",
+      address: "",
+      latitude: null,
+      longitude: null,
+      employeeCount: 3,
+      checkInDistances: [10, 30, 50],
+    }
+    expect(outsideCount(outlet, 20)).toBe(2)
+    expect(outsideCount(outlet, 100)).toBe(0)
+  })
+})
+
+describe("rule resolution", () => {
+  it("resolves the change in force and the next scheduled one", () => {
+    expect(changeOn(CHANGES, "a", TODAY)?.id).toBe("a-1")
+    expect(scheduledChange(CHANGES, "a", TODAY)?.id).toBe("a-2")
+    expect(scheduledChange(CHANGES, "org", TODAY)).toBeUndefined()
+  })
+
+  it("merges outlet overrides onto the organization rules", () => {
+    expect(effectiveRules(CHANGES, "a", TODAY)).toEqual({
+      radiusMeters: 50,
+      photoRequired: true,
+      forgotCheckoutHours: 16,
+      lateToleranceMinutes: 5,
+    })
+    expect(overridesOn(CHANGES, "a", TODAY)).toEqual({ radiusMeters: 50 })
+    expect(overrideMissing(CHANGES)).toEqual({})
+  })
+
+  it("falls back to the backend defaults without any version", () => {
+    expect(orgRules([], TODAY).radiusMeters).toBe(100)
+    expect(overridesOn(CHANGES, "a", "2026-09-15")).toEqual({})
+  })
+
+  it("labels a change as scheduled, active, previous or cancelled", () => {
+    expect(changeStatus(CHANGES[2], CHANGES, TODAY)).toBe("scheduled")
+    expect(changeStatus(CHANGES[1], CHANGES, TODAY)).toBe("active")
+    expect(
+      changeStatus(
+        { ...CHANGES[1], id: "a-0", effectiveFrom: "2026-08-01" },
+        CHANGES,
+        TODAY
+      )
+    ).toBe("previous")
+    expect(
+      changeStatus({ ...CHANGES[2], cancelled: true }, CHANGES, TODAY)
+    ).toBe("cancelled")
+  })
+
+  it("hides lateness unless the tenant uses schedules", () => {
+    expect(visibleRuleKeys(false)).not.toContain("lateToleranceMinutes")
+    expect(visibleRuleKeys(true)).toContain("lateToleranceMinutes")
+  })
+
+  it("formats rule values and summaries", () => {
+    expect(formatRule("radiusMeters", 75)).toBe("75 m")
+    expect(formatRule("photoRequired", true)).toBe("Wajib")
+    expect(formatRule("forgotCheckoutHours", 16)).toBe("16 jam")
+    expect(formatRule("lateToleranceMinutes", 0)).toBe("Tanpa toleransi")
+    expect(
+      ruleSummary({
+        radiusMeters: 100,
+        photoRequired: false,
+        forgotCheckoutHours: 16,
+        lateToleranceMinutes: 5,
+      })
+    ).toBe("Radius 100 m · Tanpa foto")
+  })
+
+  it("describes a change against the previous values", () => {
+    expect(
+      changeSummary(
+        { radiusMeters: 25 },
+        {
+          radiusMeters: 50,
+          photoRequired: true,
+          forgotCheckoutHours: 16,
+          lateToleranceMinutes: 5,
+        },
+        false
+      )
+    ).toBe("Radius absen 50 m → 25 m")
+    expect(
+      changeSummary(
+        {},
+        {
+          radiusMeters: 50,
+          photoRequired: true,
+          forgotCheckoutHours: 16,
+          lateToleranceMinutes: 5,
+        },
+        false
+      )
+    ).toBe("Kembali mengikuti organisasi")
+  })
+
+  it("calls tomorrow besok and any other day its date", () => {
+    expect(whenLabel(TOMORROW, TOMORROW)).toBe("besok")
+    expect(whenLabel("2026-12-03", TOMORROW)).toMatch(/3 Des/)
+  })
+})
+
+function overrideMissing(changes: PolicyChange[]) {
+  return overridesOn(changes, "unknown", TODAY)
+}
