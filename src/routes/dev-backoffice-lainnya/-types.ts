@@ -34,6 +34,12 @@ export type ActivityKind =
 export type ActivityChange = { field: string; before: string; after: string }
 
 /**
+ * Structured facts about the source row, additive to the audit API. Used to
+ * build human labels instead of printing raw enum values.
+ */
+export type ActivityContext = Record<string, string | number | null | undefined>
+
+/**
  * UI model for one audit row. Mirrors `AuditEntry` from the old
  * src/routes/reports.audit.tsx plus the `changes` array the list now returns.
  * `details` is only present on the detail response.
@@ -54,6 +60,8 @@ export type AuditEntry = {
   resource_type: string | null
   resource_id: number | null
   changes: ActivityChange[]
+  /** Structured source facts from the audit API; absent on older payloads. */
+  context?: ActivityContext | null
   /** Free-form detail map; only the detail endpoint returns it. */
   details?: Record<string, unknown> | null
   /**

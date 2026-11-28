@@ -3,6 +3,7 @@
  * view model. One function per concern; nothing here touches the network, so
  * every shape conversion is unit tested in `rekap-report.test.ts`.
  */
+import { parseInstant } from "@/lib/instant"
 import {
   type Employee,
   type Outlet,
@@ -95,7 +96,7 @@ const dateFormatter = new Intl.DateTimeFormat("en-CA", {
 /** An ISO instant → the WIB wall clock the UI shows: "07.35". */
 export function wibClock(iso: string | null): string {
   if (!iso) return "—"
-  const time = Date.parse(iso)
+  const time = parseInstant(iso)
   if (!Number.isFinite(time)) return "—"
   const parts = clockFormatter.formatToParts(new Date(time))
   const hour = parts.find(({ type }) => type === "hour")?.value ?? "00"
@@ -106,7 +107,7 @@ export function wibClock(iso: string | null): string {
 /** An ISO instant → its WIB calendar date, "YYYY-MM-DD". */
 export function wibDate(iso: string | null): string {
   if (!iso) return ""
-  const time = Date.parse(iso)
+  const time = parseInstant(iso)
   if (!Number.isFinite(time)) return ""
   return dateFormatter.format(new Date(time))
 }

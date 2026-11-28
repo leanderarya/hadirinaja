@@ -16,18 +16,21 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { ApiError } from "@/lib/api"
+import { parseInstant, toInstantDate } from "@/lib/instant"
 import type { KioskRow } from "@/routes/dev-backoffice-lainnya/-types"
 
 function statusOf(device: KioskRow): string {
   if (device.revokedAt) return "Dicabut"
-  if (!device.expiresAt || Date.parse(device.expiresAt) <= Date.now())
+  if (!device.expiresAt || parseInstant(device.expiresAt) <= Date.now())
     return "Kedaluwarsa"
   return "Aktif"
 }
 
 function formatWib(value: string | null): string {
   if (!value) return "Belum tersedia"
-  return new Date(value).toLocaleString("id-ID", {
+  const date = toInstantDate(value)
+  if (!date) return "Belum tersedia"
+  return date.toLocaleString("id-ID", {
     timeZone: "Asia/Jakarta",
   })
 }

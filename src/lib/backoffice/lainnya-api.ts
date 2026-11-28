@@ -4,8 +4,11 @@ import {
   type KioskDevice,
   type OrganizationSummary,
 } from "@/lib/api"
+import { activityLabel } from "@/lib/backoffice/activity-labels"
+import { parseInstant } from "@/lib/instant"
 import type {
   ActivityChange,
+  ActivityContext,
   ActivityDetailEntry,
   ActivityKind,
   AuditEntry,
@@ -37,6 +40,7 @@ type ApiAuditEntry = {
   resource_type: string | null
   resource_id: number | null
   changes?: ApiAuditChange[]
+  context?: ActivityContext | null
   details?: Record<string, unknown>
 }
 
@@ -99,11 +103,12 @@ export function mapAuditEntry(row: ApiAuditEntry): AuditEntry {
     outlet_id: row.outlet_id,
     outlet_name: row.outlet_name,
     action: row.action,
-    summary: row.summary,
+    summary: activityLabel(row),
     reason: row.reason,
     resource_type: row.resource_type,
     resource_id: row.resource_id,
     changes,
+    context: row.context ?? null,
     details: row.details ?? null,
     kind: activityKindFor(row.source_type, row.action),
   }
@@ -135,7 +140,7 @@ export function mapKioskRow(device: KioskDevice): KioskRow {
 
 /** WIB (Asia/Jakarta, UTC+7) calendar date, YYYY-MM-DD. */
 export function wibDate(iso: string | Date): string {
-  const time = typeof iso === "string" ? Date.parse(iso) : iso.getTime()
+  const time = typeof iso === "string" ? parseInstant(iso) : iso.getTime()
   return new Date(time + 7 * 3_600_000).toISOString().slice(0, 10)
 }
 
