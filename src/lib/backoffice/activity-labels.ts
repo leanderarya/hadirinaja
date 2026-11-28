@@ -237,7 +237,19 @@ const DETAIL_VALUE: Record<string, Record<string, string>> = {
     attendance_detail_csv: "Rekap presensi (CSV)",
   },
   subject_type: MANAGEMENT_SUBJECT,
+  action: {
+    ...Object.fromEntries(
+      Object.entries(MANAGEMENT_ACTION).map(([key, label]) => [
+        key,
+        capitalize(label),
+      ])
+    ),
+    ...MANAGEMENT_SENTENCE,
+  },
 }
+
+/** A bare machine identifier such as `email_change_link_issued`. */
+const SNAKE_ENUM = /^[a-z]+(?:_[a-z0-9]+)+$/
 
 /** Indonesian field label for a detail key, readable when unmapped. */
 export function detailFieldLabel(field: string): string {
@@ -246,7 +258,10 @@ export function detailFieldLabel(field: string): string {
 
 /** Human value for a known enum, otherwise the value unchanged. */
 export function detailValueLabel(field: string, value: string): string {
-  return DETAIL_VALUE[field]?.[value] ?? value
+  const known = DETAIL_VALUE[field]?.[value]
+  if (known) return known
+  // Never show a raw snake_case identifier; free text passes through as-is.
+  return SNAKE_ENUM.test(value) ? readable(value) : value
 }
 
 /**

@@ -148,3 +148,21 @@ describe("detail labels", () => {
     expect(detailValueLabel("status", "unmapped")).toBe("unmapped")
   })
 })
+
+describe("detailValueLabel", () => {
+  it("names management actions in Indonesian", () => {
+    expect(detailValueLabel("action", "email_change_link_issued")).toBe(
+      "Tautan ubah email dibuat"
+    )
+    expect(detailValueLabel("action", "revoked")).toBe("Dicabut")
+  })
+
+  it("never returns a raw snake_case identifier, but keeps free text", () => {
+    expect(detailValueLabel("whatever", "some_unknown_value")).toBe(
+      "Some unknown value"
+    )
+    expect(detailValueLabel("reason", "QA geofence Cabang.")).toBe(
+      "QA geofence Cabang."
+    )
+  })
+})

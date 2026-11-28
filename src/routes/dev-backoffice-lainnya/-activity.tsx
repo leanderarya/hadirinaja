@@ -243,8 +243,17 @@ function detailPairs(details: Record<string, unknown> | null | undefined) {
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+/** The API's bare UTC datetime, e.g. `2026-11-28 08:00:00`. */
+const NAIVE_DATETIME = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/
+/** Effective-dating fields are calendar boundaries, not moments in time. */
+const CALENDAR_FIELD =
+  /(?:^|_)(?:effective|valid|starts?|ends?|from|until|date)(?:_|$)/
 
-function plainDetailValue(field: string, value: unknown): string {
+function instantLabel(value: string): string {
+  return `${dayHeading(value)} · ${formatTime(value)}`
+}
+
+export function plainDetailValue(field: string, value: unknown): string {
   if (value === null || value === undefined) return "—"
   if (Array.isArray(value)) {
     return (
@@ -254,8 +263,11 @@ function plainDetailValue(field: string, value: unknown): string {
   }
   if (typeof value === "object") return "Tersedia"
   if (typeof value === "string") {
+    if (value.startsWith("9999-12-31")) return "Seterusnya"
     if (DATE_ONLY.test(value)) return labelDate(value)
-    if (ISO_INSTANT.test(value)) return formatTime(value)
+    if (NAIVE_DATETIME.test(value))
+      return CALENDAR_FIELD.test(field) ? labelDate(value) : instantLabel(value)
+    if (ISO_INSTANT.test(value)) return instantLabel(value)
     return detailValueLabel(field, value)
   }
   return String(value)
