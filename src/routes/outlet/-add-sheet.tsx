@@ -1,0 +1,259 @@
+import { useState } from "react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
+import { RADIUS_MAX, RADIUS_MIN, RADIUS_STEP } from "./-rules"
+
+export type NewOutletInput = {
+  name: string
+  address: string
+  coordinates: string
+  radiusMeters: string
+}
+
+type Errors = Partial<Record<keyof NewOutletInput, string>>
+
+/** Parses "-6.9667, 110.4167" into a coordinate pair. */
+export function parseCoordinates(value: string) {
+  const parts = value.split(",").map((part) => Number(part.trim()))
+  if (parts.length !== 2 || parts.some((part) => !Number.isFinite(part)))
+    return null
+  const [latitude, longitude] = parts
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null
+  return { latitude, longitude }
+}
+
+export function validateOutlet(input: NewOutletInput): Errors {
+  const errors: Errors = {}
+  if (!input.name.trim()) errors.name = "Isi nama outlet."
+  if (input.address.length > 500)
+    errors.address = "Alamat maksimal 500 karakter."
+  if (!parseCoordinates(input.coordinates))
+    errors.coordinates = "Tempel koordinat dengan format -6.9667, 110.4167."
+  const radius = Number(input.radiusMeters)
+  if (!Number.isFinite(radius) || radius < RADIUS_MIN)
+    errors.radiusMeters = `Radius minimal ${RADIUS_MIN} m.`
+  else if (radius > RADIUS_MAX)
+    errors.radiusMeters = `Radius maksimal ${RADIUS_MAX} m.`
+  return errors
+}
+
+export function AddOutletSheet({
+  defaultRadius,
+  error,
+  open,
+  pending = false,
+  onOpenChange,
+  onSubmit,
+}: {
+  defaultRadius: number
+  /** Message from the API (422), shown above the footer. */
+  error?: string
+  open: boolean
+  pending?: boolean
+  onOpenChange: (open: boolean) => void
+  onSubmit: (input: NewOutletInput) => void
+}) {
+  const empty: NewOutletInput = {
+    name: "",
+    address: "",
+    coordinates: "",
+    radiusMeters: String(defaultRadius),
+  }
+  const [input, setInput] = useState(empty)
+  const [errors, setErrors] = useState<Errors>({})
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const filled =
+    input.name.trim() !== "" ||
+    input.address.trim() !== "" ||
+    input.coordinates.trim() !== ""
+
+  function reset() {
+    setInput(empty)
+    setErrors({})
+  }
+  function requestClose() {
+    if (pending) return
+    if (filled) setConfirmDiscard(true)
+    else {
+      reset()
+      onOpenChange(false)
+    }
+  }
+  function update(key: keyof NewOutletInput, value: string) {
+    setInput((current) => ({ ...current, [key]: value }))
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+  function submit() {
+    if (pending) return
+    const next = validateOutlet(input)
+    setErrors(next)
+    if (Object.keys(next).length > 0) {
+      document.getElementById(`new-${Object.keys(next)[0]}`)?.focus()
+      return
+    }
+    onSubmit(input)
+  }
+
+  const field = (
+    key: keyof NewOutletInput,
+    label: string,
+    props: React.ComponentProps<typeof Input> = {}
+  ) => (
+    <div className="flex flex-col gap-1">
+      <label className="text-caption" htmlFor={`new-${key}`}>
+        {label}
+      </label>
+      <Input
+        aria-describedby={errors[key] ? `new-${key}-error` : undefined}
+        aria-invalid={errors[key] ? true : undefined}
+        className="h-9 text-[13px]"
+        id={`new-${key}`}
+        onChange={(event) => update(key, event.target.value)}
+        value={input[key]}
+        {...props}
+      />
+      {errors[key] && (
+        <p className="text-caption text-destructive" id={`new-${key}-error`}>
+          {errors[key]}
+        </p>
+      )}
+    </div>
+  )
+
+  return (
+    <>
+      <Sheet
+        onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}
+        open={open}
+      >
+        <SheetContent
+          className="w-[420px] gap-0 sm:max-w-[420px]"
+          data-backoffice-motion=""
+          side="right"
+        >
+          <SheetHeader className="border-b border-border p-5">
+            <SheetTitle>Tambah outlet</SheetTitle>
+            <SheetDescription>
+              Outlet baru mengikuti aturan presensi organisasi.
+            </SheetDescription>
+          </SheetHeader>
+          <form
+            className="flex flex-1 flex-col gap-4 overflow-y-auto p-5"
+            id="add-outlet-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              submit()
+            }}
+          >
+            {field("name", "Nama outlet", { autoComplete: "off" })}
+            <div className="flex flex-col gap-1">
+              <label className="text-caption" htmlFor="new-address">
+                Alamat (opsional)
+              </label>
+              <Textarea
+                aria-describedby={
+                  errors.address ? "new-address-error" : undefined
+                }
+                aria-invalid={errors.address ? true : undefined}
+                id="new-address"
+                maxLength={500}
+                onChange={(event) => update("address", event.target.value)}
+                rows={3}
+                value={input.address}
+              />
+              <p className="text-caption">
+                {input.address.length}/500 karakter
+              </p>
+              {errors.address && (
+                <p
+                  className="text-caption text-destructive"
+                  id="new-address-error"
+                >
+                  {errors.address}
+                </p>
+              )}
+            </div>
+            {field("coordinates", "Titik lokasi", {
+              inputMode: "decimal",
+              placeholder: "-6.9667, 110.4167",
+            })}
+            {field("radiusMeters", "Radius absen (m)", {
+              inputMode: "numeric",
+              max: RADIUS_MAX,
+              min: RADIUS_MIN,
+              step: RADIUS_STEP,
+              type: "number",
+            })}
+            <p className="text-caption">
+              Salin titik dari aplikasi peta di ponsel saat berada di outlet.
+            </p>
+          </form>
+          {error && (
+            <p
+              className="border-t border-border px-5 py-3 text-caption text-destructive"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+          <SheetFooter className="flex-row justify-end gap-2 border-t border-border p-5">
+            <Button
+              disabled={pending}
+              onClick={requestClose}
+              type="button"
+              variant="outline"
+            >
+              Batal
+            </Button>
+            <Button disabled={pending} form="add-outlet-form" type="submit">
+              {pending ? "Menyimpan…" : "Tambah outlet"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+      <AlertDialog onOpenChange={setConfirmDiscard} open={confirmDiscard}>
+        <AlertDialogContent data-backoffice-motion="">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Buang data outlet baru?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Data yang sudah diisi tidak disimpan.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Lanjut mengisi</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmDiscard(false)
+                reset()
+                onOpenChange(false)
+              }}
+              variant="destructive"
+            >
+              Buang data
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}

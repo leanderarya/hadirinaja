@@ -18,7 +18,7 @@ vi.mock("@/components/management-sidebar", () => ({
 import { HariIniPage, HariIniPageBody } from "@/routes/hari-ini/-page"
 import { KaryawanPage, KaryawanPageBody } from "@/routes/karyawan/-page"
 import { LainnyaPage } from "@/routes/lainnya/-page"
-import { OutletPage, OutletPageBody } from "@/routes/outlet/-page"
+import { OutletPage } from "@/routes/outlet/-page"
 import {
   PerluDitindakPage,
   PerluDitindakPageBody,
@@ -48,7 +48,6 @@ const PAGES = [
   ],
   [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran"],
   [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan"],
-  [OutletPage, OutletPageBody, "Outlet", "Daftar outlet"],
 ] as const
 
 beforeEach(() => {
@@ -97,6 +96,44 @@ describe("production backoffice routes", () => {
       .filter((link) => link.getAttribute("aria-current") === "page")
     expect(current).toHaveLength(1)
     expect(current[0]?.textContent?.trim()).toBe("Lainnya")
+  })
+
+  it("renders the Outlet page with its real body, not a placeholder", async () => {
+    apiRequest.mockImplementation((path: string) => {
+      if (path === "/auth/me") return Promise.resolve(SESSION)
+      if (path === "/management/organization")
+        return Promise.resolve({
+          tenant: { id: 2, name: "Kopi Contoh" },
+          roles: ["owner"],
+          business_units: [{ id: 2, name: "Pusat" }],
+          outlets: [],
+          employee_count: 0,
+        })
+      if (path === "/management/access") return Promise.resolve({ members: [] })
+      if (path.startsWith("/management/scheduling/policies"))
+        return Promise.resolve({
+          effective_date: "2026-11-28",
+          effective: {
+            effective_from: null,
+            configuration: null,
+            tenant_default: null,
+            outlet_overrides: {},
+            tenant_version_id: null,
+            outlet_version_id: null,
+          },
+          history: null,
+        })
+      return Promise.reject(new Error(`Unexpected request: ${path}`))
+    })
+    render(<OutletPage />)
+    expect(await screen.findByRole("heading", { name: "Outlet" })).toBeTruthy()
+    const nav = screen.getByRole("navigation", { name: "Navigasi Backoffice" })
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+    expect(current.map((link) => link.textContent?.trim())).toEqual(["Outlet"])
+    expect(await screen.findByText("Belum ada outlet")).toBeTruthy()
+    expect(screen.queryByText("Memuat…")).toBeNull()
   })
 
   it("routes the menu to the production URLs", async () => {
