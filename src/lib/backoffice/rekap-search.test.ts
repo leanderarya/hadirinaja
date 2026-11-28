@@ -14,6 +14,16 @@ describe("rekap search params", () => {
     })
   })
 
+  it("accepts numeric ids the router parsed from ?employee=11", () => {
+    expect(parseRekapSearch({ employee: 11, date: "2026-11-24" })).toEqual({
+      employee: "11",
+      date: "2026-11-24",
+    })
+    expect(parseRekapSearch({ employee_id: 12 })).toEqual({ employee: "12" })
+    expect(parseRekapSearch({ employee: 1.5 })).toEqual({})
+    expect(parseRekapSearch({ employee: -3 })).toEqual({})
+  })
+
   it("treats `employee_id` as an alias of `employee`", () => {
     expect(parseRekapSearch({ employee_id: "12" })).toEqual({ employee: "12" })
     // `employee` wins when both are present.
@@ -65,8 +75,8 @@ describe("rekap search params", () => {
     expect(parseRekapSearch({ date: "kemarin" })).toEqual({})
   })
 
-  it("ignores non-string and array values", () => {
-    expect(parseRekapSearch({ employee: 42, date: ["2026-11-24"] })).toEqual({
+  it("ignores non-id values and takes the first of a repeated param", () => {
+    expect(parseRekapSearch({ employee: true, date: ["2026-11-24"] })).toEqual({
       date: "2026-11-24",
     })
     expect(parseRekapSearch({ employee: {} })).toEqual({})

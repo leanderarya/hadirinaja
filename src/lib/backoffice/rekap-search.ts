@@ -54,6 +54,9 @@ function daysBetween(from: string, to: string) {
 
 function firstString(value: unknown): string | undefined {
   if (typeof value === "string") return value
+  // TanStack Router parses numeric params (?employee=11) into numbers.
+  if (typeof value === "number" && Number.isSafeInteger(value))
+    return String(value)
   // TanStack Router may parse a repeated param into an array.
   if (Array.isArray(value)) {
     const first = value.find((item) => typeof item === "string")
