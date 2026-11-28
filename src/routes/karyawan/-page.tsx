@@ -1,10 +1,18 @@
+import { useMemo } from "react"
+
 import {
   BackofficePage,
-  BackofficePageBody,
+  useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import { createApiDataSource } from "@/routes/dev-backoffice-karyawan/-api-data"
+import { KaryawanWorkspaceShell } from "@/routes/dev-backoffice-karyawan/-workspace"
 
 /**
- * Karyawan. T4 replaces `KaryawanPageBody` with the roster and access dialogs.
+ * Karyawan (production). It renders the same workspace the DEV preview uses,
+ * but reads the real `/management/access`, `/management/employees` and
+ * `/management/organization` endpoints. The 403 the shell already gates on is
+ * re-checked here: a Supervisor without the email-link scope sees the inline
+ * "no access" state rather than a redirect.
  */
 export function KaryawanPage() {
   return (
@@ -15,5 +23,16 @@ export function KaryawanPage() {
 }
 
 export function KaryawanPageBody() {
-  return <BackofficePageBody label="Daftar karyawan" />
+  const session = useBackofficePageSession()
+  const dataSource = useMemo(() => createApiDataSource(), [])
+  const isOwner = session.roles.includes("owner")
+
+  return (
+    <KaryawanWorkspaceShell
+      dataSource={dataSource}
+      embedded
+      selfMembershipId={session.auth.active_membership?.id}
+      viewerRole={isOwner ? "owner" : "supervisor"}
+    />
+  )
 }

@@ -16,7 +16,7 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import { HariIniPage, HariIniPageBody } from "@/routes/hari-ini/-page"
-import { KaryawanPage, KaryawanPageBody } from "@/routes/karyawan/-page"
+import { KaryawanPage } from "@/routes/karyawan/-page"
 import { LainnyaPage, LainnyaPageBody } from "@/routes/lainnya/-page"
 import { OutletPage, OutletPageBody } from "@/routes/outlet/-page"
 import {
@@ -47,7 +47,7 @@ const PAGES = [
     "Antrean perlu ditindak",
   ],
   [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran"],
-  [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan"],
+  // Karyawan is wired in T4; its own suite covers the roster.
   [OutletPage, OutletPageBody, "Outlet", "Daftar outlet"],
   [LainnyaPage, LainnyaPageBody, "Lainnya", "Lainnya"],
 ] as const
@@ -85,6 +85,22 @@ describe("production backoffice routes", () => {
     expect(screen.getByRole("region", { name: bodyLabel })).toBeTruthy()
     expect(screen.getByText("Memuat…")).toBeTruthy()
     expect(PageBody).toBeTypeOf("function")
+  })
+
+  it("renders the wired Karyawan page inside the shell", async () => {
+    render(<KaryawanPage />)
+    expect(
+      await screen.findByRole("heading", { name: "Karyawan" })
+    ).toBeTruthy()
+    const nav = screen.getByRole("navigation", {
+      name: "Navigasi Backoffice",
+    })
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")[0]
+        ?.textContent?.trim()
+    ).toBe("Karyawan")
   })
 
   it("routes the menu to the production URLs", async () => {
