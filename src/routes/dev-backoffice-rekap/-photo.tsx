@@ -41,6 +41,24 @@ export function missingPhotos(session: Session | undefined, now = PREVIEW_NOW) {
 }
 
 /**
+ * "Tanpa foto": a check-in or check-out that has no available photo, including
+ * an event that is absent entirely. A session always needs a check-in photo;
+ * a check-out photo is only expected once the checkout is recorded.
+ */
+export function hasMissingPhoto(
+  session: Session | undefined,
+  now = PREVIEW_NOW
+) {
+  if (!session) return false
+  const needsCheckOut = Boolean(session.checkOut)
+  return (["check_in", "check_out"] as const).some((type) => {
+    if (type === "check_out" && !needsCheckOut) return false
+    const evidence = evidenceOf(session, type)
+    return !evidence || !evidenceAvailable(evidence, now)
+  })
+}
+
+/**
  * The photo for one event: the real evidence binary when the row carries a
  * `photo_url`, otherwise the generated preview stand-in.
  */

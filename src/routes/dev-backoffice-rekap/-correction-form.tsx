@@ -76,6 +76,7 @@ export function CorrectionForm({
   date,
   session,
   today = TODAY,
+  reviewExpected = false,
   onCancel,
   onSave,
 }: {
@@ -86,6 +87,12 @@ export function CorrectionForm({
   session?: Session
   /** The current WIB day; a correction cannot land in the future. */
   today?: string
+  /**
+   * Production Supervisor: whether the server will classify this correction as
+   * routine is unknown before it is sent, so the copy must not promise
+   * immediate effect.
+   */
+  reviewExpected?: boolean
   onCancel: () => void
   onSave: (input: CorrectionInput) => void | Promise<void>
 }) {
@@ -140,13 +147,17 @@ export function CorrectionForm({
           checkOutNextDay,
           outlet.timezone
         )
+  // Without `reviewExpected` (the preview) the fixture heuristic predicts the
+  // outcome. In production the server decides, so the copy and label stay
+  // neutral and the toast reports what actually happened.
   const appliesImmediately =
     actor === "owner" ||
-    correctionClassification(employee.id, date, session, kind, {
-      checkIn,
-      checkOut,
-      checkOutNextDay,
-    }) === "routine"
+    (!reviewExpected &&
+      correctionClassification(employee.id, date, session, kind, {
+        checkIn,
+        checkOut,
+        checkOutNextDay,
+      }) === "routine")
   const checkoutEarlier =
     Boolean(checkIn && checkOut) && toMinutes(checkOut) < toMinutes(checkIn)
 
@@ -225,9 +236,11 @@ export function CorrectionForm({
             {actor === "owner"
               ? "Koreksi administratif oleh Owner. Catatan presensi langsung diperbarui."
               : actor === "supervisor"
-                ? appliesImmediately
-                  ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
-                  : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."
+                ? reviewExpected
+                  ? "Koreksi Supervisor. Koreksi rutin langsung berlaku; koreksi sensitif menunggu keputusan Owner di Perlu ditindak."
+                  : appliesImmediately
+                    ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
+                    : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."
                 : "Koreksi administratif. Catatan presensi langsung diperbarui."}
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -424,7 +437,7 @@ export function CorrectionForm({
                 ? "Menyimpan…"
                 : actor === "owner" && kind === "record"
                   ? "Catat presensi"
-                  : appliesImmediately
+                  : actor === "owner" || appliesImmediately || reviewExpected
                     ? "Simpan koreksi"
                     : "Kirim koreksi"}
             </Button>

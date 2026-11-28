@@ -112,8 +112,14 @@ export function wibDate(iso: string | null): string {
 
 const EVIDENCE_TYPES = new Set(["check_in", "check_out"])
 
+/** Builds the evidence binary URL for an event; the app owns the API base. */
+export type PhotoUrlBuilder = (eventId: number) => string
+
 /** One report event → one UI evidence slot; events of other types are dropped. */
-export function mapEvidence(event: ReportEvent): SessionEvidence[] {
+export function mapEvidence(
+  event: ReportEvent,
+  photoUrl?: PhotoUrlBuilder
+): SessionEvidence[] {
   if (!EVIDENCE_TYPES.has(event.type)) return []
   return [
     {
@@ -123,6 +129,8 @@ export function mapEvidence(event: ReportEvent): SessionEvidence[] {
       expires_at: event.expires_at,
       accuracy_meters: event.accuracy_meters,
       distance_meters: event.distance_meters,
+      // Only fetch a binary the server says is still available.
+      photo_url: event.available && photoUrl ? photoUrl(event.id) : null,
     },
   ]
 }
@@ -151,7 +159,10 @@ function minutesOf(seconds: number | null | undefined) {
  * list renders. The duration is the row total, so a reconstructed day still
  * matches the KPI. A row with neither a session nor a reconstruction has no day.
  */
-export function mapSession(row: ReportRow): Session | null {
+export function mapSession(
+  row: ReportRow,
+  photoUrl?: PhotoUrlBuilder
+): Session | null {
   const session = row.sessions[0]
   const reconstruction = row.reconstructions?.[0]
   const durationMinutes = minutesOf(row.effective_duration_seconds)
@@ -186,7 +197,9 @@ export function mapSession(row: ReportRow): Session | null {
     checkOut: checkOutAt ? wibClock(checkOutAt) : null,
     checkOutNextDay: checkoutCrossesDay(row.work_date, checkOutAt),
     durationMinutes,
-    evidence: (session.events ?? []).flatMap(mapEvidence),
+    evidence: (session.events ?? []).flatMap((event) =>
+      mapEvidence(event, photoUrl)
+    ),
     // A pending correction hides the edit controls. The report row carries only
     // the request id, not the proposed times.
     pendingRequest: (row.pending_correction_request_ids ?? []).length > 0,
@@ -229,11 +242,14 @@ export function outletFromRow(
  * Groups every report row per employee. Rows arrive newest-first across pages,
  * so each employee's days are sorted ascending to match the day strip.
  */
-export function groupEmployees(rows: readonly ReportRow[]): Employee[] {
+export function groupEmployees(
+  rows: readonly ReportRow[],
+  photoUrl?: PhotoUrlBuilder
+): Employee[] {
   const byId = new Map<number, Employee>()
   for (const row of rows) {
     const outlet = outletFromRow(row)
-    const session = mapSession(row)
+    const session = mapSession(row, photoUrl)
     const correction = mapCorrection(row)
     const existing = byId.get(row.employee.id)
     if (!existing) {

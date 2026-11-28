@@ -1,14 +1,21 @@
-import { type AuthSession, apiRequest, downloadApiFile } from "@/lib/api"
+import {
+  type AuthSession,
+  apiRequest,
+  apiUrl,
+  downloadApiFile,
+} from "@/lib/api"
 import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-form"
 import {
   type CorrectionKind,
   type Employee,
   REKAP_TIMEZONE,
   type Session,
+  toInputTime,
+  toOutletIso,
 } from "@/routes/dev-backoffice-rekap/-data"
 import { groupEmployees, type ReportPage, type ReportRow } from "./rekap-report"
 
-export type RekapRange = { from: string; to: string }
+export type RekapRange = { from: string; to: string; status?: string }
 
 export type RekapOutletOption = { id: string; name: string; apiId: number }
 
@@ -88,48 +95,14 @@ export function nextDate(date: string) {
 /**
  * A wall-clock time on a work date in the outlet timezone as an ISO instant
  * with its UTC offset (WIB → `+07:00`). The backend requires the offset.
+ * Reuses the tested `toOutletIso` helper the preview fixtures already rely on.
  */
 export function outletInstant(
   date: string,
   time: string,
   timeZone = REKAP_TIMEZONE
 ) {
-  const [hours, minutes] = time.split(/[.:]/).map(Number)
-  const wallClock = Date.UTC(
-    Number(date.slice(0, 4)),
-    Number(date.slice(5, 7)) - 1,
-    Number(date.slice(8, 10)),
-    hours,
-    minutes
-  )
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-    minute: "2-digit",
-    month: "2-digit",
-    timeZone,
-    year: "numeric",
-  })
-  const parts = Object.fromEntries(
-    formatter
-      .formatToParts(new Date(wallClock))
-      .filter(({ type }) => type !== "literal")
-      .map(({ type, value }) => [type, Number(value)])
-  )
-  const localAsUtc = Date.UTC(
-    parts.year,
-    parts.month - 1,
-    parts.day,
-    parts.hour,
-    parts.minute
-  )
-  const instant = wallClock - (localAsUtc - wallClock)
-  const offsetMinutes = (localAsUtc - instant) / 60_000
-  const sign = offsetMinutes < 0 ? "-" : "+"
-  const offset = Math.abs(offsetMinutes)
-  const offsetText = `${sign}${String(Math.floor(offset / 60)).padStart(2, "0")}:${String(offset % 60).padStart(2, "0")}`
-  return `${date}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00${offsetText}`
+  return toOutletIso(date, toInputTime(time), timeZone)
 }
 
 /**
@@ -194,12 +167,15 @@ export function reversalTarget(
 }
 
 function reportQuery(range: RekapRange, page: number) {
-  return new URLSearchParams({
+  const params = new URLSearchParams({
     from: range.from,
     to: range.to,
     page: String(page),
     per_page: "100",
-  }).toString()
+  })
+  // A legacy report link may narrow the rows by attendance outcome.
+  if (range.status) params.set("status", range.status)
+  return params.toString()
 }
 
 /** Loads every page of the report sequentially; one page in flight at a time. */
@@ -218,6 +194,11 @@ export async function loadAllRows(range: RekapRange): Promise<ReportRow[]> {
     if (page > 200) break
   }
   return rows
+}
+
+/** The evidence binary lives behind the attendance events endpoint. */
+export function evidencePhotoUrl(eventId: number) {
+  return apiUrl(`/management/attendance/events/${eventId}/evidence`)
 }
 
 function outletOptions(rows: readonly ReportRow[]): RekapOutletOption[] {
@@ -254,7 +235,7 @@ export function createRekapApiSource(session: AuthSession): RekapSource {
     async load(range) {
       const rows = await loadAllRows(range)
       return {
-        employees: groupEmployees(rows),
+        employees: groupEmployees(rows, evidencePhotoUrl),
         rowCount: rows.length,
         outlets: outletOptions(rows),
         readOnly: !roles.includes("owner"),
@@ -263,6 +244,7 @@ export function createRekapApiSource(session: AuthSession): RekapSource {
     },
     async exportCsv(range) {
       const params = new URLSearchParams({ from: range.from, to: range.to })
+      if (range.status) params.set("status", range.status)
       await downloadApiFile(
         `/management/reports/attendance.csv?${params.toString()}`,
         `rekap-presensi-${range.from}-${range.to}.csv`

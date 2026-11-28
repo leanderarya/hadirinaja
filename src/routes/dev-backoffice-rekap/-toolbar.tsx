@@ -14,7 +14,6 @@ import {
 import { toggleVariants } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  DATA_START,
   formatRange,
   MAX_RANGE_DAYS,
   OUTLETS,
@@ -65,6 +64,11 @@ export function RekapHeader({
 }
 
 const PRESETS = Object.keys(PRESET_PERIODS) as PresetPeriod[]
+const PRESET_LABEL_BY_PERIOD: Record<PresetPeriod, string> = {
+  week: PRESET_PERIODS.week.label,
+  month: PRESET_PERIODS.month.label,
+  "last-month": PRESET_PERIODS["last-month"].label,
+}
 
 function CustomRange({
   active,
@@ -77,7 +81,7 @@ function CustomRange({
   active: boolean
   from: string
   to: string
-  min: string
+  min?: string
   max: string
   onApply: (from: string, to: string) => void
 }) {
@@ -148,7 +152,7 @@ function CustomRange({
                 className="h-8 rounded-[8px] border border-border bg-card px-2 text-[12px] tabular-nums focus-visible:border-primary focus-visible:outline-none"
                 id="rekap-range-from"
                 max={draftTo || max}
-                min={min}
+                min={min || undefined}
                 onChange={(event) => setDraftFrom(event.target.value)}
                 type="date"
                 value={draftFrom}
@@ -162,7 +166,7 @@ function CustomRange({
                 className="h-8 rounded-[8px] border border-border bg-card px-2 text-[12px] tabular-nums focus-visible:border-primary focus-visible:outline-none"
                 id="rekap-range-to"
                 max={max}
-                min={draftFrom || min}
+                min={draftFrom || min || undefined}
                 onChange={(event) => setDraftTo(event.target.value)}
                 type="date"
                 value={draftTo}
@@ -203,8 +207,8 @@ export function RekapFilters({
   query,
   disabled,
   outlets = OUTLETS,
-  labels = PRESET_PERIODS,
-  minDate = DATA_START,
+  labels = PRESET_LABEL_BY_PERIOD,
+  minDate,
   maxDate = TODAY,
   onPeriodChange,
   onCustomRange,
@@ -218,7 +222,8 @@ export function RekapFilters({
   disabled: boolean
   /** The outlet filter options; the preview defaults to its fixture list. */
   outlets?: OutletOption[]
-  labels?: Record<PresetPeriod, { label: string }>
+  labels?: Record<PresetPeriod, string>
+  /** Lower bound for the custom range; omitted means no floor. */
   minDate?: string
   maxDate?: string
   onPeriodChange: (period: PresetPeriod) => void
@@ -249,7 +254,7 @@ export function RekapFilters({
         >
           {PRESETS.map((id) => (
             <ToggleGroupItem key={id} value={id}>
-              {labels[id].label}
+              {labels[id]}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

@@ -26,7 +26,7 @@ import {
 import {
   type EvidenceType,
   evidenceOf,
-  missingPhotos,
+  hasMissingPhoto,
   PhotoThumb,
   PREVIEW_NOW,
 } from "./-photo"
@@ -51,6 +51,7 @@ export function RekapDetail({
   onEdit,
   onCancelEdit,
   onSave,
+  reviewExpected = false,
   onUndoPending,
   onOpenEvidence,
   onOpenQueue,
@@ -75,6 +76,8 @@ export function RekapDetail({
     kind: CorrectionKind,
     input: CorrectionInput
   ) => void | Promise<void>
+  /** Production Supervisor: the server decides routine vs sensitive on receipt. */
+  reviewExpected?: boolean
   /** "Batalkan usulan" is a preview-only action (no manager endpoint). */
   onUndoPending?: (date: string) => void
   onOpenEvidence: (date: string, type: EvidenceType) => void
@@ -173,7 +176,7 @@ export function RekapDetail({
               : ""
           // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
           const highlighted = date === targetDate && !active
-          const noPhoto = missingPhotos(session, now).length > 0
+          const noPhoto = hasMissingPhoto(session, now)
           const canEdit = !readOnly && !active && !pending
           const day = formatDay(date)
           return (
@@ -249,6 +252,11 @@ export function RekapDetail({
                         )}
                         {noPhoto && (
                           <StatusBadge tone="warning">Tanpa foto</StatusBadge>
+                        )}
+                        {session.pendingRequest && (
+                          <StatusBadge tone="warning">
+                            Menunggu persetujuan Owner
+                          </StatusBadge>
                         )}
                         {session.administrativeCorrection && (
                           <StatusBadge tone="info">
@@ -367,6 +375,7 @@ export function RekapDetail({
                   kind={editing.kind}
                   onCancel={onCancelEdit}
                   onSave={(input) => onSave(date, editing.kind, input)}
+                  reviewExpected={reviewExpected}
                   session={session}
                   today={today}
                 />
