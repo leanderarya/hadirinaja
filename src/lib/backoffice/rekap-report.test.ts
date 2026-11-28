@@ -193,11 +193,12 @@ describe("rekap report adapter", () => {
 
   it("never guesses the manager's role from the correction classification", () => {
     // An Owner can make routine corrections too, so neither classification
-    // proves who acted. Without a name resolved from loaded data, stay neutral.
+    // proves who acted. Without a server-resolved actor, stay neutral.
     const correction = {
       request_id: 9,
       decision_id: 90,
       actor_user_id: 5,
+      actor: null,
       decided_at: "2026-11-24T11:00:00+00:00",
       classification: "routine",
       reason: "Absen keluar terlambat dicatat",
@@ -221,32 +222,40 @@ describe("rekap report adapter", () => {
     }
   })
 
-  it("adds the actor name only when a lookup can resolve it", () => {
+  it("uses the actor name and role the API resolved", () => {
     const correction = {
       request_id: 9,
       decision_id: 90,
       actor_user_id: 5,
+      actor: { name: "Sari Pemilik", role: "owner" as const },
       decided_at: "2026-11-24T11:00:00+00:00",
       classification: "sensitive",
       reason: "Lupa absen keluar",
     }
-    const named = groupEmployees(
-      [row({ sessions: [{ ...row().sessions[0], correction }] })],
-      undefined,
-      (id) => (id === 5 ? "Sari Pemilik" : undefined)
-    )[0]
-    expect(named.sessions[0].administrativeCorrection).toMatchObject({
+    const [named] = groupEmployees([
+      row({ sessions: [{ ...row().sessions[0], correction }] }),
+    ])
+    expect(named.sessions[0].administrativeCorrection).toEqual({
       actor: "lain",
       actorName: "Sari Pemilik",
+      actorRole: "owner",
+      kind: "adjust",
+      reason: "Lupa absen keluar",
     })
-    // An unknown id leaves the label neutral.
-    const unknown = groupEmployees(
-      [row({ sessions: [{ ...row().sessions[0], correction }] })],
-      undefined,
-      () => undefined
-    )[0]
+
+    // An unresolved actor keeps the neutral label.
+    const [unknown] = groupEmployees([
+      row({
+        sessions: [
+          { ...row().sessions[0], correction: { ...correction, actor: null } },
+        ],
+      }),
+    ])
     expect(
       unknown.sessions[0].administrativeCorrection?.actorName
+    ).toBeUndefined()
+    expect(
+      unknown.sessions[0].administrativeCorrection?.actorRole
     ).toBeUndefined()
   })
 

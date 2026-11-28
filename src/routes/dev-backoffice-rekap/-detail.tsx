@@ -41,17 +41,26 @@ export const REVEAL =
   "opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 focus-visible:opacity-100"
 
 /**
- * The correction badge. The preview knows the actor's role; a production row
- * only knows the decision's `actor_user_id`, so it stays neutral ("Dikoreksi
- * manajemen") unless the page resolved that id to a name.
+ * The correction badge. A server-resolved actor name wins ("Dikoreksi oleh
+ * Sari"); the preview's own role badges stay as they were, and a row the API
+ * cannot attribute stays neutral ("Dikoreksi manajemen").
  */
 export function correctionLabel(
   correction: NonNullable<Session["administrativeCorrection"]>
 ) {
+  if (correction.actorName) return `Dikoreksi oleh ${correction.actorName}`
   if (correction.actor === "owner") return "Diperbarui oleh Owner"
   if (correction.actor === "supervisor") return "Diperbarui oleh Supervisor"
-  if (correction.actorName) return `Dikoreksi oleh ${correction.actorName}`
   return "Dikoreksi manajemen"
+}
+
+/** The role of the resolved actor, as a tooltip for the correction badge. */
+export function correctionRoleLabel(
+  correction: NonNullable<Session["administrativeCorrection"]>
+) {
+  if (correction.actorRole === "owner") return "Owner"
+  if (correction.actorRole === "supervisor") return "Supervisor"
+  return undefined
 }
 
 export function RekapDetail({
@@ -274,7 +283,12 @@ export function RekapDetail({
                           </StatusBadge>
                         )}
                         {session.administrativeCorrection && (
-                          <StatusBadge tone="info">
+                          <StatusBadge
+                            title={correctionRoleLabel(
+                              session.administrativeCorrection
+                            )}
+                            tone="info"
+                          >
                             {correctionLabel(session.administrativeCorrection)}
                           </StatusBadge>
                         )}

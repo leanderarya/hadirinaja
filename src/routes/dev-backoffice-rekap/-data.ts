@@ -66,11 +66,13 @@ export type Session = {
   administrativeCorrection?: {
     /**
      * "owner"/"supervisor" only when known for certain (the preview assigns it).
-     * A production row exposes only `actor_user_id`, so it stays "lain".
+     * A production row keeps "lain" and carries the server-resolved name/role.
      */
     actor: CorrectionActor
     /** Resolved actor name, when the loaded data can supply one. */
     actorName?: string
+    /** The actor's tenant role, shown next to the name when the API resolves it. */
+    actorRole?: "owner" | "supervisor" | null
     kind: CorrectionKind
     reason: string
   }
