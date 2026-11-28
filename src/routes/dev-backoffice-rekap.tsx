@@ -30,6 +30,7 @@ import {
   type CorrectionActor,
   type CorrectionKind,
   type CorrectionResponse,
+  CSV_DOWNLOADED,
   correctionClassification,
   correctionPayload,
   DATA_START,
@@ -598,6 +599,7 @@ function RekapPreview() {
     link.download = `rekap-presensi-${range.from}-${range.to}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
+    show(CSV_DOWNLOADED)
   }
 
   const filtersActive = query.trim() !== "" || outlet !== "all"

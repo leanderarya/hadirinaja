@@ -293,6 +293,9 @@ export const MAX_RANGE_DAYS = 31
 
 export const REKAP_TIMEZONE = "Asia/Jakarta"
 
+/** Success feedback after a CSV export, shared by the page and its DEV preview. */
+export const CSV_DOWNLOADED = "CSV rekap diunduh"
+
 /** Today on the WIB calendar as "YYYY-MM-DD", independent of the machine zone. */
 export function wibToday(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
