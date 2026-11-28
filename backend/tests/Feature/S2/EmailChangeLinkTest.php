@@ -271,6 +271,64 @@ class EmailChangeLinkTest extends TestCase
         ])->assertGone();
     }
 
+    public function test_inspect_adds_display_name_without_changing_masked_email_or_ids(): void
+    {
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner('Email link inspect name tenant');
+        $outlet = app(OrganizationService::class)->createOutlet(
+            $owner, app(OrganizationService::class)->createBusinessUnit($owner, 'Operations'), 'Inspect outlet',
+        );
+        $employee = app(OrganizationService::class)->registerEmployee($owner, 'Nama Karyawan Inspect');
+        app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, now()->subDay());
+        [$targetUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
+        $targetUser->forceFill(['name' => 'Nama Akun Inspect', 'email' => 'inspect.member@example.test'])->save();
+        $this->login($ownerUser);
+
+        $token = $this->issueLink((int) $membership->getKey())->assertCreated()->json('token');
+        $response = $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', ['token' => $token])
+            ->assertOk()
+            ->assertJsonPath('name', 'Nama Akun Inspect')
+            ->assertJsonPath('email_masked', 'i***@example.test')
+            ->assertJsonCount(3);
+
+        $payload = $response->json();
+        $this->assertSame(['email_masked', 'expires_at', 'name'], array_keys($payload));
+        $this->assertArrayNotHasKey('email', $payload);
+        $this->assertArrayNotHasKey('user_id', $payload);
+        $this->assertArrayNotHasKey('membership_id', $payload);
+
+        // Fallback to the linked employee name when the account name is blank.
+        $targetUser->forceFill(['name' => ''])->save();
+        $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', ['token' => $token])
+            ->assertOk()->assertJsonPath('name', 'Nama Karyawan Inspect');
+
+        $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', ['token' => 'not-a-token'])
+            ->assertGone();
+        $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', [])->assertUnprocessable();
+    }
+
+    public function test_inspect_keeps_existing_status_codes_for_used_and_expired_tokens(): void
+    {
+        [$ownerUser, , $owner] = $this->tenantWithOwner('Email link inspect states tenant');
+        [$targetUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        $targetUser->forceFill(['email' => 'states.member@example.test'])->save();
+        $this->login($ownerUser);
+        $token = $this->issueLink((int) $membership->getKey())->assertCreated()->json('token');
+
+        $this->browserRequest()->postJson('/api/v1/email-change-links/consume', [
+            'token' => $token,
+            'email' => 'states.new@example.test',
+            'email_confirmation' => 'states.new@example.test',
+            'password' => 'password',
+        ])->assertOk();
+        $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', ['token' => $token])->assertGone();
+
+        $freshToken = $this->issueLink((int) $membership->getKey())->assertCreated()->json('token');
+        $link = EmailChangeLink::query()->whereNull('used_at')->whereNull('revoked_at')->sole();
+        $this->travelTo(CarbonImmutable::parse($link->expires_at)->addSecond());
+        $this->browserRequest()->postJson('/api/v1/email-change-links/inspect', ['token' => $freshToken])->assertGone();
+    }
+
     private function employeeMembership($owner, $outlet, string $name): array
     {
         $employee = app(OrganizationService::class)->registerEmployee($owner, $name);

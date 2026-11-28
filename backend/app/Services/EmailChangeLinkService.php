@@ -8,7 +8,6 @@ use App\Models\ManagementChangeEvent;
 use App\Models\Tenant;
 use App\Models\TenantAccessInvitation;
 use App\Models\TenantMembership;
-use App\Models\TenantRoleAssignment;
 use App\Models\User;
 use App\Support\IdentityNormalizer;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -86,7 +85,7 @@ final class EmailChangeLinkService
         });
     }
 
-    /** @return array{email_masked: string, expires_at: string} */
+    /** @return array{email_masked: string, expires_at: string, name: string} */
     public function inspect(string $token): array
     {
         $link = $this->pending($token);
@@ -96,7 +95,21 @@ final class EmailChangeLinkService
         return [
             'email_masked' => $this->maskEmail((string) $link->email_at_issue),
             'expires_at' => $link->expires_at->toIso8601String(),
+            'name' => $this->displayName($link, $user),
         ];
+    }
+
+    private function displayName(EmailChangeLink $link, User $user): string
+    {
+        $name = trim((string) $user->name);
+        if ($name !== '') {
+            return $name;
+        }
+
+        $employeeName = trim((string) TenantMembership::query()->forTenant((int) $link->tenant_id)
+            ->whereKey($link->membership_id)->first()?->employeeUserLink()?->first()?->employee?->name);
+
+        return $employeeName !== '' ? $employeeName : '';
     }
 
     public function consume(string $token, string $email, string $password): int
