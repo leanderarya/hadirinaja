@@ -82,6 +82,11 @@ export const catalogCategories: CatalogCategory[] = [
         label: "Empty, error and no-access state",
         importPath: "@/components/backoffice/empty-state",
       },
+      {
+        id: "backoffice-hari-ini-board",
+        label: "Hari ini board, detail sheet and side panels",
+        importPath: "@/components/backoffice/hari-ini/panel",
+      },
     ],
   },
   {

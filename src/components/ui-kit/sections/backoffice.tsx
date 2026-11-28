@@ -22,6 +22,7 @@ import {
   FilterChip,
   FilterSearch,
 } from "@/components/backoffice/filter-bar"
+import { HariIniPanel } from "@/components/backoffice/hari-ini/panel"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { BACKOFFICE_REDUCED_MOTION_CSS } from "@/components/backoffice/reduced-motion"
@@ -35,6 +36,11 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
+import type {
+  BoardFilter,
+  BoardRow,
+  HariIniOutlet,
+} from "@/lib/backoffice/hari-ini"
 
 /* Sample data for the catalog only; never rendered by product routes. */
 type SampleRow = {
@@ -416,6 +422,124 @@ export function BackofficeSection() {
           </Card>
         </div>
       </UiKitSection>
+
+      <UiKitSection
+        description="Hari ini board: KPI tabs that filter, per-outlet groups, evidence thumbnails and the side panels. Sample data; the production page and the DEV preview pass their own rows."
+        id="backoffice-hari-ini-board"
+        importPath="@/components/backoffice/hari-ini/panel"
+        title="Hari ini board"
+      >
+        <HariIniBoardDemo />
+      </UiKitSection>
+    </div>
+  )
+}
+
+const SAMPLE_HARI_INI_DATE = "2026-11-28"
+const SAMPLE_HARI_INI_NOW = new Date("2026-11-28T09:41:00+07:00")
+const SAMPLE_HARI_INI_OUTLET: HariIniOutlet = {
+  id: "3",
+  name: "Outlet Contoh",
+  radius_meters: 100,
+}
+
+const SAMPLE_HARI_INI_ROWS: BoardRow[] = [
+  {
+    employee: {
+      id: "11",
+      name: "Karyawan Contoh A",
+      outlet_id: SAMPLE_HARI_INI_OUTLET.id,
+    },
+    outlet: SAMPLE_HARI_INI_OUTLET,
+    presence: "bekerja",
+    indicators: ["missing_checkout"],
+    session: {
+      id: "250",
+      status: "open",
+      check_in_at: "2026-11-28T01:00:00+00:00",
+      check_out_at: null,
+      indicators: ["missing_checkout"],
+      check_in: {
+        at: "2026-11-28T01:00:00+00:00",
+        distance_meters: 55.6,
+        accuracy_meters: 10,
+        photo_available: true,
+      },
+      check_out: null,
+    },
+  },
+  {
+    employee: {
+      id: "12",
+      name: "Karyawan Contoh B",
+      outlet_id: SAMPLE_HARI_INI_OUTLET.id,
+    },
+    outlet: SAMPLE_HARI_INI_OUTLET,
+    presence: "pulang",
+    indicators: [],
+    session: {
+      id: "251",
+      status: "closed",
+      check_in_at: "2026-11-28T00:30:00+00:00",
+      check_out_at: "2026-11-28T02:00:00+00:00",
+      indicators: [],
+      check_in: {
+        at: "2026-11-28T00:30:00+00:00",
+        distance_meters: 140,
+        accuracy_meters: 12,
+        photo_available: false,
+      },
+      check_out: null,
+    },
+  },
+  {
+    employee: {
+      id: "13",
+      name: "Karyawan Contoh C",
+      outlet_id: SAMPLE_HARI_INI_OUTLET.id,
+    },
+    outlet: SAMPLE_HARI_INI_OUTLET,
+    presence: "belum",
+    indicators: [],
+    session: null,
+  },
+]
+
+function HariIniBoardDemo() {
+  const [filter, setFilter] = useState<BoardFilter | null>(null)
+  return (
+    <div className="flex min-h-[420px] flex-col gap-5">
+      <HariIniPanel
+        canCorrect={false}
+        date={SAMPLE_HARI_INI_DATE}
+        emptyFor={{
+          bekerja: "Tidak ada yang sedang bekerja.",
+          pulang: "Belum ada yang pulang.",
+          belum: "Semua sudah absen hari ini.",
+          dicek: "Tidak ada yang perlu dicek.",
+        }}
+        filter={filter}
+        links={{
+          perluDitindak: "#backoffice-hari-ini-board",
+          rekap: () => "#backoffice-hari-ini-board",
+        }}
+        now={SAMPLE_HARI_INI_NOW}
+        onClearFilter={() => setFilter(null)}
+        onRetry={() => undefined}
+        onSelect={() => undefined}
+        onSelectFilter={setFilter}
+        outlets={[SAMPLE_HARI_INI_OUTLET]}
+        photo={{
+          artFor: (employee) => ({
+            date: SAMPLE_HARI_INI_DATE,
+            employeeId: employee.id,
+            outletId: employee.outlet_id,
+          }),
+        }}
+        rows={SAMPLE_HARI_INI_ROWS}
+        selectedId={null}
+        status="ready"
+      />
     </div>
   )
 }
