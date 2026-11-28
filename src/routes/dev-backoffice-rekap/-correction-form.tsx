@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
-import { AttendanceTimeline } from "../dev-backoffice-perlu-ditindak/detail/-timeline"
+import { AttendanceTimeline } from "../perlu-ditindak/-components/detail/-timeline"
 import {
   type CorrectionActor,
   type CorrectionKind,

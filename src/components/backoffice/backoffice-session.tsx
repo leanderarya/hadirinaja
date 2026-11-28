@@ -67,11 +67,20 @@ function toShellSession(session: AuthSession): BackofficeSession {
  *
  * Redirects use `window.location` so an unauthorized role never sees the
  * shell. Logout reuses the existing `useLogout`.
+ *
+ * The "Perlu ditindak" badge is one lightweight `GET /management/approvals`
+ * count per session load (T0 left it undefined; T2 wires it). It is read
+ * through `apiRequest`, so a 401/419 dispatches the shared session-expired
+ * event, and any other failure leaves the badge hidden rather than failing the
+ * shell.
  */
 export function useBackofficeSession(options?: {
   onSessionLoaded?: (session: AuthSession) => void
 }): BackofficeSessionHook {
   const [state, setState] = useState<State>(LOADING)
+  const [pendingDecisionCount, setPendingDecisionCount] = useState<
+    number | undefined
+  >(undefined)
   const onSessionLoaded = useRef(options?.onSessionLoaded)
   onSessionLoaded.current = options?.onSessionLoaded
   const { busy: logoutBusy, error: logoutError, logout } = useLogout()
@@ -100,6 +109,15 @@ export function useBackofficeSession(options?: {
           session: toShellSession(session),
           message: null,
         })
+        apiRequest<{ pending_count: number }>("/management/approvals")
+          .then((queue) => {
+            if (stale()) return
+            setPendingDecisionCount(queue.pending_count)
+          })
+          .catch(() => {
+            // The badge is optional; the page itself reports load failures.
+            if (!stale()) setPendingDecisionCount(undefined)
+          })
       })
       .catch((caught: unknown) => {
         if (stale()) return
@@ -136,6 +154,7 @@ export function useBackofficeSession(options?: {
 
   const retry = useCallback(() => {
     setState(LOADING)
+    setPendingDecisionCount(undefined)
     load()
   }, [load])
 
@@ -148,6 +167,6 @@ export function useBackofficeSession(options?: {
     logout,
     logoutBusy,
     logoutError,
-    pendingDecisionCount: undefined,
+    pendingDecisionCount,
   }
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { QUEUE_GROUPS, queueSource } from "./-queue-groups"
 import type { CaseType, QueueItem, Stage } from "./-types"
 
 const TYPE_LABELS: Record<CaseType, string> = {
@@ -12,13 +13,28 @@ const TYPE_LABELS: Record<CaseType, string> = {
   leave: "Izin",
   missing: "Lupa keluar",
   conflict: "Konflik",
+  overtime: "Lembur",
 }
-const TYPE_ORDER: CaseType[] = ["correction", "leave", "missing", "conflict"]
+const TYPE_ORDER: CaseType[] = [
+  "correction",
+  "leave",
+  "missing",
+  "conflict",
+  "overtime",
+]
 /** Queue row height; the leaving row's wrapper collapses from this to 0. */
 const ROW_HEIGHT = 48
 const SUPERVISOR_CORRECTION_ROW_HEIGHT = 64
 
 type Simulation = "berisi" | "memuat" | "kosong" | "gagal" | "tidak-berwenang"
+
+/** An outlet the queue can filter on. `value` is what the API receives. */
+export type OutletOption = { value: string; label: string }
+
+const DEV_OUTLETS: OutletOption[] = [
+  { value: "Outlet Utara", label: "Outlet Utara" },
+  { value: "Outlet Selatan", label: "Outlet Selatan" },
+]
 
 type QueuePanelProps = {
   activeFilters: boolean
@@ -28,6 +44,8 @@ type QueuePanelProps = {
   /** Called once the leaving row has finished collapsing. */
   onLeaveEnd: () => void
   outletFilter: string
+  /** Outlets the actor may see. Defaults to the DEV fixture outlets. */
+  outletOptions?: readonly OutletOption[]
   query: string
   selectedId: string
   simulation: Simulation
@@ -54,6 +72,7 @@ export function QueuePanel({
   leavingId,
   onLeaveEnd,
   outletFilter,
+  outletOptions = DEV_OUTLETS,
   query,
   selectedId,
   simulation,
@@ -72,27 +91,20 @@ export function QueuePanel({
   onRetry,
   onTypeChange,
 }: QueuePanelProps) {
-  const groups = [
-    {
-      id: "supervisor-corrections",
-      title: "Koreksi Supervisor",
-      items: visibleItems.filter((item) => item.supervisorCorrection),
-    },
-    {
-      id: "employee-requests",
-      title: "Permintaan karyawan",
-      items: visibleItems.filter(
-        (item) => !item.supervisorCorrection && item.employeeRequest
-      ),
-    },
-    {
-      id: "system-findings",
-      title: "Temuan sistem",
-      items: visibleItems.filter(
-        (item) => !item.supervisorCorrection && !item.employeeRequest
-      ),
-    },
-  ]
+  // Rows with an unknown source fall back to the system group.
+  const knownSources = new Set<string>(QUEUE_GROUPS.map(({ id }) => id))
+  const groups = QUEUE_GROUPS.map((group) => ({
+    ...group,
+    items: visibleItems.filter((item) => {
+      const source = queueSource(item)
+      return group.id === "system"
+        ? source === "system" || !knownSources.has(source)
+        : source === group.id
+    }),
+  }))
+  const outletLabel =
+    outletOptions.find(({ value }) => value === outletFilter)?.label ??
+    outletFilter
 
   return (
     <section
@@ -140,8 +152,11 @@ export function QueuePanel({
               value={outletFilter}
             >
               <option value="all">Semua outlet</option>
-              <option value="Outlet Utara">Outlet Utara</option>
-              <option value="Outlet Selatan">Outlet Selatan</option>
+              {outletOptions.map((outlet) => (
+                <option key={outlet.value} value={outlet.value}>
+                  {outlet.label}
+                </option>
+              ))}
             </select>
             <label className="relative block">
               <span className="sr-only">Cari tinjauan</span>
@@ -175,7 +190,7 @@ export function QueuePanel({
                   onClick={onRemoveOutlet}
                   type="button"
                 >
-                  {outletFilter}{" "}
+                  {outletLabel}{" "}
                   <X aria-hidden="true" className="inline size-3" />
                 </button>
               )}
@@ -345,11 +360,15 @@ export function QueuePanel({
                           <span className="text-caption text-muted-foreground">
                             {stage === "decision"
                               ? item.age
-                              : item.status === "rejected"
-                                ? "Ditolak"
-                                : item.finalized
-                                  ? "Diperbarui"
-                                  : "Disetujui"}
+                              : item.reversed
+                                ? "Dibalik"
+                                : item.status === "rejected"
+                                  ? "Ditolak"
+                                  : item.status === "cancelled"
+                                    ? "Dibatalkan"
+                                    : item.finalized
+                                      ? "Diperbarui"
+                                      : "Disetujui"}
                           </span>
                         </SelectableRow>
                       </div>
