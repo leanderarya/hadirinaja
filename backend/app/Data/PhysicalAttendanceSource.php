@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 /** Recorded physical facts only. Approval overlays must never modify this value. */
 final readonly class PhysicalAttendanceSource implements AttendanceSource
 {
-    /** @param list<array{id:int, type:string, origin:string, recorded_at:string, has_evidence:bool, latitude:float|null, longitude:float|null, accuracy_meters:float|null, checkout_destination:array{id:int, timezone:string|null}|null}> $events */
+    /** @param list<array{id:int, type:string, origin:string, recorded_at:string, has_evidence:bool, checkout_destination:array{id:int, timezone:string|null}|null}> $events */
     public function __construct(
         public int $tenantId,
         public int $employeeId,

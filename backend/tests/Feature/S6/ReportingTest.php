@@ -310,6 +310,10 @@ class ReportingTest extends TestCase
         $this->assertArrayNotHasKey('policy_snapshot', $row['sessions'][0]);
         $this->assertArrayHasKey('events', $row['sessions'][0]);
         $this->assertArrayNotHasKey('storage_path', $row['sessions'][0]['events'][0]);
+        // Data minimisation: manager report payloads never carry the employee's GPS position.
+        $reportPayload = json_encode($row, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('latitude', $reportPayload);
+        $this->assertStringNotContainsString('longitude', $reportPayload);
         $this->assertSame(1, $detail->json('totals.employee_workdays'));
         $this->assertSame(1, $detail->json('totals.unique_employees'));
         $this->assertSame($detail->json('totals.employee_workdays'), $dashboard->json('metrics.employee_workdays'));

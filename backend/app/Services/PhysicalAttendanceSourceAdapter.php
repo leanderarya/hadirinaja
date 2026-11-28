@@ -27,9 +27,6 @@ final class PhysicalAttendanceSourceAdapter
                 'origin' => $event->origin,
                 'recorded_at' => CarbonImmutable::instance($event->recorded_at)->utc()->toIso8601String(),
                 'has_evidence' => $event->evidence !== null,
-                'latitude' => $event->location_latitude === null ? null : (float) $event->location_latitude,
-                'longitude' => $event->location_longitude === null ? null : (float) $event->location_longitude,
-                'accuracy_meters' => $event->location_accuracy_meters === null ? null : (float) $event->location_accuracy_meters,
                 'checkout_destination' => $event->checkout_outlet_id === null ? null : [
                     'id' => (int) $event->checkout_outlet_id,
                     'timezone' => $event->checkout_context['policy']['timezone'] ?? null,

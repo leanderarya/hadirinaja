@@ -11,6 +11,10 @@ use App\Support\Geo;
  * The photo binary and raw storage path are never exposed: `available` only says
  * whether evidence exists and is still within its retention window, and the
  * frontend fetches the image through the existing evidence endpoint.
+ *
+ * The employee's raw GPS position (latitude/longitude) is never exposed to a
+ * manager either: only the derived distance to the outlet point and the capture
+ * accuracy are returned, which is all the UI needs (data minimisation).
  */
 final class AttendanceEventPresenter
 {
@@ -19,7 +23,7 @@ final class AttendanceEventPresenter
      * additive evidence/location metadata.
      *
      * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
-     * @return array{id:int, type:string, origin:string, recorded_at:string, has_evidence:bool, available:bool, expires_at:string|null, accuracy_meters:float|null, latitude:float|null, longitude:float|null, distance_meters:float|null}
+     * @return array{id:int, type:string, origin:string, recorded_at:string, has_evidence:bool, available:bool, expires_at:string|null, accuracy_meters:float|null, distance_meters:float|null}
      */
     public function shape(AttendanceEvent $event, ?array $geofence): array
     {
@@ -42,7 +46,7 @@ final class AttendanceEventPresenter
      * @param  array{id:int, type:string, origin:string, recorded_at:string, latitude?:float|null, longitude?:float|null, accuracy_meters?:float|null}  $facts
      * @param  array{available:bool, expires_at:string|null}|null  $availability
      * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
-     * @return array{id:int, type:string, origin:string, recorded_at:string, available:bool, expires_at:string|null, accuracy_meters:float|null, latitude:float|null, longitude:float|null, distance_meters:float|null}
+     * @return array{id:int, type:string, origin:string, recorded_at:string, available:bool, expires_at:string|null, accuracy_meters:float|null, distance_meters:float|null}
      */
     public function shapeFromFacts(array $facts, ?array $availability, ?array $geofence): array
     {
@@ -57,8 +61,6 @@ final class AttendanceEventPresenter
             'available' => (bool) ($availability['available'] ?? false),
             'expires_at' => $availability['expires_at'] ?? null,
             'accuracy_meters' => isset($facts['accuracy_meters']) && $facts['accuracy_meters'] !== null ? (float) $facts['accuracy_meters'] : null,
-            'latitude' => $latitude,
-            'longitude' => $longitude,
             'distance_meters' => $this->distance($geofence, $latitude, $longitude),
         ];
     }
@@ -67,7 +69,7 @@ final class AttendanceEventPresenter
      * The board's Evidence object (check-in/check-out slot) built from the same event.
      *
      * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
-     * @return array{event_id:int, recorded_at:string, photo_available:bool, expires_at:string|null, accuracy_meters:float|null, latitude:float|null, longitude:float|null, distance_meters:float|null}
+     * @return array{event_id:int, recorded_at:string, photo_available:bool, expires_at:string|null, accuracy_meters:float|null, distance_meters:float|null}
      */
     public function boardEvidence(AttendanceEvent $event, ?array $geofence): array
     {
@@ -84,8 +86,6 @@ final class AttendanceEventPresenter
             'photo_available' => $shaped['available'],
             'expires_at' => $shaped['expires_at'],
             'accuracy_meters' => $shaped['accuracy_meters'],
-            'latitude' => $shaped['latitude'],
-            'longitude' => $shaped['longitude'],
             'distance_meters' => $shaped['distance_meters'],
         ];
     }

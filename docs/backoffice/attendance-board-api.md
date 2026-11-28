@@ -4,6 +4,8 @@
 
 Implements G1, G2 and G10 of the backoffice API gap analysis. Additive only: no existing field was renamed or removed, and CSV columns are unchanged.
 
+Data minimisation: no manager-facing response exposes an employee's raw GPS position. Evidence objects carry only the derived `distance_meters` to the outlet point and the capture `accuracy_meters`, which is all the UI needs. The outlet point on the board (`outlets[].latitude/longitude/radius_meters`) is the outlet's own location, not an employee's, and is returned as before.
+
 ## GET `/api/v1/management/attendance/board`
 
 Query parameters:
@@ -19,7 +21,7 @@ The roster is every active employee assigned to each outlet on that date, includ
 
 The photo binary and storage path are never returned. `photo_available` is `true` only when evidence exists and is within its retention window; fetch the image through `GET /management/attendance/events/{event}/evidence`.
 
-`distance_meters` is the haversine distance from the event to the policy outlet point (metres, rounded to 2 dp), `null` when either location is unknown.
+`distance_meters` is the haversine distance from the event to the policy outlet point (metres, rounded to 2 dp), computed server-side, `null` when either location is unknown.
 
 ```json
 {
@@ -53,8 +55,6 @@ The photo binary and storage path are never returned. `photo_available` is `true
           "photo_available": true,
           "expires_at": "2027-02-26T01:00:00+00:00",
           "accuracy_meters": 10.0,
-          "latitude": -6.1995,
-          "longitude": 106.816666,
           "distance_meters": 55.6
         },
         "check_out": {
@@ -63,8 +63,6 @@ The photo binary and storage path are never returned. `photo_available` is `true
           "photo_available": false,
           "expires_at": null,
           "accuracy_meters": null,
-          "latitude": null,
-          "longitude": null,
           "distance_meters": null
         }
       }
@@ -97,8 +95,6 @@ The photo binary and storage path are never returned. `photo_available` is `true
   "available": true,
   "expires_at": "2027-02-26T01:00:00+00:00",
   "accuracy_meters": 10.0,
-  "latitude": -6.1995,
-  "longitude": 106.816666,
   "distance_meters": 55.6
 }
 ```
@@ -114,8 +110,6 @@ The photo binary and storage path are never returned. `photo_available` is `true
   "available": true,
   "expires_at": "2027-02-26T01:00:00+00:00",
   "accuracy_meters": 10.0,
-  "latitude": -6.1995,
-  "longitude": 106.816666,
   "distance_meters": 55.6
 }
 ```

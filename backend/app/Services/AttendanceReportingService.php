@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Data\ReportingScope;
 use App\Models\ApprovalRequest;
 use App\Models\AttendanceCorrection;
+use App\Models\AttendanceEvent;
 use App\Models\AttendanceFinalization;
 use App\Models\AttendanceSession;
 use App\Models\ScheduleException;
@@ -209,6 +210,7 @@ final class AttendanceReportingService
         );
         $outletsById = collect($scope->outlets)->keyBy('id');
         $geofences = $this->resolveGeofences($scope->tenantId, $projectionByKey);
+        $eventFacts = $this->eventGeoFacts($scope->tenantId, $projectionByKey);
         $rows = [];
 
         foreach ($pairs as $pair) {
@@ -262,6 +264,7 @@ final class AttendanceReportingService
                 'events' => $this->eventMetadata(
                     $session['original']['events'] ?? [],
                     $session['evidence'] ?? [],
+                    $eventFacts,
                     $geofences[$session['original']['outlet_id'].'|'.$session['effective']['work_date']] ?? null,
                 ),
                 'actual_duration_seconds' => $session['actual_duration_seconds'],
@@ -375,21 +378,57 @@ final class AttendanceReportingService
     }
 
     /**
-     * @param  list<array<string, mixed>>  $events  Physical event facts (id/type/origin/recorded_at/latitude/longitude/accuracy_meters/has_evidence).
+     * Load captured location facts for the report's events in a single bounded query.
+     * The projection deliberately keeps raw positions out of its snapshot/payload, so
+     * report rows read them here only to derive distance and accuracy for the shape.
+     *
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return array<int, array{latitude: float|null, longitude: float|null, accuracy_meters: float|null}>
+     */
+    private function eventGeoFacts(int $tenantId, array $projectionByKey): array
+    {
+        $eventIds = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                foreach ($session['original']['events'] ?? [] as $event) {
+                    $eventIds[(int) $event['id']] = true;
+                }
+            }
+        }
+
+        if ($eventIds === []) {
+            return [];
+        }
+
+        return AttendanceEvent::query()->forTenant($tenantId)
+            ->whereIn('id', array_keys($eventIds))
+            ->get(['id', 'location_latitude', 'location_longitude', 'location_accuracy_meters'])
+            ->mapWithKeys(fn (AttendanceEvent $event): array => [(int) $event->getKey() => [
+                'latitude' => $event->location_latitude === null ? null : (float) $event->location_latitude,
+                'longitude' => $event->location_longitude === null ? null : (float) $event->location_longitude,
+                'accuracy_meters' => $event->location_accuracy_meters === null ? null : (float) $event->location_accuracy_meters,
+            ]])->all();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $events  Physical event facts (id/type/origin/recorded_at/has_evidence).
      * @param  list<array<string, mixed>>  $evidence  Projection evidence rows (event_id/available/expires_at).
+     * @param  array<int, array{latitude: float|null, longitude: float|null, accuracy_meters: float|null}>  $eventFacts  Captured location facts keyed by event id.
      * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
      * @return list<array<string, mixed>>
      */
-    private function eventMetadata(array $events, array $evidence, ?array $geofence): array
+    private function eventMetadata(array $events, array $evidence, array $eventFacts, ?array $geofence): array
     {
         $availabilityByEvent = collect($evidence)->keyBy(fn (array $row): int => (int) $row['event_id']);
 
-        return collect($events)->map(function (array $event) use ($availabilityByEvent, $geofence): array {
+        return collect($events)->map(function (array $event) use ($availabilityByEvent, $eventFacts, $geofence): array {
+            $eventId = (int) $event['id'];
             $availability = $event['has_evidence']
-                ? $availabilityByEvent->get((int) $event['id'])
+                ? $availabilityByEvent->get($eventId)
                 : null;
+            $facts = [...$event, ...($eventFacts[$eventId] ?? [])];
 
-            return $this->events->shapeFromFacts($event, $availability, $geofence);
+            return $this->events->shapeFromFacts($facts, $availability, $geofence);
         })->values()->all();
     }
 

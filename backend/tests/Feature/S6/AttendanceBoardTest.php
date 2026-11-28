@@ -167,13 +167,19 @@ class AttendanceBoardTest extends TestCase
         );
 
         $this->loginAs($ownerUser);
-        $row = $this->employeeRow(
-            $this->browserRequest()->getJson('/api/v1/management/attendance/board?date='.$date)->assertOk(),
-            $employee,
-        );
+        $board = $this->browserRequest()->getJson('/api/v1/management/attendance/board?date='.$date)->assertOk();
+        $row = $this->employeeRow($board, $employee);
         $this->assertNotNull($row['session']['check_in']);
         $this->assertEqualsWithDelta(55.6, $row['session']['check_in']['distance_meters'], 0.5);
+        $this->assertEqualsWithDelta(10.0, $row['session']['check_in']['accuracy_meters'], 0.01);
+        $this->assertArrayNotHasKey('latitude', $row['session']['check_in']);
+        $this->assertArrayNotHasKey('longitude', $row['session']['check_in']);
         $this->assertNull($row['session']['check_out']);
+
+        // The outlet point is legitimate, but the employee's GPS position is never exposed.
+        $employeesPayload = json_encode($board->json('employees'), JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('latitude', $employeesPayload);
+        $this->assertStringNotContainsString('longitude', $employeesPayload);
     }
 
     public function test_expired_photo_reports_photo_available_false(): void
@@ -292,6 +298,11 @@ class AttendanceBoardTest extends TestCase
         $this->assertEqualsWithDelta(55.6, $checkIn['distance_meters'], 0.5);
         $this->assertEqualsWithDelta(10.0, $checkIn['accuracy_meters'], 0.01);
         $this->assertArrayNotHasKey('storage_path', $checkIn);
+        $this->assertArrayNotHasKey('latitude', $checkIn);
+        $this->assertArrayNotHasKey('longitude', $checkIn);
+        $eventsPayload = json_encode($events, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('latitude', $eventsPayload);
+        $this->assertStringNotContainsString('longitude', $eventsPayload);
     }
 
     public function test_report_rows_expose_evidence_metadata(): void
@@ -326,11 +337,13 @@ class AttendanceBoardTest extends TestCase
         $reportCheckIn = collect($rowEvents)->firstWhere('type', 'check_in');
         $this->assertSame([
             'id', 'type', 'origin', 'recorded_at', 'available', 'expires_at',
-            'accuracy_meters', 'latitude', 'longitude', 'distance_meters',
+            'accuracy_meters', 'distance_meters',
         ], array_keys($reportCheckIn));
         $this->assertTrue($reportCheckIn['available']);
         $this->assertEqualsWithDelta(55.6, $reportCheckIn['distance_meters'], 0.5);
         $this->assertStringNotContainsString('storage_path', json_encode($row, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('latitude', json_encode($rowEvents, JSON_THROW_ON_ERROR));
+        $this->assertStringNotContainsString('longitude', json_encode($rowEvents, JSON_THROW_ON_ERROR));
     }
 
     private function employeeRow(TestResponse $board, Employee $employee): array
