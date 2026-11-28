@@ -16,7 +16,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   formatRange,
   MAX_RANGE_DAYS,
-  OUTLETS,
   type Period,
   PRESET_PERIODS,
   type PresetPeriod,
@@ -206,7 +205,7 @@ export function RekapFilters({
   outlet,
   query,
   disabled,
-  outlets = OUTLETS,
+  outlets = [],
   labels = PRESET_LABEL_BY_PERIOD,
   minDate,
   maxDate = TODAY,
@@ -220,7 +219,11 @@ export function RekapFilters({
   outlet: string
   query: string
   disabled: boolean
-  /** The outlet filter options; the preview defaults to its fixture list. */
+  /**
+   * The outlet filter options. Defaults to none: production must never show a
+   * preview fixture, so it passes the loaded dataset (undefined while loading)
+   * and the DEV preview passes its fixture list explicitly.
+   */
   outlets?: OutletOption[]
   labels?: Record<PresetPeriod, string>
   /** Lower bound for the custom range; omitted means no floor. */
@@ -234,11 +237,11 @@ export function RekapFilters({
   return (
     <section
       aria-label="Filter rekap"
-      className="flex shrink-0 items-center gap-2"
+      className="flex shrink-0 flex-wrap items-center gap-2 md:flex-nowrap"
     >
       <div
         aria-label="Periode"
-        className="flex items-center gap-2"
+        className="flex flex-wrap items-center gap-2"
         role="group"
       >
         <ToggleGroup
@@ -267,10 +270,10 @@ export function RekapFilters({
           to={range.to}
         />
       </div>
-      <span className="flex-1" />
+      <span className="hidden flex-1 md:block" />
       <NativeSelect
         aria-label="Filter outlet"
-        className="w-40"
+        className="w-40 max-w-full"
         disabled={disabled}
         onChange={(event) => onOutletChange(event.target.value)}
         value={outlet}
@@ -282,7 +285,7 @@ export function RekapFilters({
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <label className="relative block w-56">
+      <label className="relative block w-full md:w-56">
         <span className="sr-only">Cari karyawan</span>
         <Search
           aria-hidden="true"

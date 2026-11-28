@@ -28,6 +28,14 @@ function detail() {
   return screen.getByRole("region", { name: "Rincian outlet" })
 }
 
+/** `useIsMobile` reads `innerWidth`, so a viewport is a width override. */
+function setInnerWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  })
+}
+
 function setRadius(value: string) {
   const input = screen.getByLabelText("Radius absen") as HTMLInputElement
   fireEvent.change(input, { target: { value } })
@@ -41,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  setInnerWidth(1024)
 })
 
 describe("development Outlet workspace", () => {
@@ -346,5 +355,19 @@ describe("development Outlet workspace", () => {
     expect(
       screen.getByText("Data outlet belum dapat dimuat. Coba lagi.")
     ).toBeTruthy()
+  })
+
+  it("opens the detail as a full-height sheet below md", () => {
+    setInnerWidth(390)
+    open("?id=utara")
+    // The desktop column stays in the DOM but is hidden under `md`.
+    expect(detail().className).toContain("hidden")
+    const list = screen.getByRole("list", { name: "Outlet" })
+    fireEvent.click(within(list).getAllByRole("button")[0])
+    const drawer = screen.getByRole("dialog")
+    expect(within(drawer).getByRole("button", { name: "Kembali" })).toBeTruthy()
+    expect(drawer.getAttribute("aria-labelledby")).toBeTruthy()
+    fireEvent.click(within(drawer).getByRole("button", { name: "Kembali" }))
+    waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

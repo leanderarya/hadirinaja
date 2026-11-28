@@ -29,7 +29,7 @@ export const PRESENCE_TONE: Record<Presence, StatusTone> = {
 }
 
 export const COLUMNS =
-  "grid-cols-[32px_minmax(0,1fr)_48px_64px_32px_152px] gap-3"
+  "grid-cols-[32px_minmax(0,1fr)] gap-3 md:grid-cols-[32px_minmax(0,1fr)_48px_64px_32px_152px]"
 
 /** Photo source and generated-art settings shared by the board and detail. */
 export type PhotoContext = {
@@ -117,12 +117,14 @@ function Row({
       >
         <EmployeeAvatar name={employee.name} />
         <span className="flex min-w-0 flex-col items-start gap-1">
-          <span className="max-w-full truncate text-label">
-            {employee.name}
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="max-w-full truncate text-label">
+              {employee.name}
+            </span>
+            <StatusBadge tone={PRESENCE_TONE[presence]}>
+              {PRESENCE_LABEL[presence]}
+            </StatusBadge>
           </span>
-          <StatusBadge tone={PRESENCE_TONE[presence]}>
-            {PRESENCE_LABEL[presence]}
-          </StatusBadge>
           {indicators.length > 0 && (
             <span className="flex max-w-full items-center gap-1 text-caption text-warning-strong">
               <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
@@ -131,13 +133,28 @@ function Row({
               </span>
             </span>
           )}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground md:hidden">
+            <span className="tabular-nums">
+              Masuk {session ? formatTime(session.check_in_at) : "—"}
+              {" · "}
+              {!session
+                ? "Keluar —"
+                : session.check_out_at
+                  ? `Keluar ${formatTime(session.check_out_at)}`
+                  : formatDuration(session.check_in_at, now)}
+            </span>
+            <LocationChip
+              evidence={session?.check_in ?? null}
+              radius={radius}
+            />
+          </span>
         </span>
-        <span className="text-[12px] tabular-nums">
+        <span className="hidden text-[12px] tabular-nums md:block">
           {session ? formatTime(session.check_in_at) : "—"}
         </span>
         <span
           className={cn(
-            "text-[12px] tabular-nums",
+            "hidden text-[12px] tabular-nums md:block",
             session && !session.check_out_at && "text-muted-foreground"
           )}
           data-duration={session && !session.check_out_at ? "" : undefined}
@@ -148,16 +165,20 @@ function Row({
               ? formatTime(session.check_out_at)
               : formatDuration(session.check_in_at, now)}
         </span>
-        <AttendancePhoto
-          art={photo.artFor?.(employee)}
-          ariaTime={
-            session?.check_in ? formatTime(session.check_in.at) : undefined
-          }
-          evidence={session?.check_in ?? null}
-          photoUrl={photo.photoUrl}
-          type={"check_in" satisfies PhotoType}
-        />
-        <LocationChip evidence={session?.check_in ?? null} radius={radius} />
+        <span className="hidden md:block">
+          <AttendancePhoto
+            art={photo.artFor?.(employee)}
+            ariaTime={
+              session?.check_in ? formatTime(session.check_in.at) : undefined
+            }
+            evidence={session?.check_in ?? null}
+            photoUrl={photo.photoUrl}
+            type={"check_in" satisfies PhotoType}
+          />
+        </span>
+        <span className="hidden md:block">
+          <LocationChip evidence={session?.check_in ?? null} radius={radius} />
+        </span>
       </SelectableRow>
     </li>
   )
@@ -189,10 +210,10 @@ export function AttendanceBoard({
       >
         <span />
         <span>Karyawan</span>
-        <span>Masuk</span>
-        <span>Keluar</span>
-        <span>Foto</span>
-        <span>Lokasi masuk</span>
+        <span className="hidden md:block">Masuk</span>
+        <span className="hidden md:block">Keluar</span>
+        <span className="hidden md:block">Foto</span>
+        <span className="hidden md:block">Lokasi masuk</span>
       </div>
       {groups.map((group) => (
         <section

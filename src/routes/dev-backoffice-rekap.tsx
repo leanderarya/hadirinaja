@@ -41,6 +41,7 @@ import {
   INITIAL_EMPLOYEES,
   isValidCalendarDate,
   needsCheck,
+  OUTLETS,
   outletOf,
   PERLU_DITINDAK_SEARCH,
   type Period,
@@ -663,6 +664,7 @@ function RekapPreview() {
           onPeriodChange={(value) => changePeriod(value)}
           onQueryChange={setQuery}
           outlet={outlet}
+          outlets={OUTLETS.map(({ id, name }) => ({ id, name }))}
           period={period}
           query={query}
           range={range}

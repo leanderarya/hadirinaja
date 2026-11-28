@@ -26,12 +26,21 @@ function listNames() {
     .map((row) => row.querySelector(".text-label")?.textContent)
 }
 
+/** `useIsMobile` reads `innerWidth`, so a viewport is a width override. */
+function setInnerWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  })
+}
+
 beforeEach(() => {
   window.history.replaceState({}, "", "/dev-backoffice-karyawan")
 })
 
 afterEach(() => {
   cleanup()
+  setInnerWidth(1024)
 })
 
 describe("development Karyawan workspace", () => {
@@ -451,5 +460,25 @@ describe("development Karyawan workspace", () => {
     ).toBeTruthy()
     const employee = INITIAL_EMPLOYEES.find(({ id }) => id === "emp-04")
     expect(within(active).getByText(`${employee?.monthDays} hari`)).toBeTruthy()
+  })
+
+  it("opens the detail as a full-height sheet below md", () => {
+    setInnerWidth(390)
+    open("?id=emp-04")
+    // The desktop column is present in the DOM but hidden under `md`.
+    const column = screen.getByRole("region", { name: "Rincian karyawan" })
+    expect(column.className).toContain("hidden")
+    // Clicking a row opens the drawer with a way back.
+    const list = screen.getByRole("list", { name: "Karyawan" })
+    fireEvent.click(within(list).getAllByRole("button")[0])
+    const drawer = screen.getByRole("dialog")
+    expect(within(drawer).getByRole("button", { name: "Kembali" })).toBeTruthy()
+    // The drawer is named for the record and shows its detail body.
+    expect(drawer.getAttribute("aria-labelledby")).toBeTruthy()
+    expect(
+      within(drawer).getAllByText(INITIAL_EMPLOYEES[0].name).length
+    ).toBeGreaterThan(0)
+    fireEvent.click(within(drawer).getByRole("button", { name: "Kembali" }))
+    waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

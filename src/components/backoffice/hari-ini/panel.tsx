@@ -152,7 +152,7 @@ export function HariIniPanel({
         <section
           aria-busy={loading || undefined}
           aria-labelledby={filter ? `kpi-${filter}` : "papan-title"}
-          className="col-span-8 flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-(--shadow-surface)"
+          className="col-span-12 flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-(--shadow-surface) md:col-span-8"
           id="papan-panel"
           role={filter ? "tabpanel" : "region"}
         >
@@ -212,7 +212,7 @@ export function HariIniPanel({
 
         <aside
           aria-label="Ringkasan hari ini"
-          className="col-span-4 flex min-h-0 flex-col gap-5"
+          className="col-span-12 flex min-h-0 flex-col gap-5 md:col-span-4"
         >
           {loading ? (
             <>

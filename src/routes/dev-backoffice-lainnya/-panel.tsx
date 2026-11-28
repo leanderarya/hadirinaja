@@ -17,7 +17,7 @@ export function PanelFrame({
 }) {
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
-      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4">
+      <div className="flex shrink-0 flex-col items-stretch justify-between gap-3 border-b border-border px-5 py-4 md:flex-row md:items-center md:gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-subtitle" id="lainnya-panel-title">
             {title}
@@ -25,7 +25,7 @@ export function PanelFrame({
           <p className="truncate text-caption">{caption}</p>
         </div>
         {toolbar || action ? (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {toolbar}
             {action}
           </div>
