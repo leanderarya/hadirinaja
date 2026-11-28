@@ -4,13 +4,12 @@ import {
   ArrowLeft,
   Building2,
   ChevronDown,
-  ChevronRight,
   ChevronsUpDown,
   LogOut,
   Menu,
   X,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { LogoIcon } from "@/components/logo"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -20,21 +19,15 @@ import { getAuthRecoveryPath } from "@/lib/auth-navigation"
 import {
   getActiveManagementDestination,
   getManagementNavigation,
+  getManagementNavigationGroups,
+  type ManagementDestination,
   type ManagementNavigationContext,
   type ManagementNavigationItem,
   type ManagementPage,
 } from "@/lib/management-navigation"
 import { cn } from "@/lib/utils"
 
-export type OwnerMobilePage =
-  | "overview"
-  | "team"
-  | "schedule"
-  | "requests"
-  | "attendance"
-  | "employees"
-  | "outlet"
-  | "settings"
+export type OwnerMobilePage = ManagementDestination
 // Nexus nav item (DESIGN.md §5): 36px, 13px medium, 8px radius.
 const navLink =
   "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium leading-tight text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&_svg]:size-4 [&_svg]:shrink-0"
@@ -51,7 +44,7 @@ function initials(name: string) {
   )
 }
 
-function useLogout() {
+export function useLogout() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   async function logout() {
@@ -125,113 +118,25 @@ export function OrganizationSwitcher({ tenantName }: { tenantName: string }) {
 }
 
 function NavigationLinks({
-  activePage,
   activeDestination,
-  currentHash,
   context,
   onNavigate,
-  initialSection,
   preview = false,
 }: {
-  activePage: ManagementPage
   activeDestination: string
-  currentHash: string
   context: ManagementNavigationContext
   onNavigate?: () => void
-  initialSection?: string
   preview?: boolean
 }) {
-  const [expanded, setExpanded] = useState<string | null>(
-    initialSection ??
-      (["reporting", "settings"].includes(activeDestination)
-        ? activeDestination === "settings"
-          ? null
-          : activeDestination
-        : null)
-  )
   const { busy, error, logout } = useLogout()
-  const items = getManagementNavigation(context.roles, context.kioskEnabled)
-  const groups = context.roles.includes("owner")
-    ? [
-        { label: "Pantau", items: items.slice(0, 1) },
-        { label: "Operasional", items: items.slice(1, 5) },
-        { label: "Organisasi dan sistem", items: items.slice(5) },
-      ]
-    : [
-        { label: "Pantau", items: items.slice(0, 1) },
-        { label: "Operasional", items: items.slice(1, 4) },
-        { label: "Data dan sistem", items: items.slice(4) },
-      ]
-  useEffect(() => {
-    if (initialSection) setExpanded(initialSection)
-    else if (activeDestination === "reporting") setExpanded(activeDestination)
-  }, [initialSection, activeDestination])
+  const groups = getManagementNavigationGroups(
+    context.roles,
+    context.kioskEnabled
+  )
 
-  const renderItem = (item: ManagementNavigationItem, child = false) => {
+  const renderItem = (item: ManagementNavigationItem) => {
     const Icon = item.icon
-    const selected = child
-      ? activePage === item.id ||
-        (currentHash === `#${item.id}` && activeDestination === "settings")
-      : activeDestination === item.id
-    const content = (
-      <>
-        <Icon aria-hidden="true" />
-        <span className="min-w-0 flex-1 break-words text-start">
-          {item.label}
-        </span>
-      </>
-    )
-    if (item.children) {
-      const open = expanded === item.id
-      return (
-        <div key={item.id}>
-          {item.href ? (
-            <div className="flex min-w-0 items-center">
-              <a
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={selected ? "page" : undefined}
-                className={cn(navLink, selected && navLinkActive)}
-              >
-                {content}
-              </a>
-              <button
-                type="button"
-                aria-label={`Submenu ${item.label}`}
-                aria-expanded={open}
-                onClick={() => setExpanded(open ? null : item.id)}
-                className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                {open ? (
-                  <ChevronDown aria-hidden="true" size={14} />
-                ) : (
-                  <ChevronRight aria-hidden="true" size={14} />
-                )}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={cn(navLink, selected && navLinkActive)}
-              aria-expanded={open}
-              onClick={() => setExpanded(open ? null : item.id)}
-            >
-              {content}
-              {open ? (
-                <ChevronDown aria-hidden="true" />
-              ) : (
-                <ChevronRight aria-hidden="true" />
-              )}
-            </button>
-          )}
-          {open ? (
-            <div className="ms-[18px] flex flex-col gap-0.5 border-s border-border ps-2 pt-0.5">
-              {item.children.map((entry) => renderItem(entry, true))}
-            </div>
-          ) : null}
-        </div>
-      )
-    }
+    const selected = activeDestination === item.id
     return (
       <a
         key={item.id}
@@ -240,7 +145,10 @@ function NavigationLinks({
         aria-current={selected ? "page" : undefined}
         className={cn(navLink, selected && navLinkActive)}
       >
-        {content}
+        <Icon aria-hidden="true" />
+        <span className="min-w-0 flex-1 break-words text-start">
+          {item.label}
+        </span>
       </a>
     )
   }
@@ -486,23 +394,12 @@ export function ManagementSidebar({
   preview?: boolean
 }) {
   const { openMobile, setOpenMobile } = useSidebar()
-  const [hash, setHash] = useState("")
-  const [menuSection, setMenuSection] = useState<string>()
-  useEffect(() => {
-    const update = () => setHash(window.location.hash)
-    update()
-    window.addEventListener("hashchange", update)
-    return () => window.removeEventListener("hashchange", update)
-  }, [])
   if (!context || !getManagementNavigation(context.roles).length) return null
-  const active = getActiveManagementDestination(activePage, hash, context.roles)
+  const active = getActiveManagementDestination(activePage, "", context.roles)
   const body = (onNavigate?: () => void) => (
     <NavigationLinks
-      activePage={activePage}
       activeDestination={active}
-      currentHash={hash}
       context={context}
-      initialSection={menuSection}
       preview={preview}
       onNavigate={onNavigate}
     />
@@ -553,7 +450,7 @@ export function ManagementSidebar({
                 </span>
               </>
             )
-            return item.href ? (
+            return (
               <a
                 key={item.id}
                 href={item.href}
@@ -562,19 +459,6 @@ export function ManagementSidebar({
               >
                 {content}
               </a>
-            ) : (
-              <button
-                key={item.id}
-                type="button"
-                className={classes}
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setMenuSection(item.id)
-                  setOpenMobile(true)
-                }}
-              >
-                {content}
-              </button>
             )
           }
         )}
@@ -582,10 +466,7 @@ export function ManagementSidebar({
           type="button"
           className="flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           aria-haspopup="dialog"
-          onClick={() => {
-            setMenuSection(undefined)
-            setOpenMobile(true)
-          }}
+          onClick={() => setOpenMobile(true)}
         >
           <Menu aria-hidden="true" size={16} />
           <span className="text-[10px] font-medium leading-tight">
@@ -618,10 +499,7 @@ export function ManagementSidebar({
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
-      <OwnerMobileNavigation
-        active={active as OwnerMobilePage}
-        roles={context.roles}
-      />
+      <OwnerMobileNavigation active={active} roles={context.roles} />
     </>
   )
 }
