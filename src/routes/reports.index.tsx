@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import {
   CircleAlert,
   FileText,
@@ -39,7 +39,14 @@ import { SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 
-export const Route = createFileRoute("/reports/")({ component: ReportsPage })
+export const Route = createFileRoute("/reports/")({
+  // Retired: the Ringkasan dashboard is gone and Hari ini is the landing page.
+  // The component stays in the tree for the offline DEV preview only.
+  beforeLoad: () => {
+    throw redirect({ to: "/hari-ini", replace: true })
+  },
+  component: ReportsPage,
+})
 
 type ReportingOptions = {
   business_units: Array<{ id: number; name: string }>

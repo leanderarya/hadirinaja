@@ -1,200 +1,127 @@
 import { describe, expect, it } from "vitest"
+
 import {
   getActiveManagementDestination,
   getManagementNavigation,
+  getManagementNavigationGroups,
   getSchedulingSection,
 } from "@/lib/management-navigation"
 
-describe("approved management navigation", () => {
-  it("keeps the Owner destinations, including Persetujuan, in order", () => {
-    const menu = getManagementNavigation(["owner"])
-    expect(menu.map((item) => item.label)).toEqual([
-      "Ringkasan",
-      "Jadwal",
-      "Persetujuan",
-      "Presensi",
-      "Karyawan",
-      "Outlet",
-      "Pengaturan",
-    ])
-    expect(menu.map((item) => item.href)).toEqual([
-      "/reports",
-      "/scheduling",
-      "/approvals",
-      "/reports/attendance",
-      "/workspace#people-devices",
-      "/settings/organization",
-      "/settings",
-    ])
-  })
+const FINAL_MENU = {
+  Presensi: ["Hari ini", "Perlu ditindak", "Rekap"],
+  Organisasi: ["Karyawan", "Outlet"],
+  Lainnya: ["Lainnya"],
+}
 
-  it("routes every configuration child to its dedicated settings page", () => {
-    const destinations = {
-      shift: "/settings/shift-templates",
-      kebijakan: "/settings/attendance-policy",
-      kalender: "/settings/outlet-calendar",
-    }
-    const ownerSettings = getManagementNavigation(["owner"]).find(
-      (item) => item.id === "settings"
-    )
-    const supervisorSettings = getManagementNavigation(["supervisor"]).find(
-      (item) => item.id === "settings"
-    )
-    for (const [id, href] of Object.entries(destinations))
-      expect(
-        ownerSettings?.children?.find((item) => item.id === id)?.href
-      ).toBe(href)
+const FINAL_HREFS: Record<string, string> = {
+  "Hari ini": "/hari-ini",
+  "Perlu ditindak": "/perlu-ditindak",
+  Rekap: "/rekap",
+  Karyawan: "/karyawan",
+  Outlet: "/outlet",
+  Lainnya: "/lainnya",
+}
+
+describe("final backoffice menu", () => {
+  it.each([
+    ["owner"],
+    ["supervisor"],
+  ])("groups the final menu for %s", (role) => {
+    const groups = getManagementNavigationGroups([role])
     expect(
-      supervisorSettings?.children?.find((item) => item.id === "shift")
-    ).toBeUndefined()
-    for (const id of ["kebijakan", "kalender"])
-      expect(
-        supervisorSettings?.children?.find((item) => item.id === id)?.href
-      ).toBe(destinations[id as "kebijakan" | "kalender"])
+      Object.fromEntries(
+        groups.map((group) => [
+          group.label,
+          group.items.map((item) => item.label),
+        ])
+      )
+    ).toEqual(FINAL_MENU)
+  })
+
+  it("links every item to its production route", () => {
+    for (const item of getManagementNavigation(["owner"]))
+      expect(item.href).toBe(FINAL_HREFS[item.label])
+  })
+
+  it("has no Ringkasan entry anymore", () => {
     expect(
-      getManagementNavigation(["supervisor"]).map((item) => item.label)
-    ).toEqual([
-      "Ringkasan",
-      "Tim",
-      "Jadwal",
-      "Persetujuan",
-      "Laporan",
-      "Pengaturan",
-    ])
+      getManagementNavigation(["owner"]).some(
+        (item) => item.label === "Ringkasan"
+      )
+    ).toBe(false)
   })
 
-  it("excludes Owner-only settings for Supervisor without hiding readable configuration", () => {
-    const settings = getManagementNavigation(["supervisor"]).find(
-      (item) => item.id === "settings"
-    )
-    expect(settings?.children?.map((item) => item.id)).toEqual([
-      "kebijakan",
-      "kalender",
-    ])
-    expect(settings?.children?.every((item) => !item.ownerOnly)).toBe(true)
+  it("hides the kiosk entry unless the flag is on", () => {
+    const labels = (kioskEnabled: boolean) =>
+      getManagementNavigation(["owner"], kioskEnabled).map((item) => item.label)
+    expect(labels(false)).not.toContain("Kiosk dan perangkat")
+    expect(labels(true)).toContain("Kiosk dan perangkat")
   })
 
-  it("shows kiosk settings only when the feature is enabled", () => {
-    const settings = (kioskEnabled: boolean) =>
-      getManagementNavigation(["owner"], kioskEnabled)
-        .find((item) => item.id === "settings")
-        ?.children?.map((item) => item.id)
-
-    expect(settings(false)).not.toContain("kiosk-devices")
-    expect(settings(true)).toContain("kiosk-devices")
+  it("never exposes the kiosk entry to Supervisor even when enabled", () => {
+    expect(
+      getManagementNavigation(["supervisor"], true).map((item) => item.label)
+    ).not.toContain("Kiosk dan perangkat")
   })
 
   it.each([
-    [],
-    ["employee"],
-    ["support"],
+    [[]],
+    [["employee"]],
+    [["support"]],
   ])("does not create management access for roles %j", (...roles) => {
     expect(getManagementNavigation(roles.flat())).toEqual([])
   })
 
-  it("retains Owner capabilities for multi-role membership without a role switch", () => {
+  it("retains Owner capabilities for a multi-role membership", () => {
     expect(getManagementNavigation(["employee", "owner"])).toEqual(
       getManagementNavigation(["owner"])
     )
   })
+})
 
-  it("keeps secondary screens from falsely activating a mobile shortcut", () => {
-    expect(getActiveManagementDestination("attendance-report")).toBe(
-      "reporting"
-    )
-    expect(getActiveManagementDestination("audit")).toBe("reporting")
+describe("active destination", () => {
+  it("maps retired pages onto the final destinations", () => {
+    expect(getActiveManagementDestination("reports")).toBe("hari-ini")
+    expect(getActiveManagementDestination("approvals")).toBe("perlu-ditindak")
+    expect(getActiveManagementDestination("attendance-report")).toBe("rekap")
+    expect(getActiveManagementDestination("audit")).toBe("lainnya")
+    expect(getActiveManagementDestination("settings")).toBe("lainnya")
+    expect(getActiveManagementDestination("scheduling")).toBe("lainnya")
+    expect(getActiveManagementDestination("access")).toBe("karyawan")
+    expect(getActiveManagementDestination("workspace")).toBe("karyawan")
     expect(getActiveManagementDestination("workspace", "#organization")).toBe(
-      "settings"
-    )
-    expect(getActiveManagementDestination("workspace", "#people-devices")).toBe(
-      "team"
-    )
-    expect(getActiveManagementDestination("access")).toBe("settings")
-  })
-
-  it("selects one Owner destination for nested pages and workspace anchors", () => {
-    expect(getActiveManagementDestination("reports", "", ["owner"])).toBe(
-      "overview"
-    )
-    expect(
-      getActiveManagementDestination("attendance-report", "", ["owner"])
-    ).toBe("attendance")
-    expect(getActiveManagementDestination("audit", "", ["owner"])).toBe(
-      "attendance"
-    )
-    expect(getActiveManagementDestination("approvals", "", ["owner"])).toBe(
-      "requests"
-    )
-    expect(getActiveManagementDestination("workspace", "", ["owner"])).toBe(
-      "employees"
-    )
-    expect(
-      getActiveManagementDestination("workspace", "#people-devices", ["owner"])
-    ).toBe("employees")
-    expect(
-      getActiveManagementDestination("workspace", "#organization", ["owner"])
-    ).toBe("outlet")
-    expect(
-      getActiveManagementDestination("workspace", "#kiosk-devices", ["owner"])
-    ).toBe("settings")
-    expect(getActiveManagementDestination("outlet", "", ["owner"])).toBe(
       "outlet"
     )
-    expect(
-      getActiveManagementDestination("scheduling", "#kebijakan", ["owner"])
-    ).toBe("settings")
   })
 
+  it("keeps every destination inside the rendered menu", () => {
+    const pages = [
+      "hari-ini",
+      "perlu-ditindak",
+      "rekap",
+      "karyawan",
+      "outlet",
+      "lainnya",
+      "reports",
+      "approvals",
+      "attendance-report",
+      "audit",
+      "scheduling",
+      "settings",
+      "access",
+      "workspace",
+    ] as const
+    for (const role of [["owner"], ["supervisor"]]) {
+      const ids = getManagementNavigation(role).map((item) => item.id)
+      for (const page of pages)
+        expect(ids).toContain(getActiveManagementDestination(page, "", role))
+    }
+  })
+})
+
+describe("scheduling sections", () => {
   it("deep-links existing scheduling tabs without inventing routes", () => {
     expect(getSchedulingSection("#kalender")).toBe("kalender")
     expect(getSchedulingSection("#unknown")).toBe("jadwal")
-    expect(getActiveManagementDestination("scheduling", "#kebijakan")).toBe(
-      "settings"
-    )
-    expect(getActiveManagementDestination("scheduling")).toBe("schedule")
-  })
-})
-
-describe("B1 landing", () => {
-  it("links managers to their existing role-specific landing", () => {
-    for (const role of ["owner", "supervisor"])
-      expect(
-        getManagementNavigation([role]).find((item) => item.id === "settings")
-          ?.href
-      ).toBe("/settings")
-    expect(getActiveManagementDestination("settings", "", ["owner"])).toBe(
-      "settings"
-    )
-  })
-})
-
-describe("active destination always exists in the menu", () => {
-  const pages = [
-    ["reports", ""],
-    ["approvals", ""],
-    ["attendance-report", ""],
-    ["audit", ""],
-    ["scheduling", ""],
-    ["scheduling", "#kebijakan"],
-    ["workspace", ""],
-    ["workspace", "#organization"],
-    ["workspace", "#kiosk-devices"],
-    ["settings", ""],
-    ["access", ""],
-  ] as const
-
-  it.each([["owner"], ["supervisor"]])("for %s", (role) => {
-    const ids = getManagementNavigation([role]).map((item) => item.id)
-    for (const [page, hash] of pages)
-      expect(ids).toContain(getActiveManagementDestination(page, hash, [role]))
-  })
-
-  it("maps Owner approvals to Persetujuan and the attendance report to Presensi", () => {
-    expect(getActiveManagementDestination("approvals", "", ["owner"])).toBe(
-      "requests"
-    )
-    expect(
-      getActiveManagementDestination("attendance-report", "", ["owner"])
-    ).toBe("attendance")
   })
 })

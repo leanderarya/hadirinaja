@@ -1,5 +1,5 @@
 import { fromSettings } from "@/lib/settings-navigation"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import {
   Building2,
   Calendar,
@@ -25,7 +25,13 @@ import {
   type OrganizationSummary,
 } from "@/lib/api"
 
-export const Route = createFileRoute("/settings")({ component: SettingsPage })
+export const Route = createFileRoute("/settings")({
+  // Retired: the settings hub split into Outlet and Lainnya.
+  beforeLoad: () => {
+    throw redirect({ to: "/outlet", replace: true })
+  },
+  component: SettingsPage,
+})
 
 const categories = [
   {

@@ -1,7 +1,8 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 
-export const Route = createFileRoute("/reports")({ component: ReportsLayout })
-
-function ReportsLayout() {
-  return <Outlet />
-}
+/** The /reports hub is retired; Ringkasan became Hari ini. */
+export const Route = createFileRoute("/reports")({
+  beforeLoad: () => {
+    throw redirect({ to: "/hari-ini", replace: true })
+  },
+})

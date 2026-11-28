@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
@@ -60,6 +60,10 @@ export function validateAuditSearch(search: Record<string, unknown>): {
 }
 export const Route = createFileRoute("/reports/audit")({
   validateSearch: validateAuditSearch,
+  // Retired: the audit trail merged into Lainnya → Riwayat aktivitas.
+  beforeLoad: () => {
+    throw redirect({ to: "/lainnya", replace: true })
+  },
   component: AuditTrailPage,
 })
 
