@@ -4,22 +4,30 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceSession;
 use App\Models\BusinessUnit;
 use App\Models\Employee;
+use App\Models\EmployeeOutletAssignment;
 use App\Models\KioskDevice;
 use App\Models\Outlet;
 use App\Models\TenantMembership;
 use App\Models\User;
+use App\Services\AttendancePolicyService;
+use App\Services\AttendanceReportingService;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\EmployeePinService;
 use App\Services\KioskPairingService;
 use App\Services\ManagementChangeRecorder;
 use App\Services\OrganizationService;
+use App\Services\ReportingAccessService;
 use App\Services\TenantAuthorization;
+use App\Support\SchedulingDefaults;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class ManagementController extends Controller
 {
@@ -29,6 +37,9 @@ final class ManagementController extends Controller
         private readonly KioskPairingService $kiosks,
         private readonly EmployeePinService $employeePins,
         private readonly EmployeeOutletAssignmentService $assignments,
+        private readonly AttendancePolicyService $policies,
+        private readonly ReportingAccessService $reportingAccess,
+        private readonly AttendanceReportingService $reports,
     ) {}
 
     public function organization(Request $request): JsonResponse
@@ -41,6 +52,7 @@ final class ManagementController extends Controller
         $businessUnits = $this->authorization->businessUnitsFor($user, $tenantId);
         $outlets = $this->authorization->outletsFor($user, $tenantId);
         $employees = $this->authorization->employeesFor($user, $tenantId);
+        $geodata = $this->outletGeodata($tenantId, $outlets->modelKeys());
 
         return response()->json([
             'tenant' => ['id' => $tenantId, 'name' => $tenant->name],
@@ -48,14 +60,48 @@ final class ManagementController extends Controller
             'business_units' => $businessUnits->map(fn ($unit): array => [
                 'id' => (int) $unit->getKey(), 'name' => $unit->name,
             ])->values(),
-            'outlets' => $outlets->map(fn ($outlet): array => [
-                'id' => (int) $outlet->getKey(),
-                'name' => $outlet->name,
-                'address' => $outlet->address,
-                'business_unit_id' => (int) $outlet->business_unit_id,
-            ])->values(),
+            'outlets' => $outlets->map(function (Outlet $outlet) use ($geodata): array {
+                $point = $geodata[(int) $outlet->getKey()];
+
+                return [
+                    'id' => (int) $outlet->getKey(),
+                    'name' => $outlet->name,
+                    'address' => $outlet->address,
+                    'business_unit_id' => (int) $outlet->business_unit_id,
+                    'latitude' => $point['latitude'],
+                    'longitude' => $point['longitude'],
+                    'radius_meters' => $point['radius_meters'],
+                    'employee_count' => $point['employee_count'],
+                ];
+            })->values(),
             'employee_count' => $employees->count(),
         ]);
+    }
+
+    public function outlet(Request $request, int $outlet): JsonResponse
+    {
+        $membership = $this->activeMembership($request);
+        /** @var User $user */
+        $user = $request->user();
+        $record = Outlet::query()->forTenant((int) $membership->tenant_id)->whereKey($outlet)->first();
+
+        if (! $record || ! $this->authorization->canManageOutlet($membership, $record)) {
+            return response()->json(['message' => 'Outlet tidak tersedia.'], 404);
+        }
+
+        $geodata = $this->outletGeodata((int) $membership->tenant_id, [(int) $record->getKey()])[(int) $record->getKey()];
+
+        return response()->json(['outlet' => [
+            'id' => (int) $record->getKey(),
+            'name' => $record->name,
+            'address' => $record->address,
+            'business_unit_id' => (int) $record->business_unit_id,
+            'latitude' => $geodata['latitude'],
+            'longitude' => $geodata['longitude'],
+            'radius_meters' => $geodata['radius_meters'],
+            'employee_count' => $geodata['employee_count'],
+            'policy_source' => $geodata['policy_source'],
+        ]]);
     }
 
     public function employees(Request $request): JsonResponse
@@ -88,13 +134,12 @@ final class ManagementController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'business_unit_id' => ['required', 'integer', 'min:1'],
+            'business_unit_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'outlet_id' => ['required', 'integer', 'min:1'],
             'effective_from' => ['required', 'date_format:Y-m-d'],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $unit = BusinessUnit::query()->forTenant((int) $actor->tenant_id)->whereKey($validated['business_unit_id'])->first();
-        abort_if(! $unit, 404);
+        $unit = $this->resolveBusinessUnit($actor, $validated['business_unit_id'] ?? null);
         $outlet = Outlet::query()->forTenant((int) $actor->tenant_id)
             ->whereKey($validated['outlet_id'])->where('business_unit_id', $unit->getKey())->first();
         abort_if(! $outlet, 422, 'Outlet harus berada di Business Unit yang dipilih.');
@@ -108,6 +153,57 @@ final class ManagementController extends Controller
         });
 
         return response()->json(['employee' => $this->employeePayload($employee)], 201);
+    }
+
+    public function employeeSummary(Request $request, int $employee): JsonResponse
+    {
+        $membership = $this->activeMembership($request);
+        /** @var User $user */
+        $user = $request->user();
+        $tenantId = (int) $membership->tenant_id;
+        $record = Employee::query()->forTenant($tenantId)->whereKey($employee)->first();
+
+        if (! $record || ! $this->authorization->canAccessEmployee($user, $tenantId, $employee)) {
+            return response()->json(['message' => 'Karyawan tidak tersedia.'], 404);
+        }
+
+        $validated = $request->validate([
+            'month' => ['sometimes', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/D'],
+        ]);
+        $month = $validated['month'] ?? CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->format('Y-m');
+        $start = CarbonImmutable::createFromFormat('!Y-m', $month, SchedulingDefaults::TIMEZONE);
+        if ($start === false || $start->format('Y-m') !== $month) {
+            throw ValidationException::withMessages(['month' => 'Bulan harus memakai format YYYY-MM yang valid.']);
+        }
+        $from = $start->startOfMonth()->toDateString();
+        $to = $start->endOfMonth()->toDateString();
+
+        $scope = $this->reportingAccess->scope($request);
+        $filters = $this->reportingAccess->filters($scope, [
+            'from' => $from,
+            'to' => $to,
+            'employee_id' => (int) $record->getKey(),
+            'status' => null,
+            'page' => 1,
+            'per_page' => 100,
+        ]);
+        $rows = $this->reports->attendancePage($scope, $filters)['data'];
+        $sessions = collect($rows)->flatMap(fn (array $row): array => $row['sessions']);
+        $effectiveSeconds = (int) $sessions->sum('effective_duration_seconds')
+            + (int) collect($rows)->pluck('reconstructions')->collapse()->sum('effective.duration_seconds');
+        $daysPresent = collect($rows)->filter(fn (array $row): bool => $row['sessions'] !== [] || $row['reconstructions'] !== [])->count();
+        $lastAttendance = AttendanceSession::query()->forTenant($tenantId)
+            ->where('employee_id', (int) $record->getKey())->whereNotNull('check_in_at')->max('check_in_at');
+
+        return response()->json([
+            'employee_id' => (int) $record->getKey(),
+            'month' => $month,
+            'last_attendance_at' => $lastAttendance === null
+                ? null
+                : CarbonImmutable::parse((string) $lastAttendance, 'UTC')->toIso8601String(),
+            'days_present' => $daysPresent,
+            'worked_minutes' => intdiv(max(0, $effectiveSeconds), 60),
+        ]);
     }
 
     public function updateEmployee(Request $request, int $employee): JsonResponse
@@ -228,6 +324,97 @@ final class ManagementController extends Controller
         app(ManagementChangeRecorder::class)->record($actor, $type, $subjectId, $action, $fields, $employeeId, $outletId);
     }
 
+    /**
+     * Resolve latitude, longitude, radius and the active employee count for each
+     * outlet from the effective attendance policy today (WIB), in two queries.
+     *
+     * @param  list<int>  $outletIds
+     * @return array<int, array{latitude: float|null, longitude: float|null, radius_meters: int|null, employee_count: int, policy_source: string}>
+     */
+    private function outletGeodata(int $tenantId, array $outletIds): array
+    {
+        $outletIds = array_values(array_filter(array_map('intval', $outletIds)));
+        if ($outletIds === []) {
+            return [];
+        }
+
+        $today = CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->toDateString();
+        $policies = $this->policies->effectiveForOutlets($tenantId, $outletIds, $today);
+        $now = CarbonImmutable::now('UTC');
+        $employeeCounts = EmployeeOutletAssignment::query()->forTenant($tenantId)
+            ->whereIn('outlet_id', $outletIds)
+            ->where('effective_from', '<=', $now)->where('effective_until', '>', $now)
+            ->selectRaw('outlet_id, COUNT(DISTINCT employee_id) as aggregate')
+            ->groupBy('outlet_id')->pluck('aggregate', 'outlet_id');
+
+        $geodata = [];
+        foreach ($outletIds as $outletId) {
+            $policy = $policies[$outletId];
+            $location = $policy['configuration']['personal_location_validation'] ?? [];
+            $hasOutletLocation = isset($policy['outlet_overrides']['personal_location_validation']);
+            $geodata[$outletId] = [
+                'latitude' => isset($location['latitude']) ? (float) $location['latitude'] : null,
+                'longitude' => isset($location['longitude']) ? (float) $location['longitude'] : null,
+                'radius_meters' => isset($location['radius_meters']) ? (int) $location['radius_meters'] : null,
+                'employee_count' => (int) ($employeeCounts[$outletId] ?? 0),
+                'policy_source' => $hasOutletLocation ? 'outlet' : 'organization',
+            ];
+        }
+
+        return $geodata;
+    }
+
+    /**
+     * Build the personal-location override from an outlet create request, or null
+     * when the caller supplies no geodata.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{required: bool, latitude: float, longitude: float, radius_meters: int}|null
+     */
+    private function outletGeofence(array $validated): ?array
+    {
+        $hasCoordinate = isset($validated['latitude']) && isset($validated['longitude']);
+        if (! $hasCoordinate) {
+            if (isset($validated['radius_meters']) && $validated['radius_meters'] !== null) {
+                throw ValidationException::withMessages(['latitude' => 'Isi titik lokasi Outlet bersama radius.']);
+            }
+
+            return null;
+        }
+
+        return [
+            'required' => true,
+            'latitude' => (float) $validated['latitude'],
+            'longitude' => (float) $validated['longitude'],
+            'radius_meters' => (int) ($validated['radius_meters'] ?? 100),
+        ];
+    }
+
+    /**
+     * Default an omitted Business Unit to the tenant's only unit, and reject the
+     * ambiguous many-unit case with a clear message.
+     */
+    private function resolveBusinessUnit(TenantMembership $actor, ?int $businessUnitId): BusinessUnit
+    {
+        $tenantId = (int) $actor->tenant_id;
+        if ($businessUnitId !== null) {
+            $unit = BusinessUnit::query()->forTenant($tenantId)->whereKey($businessUnitId)->first();
+            abort_if(! $unit, 404);
+
+            return $unit;
+        }
+
+        $units = BusinessUnit::query()->forTenant($tenantId)->limit(2)->get();
+        if ($units->count() > 1) {
+            throw ValidationException::withMessages([
+                'business_unit_id' => 'Organisasi memiliki lebih dari satu Business Unit. Pilih Business Unit terlebih dahulu.',
+            ]);
+        }
+        abort_if($units->isEmpty(), 422, 'Organisasi belum memiliki Business Unit. Buat Business Unit terlebih dahulu.');
+
+        return $units->first();
+    }
+
     public function createBusinessUnit(Request $request): JsonResponse
     {
         $validated = $request->validate(['name' => ['required', 'string', 'max:120']]);
@@ -245,25 +432,48 @@ final class ManagementController extends Controller
     public function createOutlet(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'business_unit_id' => ['required', 'integer', 'min:1'],
+            'business_unit_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'name' => ['required', 'string', 'max:120'],
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'radius_meters' => ['nullable', 'integer', 'min:'.SchedulingDefaults::MIN_GEOFENCE_METERS, 'max:500'],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $businessUnit = new BusinessUnit;
-        $businessUnit->setAttribute($businessUnit->getKeyName(), $validated['business_unit_id']);
-        $outlet = DB::transaction(function () use ($actor, $businessUnit, $validated): Outlet {
+        $businessUnit = $this->resolveBusinessUnit($actor, $validated['business_unit_id'] ?? null);
+        $geofence = $this->outletGeofence($validated);
+        $outlet = DB::transaction(function () use ($actor, $businessUnit, $validated, $geofence): Outlet {
             $outlet = $this->organization->createOutlet($actor, $businessUnit, $validated['name'], $validated['address'] ?? null);
-            $this->recordManagementChange($actor, 'outlet', (int) $outlet->getKey(), 'created', ['name', 'business_unit_id', 'address'], null, (int) $outlet->getKey());
+            if ($geofence !== null) {
+                $this->policies->createOutletVersion(
+                    $actor,
+                    $outlet,
+                    CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->toDateString(),
+                    ['personal_location_validation' => $geofence],
+                    'Titik dan radius Outlet ditetapkan saat pembuatan Outlet.',
+                );
+            }
+            $fields = ['name', 'business_unit_id', 'address'];
+            if ($geofence !== null) {
+                $fields = [...$fields, 'personal_location_validation'];
+            }
+            $this->recordManagementChange($actor, 'outlet', (int) $outlet->getKey(), 'created', $fields, null, (int) $outlet->getKey());
 
             return $outlet;
         });
+
+        $geodata = $this->outletGeodata((int) $actor->tenant_id, [(int) $outlet->getKey()])[(int) $outlet->getKey()];
 
         return response()->json(['outlet' => [
             'id' => (int) $outlet->getKey(),
             'name' => $outlet->name,
             'address' => $outlet->address,
             'business_unit_id' => (int) $outlet->business_unit_id,
+            'latitude' => $geodata['latitude'],
+            'longitude' => $geodata['longitude'],
+            'radius_meters' => $geodata['radius_meters'],
+            'employee_count' => $geodata['employee_count'],
+            'policy_source' => $geodata['policy_source'],
         ]], 201);
     }
 

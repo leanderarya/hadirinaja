@@ -61,6 +61,7 @@ Route::prefix('/v1/management')
     ->group(function (): void {
         Route::get('/organization', [ManagementController::class, 'organization'])->name('organization');
         Route::get('/employees', [ManagementController::class, 'employees'])->name('employees.index');
+        Route::get('/employees/{employee}/summary', [ManagementController::class, 'employeeSummary'])->whereNumber('employee')->name('employees.summary');
         Route::get('/employees/{employee}', [ManagementController::class, 'employee'])->whereNumber('employee')->name('employees.show');
         Route::put('/access/members/{membership}/role', [MemberAdministrationController::class, 'changeRole'])->whereNumber('membership')->middleware('throttle:6,1');
         Route::get('/access/members/{membership}/permanent-deletion', [MemberAdministrationController::class, 'preview'])->whereNumber('membership');
@@ -83,6 +84,7 @@ Route::prefix('/v1/management')
         Route::post('/business-units', [ManagementController::class, 'createBusinessUnit'])->name('business-units.store');
         Route::put('/business-units/{businessUnit}', [ManagementController::class, 'updateBusinessUnit'])->whereNumber('businessUnit')->name('business-units.update');
         Route::post('/outlets', [ManagementController::class, 'createOutlet'])->name('outlets.store');
+        Route::get('/outlets/{outlet}', [ManagementController::class, 'outlet'])->whereNumber('outlet')->name('outlets.show');
         Route::put('/outlets/{outlet}', [ManagementController::class, 'updateOutlet'])->whereNumber('outlet')->name('outlets.update');
         Route::post('/employees', [ManagementController::class, 'createEmployee'])->name('employees.store');
         Route::put('/employees/{employee}', [ManagementController::class, 'updateEmployee'])->whereNumber('employee')->name('employees.update');

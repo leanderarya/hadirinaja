@@ -127,6 +127,7 @@ class HealthApiTest extends TestCase
             'api/v1/management/employees',
             'api/v1/management/employees/{employee}',
             'api/v1/management/employees/{employee}/pin-enrollment',
+            'api/v1/management/employees/{employee}/summary',
             'api/v1/management/kiosks',
             'api/v1/management/kiosks/pairing-codes',
             'api/v1/management/kiosks/{device}/revoke',
