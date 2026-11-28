@@ -894,7 +894,7 @@ export function KaryawanWorkspace({
       ) : (
         <>
           <KpiTabs
-            className="grid-cols-4"
+            className="grid-cols-2 gap-3 md:grid-cols-4 md:gap-5"
             controls="karyawan-list"
             idPrefix="karyawan-tab"
             items={KPI_TABS.map(({ id, label }) => ({

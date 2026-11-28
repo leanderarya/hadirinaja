@@ -115,7 +115,7 @@ export function HariIniPanel({
       {banner ? <div className="shrink-0">{banner}</div> : null}
 
       <KpiTabs
-        className="grid-cols-4"
+        className="grid-cols-2 gap-3 md:grid-cols-4 md:gap-5"
         controls="papan-panel"
         idPrefix="kpi"
         items={[

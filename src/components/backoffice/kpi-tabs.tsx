@@ -121,10 +121,10 @@ export function KpiTabs<T extends string>({
               )}
             >
               <CardContent className="flex min-h-[92px] flex-col justify-between gap-2 px-5 py-4">
-                <span className="text-label text-muted-foreground">
+                <span className="text-label break-words text-muted-foreground">
                   {itemLabel}
                 </span>
-                <span className="flex items-end justify-between gap-3">
+                <span className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
                   <strong
                     className={cn(
                       "text-[27px] leading-none font-semibold tabular-nums",
@@ -134,7 +134,7 @@ export function KpiTabs<T extends string>({
                     {value ?? "—"}
                   </strong>
                   {hint ? (
-                    <span className="truncate text-caption">{hint}</span>
+                    <span className="min-w-0 text-caption md:truncate">{hint}</span>
                   ) : null}
                 </span>
               </CardContent>

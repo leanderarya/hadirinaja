@@ -503,10 +503,10 @@ export function RekapWorkspace({
             className={`flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 ${selected ? "col-span-6" : "col-span-12"}`}
             role="region"
           >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3">
-              <div className="flex min-w-0 items-baseline gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <h2 className="text-label">Kehadiran karyawan</h2>
-                <span className="truncate text-caption">
+                <span className="text-caption md:truncate">
                   {formatRange(from, to)}
                   {issuesOnly && status === "ready" ? " · perlu dicek" : ""}
                 </span>
