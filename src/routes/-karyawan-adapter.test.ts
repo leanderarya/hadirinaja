@@ -12,6 +12,7 @@ import {
   monthKeyWib,
   type ProfileRaw,
 } from "./dev-backoffice-karyawan/-adapter"
+import { buildSnapshot } from "./dev-backoffice-karyawan/-api-data"
 
 const profile: ProfileRaw = {
   id: 4,
@@ -189,6 +190,37 @@ describe("Karyawan adapter", () => {
     expect(outlets).toEqual([
       { id: "3", apiId: 3, name: "Outlet Timur", businessUnitId: 2 },
     ])
+  })
+
+  it("keeps the active reset id so production can revoke the link", () => {
+    const snapshot = buildSnapshot(
+      {
+        members: [
+          member({
+            active_password_reset: {
+              id: 77,
+              created_at: "2026-11-28T00:30:00+00:00",
+              expires_at: "2026-11-28T01:00:00+00:00",
+            },
+          }),
+        ],
+        invitations: [],
+        employees: [{ id: 4, name: "Budi Santoso", access_status: "active" }],
+        outlets: [],
+      },
+      { employees: [profile] },
+      {
+        tenant: { id: 1, name: "Kopi Contoh" },
+        roles: ["owner"],
+        business_units: [],
+        outlets: [],
+        employee_count: 1,
+      }
+    )
+    expect(snapshot.resetsByEmployee["4"]).toEqual({
+      resetId: 77,
+      expiresAt: "2026-11-28T01:00:00+00:00",
+    })
   })
 
   it("formats the WIB calendar day, not the UTC one", () => {

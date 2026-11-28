@@ -10,7 +10,11 @@ export type AccessMemberRaw = {
   id: number
   name: string
   email: string
-  active_password_reset: { created_at: string; expires_at: string } | null
+  active_password_reset: {
+    id: number
+    created_at: string
+    expires_at: string
+  } | null
   email_change_link: {
     id: number
     expires_at: string

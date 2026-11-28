@@ -237,12 +237,12 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
     ).toBeTruthy()
 
     fireEvent.click(
-      within(access()).getByRole("button", { name: "Cabut tautan" })
+      within(access()).getByRole("button", { name: "Cabut tautan reset" })
     )
     const confirm = await screen.findByRole("alertdialog")
     fill(confirm, "Kata sandi Anda", "rahasia")
     fireEvent.click(
-      within(confirm).getByRole("button", { name: "Cabut tautan" })
+      within(confirm).getByRole("button", { name: "Cabut tautan reset" })
     )
     await waitFor(
       () =>
