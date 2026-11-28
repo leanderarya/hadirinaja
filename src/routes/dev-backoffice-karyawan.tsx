@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import { useMemo } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
   DEV_STATES,
@@ -6,14 +7,23 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
-import { TENANT } from "./dev-backoffice-karyawan/-fixture"
+import {
+  CURRENT_MEMBERSHIP_ID,
+  NOW,
+  TENANT,
+} from "./dev-backoffice-karyawan/-fixture"
+import { createPreviewDataSource } from "./dev-backoffice-karyawan/-preview-data"
 import type { Simulation } from "./dev-backoffice-karyawan/-types"
-import { KaryawanWorkspace } from "./dev-backoffice-karyawan/-workspace"
+import { KaryawanWorkspaceShell } from "./dev-backoffice-karyawan/-workspace"
 
 function KaryawanPreviewPage() {
   const [simulation, changeSimulation] = useDevState<Simulation>(
     DEV_STATES,
     "berisi"
+  )
+  const dataSource = useMemo(
+    () => createPreviewDataSource({ latencyMs: 0, now: NOW, simulation }),
+    [simulation]
   )
   return (
     <BackofficePreviewShell
@@ -28,9 +38,10 @@ function KaryawanPreviewPage() {
       }
       organization={TENANT.name}
     >
-      <KaryawanWorkspace
-        onRetry={() => changeSimulation("berisi")}
-        simulation={simulation}
+      <KaryawanWorkspaceShell
+        dataSource={dataSource}
+        selfMembershipId={CURRENT_MEMBERSHIP_ID}
+        viewerRole={simulation === "tidak-berwenang" ? "supervisor" : "owner"}
       />
     </BackofficePreviewShell>
   )

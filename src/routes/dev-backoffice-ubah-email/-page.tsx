@@ -38,6 +38,7 @@ import {
   INITIAL_EMPLOYEES,
   maskEmail,
   NOW,
+  OUTLETS,
   outletName,
 } from "../dev-backoffice-karyawan/-fixture"
 
@@ -90,7 +91,7 @@ function defaultPreviewLink(): PreviewEmailChangeLink {
     employeeName: employee.name,
     currentEmail: email,
     outletId: employee.outletId,
-    outletName: outletName(employee.outletId),
+    outletName: outletName(OUTLETS, employee.outletId),
     expiresAt: EMAIL_CHANGE_LINK_EXPIRES_AT,
     status: "active",
   }

@@ -1,24 +1,7 @@
-import { UserPlus } from "lucide-react"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { RefreshCw, UserPlus } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
-import {
-  getEmailChangeLinks,
-  getPreviewEmployeeEmail,
-  type PreviewActivityEvent,
-  type PreviewEmailChangeLink,
-  subscribe as subscribePreviewStore,
-  updateEmailChangeLink,
-  upsertEmailChangeLink,
-  upsertPreviewActivityEvent,
-} from "@/components/backoffice/preview-store"
 import {
   BackofficeToast,
   useBackofficeToast,
@@ -26,44 +9,38 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import * as api from "./-access-api"
-import type { AccessClient } from "./-access-section"
 import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
-import { DeactivateDialog } from "./-deactivate-dialog"
-import { EmployeeDetail } from "./-detail"
 import {
-  ACTIVITY_OCCURRED_AT,
+  copyToClipboard,
+  type EmailLinkView,
+  failureText,
+  type KaryawanDataSource,
+  type KaryawanSnapshot,
+  type MutationResult,
+} from "./-data"
+import { DeactivateDialog, ReactivateDialog } from "./-deactivate-dialog"
+import { EmployeeDetail, EmployeeDetailSkeleton } from "./-detail"
+import {
   ageInDays,
-  createEmailChangeToken,
   draftOf,
+  EMPTY_SNAPSHOT,
   effectiveStatus,
-  emailChangeExpiry,
-  fixtureToken,
-  INITIAL_EMPLOYEES,
-  INVITATION_DAYS,
   isDraftDirty,
   KPI_TABS,
   maskEmail,
-  NOW,
-  outletName,
   ROLE_LABELS,
-  SUPERVISOR_OUTLET_IDS,
-  TODAY,
   tabOf,
 } from "./-fixture"
 import { EmployeeList, type ListFilters } from "./-list"
 import type {
   Employee,
   EmployeeDraft,
+  KaryawanOutlet,
   KpiSummary,
   KpiTab,
+  MonthSummary,
   Role,
-  Simulation,
 } from "./-types"
-
-/** Simulated network latency for sends and saves (400–600ms). */
-export const SEND_DELAY_MS = 500
-export const SAVE_DELAY_MS = 400
 
 type UrlState = ListFilters & { tab: KpiTab; id: string }
 
@@ -99,116 +76,123 @@ function writeUrlState(state: UrlState, replace: boolean) {
   window.history[replace ? "replaceState" : "pushState"]({}, "", url)
 }
 
-function inviteFields(id: string, sequence: number) {
-  return {
-    account: "invited" as const,
-    invitedAt: NOW.toISOString(),
-    expiresAt: new Date(
-      NOW.getTime() + INVITATION_DAYS * 86_400_000
-    ).toISOString(),
-    activationToken: fixtureToken(`${id}-${sequence}`),
-    invitationId: 300 + sequence,
-  }
+export type KaryawanWorkspaceProps = {
+  dataSource: KaryawanDataSource
+  /** The signed-in member id, so the page can hide self-management. */
+  selfMembershipId?: number
+  /**
+   * The signed-in role. Supervisor keeps read access plus email-change links
+   * for the employees in their scope; every other management control is Owner.
+   */
+  viewerRole: "owner" | "supervisor"
+  /**
+   * The production page already renders its own `PageHeader` inside
+   * `BackofficePage`; the preview draws its own. Skip the duplicate in prod.
+   */
+  embedded?: boolean
+  /** Hide every control and show the inline 403 message. */
+  forbidden?: boolean
+  onToast: (message: string) => void
 }
 
+/**
+ * The Karyawan workspace: roster, KPI tabs, detail and the account dialogs.
+ * Data flows in through `KaryawanWorkspaceProps.dataSource`, so the DEV preview
+ * runs on fixtures and the production page on the real API.
+ */
 export function KaryawanWorkspace({
-  simulation,
-  onRetry,
-}: {
-  simulation: Simulation
-  onRetry: () => void
-}) {
-  const emailChangeLinks = useSyncExternalStore(
-    subscribePreviewStore,
-    getEmailChangeLinks,
-    getEmailChangeLinks
+  dataSource,
+  embedded = false,
+  forbidden = false,
+  onToast,
+  viewerRole,
+  selfMembershipId,
+}: KaryawanWorkspaceProps) {
+  const isOwner = viewerRole === "owner"
+  const bootstrap = useRef(dataSource.bootstrap?.() ?? null)
+  const boot = bootstrap.current
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "error" | "forbidden"
+  >(
+    boot
+      ? boot.ok
+        ? "ready"
+        : boot.status === 403
+          ? "forbidden"
+          : "error"
+      : "loading"
   )
-  const [store, setStore] = useState<api.AccessStore>(() => ({
-    employees: INITIAL_EMPLOYEES.map((employee) => ({
-      ...employee,
-      email: getPreviewEmployeeEmail(employee.id) ?? employee.email,
-    })),
-    looseMembers: api.INITIAL_LOOSE_MEMBERS,
-    resets: [],
-    sequence: 0,
-  }))
-  const employees = store.employees
-  const setEmployees = useCallback(
-    (update: (current: Employee[]) => Employee[]) =>
-      setStore((current) => ({
-        ...current,
-        employees: update(current.employees),
-      })),
-    []
+  const [loadError, setLoadError] = useState(
+    boot && !boot.ok ? failureText(boot) : ""
   )
-  // Latest store for fixture requests that resolve after a delay.
-  const storeRef = useRef(store)
-  storeRef.current = store
-  useEffect(() => {
-    const current = storeRef.current
-    const employees = current.employees.map((employee) => {
-      const link = [...emailChangeLinks]
-        .reverse()
-        .find((candidate) => candidate.employeeId === employee.id)
-      const email =
-        link?.status === "used"
-          ? (link.updatedEmail ?? link.currentEmail)
-          : link?.currentEmail
-      return email && email !== employee.email
-        ? { ...employee, email }
-        : employee
-    })
-    if (
-      employees.every(
-        (employee, index) => employee === current.employees[index]
-      )
-    )
-      return
-    const next = { ...current, employees }
-    storeRef.current = next
-    setStore(next)
-  }, [emailChangeLinks])
-  const addTrigger = useRef<HTMLElement | null>(null)
+  const [snapshot, setSnapshot] = useState<KaryawanSnapshot>(
+    boot?.ok ? boot.body : EMPTY_SNAPSHOT
+  )
   const [url, setUrlState] = useState<UrlState>(() => readUrlState())
-  const [selection, setSelection] = useState<string[]>([])
-  const [drafts, setDrafts] = useState<Record<string, EmployeeDraft>>({})
   const [pending, setPending] = useState<{
     id: string
-    kind: "resend" | "invite" | "save"
+    kind: "resend" | "invite" | "save" | "deactivate" | "reactivate"
   } | null>(null)
-  const [bulkPending, setBulkPending] = useState<"" | "invite" | "resend">("")
   const [saveError, setSaveError] = useState("")
+  const [dialogError, setDialogError] = useState("")
+  const [drafts, setDrafts] = useState<Record<string, EmployeeDraft>>({})
   const [addOpen, setAddOpen] = useState(false)
   const [deactivateId, setDeactivateId] = useState("")
-  const { toast, show, dismiss, hold } = useBackofficeToast()
-  const sequence = useRef(0)
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const [reactivateId, setReactivateId] = useState("")
+  const [bulkPending, setBulkPending] = useState<"" | "invite" | "resend">("")
+  const [selection, setSelection] = useState<string[]>([])
+  /** Month totals and the last check-in, from the summary endpoint. */
+  const [summaries, setSummaries] = useState<Record<string, MonthSummary>>({})
+  const ticket = useRef(0)
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const later = useCallback((fn: () => void, ms: number) => {
-    timers.current.push(setTimeout(fn, ms))
-  }, [])
+  const load = useCallback(() => {
+    const current = ++ticket.current
+    // The preview answers synchronously; keep its retry instant like before.
+    const sync = dataSource.bootstrap?.()
+    if (sync) {
+      if (sync.ok) {
+        setSnapshot(sync.body)
+        setStatus("ready")
+        setLoadError("")
+      } else {
+        setLoadError(failureText(sync))
+        setStatus("error")
+      }
+      return
+    }
+    setStatus("loading")
+    setLoadError("")
+    void dataSource.load().then((result) => {
+      if (ticket.current !== current) return
+      if (!result.ok) {
+        // A 403 keeps the page and shows the inline "no access" state.
+        if (result.status === 403) {
+          setStatus("forbidden")
+          return
+        }
+        setLoadError(failureText(result))
+        setStatus("error")
+        return
+      }
+      setSnapshot(result.body)
+      setStatus("ready")
+    })
+  }, [dataSource])
 
-  /** One fixture request: resolves after the simulated latency. */
-  const request = useCallback(
-    <T,>(
-      call: (current: api.AccessStore) => api.ApiResult<T>,
-      ms = SAVE_DELAY_MS
-    ) =>
-      new Promise<api.ApiResult<T>>((resolve) => {
-        later(() => {
-          const result = call(storeRef.current)
-          if (result.ok) {
-            storeRef.current = result.store
-            setStore(result.store)
-          }
-          resolve(result)
-        }, ms)
-      }),
-    [later]
-  )
+  useEffect(() => {
+    if (forbidden) {
+      setStatus("ready")
+      setSnapshot(EMPTY_SNAPSHOT)
+      return
+    }
+    // A bootstrap result is already on screen; do not flash a second load.
+    if (bootstrap.current) return
+    load()
+    return () => {
+      ticket.current += 1
+    }
+  }, [forbidden, load])
 
-  // Latest URL state, so history writes stay outside React state updaters.
   const urlRef = useRef(url)
   urlRef.current = url
   const setUrl = useCallback((next: Partial<UrlState>, replace = false) => {
@@ -227,18 +211,26 @@ export function KaryawanWorkspace({
     return () => window.removeEventListener("popstate", onPop)
   }, [])
 
-  const readOnly = simulation === "tidak-berwenang"
-  const ready = simulation === "berisi" || simulation === "kosong" || readOnly
+  // The preview store notifies after an email change in another tab.
+  useEffect(() => {
+    if (!dataSource.subscribe) return
+    return dataSource.subscribe(() => {
+      if (bootstrap.current?.ok || status === "ready") void load()
+    })
+  }, [dataSource, load, status])
 
+  const employees = snapshot.employees
+  const ready = status === "ready"
+
+  // Production receives an already-scoped roster from the server. The preview
+  // models the Supervisor scope locally, so it filters by the fixture outlets.
   const scoped = useMemo(() => {
-    if (simulation === "kosong")
-      return employees.filter((employee) => employee.id.startsWith("new-"))
-    if (readOnly)
-      return employees.filter((employee) =>
-        SUPERVISOR_OUTLET_IDS.includes(employee.outletId)
-      )
-    return employees
-  }, [employees, readOnly, simulation])
+    const supervisorOutlets = dataSource.capabilities.supervisorOutletIds
+    if (viewerRole !== "supervisor" || !supervisorOutlets) return employees
+    return employees.filter((employee) =>
+      supervisorOutlets.includes(employee.outletId)
+    )
+  }, [dataSource, employees, viewerRole])
 
   const summary = useMemo<KpiSummary>(() => {
     const byTab = (tab: KpiTab) =>
@@ -255,7 +247,7 @@ export function KaryawanWorkspace({
       active: { count: count("active"), hint: "" },
       pending: {
         count: count("pending"),
-        hint: ready && pendingRows.length ? `tertua ${oldest} hari` : "",
+        hint: ready && oldest ? `tertua ${oldest} hari` : "",
       },
       none: {
         count: count("none"),
@@ -287,6 +279,34 @@ export function KaryawanWorkspace({
 
   const selected = rows.find((employee) => employee.id === url.id) ?? rows[0]
 
+  // The detail header and "Presensi bulan ini" read from the summary endpoint.
+  useEffect(() => {
+    // The preview bootstrap already carries these totals.
+    if (!selected || summaries[selected.id]) return
+    const employee = selected
+    void dataSource.monthSummary(employee).then((result) => {
+      if (!result.ok) return
+      setSummaries((current) =>
+        current[employee.id]
+          ? current
+          : { ...current, [employee.id]: result.body }
+      )
+    })
+  }, [dataSource, selected, summaries])
+
+  /** The row the detail renders: the row itself plus any server summary. */
+  const detailEmployee = useMemo(() => {
+    if (!selected) return selected
+    const summary = summaries[selected.id]
+    if (!summary) return selected
+    return {
+      ...selected,
+      lastAttendanceAt: summary.lastAttendanceAt,
+      monthDays: summary.daysPresent,
+      monthMinutes: summary.workedMinutes,
+    }
+  }, [selected, summaries])
+
   useEffect(() => {
     const id = selected?.id ?? ""
     if (id !== url.id) setUrl({ id }, true)
@@ -298,6 +318,22 @@ export function KaryawanWorkspace({
       current.filter((id) => rows.some((row) => row.id === id))
     )
   }, [rows])
+
+  /** Refetch the roster after a successful mutation. */
+  const refresh = useCallback(async () => {
+    const result = await dataSource.load()
+    if (result.ok) setSnapshot(result.body)
+    return result
+  }, [dataSource])
+
+  const patch = useCallback((id: string, changes: Partial<Employee>) => {
+    setSnapshot((current) => ({
+      ...current,
+      employees: current.employees.map((employee) =>
+        employee.id === id ? { ...employee, ...changes } : employee
+      ),
+    }))
+  }, [])
 
   function chooseTab(tab: KpiTab) {
     setSelection([])
@@ -348,72 +384,59 @@ export function KaryawanWorkspace({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [moveSelection])
 
-  function patch(id: string, changes: Partial<Employee>) {
-    setEmployees((current) =>
-      current.map((employee) =>
-        employee.id === id ? { ...employee, ...changes } : employee
-      )
-    )
-  }
-
-  function resend(employee: Employee) {
+  /** One invitation action: reissue, then show the copyable link. */
+  async function reissue(employee: Employee) {
     setPending({ id: employee.id, kind: "resend" })
-    void request(
-      (current) => api.reissueInvitation(current, employee.id),
-      SEND_DELAY_MS
-    ).then((result) => {
-      setPending(null)
-      if (result.ok)
-        show(
-          `Undangan dikirim ulang ke ${maskEmail(result.body.invitation.email)}`
-        )
+    const result = await dataSource.reissueInvitation(employee)
+    setPending(null)
+    if (!result.ok) {
+      onToast(failureText(result))
+      return
+    }
+    patch(employee.id, {
+      account: "invited",
+      email: result.body.email,
+      activationToken: result.body.activationToken,
     })
-  }
-
-  function invite(employee: Employee, email: string) {
-    setPending({ id: employee.id, kind: "invite" })
-    void request(
-      (current) =>
-        api.createInvitation(
-          current,
-          employee.id,
-          employee.role === "supervisor"
-            ? {
-                email,
-                role: "supervisor",
-                outlet_ids: (employee.scopeOutletIds.length
-                  ? employee.scopeOutletIds
-                  : [employee.outletId]
-                ).map(api.outletApiId),
-              }
-            : {
-                email,
-                role: "employee",
-                employee_id: api.profileApiId(employee),
-              }
-        ),
-      SEND_DELAY_MS
-    ).then((result) => {
-      setPending(null)
-      show(
-        result.ok
-          ? `Undangan terkirim ke ${maskEmail(email)}`
-          : Object.values(result.body.errors).flat().join(" ")
-      )
-    })
-  }
-
-  async function copyLink(employee: Employee) {
-    if (!employee.activationToken) return
-    const link = `${window.location.origin}/activate#${employee.activationToken}`
-    show(
-      (await copyToClipboard(link))
-        ? "Tautan disalin"
-        : "Tautan belum tersalin. Salin dari alamat halaman."
+    onToast(
+      dataSource.capabilities.emailSending
+        ? `Undangan dikirim ulang ke ${maskEmail(result.body.email)}`
+        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`
     )
+    await refresh()
   }
 
-  function bulk(kind: "invite" | "resend") {
+  async function invite(employee: Employee, email: string) {
+    setPending({ id: employee.id, kind: "invite" })
+    const result = await dataSource
+      .accessClient(employee)
+      .createInvitation(
+        email,
+        employee.role === "supervisor" ? "supervisor" : "employee"
+      )
+    setPending(null)
+    if (!result.ok) {
+      onToast(failureText(result))
+      return
+    }
+    patch(employee.id, {
+      account: "invited",
+      email: result.body.email,
+      activationToken: result.body.activationToken,
+    })
+    onToast(
+      dataSource.capabilities.emailSending
+        ? `Undangan terkirim ke ${maskEmail(result.body.email)}`
+        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`
+    )
+    await refresh()
+  }
+
+  /**
+   * Bulk invite/resend. There is no email, so each row gets a copyable link;
+   * the preview counts them and shows one toast. Only the preview shows bulk.
+   */
+  async function bulk(kind: "invite" | "resend") {
     const targets = rows.filter((employee) => {
       if (!selection.includes(employee.id)) return false
       const status = effectiveStatus(employee)
@@ -423,37 +446,79 @@ export function KaryawanWorkspace({
     })
     if (!targets.length) return
     setBulkPending(kind)
-    later(() => {
-      setEmployees((current) =>
-        current.map((employee) => {
-          if (!targets.some((target) => target.id === employee.id))
-            return employee
-          sequence.current += 1
-          return { ...employee, ...inviteFields(employee.id, sequence.current) }
-        })
-      )
-      setBulkPending("")
-      setSelection([])
-      show(
+    let created = 0
+    for (const employee of targets) {
+      const result =
         kind === "invite"
-          ? `Undangan terkirim ke ${targets.length} karyawan`
-          : `Undangan dikirim ulang ke ${targets.length} karyawan`
-      )
-    }, SEND_DELAY_MS)
+          ? await dataSource
+              .accessClient(employee)
+              .createInvitation(
+                employee.email ?? "",
+                employee.role === "supervisor" ? "supervisor" : "employee"
+              )
+          : await dataSource.reissueInvitation(employee)
+      if (result.ok) {
+        created += 1
+        patch(employee.id, {
+          account: "invited",
+          email: result.body.email,
+          activationToken: result.body.activationToken,
+        })
+      }
+    }
+    setBulkPending("")
+    setSelection([])
+    await refresh()
+    onToast(
+      kind === "invite"
+        ? `${created} tautan undangan dibuat`
+        : `${created} tautan undangan diperbarui`
+    )
   }
 
+  const copyLink = useCallback(
+    async (employee: Employee) => {
+      if (!employee.activationToken) return
+      const link = dataSource.activationUrl(employee.activationToken)
+      if (!link) return
+      onToast(
+        (await copyToClipboard(link))
+          ? "Tautan undangan disalin. Bagikan lewat WhatsApp."
+          : "Tautan belum tersalin. Salin dari alamat halaman."
+      )
+    },
+    [dataSource, onToast]
+  )
+
+  const copyResetLink = useCallback(
+    async (url: string) => {
+      onToast(
+        (await copyToClipboard(url))
+          ? "Tautan reset disalin. Bagikan lewat WhatsApp."
+          : "Tautan belum tersalin. Salin tautan yang tampil."
+      )
+    },
+    [onToast]
+  )
+
   function draftFor(employee: Employee) {
-    return drafts[employee.id] ?? draftOf(employee)
+    return (
+      drafts[employee.id] ?? {
+        ...draftOf(employee),
+        effectiveFrom: dataSource.capabilities.knowsEffectiveFrom
+          ? employee.effectiveFrom
+          : "",
+      }
+    )
   }
 
   function changeDraft(employee: Employee, next: Partial<EmployeeDraft>) {
     setSaveError("")
     setDrafts((current) => {
-      const merged = { ...(current[employee.id] ?? draftOf(employee)), ...next }
-      if (next.outletId !== undefined)
-        // A new placement starts today by default; reverting restores the original date.
-        merged.effectiveFrom =
-          next.outletId === employee.outletId ? employee.effectiveFrom : TODAY
+      const merged = { ...draftFor(employee), ...next }
+      // A new placement starts today by default; the API needs a date.
+      if (next.outletId !== undefined && next.outletId !== employee.outletId)
+        merged.effectiveFrom = dataSource.todayDate()
       return { ...current, [employee.id]: merged }
     })
   }
@@ -463,184 +528,98 @@ export function KaryawanWorkspace({
     setDrafts(({ [employee.id]: _removed, ...rest }) => rest)
   }
 
-  function save(employee: Employee) {
+  async function save(employee: Employee) {
     const draft = draftFor(employee)
-    if (!draft.effectiveFrom) {
-      setSaveError("Isi tanggal berlaku mulai.")
+    setPending({ id: employee.id, kind: "save" })
+    setSaveError("")
+    const result = await dataSource.updateProfile(employee, draft)
+    setPending(null)
+    if (!result.ok) {
+      setSaveError(failureText(result))
       return
     }
-    setPending({ id: employee.id, kind: "save" })
-    later(() => {
-      patch(employee.id, {
-        outletId: draft.outletId,
-        effectiveFrom: draft.effectiveFrom,
-        phone: draft.phone.trim() || null,
-      })
-      discard(employee)
-      setPending(null)
-      show("Perubahan tersimpan")
-    }, SAVE_DELAY_MS)
-  }
-
-  function deactivate(employee: Employee, reason: string) {
-    setDeactivateId("")
-    void request((current) =>
-      api.setMemberActive(current, employee.id, { is_active: false })
-    ).then((result) => {
-      if (!result.ok) return show(errorText(result))
-      // [BELUM PASTI] PATCH /access/members/{m} takes no reason; preview only.
-      patch(employee.id, { deactivatedReason: reason })
-      show(`Akses ${employee.name} dinonaktifkan`)
+    patch(employee.id, {
+      outletId: result.body.outletId || draft.outletId,
+      effectiveFrom: result.body.effectiveFrom || draft.effectiveFrom,
+      phone: dataSource.capabilities.phone
+        ? draft.phone.trim() || null
+        : employee.phone,
     })
+    discard(employee)
+    onToast("Perubahan tersimpan")
+    await refresh()
   }
 
-  function reactivate(employee: Employee) {
-    void request((current) =>
-      api.setMemberActive(current, employee.id, { is_active: true })
-    ).then((result) =>
-      show(
-        result.ok
-          ? `Akses ${employee.name} diaktifkan kembali`
-          : errorText(result)
-      )
-    )
-  }
-
-  /** Fixture client for the selected employee; toasts on success. */
-  function accessClient(employee: Employee): AccessClient {
-    const id = employee.id
-    const actorRole = readOnly ? "supervisor" : "owner"
-    const toastOn =
-      <T,>(message: string) =>
-      (result: api.ApiResult<T>) => {
-        if (result.ok) show(message)
-        return result
-      }
-    return {
-      changeRole: (payload) =>
-        request((current) => api.changeRole(current, id, payload)).then(
-          toastOn(
-            `Peran ${employee.name} diubah ke ${ROLE_LABELS[payload.role]}`
-          )
-        ),
-      replaceScope: (payload) =>
-        request((current) =>
-          api.replaceSupervisorScope(current, id, payload)
-        ).then(toastOn("Outlet Supervisor tersimpan")),
-      reissue: (payload) =>
-        request(
-          (current) => api.reissueInvitation(current, id, payload),
-          SEND_DELAY_MS
-        ).then(toastOn(`Undangan terkirim ke ${maskEmail(payload.email)}`)),
-      issueEmailChangeLink: (password, requestedViewerRole) =>
-        request((current) =>
-          api.issueActiveMemberEmailChangeLink(current, id, {
-            password,
-            token: createEmailChangeToken(),
-            viewerRole: requestedViewerRole,
-          })
-        ).then((result) => {
-          if (!result.ok) {
-            show(errorText(result))
-            return result
-          }
-          const link: PreviewEmailChangeLink = {
-            ...result.body,
-            status: "active",
-          }
-          const revoked = upsertEmailChangeLink(link)
-          for (const previous of revoked)
-            recordEmailChangeEvent(previous, "email-link-revoked", actorRole)
-          recordEmailChangeEvent(link, "email-link-created", actorRole)
-          show("Tautan ubah email dibuat")
-          return result
-        }),
-      revokeEmailChangeLink: (link, requestedViewerRole) =>
-        request((current) =>
-          api.revokeActiveMemberEmailChangeLink(current, link)
-        ).then((result) => {
-          if (!result.ok) {
-            show(errorText(result))
-            return result
-          }
-          updateEmailChangeLink(link.token, { status: "revoked" })
-          recordEmailChangeEvent(
-            link,
-            "email-link-revoked",
-            requestedViewerRole
-          )
-          show("Tautan ubah email dicabut")
-          return result
-        }),
-      copyEmailChangeLink: async (url) => copyToClipboard(url),
-      cancelInvitation: () =>
-        request((current) => api.cancelInvitation(current, id)).then(
-          toastOn("Undangan dibatalkan")
-        ),
-      revokeMember: () =>
-        request((current) => api.revokeMember(current, id)).then(
-          toastOn(`Akses ${employee.name} dicabut`)
-        ),
-      issueReset: (password) =>
-        request((current) => api.issuePasswordReset(current, id, { password })),
-      revokeReset: (resetId, password) =>
-        request((current) =>
-          api.revokePasswordReset(current, resetId, { password })
-        ).then(toastOn("Tautan reset dicabut")),
-      previewDeletion: () =>
-        request((current) => api.previewDeletion(current, id)),
-      deletePermanently: (payload) =>
-        request((current) => api.deletePermanently(current, id, payload)).then(
-          toastOn(`${employee.name} dihapus permanen`)
-        ),
-      link: (memberId) =>
-        request((current) =>
-          api.linkMemberToEmployee(current, memberId, {
-            employee_id: api.profileApiId(employee),
-          })
-        ).then(toastOn(`Akun terhubung ke ${employee.name}`)),
-      unlink: () =>
-        request((current) => api.unlinkMemberEmployee(current, id)).then(
-          toastOn(`Akun dilepas dari ${employee.name}`)
-        ),
+  async function deactivate(employee: Employee, reason: string) {
+    setDeactivateId("")
+    setDialogError("")
+    setPending({ id: employee.id, kind: "deactivate" })
+    const result = await dataSource
+      .accessClient(employee)
+      .setActive(false)
+      .catch(() => null)
+    setPending(null)
+    if (result && !result.ok) {
+      setDialogError(failureText(result))
+      setDeactivateId(employee.id)
+      return
     }
+    patch(employee.id, {
+      account: "deactivated",
+      ...(dataSource.capabilities.deactivateReason && reason
+        ? { deactivatedReason: reason }
+        : {}),
+    })
+    onToast(`Akses ${employee.name} dinonaktifkan`)
+    await refresh()
   }
 
-  function addEmployee(input: NewEmployeeInput) {
-    sequence.current += 1
-    const id = `new-${sequence.current}`
-    const employee: Employee = {
-      id,
-      name: input.name.trim(),
-      email: input.email.trim() || null,
-      phone: input.phone.trim() || null,
-      outletId: input.outletId,
-      effectiveFrom: input.effectiveFrom,
-      role: input.role,
-      scopeOutletIds: input.role === "supervisor" ? input.scopeOutletIds : [],
-      account: "none",
-      lastAttendanceAt: null,
-      monthDays: 0,
-      monthMinutes: 0,
-      ...(input.sendInvite ? inviteFields(id, sequence.current) : {}),
+  async function reactivate(employee: Employee) {
+    setReactivateId("")
+    setDialogError("")
+    setPending({ id: employee.id, kind: "reactivate" })
+    const result = await dataSource
+      .accessClient(employee)
+      .setActive(true)
+      .catch(() => null)
+    setPending(null)
+    if (result && !result.ok) {
+      setDialogError(failureText(result))
+      setReactivateId(employee.id)
+      return
     }
-    setEmployees((current) => [employee, ...current])
+    patch(employee.id, { account: "active", deactivatedReason: undefined })
+    onToast(`Akses ${employee.name} diaktifkan kembali`)
+    await refresh()
+  }
+
+  async function addEmployee(input: NewEmployeeInput) {
     setAddOpen(false)
-    setSelection([])
+    setDialogError("")
+    const result = await dataSource.createEmployee(input)
+    if (!result.ok) {
+      onToast(failureText(result))
+      return
+    }
+    const created = result.body
+    await refresh()
     setUrl({
-      tab: tabOf(employee.account),
-      id,
+      tab: tabOf(effectiveStatus(created)),
+      id: created.id,
       q: "",
       outlet: "all",
       role: "all",
     })
-    show(
-      input.sendInvite
-        ? "Karyawan ditambahkan · undangan terkirim"
+    onToast(
+      created.activationToken
+        ? dataSource.capabilities.emailSending
+          ? "Karyawan ditambahkan · undangan terkirim"
+          : "Karyawan ditambahkan · tautan undangan dibuat"
         : "Karyawan ditambahkan"
     )
   }
 
+  const addTrigger = useRef<HTMLElement | null>(null)
   /** Remembers the opener: Safari and jsdom do not focus a clicked button. */
   function openAdd(event?: { currentTarget: EventTarget | null }) {
     const opener = event?.currentTarget ?? document.activeElement
@@ -651,211 +630,436 @@ export function KaryawanWorkspace({
   const deactivating = employees.find(
     (employee) => employee.id === deactivateId
   )
-  const selectedDraft = selected ? draftFor(selected) : null
-  const dirty = Boolean(
-    selected && selectedDraft && isDraftDirty(selected, selectedDraft)
+  const reactivating = employees.find(
+    (employee) => employee.id === reactivateId
+  )
+  /**
+   * Wraps the per-employee client: a successful mutation refetches the roster
+   * and shows a toast, so a fixture change and an API change behave the same.
+   */
+  const clientFor = useCallback(
+    (employee: Employee) => {
+      const base = dataSource.accessClient(employee)
+      const wrap = <T,>(
+        call: () => Promise<MutationResult<T>>,
+        message: string | ((body: T) => string) | null
+      ) =>
+        call().then(async (result) => {
+          if (result.ok) {
+            if (message)
+              onToast(
+                typeof message === "function" ? message(result.body) : message
+              )
+            await refresh()
+          }
+          return result
+        })
+      return {
+        ...base,
+        changeRole: (payload: Parameters<typeof base.changeRole>[0]) =>
+          wrap(
+            () => base.changeRole(payload),
+            `Peran ${employee.name} diubah ke ${ROLE_LABELS[payload.role]}`
+          ),
+        replaceScope: (payload: { outlet_ids: number[] }) =>
+          wrap(() => base.replaceScope(payload), "Outlet Supervisor tersimpan"),
+        reissue: (payload: { email: string }) =>
+          wrap(
+            () => base.reissue(payload),
+            (body) =>
+              dataSource.capabilities.emailSending
+                ? `Undangan terkirim ke ${maskEmail(body.email)}`
+                : `Tautan undangan dibuat untuk ${maskEmail(body.email)}`
+          ),
+        createInvitation: (
+          email: string,
+          role: Parameters<typeof base.createInvitation>[1]
+        ) =>
+          wrap(
+            () => base.createInvitation(email, role),
+            (body) =>
+              dataSource.capabilities.emailSending
+                ? `Undangan terkirim ke ${maskEmail(body.email)}`
+                : `Tautan undangan dibuat untuk ${maskEmail(body.email)}`
+          ),
+        setActive: (isActive: boolean) =>
+          wrap(
+            () => base.setActive(isActive),
+            isActive
+              ? `Akses ${employee.name} diaktifkan kembali`
+              : `Akses ${employee.name} dinonaktifkan`
+          ),
+        // Issuing a reset reveals the one-time link locally; only refetch.
+        issueReset: (password: string) =>
+          wrap(() => base.issueReset(password), null),
+        issueEmailChangeLink: (
+          password: string,
+          viewerRole: Parameters<typeof base.issueEmailChangeLink>[1]
+        ) =>
+          wrap(
+            () => base.issueEmailChangeLink(password, viewerRole),
+            "Tautan ubah email dibuat"
+          ),
+        revokeEmailChangeLink: (
+          link: EmailLinkView,
+          viewerRole: Parameters<typeof base.revokeEmailChangeLink>[1]
+        ) =>
+          wrap(
+            () => base.revokeEmailChangeLink(link, viewerRole),
+            "Tautan ubah email dicabut"
+          ),
+        cancelInvitation: () =>
+          wrap(() => base.cancelInvitation(), "Undangan dibatalkan"),
+        revokeMember: () =>
+          wrap(() => base.revokeMember(), `Akses ${employee.name} dicabut`),
+        revokeReset: (resetId: number, password: string) =>
+          wrap(
+            () => base.revokeReset(resetId, password),
+            "Tautan reset dicabut"
+          ),
+        deletePermanently: (
+          payload: Parameters<typeof base.deletePermanently>[0]
+        ) =>
+          wrap(
+            () => base.deletePermanently(payload),
+            `${employee.name} dihapus permanen`
+          ),
+        link: (memberId: number) =>
+          wrap(() => base.link(memberId), `Akun terhubung ke ${employee.name}`),
+        unlink: () =>
+          wrap(() => base.unlink(), `Akun dilepas dari ${employee.name}`),
+      }
+    },
+    [dataSource, onToast, refresh]
   )
 
+  const selectedDraft = selected ? draftFor(selected) : null
+  const dirty = Boolean(
+    selected &&
+      selectedDraft &&
+      isDraftDirty(selected, selectedDraft, {
+        knowsEffectiveFrom: dataSource.capabilities.knowsEffectiveFrom,
+      })
+  )
+
+  const canManage = isOwner && !forbidden
+  const readOnly = !canManage
+  const loading = status === "loading"
+
+  if (forbidden || status === "forbidden")
+    return (
+      <Card className="grid min-h-40 place-items-center p-6 text-center">
+        <p className="text-label">Anda tidak punya akses ke bagian ini.</p>
+      </Card>
+    )
+
   return (
-    <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
-      <PageHeader
-        actions={
-          readOnly ? undefined : (
-            <Button
-              disabled={simulation === "memuat" || simulation === "gagal"}
-              onClick={(event) => openAdd(event)}
-              type="button"
-            >
-              <UserPlus aria-hidden="true" data-icon="inline-start" />
-              Tambah karyawan
-            </Button>
-          )
-        }
-        className="shrink-0 md:min-h-8 md:items-center"
-        description={
-          readOnly
-            ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`
-            : undefined
-        }
-        title="Karyawan"
-      />
-
-      <KpiTabs
-        className="grid-cols-4"
-        controls="karyawan-list"
-        idPrefix="karyawan-tab"
-        items={KPI_TABS.map(({ id, label }) => ({
-          id,
-          label,
-          value: summary[id].count,
-          hint: summary[id].hint,
-          muted: id === "deactivated",
-        }))}
-        label="Status akun karyawan"
-        loading={simulation === "memuat"}
-        onSelect={chooseTab}
-        selected={url.tab}
-      />
-
-      <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
-        <EmployeeList
-          bulkPending={bulkPending}
-          canAdd={!readOnly}
-          canBulk={!readOnly}
-          filters={url}
-          rows={rows}
-          selectedId={selected?.id ?? ""}
-          selection={selection}
-          simulation={simulation}
-          tab={url.tab}
-          totalCount={ready ? scoped.length : -1}
-          onAdd={openAdd}
-          onBulkInvite={() => bulk("invite")}
-          onBulkResend={() => bulk("resend")}
-          onClearSelection={() => setSelection([])}
-          onFiltersChange={(next) => setUrl({ ...next, id: "" }, "q" in next)}
-          onResetFilters={() =>
-            setUrl({ q: "", outlet: "all", role: "all", id: "" })
+    <>
+      {!embedded && (
+        <PageHeader
+          actions={
+            canManage ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  disabled={status === "loading" || status === "error"}
+                  onClick={() => load()}
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCw aria-hidden="true" data-icon="inline-start" />
+                  Muat ulang
+                </Button>
+                <Button
+                  disabled={status === "loading" || status === "error"}
+                  onClick={(event) => openAdd(event)}
+                  type="button"
+                >
+                  <UserPlus aria-hidden="true" data-icon="inline-start" />
+                  Tambah karyawan
+                </Button>
+              </div>
+            ) : undefined
           }
-          onRetry={onRetry}
-          onSelect={select}
-          onToggle={(id) =>
-            setSelection((current) =>
-              current.includes(id)
-                ? current.filter((value) => value !== id)
-                : [...current, id]
-            )
+          className="shrink-0 md:min-h-8 md:items-center"
+          description={
+            readOnly
+              ? supervisorDescription(
+                  dataSource.capabilities.supervisorOutletIds,
+                  snapshot.outlets
+                )
+              : "Profil karyawan, status akun, dan tautan undangan. Semua tautan disalin dan dibagikan sendiri, tidak dikirim lewat email."
           }
-          onToggleAll={(checked) =>
-            setSelection(checked ? rows.map((row) => row.id) : [])
-          }
+          title="Karyawan"
         />
-        <section
-          aria-label="Rincian karyawan"
-          className="col-span-5 min-h-0 min-w-0"
-        >
-          {simulation === "memuat" ? (
-            <Card
-              aria-label="Memuat rincian…"
-              className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
-            >
-              <Skeleton className="h-10 w-2/3 motion-reduce:animate-none" />
-              <Skeleton className="h-28 motion-reduce:animate-none" />
-              <Skeleton className="h-24 motion-reduce:animate-none" />
-              <Skeleton className="h-14 motion-reduce:animate-none" />
-            </Card>
-          ) : selected && selectedDraft ? (
-            <EmployeeDetail
-              access={{
-                client: accessClient(selected),
-                employees,
-                looseMembers: store.looseMembers,
-                reset: api.activeReset(store, selected.id),
-                emailChangeLink: [...emailChangeLinks]
-                  .reverse()
-                  .find((link) => link.employeeId === selected.id),
-              }}
-              actions={{
-                onResend: () => resend(selected),
-                onInvite: (email) => invite(selected, email),
-                onCopyLink: () => void copyLink(selected),
-                onDeactivate: () => setDeactivateId(selected.id),
-                onReactivate: () => reactivate(selected),
-                onDraftChange: (next) => changeDraft(selected, next),
-                onSave: () => save(selected),
-                onDiscard: () => discard(selected),
-              }}
-              dirty={dirty}
-              draft={selectedDraft}
-              employee={selected}
-              pending={pending?.id === selected.id ? pending.kind : ""}
-              readOnly={readOnly}
-              saveError={saveError}
-            />
-          ) : (
-            <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
-              <p className="text-caption">
-                {simulation === "gagal"
-                  ? "Rincian tersedia setelah data dimuat."
-                  : scoped.length === 0
-                    ? "Rincian karyawan tampil di sini."
-                    : "Pilih karyawan untuk melihat rinciannya."}
-              </p>
-            </Card>
-          )}
-        </section>
-      </div>
+      )}
 
-      {!readOnly && (
+      {embedded && canManage && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            disabled={status === "loading" || status === "error"}
+            onClick={() => load()}
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw aria-hidden="true" data-icon="inline-start" />
+            Muat ulang
+          </Button>
+          <Button
+            disabled={status === "loading" || status === "error"}
+            onClick={(event) => openAdd(event)}
+            type="button"
+          >
+            <UserPlus aria-hidden="true" data-icon="inline-start" />
+            Tambah karyawan
+          </Button>
+        </div>
+      )}
+
+      {status === "error" ? (
+        <Card className="grid min-h-40 place-items-center p-6 text-center">
+          <div className="flex flex-col items-center gap-3">
+            <p className="text-label">
+              {loadError || "Data karyawan belum dapat dimuat."}
+            </p>
+            <Button onClick={() => load()} type="button" variant="outline">
+              <RefreshCw aria-hidden="true" data-icon="inline-start" />
+              Coba lagi
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <>
+          <KpiTabs
+            className="grid-cols-4"
+            controls="karyawan-list"
+            idPrefix="karyawan-tab"
+            items={KPI_TABS.map(({ id, label }) => ({
+              id,
+              label,
+              value: summary[id].count,
+              hint: summary[id].hint,
+              muted: id === "deactivated",
+            }))}
+            label="Status akun karyawan"
+            loading={status === "loading"}
+            onSelect={chooseTab}
+            selected={url.tab}
+          />
+
+          <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
+            {loading ? (
+              <ListSkeleton />
+            ) : (
+              <EmployeeList
+                bulkPending={bulkPending}
+                canAdd={canManage}
+                canBulk={canManage && dataSource.capabilities.bulk}
+                filters={url}
+                onAdd={openAdd}
+                onBulkInvite={() => void bulk("invite")}
+                onBulkResend={() => void bulk("resend")}
+                onClearSelection={() => setSelection([])}
+                onFiltersChange={(next) =>
+                  setUrl({ ...next, id: "" }, "q" in next)
+                }
+                onResetFilters={() =>
+                  setUrl({ q: "", outlet: "all", role: "all", id: "" })
+                }
+                onRetry={() => load()}
+                onSelect={select}
+                onToggle={(id) =>
+                  setSelection((current) =>
+                    current.includes(id)
+                      ? current.filter((value) => value !== id)
+                      : [...current, id]
+                  )
+                }
+                onToggleAll={(checked) =>
+                  setSelection(checked ? rows.map((row) => row.id) : [])
+                }
+                outlets={snapshot.outlets}
+                rows={rows}
+                selectedId={selected?.id ?? ""}
+                selection={selection}
+                showPhone={dataSource.capabilities.phone}
+                simulation={loading ? "memuat" : "berisi"}
+                tab={url.tab}
+                totalCount={ready ? scoped.length : -1}
+              />
+            )}
+
+            <section
+              aria-label="Rincian karyawan"
+              className="col-span-5 min-h-0 min-w-0"
+            >
+              {loading ? (
+                <EmployeeDetailSkeleton />
+              ) : detailEmployee && selectedDraft ? (
+                <EmployeeDetail
+                  access={{
+                    canIssueEmailChangeLink:
+                      !forbidden &&
+                      dataSource.capabilities.canIssueEmailChangeLink(
+                        selected,
+                        viewerRole
+                      ),
+                    client: clientFor(selected),
+                    emailChangeUrl: dataSource.emailChangeUrl,
+                    emailLink: snapshot.emailLinksByEmployee[selected.id],
+                    employees,
+                    looseMembers: snapshot.looseMembers,
+                    outlets: snapshot.outlets,
+                    rekapHref: dataSource.rekapHref,
+                    reset: snapshot.resetsByEmployee[selected.id],
+                    roleGuard: (employee, nextRole) =>
+                      dataSource.capabilities.roleGuard(
+                        employees,
+                        employee,
+                        nextRole
+                      ),
+                    selfId: selfMembershipId,
+                    viewerRole,
+                    emailSending: dataSource.capabilities.emailSending,
+                  }}
+                  actions={{
+                    onResend: () => void reissue(selected),
+                    onInvite: (email) => void invite(selected, email),
+                    onCopyLink: () => void copyLink(selected),
+                    onCopyResetLink: (url) => void copyResetLink(url),
+                    onDeactivate: () => setDeactivateId(selected.id),
+                    onReactivate: () => setReactivateId(selected.id),
+                    onDraftChange: (next) => changeDraft(selected, next),
+                    onSave: () => void save(selected),
+                    onDiscard: () => discard(selected),
+                  }}
+                  dirty={dirty}
+                  draft={selectedDraft}
+                  employee={detailEmployee}
+                  pending={
+                    pending?.id === selected.id &&
+                    pending.kind !== "deactivate" &&
+                    pending.kind !== "reactivate"
+                      ? pending.kind
+                      : ""
+                  }
+                  readOnly={readOnly}
+                  saveError={saveError}
+                  showPhone={dataSource.capabilities.phone}
+                />
+              ) : (
+                <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
+                  <p className="text-caption">
+                    {scoped.length === 0
+                      ? "Rincian karyawan tampil di sini."
+                      : "Pilih karyawan untuk melihat rinciannya."}
+                  </p>
+                </Card>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      {canManage && (
         <AddEmployeeDialog
           onOpenChange={setAddOpen}
-          onSubmit={addEmployee}
+          onSubmit={(input) => void addEmployee(input)}
           open={addOpen}
+          outlets={snapshot.outlets}
           returnFocus={addTrigger}
+          showPhone={dataSource.capabilities.phone}
+          today={dataSource.todayDate()}
         />
       )}
       <DeactivateDialog
+        error={dialogError}
         name={deactivating?.name ?? ""}
-        onConfirm={(reason) => deactivating && deactivate(deactivating, reason)}
-        onOpenChange={(open) => !open && setDeactivateId("")}
+        onConfirm={(reason) =>
+          deactivating && void deactivate(deactivating, reason)
+        }
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeactivateId("")
+            setDialogError("")
+          }
+        }}
         open={Boolean(deactivating)}
+        pending={pending?.kind === "deactivate"}
+        requireReason={dataSource.capabilities.deactivateReason}
       />
-      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
-    </main>
+      <ReactivateDialog
+        error={dialogError}
+        name={reactivating?.name ?? ""}
+        onConfirm={() => reactivating && void reactivate(reactivating)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReactivateId("")
+            setDialogError("")
+          }
+        }}
+        open={Boolean(reactivating)}
+        pending={pending?.kind === "reactivate"}
+      />
+    </>
   )
 }
 
-function errorText(result: { body: api.ApiFailure }) {
-  return Object.values(result.body.errors).flat().join(" ")
+function ListSkeleton() {
+  return (
+    <section aria-label="Daftar karyawan" className="col-span-7 min-w-0">
+      <Card className="flex h-full flex-col gap-3 p-4">
+        <div aria-label="Memuat karyawan…" role="status">
+          {[0, 1, 2, 3, 4].map((key) => (
+            <Skeleton
+              className="my-1.5 h-11 motion-reduce:animate-none"
+              key={key}
+            />
+          ))}
+        </div>
+      </Card>
+    </section>
+  )
 }
 
-function recordEmailChangeEvent(
-  link: PreviewEmailChangeLink,
-  type: "email-link-created" | "email-link-revoked",
-  viewerRole: "owner" | "supervisor"
+function supervisorDescription(
+  outletIds: readonly string[] | undefined,
+  outlets: readonly KaryawanOutlet[]
 ) {
-  const actorName =
-    viewerRole === "owner" ? "Pemilik Contoh" : "Supervisor Contoh"
-  const created = type === "email-link-created"
-  const event: PreviewActivityEvent = {
-    id: `${type}:${link.token}`,
-    type,
-    occurredAt: ACTIVITY_OCCURRED_AT,
-    actorName,
-    employeeId: link.employeeId,
-    employeeName: link.employeeName,
-    outletId: link.outletId,
-    outletName: link.outletName,
-    changes: [
-      {
-        field: "Status tautan",
-        before: created ? "Belum dibuat" : "Aktif",
-        after: created
-          ? `Aktif sampai ${emailChangeExpiry(link.expiresAt)}`
-          : "Dicabut",
-      },
-    ],
-  }
-  upsertPreviewActivityEvent(event)
+  if (!outletIds?.length) return "Tampilan Supervisor, hanya baca."
+  const names = outletIds
+    .map((id) => outlets.find((outlet) => outlet.id === id)?.name)
+    .filter(Boolean)
+    .join(", ")
+  return `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${names}`
 }
 
-async function copyToClipboard(value: string) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(value)
-      return true
-    }
-  } catch {
-    // Try the selection-based fallback below.
-  }
-  const input = document.createElement("textarea")
-  input.value = value
-  input.setAttribute("readonly", "")
-  input.style.position = "fixed"
-  input.style.opacity = "0"
-  document.body.append(input)
-  input.select()
-  const copied = document.execCommand?.("copy") ?? false
-  input.remove()
-  return copied
+export function KaryawanWorkspaceShell({
+  dataSource,
+  embedded,
+  forbidden,
+  selfMembershipId,
+  viewerRole,
+}: {
+  dataSource: KaryawanDataSource
+  embedded?: boolean
+  forbidden?: boolean
+  selfMembershipId?: number
+  viewerRole: "owner" | "supervisor"
+}) {
+  const { toast, show, dismiss, hold } = useBackofficeToast()
+  return (
+    <>
+      <KaryawanWorkspace
+        dataSource={dataSource}
+        embedded={embedded}
+        forbidden={forbidden}
+        onToast={show}
+        selfMembershipId={selfMembershipId}
+        viewerRole={viewerRole}
+      />
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
+    </>
+  )
 }
+
+export type { MutationResult }

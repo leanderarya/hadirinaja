@@ -2,35 +2,46 @@ import { UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
-import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
-import type { PreviewEmailChangeLink } from "@/components/backoffice/preview-store"
 import { buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { cn } from "@/lib/utils"
-import type { LooseMember, ResetRecord } from "./-access-api"
-import {
-  type AccessClient,
-  AccessSection,
-  type AccountActions,
-} from "./-access-section"
+import { Skeleton } from "@/components/ui/skeleton"
+import { AccessSection, type AccountActions } from "./-access-section"
+import type {
+  AccessClient,
+  EmailLinkView,
+  LooseMember,
+  ResetView,
+} from "./-data"
 import {
   formatDate,
   formatMinutes,
   initials,
   lastAttendanceLabel,
-  OUTLETS,
-  outletName,
   ROLE_LABELS,
 } from "./-fixture"
 import { StatusPill } from "./-status"
-import type { Employee, EmployeeDraft } from "./-types"
+import type { Employee, EmployeeDraft, KaryawanOutlet } from "./-types"
 
 export type DetailActions = AccountActions & {
   onDraftChange: (next: Partial<EmployeeDraft>) => void
   onSave: () => void
   onDiscard: () => void
+}
+
+export function EmployeeDetailSkeleton() {
+  return (
+    <Card
+      aria-label="Memuat rincian…"
+      className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
+    >
+      <Skeleton className="h-10 w-2/3 motion-reduce:animate-none" />
+      <Skeleton className="h-28 motion-reduce:animate-none" />
+      <Skeleton className="h-24 motion-reduce:animate-none" />
+      <Skeleton className="h-14 motion-reduce:animate-none" />
+    </Card>
+  )
 }
 
 export function EmployeeDetail({
@@ -42,13 +53,25 @@ export function EmployeeDetail({
   pending,
   readOnly,
   saveError,
+  showPhone,
 }: {
   access: {
+    canIssueEmailChangeLink: boolean
     client: AccessClient
+    emailChangeUrl: (token: string) => string | null
+    emailLink: EmailLinkView | undefined
     employees: Employee[]
     looseMembers: LooseMember[]
-    reset: ResetRecord | undefined
-    emailChangeLink: PreviewEmailChangeLink | undefined
+    outlets: readonly KaryawanOutlet[]
+    emailSending: boolean
+    rekapHref: (employee: Employee) => string
+    reset: ResetView | undefined
+    roleGuard: (
+      employee: Employee,
+      nextRole?: Employee["role"]
+    ) => string | null
+    selfId: number | undefined
+    viewerRole: "owner" | "supervisor"
   }
   actions: DetailActions
   dirty: boolean
@@ -57,6 +80,7 @@ export function EmployeeDetail({
   pending: "" | "resend" | "invite" | "save"
   readOnly: boolean
   saveError: string
+  showPhone: boolean
 }) {
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
@@ -77,7 +101,11 @@ export function EmployeeDetail({
             </h2>
             <p className="flex min-w-0 items-center gap-1.5 text-caption">
               <span className="truncate">
-                {ROLE_LABELS[employee.role]} · {outletName(employee.outletId)} ·
+                {ROLE_LABELS[employee.role]} ·{" "}
+                {access.outlets.find(
+                  (outlet) => outlet.id === employee.outletId
+                )?.name ?? "—"}{" "}
+                ·
               </span>
               <StatusPill employee={employee} />
             </p>
@@ -89,15 +117,21 @@ export function EmployeeDetail({
 
         <AccessSection
           actions={actions}
+          canIssueEmailChangeLink={access.canIssueEmailChangeLink}
           client={access.client}
+          emailSending={access.emailSending}
+          emailChangeUrl={access.emailChangeUrl}
+          emailLink={access.emailLink}
           employee={employee}
           employees={access.employees}
           key={employee.id}
           looseMembers={access.looseMembers}
+          outlets={access.outlets}
           pending={pending}
-          readOnly={readOnly}
           reset={access.reset}
-          emailChangeLink={access.emailChangeLink}
+          roleGuard={access.roleGuard}
+          selfId={access.selfId}
+          viewerRole={access.viewerRole}
         />
 
         <DetailSection id="profil" title="Profil kerja">
@@ -112,44 +146,40 @@ export function EmployeeDetail({
                 }
                 value={draft.outletId}
               >
-                {OUTLETS.map((outlet) => (
+                {access.outlets.map((outlet) => (
                   <NativeSelectOption key={outlet.id} value={outlet.id}>
                     {outlet.name}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
             </FieldRow>
-            <FieldRow htmlFor="karyawan-phone" label="Telepon">
-              <Input
-                className="h-8 text-[12px]"
-                disabled={readOnly}
-                id="karyawan-phone"
-                inputMode="tel"
-                onChange={(event) =>
-                  actions.onDraftChange({ phone: event.target.value })
-                }
-                placeholder="Belum diisi"
-                value={draft.phone}
-              />
-            </FieldRow>
-            {draft.outletId !== employee.outletId ? (
-              <FieldRow htmlFor="karyawan-effective" label="Berlaku mulai">
+            {showPhone && (
+              <FieldRow htmlFor="karyawan-phone" label="Telepon">
                 <Input
                   className="h-8 text-[12px]"
                   disabled={readOnly}
-                  id="karyawan-effective"
+                  id="karyawan-phone"
+                  inputMode="tel"
                   onChange={(event) =>
-                    actions.onDraftChange({ effectiveFrom: event.target.value })
+                    actions.onDraftChange({ phone: event.target.value })
                   }
-                  type="date"
-                  value={draft.effectiveFrom}
+                  placeholder="Belum diisi"
+                  value={draft.phone}
                 />
               </FieldRow>
-            ) : (
-              <p className="col-span-2 text-caption">
-                Berlaku mulai {formatDate(employee.effectiveFrom)}
-              </p>
             )}
+            <FieldRow htmlFor="karyawan-effective" label="Berlaku mulai">
+              <Input
+                className="h-8 text-[12px]"
+                disabled={readOnly}
+                id="karyawan-effective"
+                onChange={(event) =>
+                  actions.onDraftChange({ effectiveFrom: event.target.value })
+                }
+                type="date"
+                value={draft.effectiveFrom}
+              />
+            </FieldRow>
           </div>
         </DetailSection>
 
@@ -170,11 +200,8 @@ export function EmployeeDetail({
               <p className="text-caption">Belum ada presensi bulan ini</p>
             )}
             <a
-              className={cn(
-                buttonVariants({ size: "xs", variant: "link" }),
-                "ml-auto text-primary"
-              )}
-              href={rekapEmployeeHref(employee.id)}
+              className={`${buttonVariants({ size: "xs", variant: "link" })} ml-auto text-primary`}
+              href={access.rekapHref(employee)}
             >
               Lihat rekap
             </a>
@@ -221,4 +248,9 @@ function Metric({ label, value }: { label: string; value: string }) {
       <span className="text-[17px] font-bold tabular-nums">{value}</span>
     </div>
   )
+}
+
+/** Format a WIB date for the "berlaku mulai" caption. */
+export function effectiveCaption(date: string) {
+  return date ? `Berlaku mulai ${formatDate(date)}` : "Berlaku mulai hari ini"
 }

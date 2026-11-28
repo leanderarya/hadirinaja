@@ -23,8 +23,8 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
 import { DIALOG_MOTION } from "./-access-dialogs"
-import { EMAIL_PATTERN, OUTLETS, TODAY } from "./-fixture"
-import type { Role } from "./-types"
+import { EMAIL_PATTERN } from "./-fixture"
+import type { KaryawanOutlet } from "./-types"
 
 export type NewEmployeeInput = {
   name: string
@@ -32,20 +32,9 @@ export type NewEmployeeInput = {
   email: string
   outletId: string
   effectiveFrom: string
-  role: Exclude<Role, "owner">
+  role: "employee" | "supervisor"
   scopeOutletIds: string[]
   sendInvite: boolean
-}
-
-const EMPTY: NewEmployeeInput = {
-  name: "",
-  phone: "",
-  email: "",
-  outletId: "",
-  effectiveFrom: TODAY,
-  role: "employee",
-  scopeOutletIds: [],
-  sendInvite: true,
 }
 
 type Errors = Partial<
@@ -55,11 +44,19 @@ type Errors = Partial<
   >
 >
 
-export function validateProfile(input: NewEmployeeInput): Errors {
+export function validateProfile(
+  input: NewEmployeeInput,
+  options: { phone: boolean }
+): Errors {
   const errors: Errors = {}
   if (!input.name.trim()) errors.name = "Isi nama karyawan."
-  if (!input.phone.trim() && !input.email.trim())
-    errors.contact = "Isi telepon atau email."
+  const hasContact = options.phone
+    ? input.phone.trim() || input.email.trim()
+    : input.email.trim()
+  if (!hasContact)
+    errors.contact = options.phone
+      ? "Isi telepon atau email."
+      : "Isi alamat email untuk tautan undangan."
   if (input.email.trim() && !EMAIL_PATTERN.test(input.email.trim()))
     errors.email = "Format email belum benar."
   if (!input.outletId) errors.outletId = "Pilih Outlet utama."
@@ -71,35 +68,52 @@ export function AddEmployeeDialog({
   open,
   onOpenChange,
   onSubmit,
+  outlets,
+  showPhone,
+  today,
   returnFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (input: NewEmployeeInput) => void
+  outlets: readonly KaryawanOutlet[]
+  showPhone: boolean
+  today: string
   /** The button that opened the dialog; focus returns there on close. */
   returnFocus?: RefObject<HTMLElement | null>
 }) {
+  const empty: NewEmployeeInput = {
+    name: "",
+    phone: "",
+    email: "",
+    outletId: "",
+    effectiveFrom: today,
+    role: "employee",
+    scopeOutletIds: [],
+    sendInvite: true,
+  }
   const [step, setStep] = useState<1 | 2>(1)
-  const [input, setInput] = useState<NewEmployeeInput>(EMPTY)
+  const [input, setInput] = useState<NewEmployeeInput>(empty)
   const [errors, setErrors] = useState<Errors>({})
   // After the first failed "Lanjut", errors re-validate on every change.
   const [attempted, setAttempted] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
-  const dirty = JSON.stringify(input) !== JSON.stringify(EMPTY)
+  const dirty = JSON.stringify(input) !== JSON.stringify(empty)
   const hasEmail = input.email.trim().length > 0
 
   function update(next: Partial<NewEmployeeInput>) {
     const merged = { ...input, ...next }
     setInput(merged)
-    if (step === 1 && attempted) setErrors(validateProfile(merged))
+    if (step === 1 && attempted)
+      setErrors(validateProfile(merged, { phone: showPhone }))
     if (step === 2 && errors.scope && merged.scopeOutletIds.length > 0)
       setErrors({})
   }
 
   function reset() {
     setStep(1)
-    setInput(EMPTY)
+    setInput(empty)
     setErrors({})
     setAttempted(false)
   }
@@ -113,13 +127,19 @@ export function AddEmployeeDialog({
   }
 
   function next() {
-    const found = validateProfile(input)
+    const found = validateProfile(input, { phone: showPhone })
     setErrors(found)
     setAttempted(true)
     if (Object.keys(found).length) {
       const first = Object.keys(found)[0]
       document
-        .getElementById(first === "contact" ? "new-phone" : `new-${first}`)
+        .getElementById(
+          first === "contact"
+            ? showPhone
+              ? "new-phone"
+              : "new-email"
+            : `new-${first}`
+        )
         ?.focus()
       return
     }
@@ -194,17 +214,23 @@ export function AddEmployeeDialog({
                   />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field error={errors.contact} id="new-phone" label="Telepon">
-                    <Input
-                      aria-invalid={Boolean(errors.contact)}
+                  {showPhone && (
+                    <Field
+                      error={errors.contact}
                       id="new-phone"
-                      inputMode="tel"
-                      onChange={(event) =>
-                        update({ phone: event.target.value })
-                      }
-                      value={input.phone}
-                    />
-                  </Field>
+                      label="Telepon"
+                    >
+                      <Input
+                        aria-invalid={Boolean(errors.contact)}
+                        id="new-phone"
+                        inputMode="tel"
+                        onChange={(event) =>
+                          update({ phone: event.target.value })
+                        }
+                        value={input.phone}
+                      />
+                    </Field>
+                  )}
                   <Field error={errors.email} id="new-email" label="Email">
                     <Input
                       aria-invalid={Boolean(errors.email || errors.contact)}
@@ -235,7 +261,7 @@ export function AddEmployeeDialog({
                       <NativeSelectOption value="">
                         Pilih Outlet
                       </NativeSelectOption>
-                      {OUTLETS.map((outlet) => (
+                      {outlets.map((outlet) => (
                         <NativeSelectOption key={outlet.id} value={outlet.id}>
                           {outlet.name}
                         </NativeSelectOption>
@@ -285,7 +311,7 @@ export function AddEmployeeDialog({
                     <legend className="mb-1.5 text-label">
                       Outlet yang dapat diakses Supervisor
                     </legend>
-                    {OUTLETS.map((outlet) => (
+                    {outlets.map((outlet) => (
                       <label
                         className="inline-flex min-h-7 items-center gap-2 text-[13px]"
                         key={outlet.id}
@@ -320,11 +346,11 @@ export function AddEmployeeDialog({
                     className="flex flex-col gap-0.5"
                     htmlFor="new-send-invite"
                   >
-                    <span className="text-label">Kirim undangan sekarang</span>
+                    <span className="text-label">Buat tautan undangan</span>
                     <span className="text-caption">
                       {hasEmail
-                        ? `Undangan dikirim ke ${input.email.trim()}.`
-                        : "Tambahkan email di langkah Profil untuk mengirim undangan."}
+                        ? `Tautan undangan dibuat untuk ${input.email.trim()} agar bisa disalin dan dibagikan.`
+                        : "Tambahkan email di langkah Profil untuk membuat tautan undangan."}
                     </span>
                   </label>
                   <Switch

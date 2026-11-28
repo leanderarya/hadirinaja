@@ -1,5 +1,5 @@
 /**
- * Offline fixture shapes for the Karyawan preview. They merge the real
+ * View shapes for the Karyawan workspace. They merge the real
  * `/management/employees` profile (name, outlet, effective_from) with the
  * `/management/access` member/invitation records (email, roles, outlet scope,
  * expires_at). Profile and account stay separate concepts: `account` is the
@@ -21,10 +21,21 @@ export type AccountStatus =
 
 export type KpiTab = "active" | "pending" | "none" | "deactivated"
 
-export type Outlet = { id: string; name: string }
+/** One outlet as the UI needs it: local id, API id and label. */
+export type KaryawanOutlet = {
+  /** Stable local key ("utara" in the preview, "3" in production). */
+  id: string
+  /** Numeric id the API expects in request bodies. */
+  apiId: number
+  name: string
+  businessUnitId: number | null
+}
 
 export type Employee = {
+  /** Local key, used for React keys and row ids. */
   id: string
+  /** Numeric `employees.id` the API needs for writes. */
+  apiId: number
   name: string
   email: string | null
   phone: string | null
@@ -78,3 +89,10 @@ export type Simulation =
 export type Tenant = { name: string }
 
 export type KpiSummary = Record<KpiTab, { count: number | null; hint: string }>
+
+/** One employee's attendance for the displayed month (summary endpoint). */
+export type MonthSummary = {
+  lastAttendanceAt: string | null
+  daysPresent: number
+  workedMinutes: number
+}

@@ -6,9 +6,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { effectiveStatus, OUTLETS, outletName, ROLE_LABELS } from "./-fixture"
+import { effectiveStatus, outletName, ROLE_LABELS } from "./-fixture"
 import { StatusPill, statusAge } from "./-status"
-import type { Employee, KpiTab, Role, Simulation } from "./-types"
+import type {
+  Employee,
+  KaryawanOutlet,
+  KpiTab,
+  Role,
+  Simulation,
+} from "./-types"
 
 export type ListFilters = { q: string; outlet: string; role: Role | "all" }
 
@@ -32,11 +38,14 @@ export function bulkCounts(selected: Employee[]) {
 
 export function EmployeeList({
   bulkPending,
+  canAdd,
   canBulk,
   filters,
+  outlets,
   rows,
   selectedId,
   selection,
+  showPhone,
   simulation,
   tab,
   totalCount,
@@ -50,14 +59,16 @@ export function EmployeeList({
   onSelect,
   onToggle,
   onToggleAll,
-  canAdd,
 }: {
   bulkPending: "" | "invite" | "resend"
+  canAdd: boolean
   canBulk: boolean
   filters: ListFilters
+  outlets: readonly KaryawanOutlet[]
   rows: Employee[]
   selectedId: string
   selection: string[]
+  showPhone: boolean
   simulation: Simulation
   tab: KpiTab
   totalCount: number
@@ -71,7 +82,6 @@ export function EmployeeList({
   onSelect: (id: string) => void
   onToggle: (id: string) => void
   onToggleAll: (checked: boolean) => void
-  canAdd: boolean
 }) {
   const activeFilters =
     filters.q.length > 0 || filters.outlet !== "all" || filters.role !== "all"
@@ -103,7 +113,11 @@ export function EmployeeList({
                   simulation !== "berisi" && simulation !== "tidak-berwenang"
                 }
                 onChange={(event) => onFiltersChange({ q: event.target.value })}
-                placeholder="Cari nama, email, atau telepon"
+                placeholder={
+                  showPhone
+                    ? "Cari nama, email, atau telepon"
+                    : "Cari nama atau email"
+                }
                 value={filters.q}
               />
             </label>
@@ -116,7 +130,7 @@ export function EmployeeList({
               value={filters.outlet}
             >
               <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
-              {OUTLETS.map((outlet) => (
+              {outlets.map((outlet) => (
                 <NativeSelectOption key={outlet.id} value={outlet.id}>
                   {outlet.name}
                 </NativeSelectOption>
@@ -152,7 +166,7 @@ export function EmployeeList({
               )}
               {filters.outlet !== "all" && (
                 <FilterChip
-                  label={outletName(filters.outlet)}
+                  label={outletName(outlets, filters.outlet)}
                   onRemove={() => onFiltersChange({ outlet: "all" })}
                 />
               )}
@@ -200,8 +214,8 @@ export function EmployeeList({
             <div className="flex flex-col items-center gap-2">
               <p className="text-subtitle">Belum ada karyawan</p>
               <p className="text-caption">
-                Tambahkan profil karyawan, lalu undang mereka untuk presensi
-                lewat aplikasi.
+                Tambahkan profil karyawan, lalu bagikan tautan undangan agar
+                mereka bisa presensi lewat aplikasi.
               </p>
               {canAdd && (
                 <Button className="mt-1" onClick={onAdd} type="button">
@@ -344,12 +358,14 @@ export function EmployeeList({
                           {employee.name}
                         </span>
                         <span className="block truncate text-caption">
-                          {employee.email ?? employee.phone ?? "Tanpa kontak"}
+                          {employee.email ??
+                            (showPhone ? employee.phone : null) ??
+                            "Tanpa kontak"}
                         </span>
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-[12px]">
-                          {outletName(employee.outletId)}
+                          {outletName(outlets, employee.outletId)}
                         </span>
                         <span className="block truncate text-caption">
                           {ROLE_LABELS[employee.role]}
