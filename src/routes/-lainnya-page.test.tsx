@@ -50,20 +50,29 @@ const AUDIT_ROW = {
   employee_name: "Karyawan Contoh 03",
   outlet_id: 1,
   outlet_name: "Outlet Utara",
-  action: "attendance_session.corrected",
-  summary: "Pemilik Contoh menutup absen keluar",
+  action:
+    "management.attendance_correction.owner_administrative_correction_applied",
+  summary:
+    "Perubahan attendance correction: owner_administrative_correction_applied",
   reason: "Lupa absen keluar.",
-  resource_type: "attendance_session",
+  resource_type: "attendance_correction",
   resource_id: 901,
+  context: {
+    subject_type: "attendance_correction",
+    subject_action: "owner_administrative_correction_applied",
+  },
   changes: [{ field: "Absen keluar", before: "Belum ada", after: "17.00" }],
 }
 
 const AUDIT_ROW_NO_CHANGES = {
   ...AUDIT_ROW,
   source_id: 902,
-  action: "approval.request.leave",
   source_type: "approval_request",
-  summary: "Karyawan Contoh 05 mengajukan izin",
+  occurred_at: "2026-11-26 07:42:00",
+  action: "approval.request.leave",
+  summary: "Pengajuan leave (pending)",
+  context: { request_type: "leave", status: "pending" },
+  resource_type: "approval_leave",
   reason: "Keperluan keluarga.",
   changes: [],
 }
@@ -108,7 +117,7 @@ const KIOSK = {
 const originalLocation = window.location
 
 let sessions = session()
-let auditRows = [AUDIT_ROW]
+let auditRows: Array<Record<string, unknown>> = [AUDIT_ROW]
 let auditTotal = 12
 let accessResponse: unknown = ACCESS
 let pairError: Error | null = null
@@ -176,7 +185,9 @@ describe("production Lainnya page", () => {
   it("loads the seven-day activity, access counts, and the disabled kiosk card", async () => {
     render(<LainnyaPage />)
 
-    expect(await screen.findByText(/menutup absen keluar/)).toBeTruthy()
+    expect(
+      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    ).toBeTruthy()
     expect(screen.getByText("12 aktivitas")).toBeTruthy()
     expect(
       screen.getByRole("link", {
@@ -186,6 +197,33 @@ describe("production Lainnya page", () => {
     expect(screen.getByText("Kiosk belum tersedia di versi ini.")).toBeTruthy()
     // V1.0 disables kiosk: no kiosk API call at all.
     expect(kioskCalls()).toHaveLength(0)
+  })
+
+  it("shows the activity clock in WIB, not the UTC wall time", async () => {
+    // 10:00 UTC is 17.00 WIB; the old naive parse echoed 10.00 here.
+    render(<LainnyaPage />)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    expect(
+      screen.getByText(/Koreksi presensi oleh Owner diterapkan · 17\.00/)
+    ).toBeTruthy()
+  })
+
+  it("reads a legacy naive UTC timestamp as UTC and still shows WIB", async () => {
+    // The audit API used to emit "2026-11-26 07:42:00" with no offset.
+    auditRows = [AUDIT_ROW_NO_CHANGES]
+    render(<LainnyaPage />)
+    await screen.findByText(/Pengajuan izin \(menunggu\)/)
+    // 07:42 UTC is 14.42 WIB.
+    expect(
+      screen.getByText(/Pengajuan izin \(menunggu\) · 14\.42/)
+    ).toBeTruthy()
+  })
+
+  it("labels each row from the structured context, never raw enums", async () => {
+    render(<LainnyaPage />)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    const rows = [...document.querySelectorAll("[data-activity-row]")]
+    for (const row of rows) expect(row.textContent).not.toMatch(/_[a-z]/)
   })
 
   it("shows the empty state when there is no activity", async () => {
@@ -217,7 +255,9 @@ describe("production Lainnya page", () => {
       )
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
-    expect(await screen.findByText(/menutup absen keluar/)).toBeTruthy()
+    expect(
+      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    ).toBeTruthy()
   })
 
   it("shows the inline 403 state without redirecting", async () => {
@@ -238,7 +278,9 @@ describe("production Lainnya page", () => {
     sessions = session(["supervisor"])
     render(<LainnyaPage />)
 
-    expect(await screen.findByText(/menutup absen keluar/)).toBeTruthy()
+    expect(
+      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    ).toBeTruthy()
     expect(screen.queryByRole("link", { name: /Akses & peran/ })).toBeNull()
     expect(screen.getByText("Dikelola Owner")).toBeTruthy()
     expect(
@@ -250,7 +292,7 @@ describe("production Lainnya page", () => {
 
   it("opens the detail and shows the before/after changes", async () => {
     render(<LainnyaPage />)
-    await screen.findByText(/menutup absen keluar/)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
     fireEvent.click(
       document.querySelector(
         '[data-activity-row="management_change-901"]'
@@ -265,7 +307,7 @@ describe("production Lainnya page", () => {
   it("falls back to plain details when a row has no changes", async () => {
     auditRows = [AUDIT_ROW_NO_CHANGES]
     render(<LainnyaPage />)
-    await screen.findByText(/mengajukan izin/)
+    await screen.findByText(/Pengajuan izin \(menunggu\)/)
     fireEvent.click(
       document.querySelector(
         '[data-activity-row="approval_request-902"]'

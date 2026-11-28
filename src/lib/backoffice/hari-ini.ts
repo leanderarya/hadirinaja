@@ -1,3 +1,5 @@
+import { toInstantDate } from "@/lib/instant"
+
 /** WIB calendar used by every Hari ini read and label. */
 export const HARI_INI_TIMEZONE = "Asia/Jakarta"
 
@@ -146,14 +148,16 @@ const TIME = new Intl.DateTimeFormat("en-GB", {
 
 /** "07.02" (WIB, Indonesian dot separator). */
 export function formatTime(value: string | Date) {
-  return TIME.format(
-    typeof value === "string" ? new Date(value) : value
-  ).replace(":", ".")
+  const date = typeof value === "string" ? toInstantDate(value) : value
+  if (!date) return "—"
+  return TIME.format(date).replace(":", ".")
 }
 
-/** WIB hour (0–23) of an ISO timestamp. */
+/** WIB hour (0–23) of an ISO timestamp; -1 when it cannot be parsed. */
 export function hourOf(value: string) {
-  return Number(TIME.format(new Date(value)).slice(0, 2))
+  const date = toInstantDate(value)
+  if (!date) return -1
+  return Number(TIME.format(date).slice(0, 2))
 }
 
 /** "Kamis, 26 Nov" */

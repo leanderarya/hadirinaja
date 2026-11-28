@@ -1,3 +1,4 @@
+import { parseInstant, toInstantDate } from "@/lib/instant"
 import type { ActivityKind, AuditEntry } from "./-types"
 
 /** Fixed preview clock: 26 Nov 2026, 17.30 WIB. */
@@ -33,17 +34,20 @@ const WEEKDAY_DAY = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 })
 
+/** WIB clock "08.00"; naive UTC strings are read as UTC, not local wall time. */
 export function formatTime(iso: string) {
-  return TIME.format(new Date(iso))
+  const date = toInstantDate(iso)
+  return date ? TIME.format(date) : "—"
 }
 
 export function formatDay(iso: string) {
-  return DAY.format(new Date(iso))
+  const date = toInstantDate(iso)
+  return date ? DAY.format(date) : "—"
 }
 
 /** Local (WIB) calendar date, YYYY-MM-DD. */
 export function localDate(iso: string) {
-  return new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10)
+  return new Date(parseInstant(iso) + 7 * 3600_000).toISOString().slice(0, 10)
 }
 
 export function dayHeading(iso: string, now = NOW) {
@@ -52,7 +56,8 @@ export function dayHeading(iso: string, now = NOW) {
   const yesterday = localDate(
     new Date(now.getTime() - 86_400_000).toISOString()
   )
-  const label = WEEKDAY_DAY.format(new Date(iso))
+  const instant = toInstantDate(iso)
+  const label = instant ? WEEKDAY_DAY.format(instant) : "—"
   if (date === today) return `Hari ini · ${label}`
   if (date === yesterday) return `Kemarin · ${label}`
   return label

@@ -27,6 +27,7 @@ vi.mock("@/components/management-sidebar", () => ({
 import { ApiError } from "@/lib/api"
 import {
   CORRECTION_PENDING,
+  CSV_DOWNLOADED,
   OWNER_UPDATED,
   RekapPage,
   SUPERVISOR_UPDATED,
@@ -332,6 +333,46 @@ describe("production Rekap page", () => {
         Array.from(select.options).map((option) => option.textContent)
       ).toContain("Pusat")
     )
+  })
+
+  it("confirms a successful CSV export with the shared backoffice toast", async () => {
+    routeApi([row()], OWNER)
+    render(<RekapPage />)
+    const download = await screen.findByRole("button", { name: "Unduh CSV" })
+    await waitFor(() =>
+      expect((download as HTMLButtonElement).disabled).toBe(false)
+    )
+
+    fireEvent.click(download)
+    await waitFor(() => expect(downloadApiFile).toHaveBeenCalledTimes(1), {
+      timeout: 4000,
+    })
+
+    // The toast region is always mounted; the message appears only on success.
+    const toast = document.querySelector(
+      "[data-backoffice-toast]"
+    ) as HTMLElement | null
+    expect(toast).not.toBeNull()
+    expect(toast?.textContent).toContain(CSV_DOWNLOADED)
+    expect(CSV_DOWNLOADED).toBe("CSV rekap diunduh")
+  })
+
+  it("keeps the toast away when the CSV export fails", async () => {
+    routeApi([row()], OWNER)
+    downloadApiFile.mockRejectedValueOnce(
+      new ApiError("Gagal menyiapkan CSV.", 500)
+    )
+    render(<RekapPage />)
+    const download = await screen.findByRole("button", { name: "Unduh CSV" })
+    await waitFor(() =>
+      expect((download as HTMLButtonElement).disabled).toBe(false)
+    )
+
+    fireEvent.click(download)
+    await waitFor(() => expect(downloadApiFile).toHaveBeenCalledTimes(1), {
+      timeout: 4000,
+    })
+    expect(document.querySelector("[data-backoffice-toast]")).toBeNull()
   })
 
   it("applies an Owner correction immediately, sends the exact body and refetches", async () => {

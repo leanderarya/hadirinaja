@@ -4,6 +4,7 @@ import {
   PREVIEW_TIMEZONE,
   PREVIEW_TODAY,
 } from "@/components/backoffice/preview-fixtures"
+import { parseInstant, toInstantDate } from "@/lib/instant"
 import {
   employeeTotals,
   INITIAL_EMPLOYEES as REKAP_EMPLOYEES,
@@ -266,13 +267,16 @@ const WIB_DATE = new Intl.DateTimeFormat("id-ID", {
 })
 
 export function emailChangeExpiry(iso: string) {
-  return `${WIB_DATE.format(new Date(iso))} ${WIB_TIME.format(new Date(iso)).replace(":", ".")}`
+  const at = toInstantDate(iso)
+  if (!at) return "—"
+  return `${WIB_DATE.format(at)} ${WIB_TIME.format(at).replace(":", ".")}`
 }
 
 /** "Terakhir absen kemarin 17.02" style label, calendar days in WIB. */
 export function lastAttendanceLabel(iso: string | null) {
   if (!iso) return "Belum pernah absen"
-  const at = new Date(iso)
+  const at = toInstantDate(iso)
+  if (!at) return "Belum pernah absen"
   const dayDiff = Math.round(
     (Date.parse(WIB_DAY.format(NOW)) - Date.parse(WIB_DAY.format(at))) / DAY
   )
@@ -283,14 +287,14 @@ export function lastAttendanceLabel(iso: string | null) {
 }
 
 export function relativeFuture(iso: string) {
-  const diff = new Date(iso).getTime() - NOW.getTime()
+  const diff = parseInstant(iso) - NOW.getTime()
   const days = Math.ceil(diff / DAY)
   if (days <= 1) return "berlaku sampai besok"
   return `berlaku ${days} hari lagi`
 }
 
 export function ageInDays(iso: string) {
-  return Math.floor((NOW.getTime() - new Date(iso).getTime()) / DAY)
+  return Math.floor((NOW.getTime() - parseInstant(iso)) / DAY)
 }
 
 export function formatDate(date: string) {
@@ -375,5 +379,7 @@ export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** "09.30 WIB" for an ISO instant. */
 export function clockWib(iso: string) {
-  return `${WIB_TIME.format(new Date(iso)).replace(":", ".")} WIB`
+  const at = toInstantDate(iso)
+  if (!at) return "—"
+  return `${WIB_TIME.format(at).replace(":", ".")} WIB`
 }

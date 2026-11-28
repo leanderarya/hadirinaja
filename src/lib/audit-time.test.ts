@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { formatAuditTime } from "./audit-time"
+import { formatExpiryWib, parseInstant, toInstantDate } from "./instant"
 
 describe("formatAuditTime", () => {
   it("treats timezone-less API timestamps as UTC", () => {
@@ -24,5 +25,46 @@ describe("formatAuditTime", () => {
     )
     expect(formatAuditTime("not-a-date")).toBe("Waktu tidak valid")
     expect(formatAuditTime("")).toBe("Waktu tidak valid")
+  })
+})
+
+describe("parseInstant", () => {
+  it("reads a bare UTC string as UTC, not local wall time", () => {
+    // 01:00 UTC is 08:00 WIB. Reading it as local time would echo 01.00.
+    expect(parseInstant("2026-11-28 01:00:00")).toBe(
+      Date.parse("2026-11-28T01:00:00Z")
+    )
+    expect(parseInstant("2026-11-28T01:00:00")).toBe(
+      Date.parse("2026-11-28T01:00:00Z")
+    )
+  })
+
+  it("keeps an explicit offset and Z as the same instant", () => {
+    expect(parseInstant("2026-11-28T08:00:00+07:00")).toBe(
+      Date.parse("2026-11-28T01:00:00Z")
+    )
+    expect(parseInstant("2026-11-28T01:00:00Z")).toBe(
+      Date.parse("2026-11-28T01:00:00Z")
+    )
+  })
+
+  it("returns an invalid timestamp for unparseable input", () => {
+    expect(Number.isNaN(parseInstant("not-a-date"))).toBe(true)
+    expect(toInstantDate("not-a-date")).toBeNull()
+  })
+})
+
+describe("formatExpiryWib", () => {
+  it("renders the public-page expiry label in WIB", () => {
+    // 11:18 UTC is 18:18 WIB on the same day.
+    expect(formatExpiryWib("2026-11-29T11:18:06Z")).toBe(
+      "Minggu, 29 Nov · 18.18 WIB"
+    )
+  })
+
+  it("reads a legacy naive UTC string in UTC", () => {
+    expect(formatExpiryWib("2026-11-29 11:18:06")).toBe(
+      "Minggu, 29 Nov · 18.18 WIB"
+    )
   })
 })

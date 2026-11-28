@@ -13,6 +13,11 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  detailFieldLabel,
+  detailValueLabel,
+  labelDate,
+} from "@/lib/backoffice/activity-labels"
 import { dayHeading, formatTime, KIND_LABEL, localDate } from "./-fixture"
 import { PanelFrame, PanelMessage } from "./-panel"
 import type {
@@ -227,17 +232,32 @@ function key(entry: AuditEntry) {
 
 /** Keys of a free-form details map, with secrets never rendered. */
 function detailPairs(details: Record<string, unknown> | null | undefined) {
-  if (!details) return [] as Array<[string, string]>
+  if (!details) return [] as Array<[string, string, string]>
   return Object.entries(details).map(([field, value]) => [
     field,
-    plainDetailValue(value),
+    detailFieldLabel(field),
+    plainDetailValue(field, value),
   ])
 }
 
-function plainDetailValue(value: unknown): string {
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+function plainDetailValue(field: string, value: unknown): string {
   if (value === null || value === undefined) return "—"
-  if (Array.isArray(value)) return value.join(", ")
+  if (Array.isArray(value)) {
+    return (
+      value.map((item) => detailValueLabel(field, String(item))).join(", ") ||
+      "—"
+    )
+  }
   if (typeof value === "object") return "Tersedia"
+  if (typeof value === "string") {
+    if (DATE_ONLY.test(value)) return labelDate(value)
+    if (ISO_INSTANT.test(value)) return formatTime(value)
+    return detailValueLabel(field, value)
+  }
   return String(value)
 }
 
@@ -325,12 +345,8 @@ export function ActivityDetail({
                   <p className="text-caption">Memuat rincian…</p>
                 ) : details.length > 0 ? (
                   <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2">
-                    {details.map(([field, value]) => (
-                      <Field
-                        key={field}
-                        label={field.replaceAll("_", " ")}
-                        value={value}
-                      />
+                    {details.map(([field, label, value]) => (
+                      <Field key={field} label={label} value={value} />
                     ))}
                   </dl>
                 ) : (

@@ -30,6 +30,7 @@ import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-
 import {
   type CorrectionActor,
   type CorrectionKind,
+  CSV_DOWNLOADED,
   daysBetween,
   type Employee,
   employeeTotals,
@@ -73,6 +74,7 @@ export const CORRECTION_REVERSED = "Koreksi dibatalkan"
 /** Search params the legacy report redirect forwards, plus the Hari ini deep link. */
 export type { RekapSearch } from "@/lib/backoffice/rekap-search"
 
+export { CSV_DOWNLOADED }
 export const QUEUE_HREF = `/perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`
 
 function actorFor(roles: readonly string[]): CorrectionActor {
@@ -420,6 +422,7 @@ export function RekapWorkspace({
     setError("")
     try {
       await source.exportCsv({ from, to })
+      show(CSV_DOWNLOADED)
     } catch (caught) {
       setError(
         caught instanceof ApiError ? caught.message : "CSV belum dapat dibuat."

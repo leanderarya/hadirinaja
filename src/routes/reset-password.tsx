@@ -4,10 +4,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDescription,
-  CardContent,
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -100,9 +100,9 @@ function ResetPasswordPage() {
     <main className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Reset password HadirinAja</CardTitle>
+          <CardTitle>Reset kata sandi HadirinAja</CardTitle>
           <CardDescription>
-            Isi password baru sendiri. Tautan hanya dapat digunakan sekali.
+            Isi kata sandi baru sendiri. Tautan hanya dapat digunakan sekali.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -116,7 +116,7 @@ function ResetPasswordPage() {
             <>
               <Alert>
                 <AlertDescription role="status">
-                  Password berhasil diganti. Sesi lama sudah dicabut. Role dan
+                  Kata sandi berhasil diganti. Sesi lama sudah dicabut. Role dan
                   data tetap; bila akses dicabut, minta Owner mengaktifkannya
                   kembali.
                 </AlertDescription>
@@ -132,7 +132,7 @@ function ResetPasswordPage() {
                   <p className="text-body">Akun: {summary.email}</p>
                   <Field>
                     <FieldLabel htmlFor="reset-new-password">
-                      Password baru
+                      Kata sandi baru
                     </FieldLabel>
                     <Input
                       id="reset-new-password"
@@ -148,7 +148,7 @@ function ResetPasswordPage() {
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="reset-confirm-password">
-                      Konfirmasi password baru
+                      Konfirmasi kata sandi baru
                     </FieldLabel>
                     <Input
                       id="reset-confirm-password"
@@ -168,7 +168,7 @@ function ResetPasswordPage() {
                       busy || password.length < 8 || password !== confirmation
                     }
                   >
-                    {busy ? "Menyimpan…" : "Simpan password baru"}
+                    {busy ? "Menyimpan…" : "Simpan kata sandi baru"}
                   </Button>
                 </FieldGroup>
               </form>

@@ -28,7 +28,10 @@ final class AuditTrailQueryService
         $page = $query->paginate($filters['per_page'], ['*'], 'page', $filters['page']);
 
         return [
-            'data' => $this->withChanges($page->items(), $scope->tenantId),
+            'data' => array_map(
+                fn (array $row): array => $this->withIsoTimestamps($row),
+                $this->withChanges($page->items(), $scope->tenantId)
+            ),
             'pagination' => [
                 'current_page' => $page->currentPage(),
                 'per_page' => $page->perPage(),
@@ -56,10 +59,48 @@ final class AuditTrailQueryService
         abort_if($record === null, 404);
 
         return [
-            ...(array) $record,
+            ...$this->withIsoTimestamps((array) $record),
             'details' => $this->safeDetails($source, $entry, (int) $record->tenant_id),
             'changes' => $this->changesFor($source, [$entry], (int) $record->tenant_id)[$entry] ?? [],
         ];
+    }
+
+    /**
+     * Emits `occurred_at` as ISO-8601 with an explicit UTC offset so clients never
+     * have to guess the zone of a bare `Y-m-d H:i:s` string. The instant is unchanged.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function withIsoTimestamps(array $row): array
+    {
+        if (array_key_exists('occurred_at', $row)) {
+            $row['occurred_at'] = $this->isoTimestamp($row['occurred_at']);
+        }
+
+        if (array_key_exists('context', $row)) {
+            $decoded = is_string($row['context']) ? json_decode($row['context'], true) : null;
+            $row['context'] = is_array($decoded) ? $decoded : [];
+        }
+
+        return $row;
+    }
+
+    private function isoTimestamp(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d\TH:i:sP');
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', (string) $value, new \DateTimeZone('UTC'));
+
+        return $parsed === false
+            ? (string) $value
+            : $parsed->format('Y-m-d\TH:i:sP');
     }
 
     /**
@@ -309,7 +350,7 @@ final class AuditTrailQueryService
             ->where('e.tenant_id', $scope->tenantId)->whereBetween('e.recorded_at', $this->utcRange($filters))
             ->whereIn('e.outlet_id', $filters['outlet_ids'])
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('e.employee_id', $filters['employee_id']))
-            ->selectRaw("'attendance_event' AS source_type, e.id AS source_id, e.tenant_id, e.recorded_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('attendance.', e.event_type) AS action, CONCAT(IF(e.origin = 'kiosk', CONCAT('Kiosk #', e.kiosk_device_id, ' · ', COALESCE(kd.name, 'Perangkat kiosk'), ' · '), 'Personal '), IF(e.event_type = 'check_in', 'check-in', 'check-out')) AS summary, NULL AS reason, 'attendance_session' AS resource_type, e.attendance_session_id AS resource_id");
+            ->selectRaw("'attendance_event' AS source_type, e.id AS source_id, e.tenant_id, e.recorded_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('attendance.', e.event_type) AS action, CONCAT(IF(e.origin = 'kiosk', CONCAT('Kiosk #', e.kiosk_device_id, ' · ', COALESCE(kd.name, 'Perangkat kiosk'), ' · '), 'Personal '), IF(e.event_type = 'check_in', 'check-in', 'check-out')) AS summary, NULL AS reason, 'attendance_session' AS resource_type, e.attendance_session_id AS resource_id, JSON_OBJECT('event_type', e.event_type, 'origin', e.origin) AS context");
 
         return $query;
     }
@@ -323,7 +364,7 @@ final class AuditTrailQueryService
             ->leftJoin('users as u', 'u.id', '=', 'r.requester_user_id')
             ->where('r.tenant_id', $scope->tenantId)->whereBetween('r.created_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('r.employee_id', $filters['employee_id']))
-            ->selectRaw("'approval_request' AS source_type, r.id AS source_id, r.tenant_id, r.created_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('approval.request.', r.request_type) AS action, CONCAT('Pengajuan ', r.request_type, ' (', r.status, ')') AS summary, NULL AS reason, CONCAT('approval_', r.request_type) AS resource_type, r.id AS resource_id");
+            ->selectRaw("'approval_request' AS source_type, r.id AS source_id, r.tenant_id, r.created_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('approval.request.', r.request_type) AS action, CONCAT('Pengajuan ', r.request_type, ' (', r.status, ')') AS summary, NULL AS reason, CONCAT('approval_', r.request_type) AS resource_type, r.id AS resource_id, JSON_OBJECT('request_type', r.request_type, 'status', r.status) AS context");
 
         return $this->scopeOutlet($query, 'r.outlet_id', $filters['outlet_ids'], $this->includeTenantLevel($scope, $filters));
     }
@@ -338,7 +379,7 @@ final class AuditTrailQueryService
             ->join('users as u', 'u.id', '=', 'd.actor_user_id')
             ->where('d.tenant_id', $scope->tenantId)->whereBetween('d.acted_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('d.employee_id', $filters['employee_id']))
-            ->selectRaw("'approval_decision' AS source_type, d.id AS source_id, d.tenant_id, d.acted_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('approval.decision.', d.action) AS action, CONCAT('Keputusan ', r.request_type, ': ', d.action) AS summary, CASE WHEN r.request_type = 'leave' THEN NULL ELSE d.reason END AS reason, CONCAT('approval_', r.request_type) AS resource_type, r.id AS resource_id");
+            ->selectRaw("'approval_decision' AS source_type, d.id AS source_id, d.tenant_id, d.acted_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('approval.decision.', d.action) AS action, CONCAT('Keputusan ', r.request_type, ': ', d.action) AS summary, CASE WHEN r.request_type = 'leave' THEN NULL ELSE d.reason END AS reason, CONCAT('approval_', r.request_type) AS resource_type, r.id AS resource_id, JSON_OBJECT('request_type', r.request_type, 'status', r.status, 'decision', d.action) AS context");
 
         return $this->scopeOutlet($query, 'r.outlet_id', $filters['outlet_ids'], $this->includeTenantLevel($scope, $filters));
     }
@@ -352,7 +393,7 @@ final class AuditTrailQueryService
             ->join('users as u', 'u.id', '=', 'f.actor_user_id')
             ->where('f.tenant_id', $scope->tenantId)->whereBetween('f.finalized_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('f.employee_id', $filters['employee_id']))
-            ->selectRaw("'attendance_finalization' AS source_type, f.id AS source_id, f.tenant_id, f.finalized_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, 'attendance.finalized' AS action, CONCAT('Finalisasi ', f.outcome, ' · revisi ', f.revision) AS summary, f.reason AS reason, 'attendance_finalization' AS resource_type, f.id AS resource_id");
+            ->selectRaw("'attendance_finalization' AS source_type, f.id AS source_id, f.tenant_id, f.finalized_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, 'attendance.finalized' AS action, CONCAT('Finalisasi ', f.outcome, ' · revisi ', f.revision) AS summary, f.reason AS reason, 'attendance_finalization' AS resource_type, f.id AS resource_id, JSON_OBJECT('outcome', f.outcome, 'revision', f.revision, 'work_date', DATE_FORMAT(f.work_date, '%Y-%m-%d')) AS context");
 
         return $this->scopeOutlet($query, 'f.outlet_id', $filters['outlet_ids'], $this->includeTenantLevel($scope, $filters));
     }
@@ -373,7 +414,7 @@ final class AuditTrailQueryService
             ->join('users as u', 'u.id', '=', 'e.actor_user_id')
             ->where('e.tenant_id', $scope->tenantId)->whereBetween('e.created_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->whereRaw('COALESCE(wr.employee_id, se.employee_id, scr.requester_id) = ?', [$filters['employee_id']]))
-            ->selectRaw("'schedule_change' AS source_type, e.id AS source_id, e.tenant_id, e.created_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, COALESCE(wr.employee_id, se.employee_id, scr.requester_id) AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('schedule.', e.action) AS action, CONCAT('Perubahan ', REPLACE(e.resource_type, '_', ' '), ': ', e.action) AS summary, e.reason AS reason, e.resource_type AS resource_type, e.resource_id AS resource_id");
+            ->selectRaw("'schedule_change' AS source_type, e.id AS source_id, e.tenant_id, e.created_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, COALESCE(wr.employee_id, se.employee_id, scr.requester_id) AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('schedule.', e.action) AS action, CONCAT('Perubahan ', REPLACE(e.resource_type, '_', ' '), ': ', e.action) AS summary, e.reason AS reason, e.resource_type AS resource_type, e.resource_id AS resource_id, JSON_OBJECT('resource_type', e.resource_type, 'actor_action', e.action) AS context");
 
         if ($scope->owner) {
             return $this->scopeOutlet($query, 'o.id', $filters['outlet_ids'], $this->includeTenantLevel($scope, $filters));
@@ -397,7 +438,7 @@ final class AuditTrailQueryService
             ->where('a.tenant_id', $scope->tenantId)->whereBetween('a.created_at', $this->utcRange($filters))
             ->whereIn('a.outlet_id', $filters['outlet_ids'])
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('a.employee_id', $filters['employee_id']))
-            ->selectRaw("'employee_assignment' AS source_type, a.id AS source_id, a.tenant_id, a.created_at AS occurred_at, actor_user.id AS actor_user_id, actor_user.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('employee.assignment.', a.assignment_type) AS action, CONCAT('Penugasan ', a.assignment_type, ' · berlaku ', a.effective_from, ' s/d ', a.effective_until) AS summary, NULL AS reason, 'employee_outlet_assignment' AS resource_type, a.id AS resource_id");
+            ->selectRaw("'employee_assignment' AS source_type, a.id AS source_id, a.tenant_id, a.created_at AS occurred_at, actor_user.id AS actor_user_id, actor_user.name AS actor_name, emp.id AS employee_id, emp.name AS employee_name, o.id AS outlet_id, o.name AS outlet_name, CONCAT('employee.assignment.', a.assignment_type) AS action, CONCAT('Penugasan ', a.assignment_type, ' · berlaku ', a.effective_from, ' s/d ', a.effective_until) AS summary, NULL AS reason, 'employee_outlet_assignment' AS resource_type, a.id AS resource_id, JSON_OBJECT('assignment_type', a.assignment_type, 'effective_from', DATE_FORMAT(a.effective_from, '%Y-%m-%d'), 'effective_until', DATE_FORMAT(a.effective_until, '%Y-%m-%d')) AS context");
 
         return $query;
     }
@@ -409,7 +450,7 @@ final class AuditTrailQueryService
             ->join('tenant_memberships as m', fn (JoinClause $join) => $join->on('m.id', '=', 'e.actor_membership_id')->on('m.tenant_id', '=', 'e.tenant_id'))
             ->join('users as u', 'u.id', '=', 'e.actor_user_id')
             ->where('e.tenant_id', $scope->tenantId)->whereBetween('e.generated_at', $this->utcRange($filters))
-            ->selectRaw("'report_export' AS source_type, e.id AS source_id, e.tenant_id, e.generated_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, NULL AS employee_id, NULL AS employee_name, NULL AS outlet_id, NULL AS outlet_name, CONCAT('report.export.', e.report_type) AS action, CONCAT('Ekspor CSV ', e.report_type, ' (', e.row_count, ' baris)') AS summary, NULL AS reason, e.report_type AS resource_type, e.id AS resource_id");
+            ->selectRaw("'report_export' AS source_type, e.id AS source_id, e.tenant_id, e.generated_at AS occurred_at, u.id AS actor_user_id, u.name AS actor_name, NULL AS employee_id, NULL AS employee_name, NULL AS outlet_id, NULL AS outlet_name, CONCAT('report.export.', e.report_type) AS action, CONCAT('Ekspor CSV ', e.report_type, ' (', e.row_count, ' baris)') AS summary, NULL AS reason, e.report_type AS resource_type, e.id AS resource_id, JSON_OBJECT('report_type', e.report_type, 'row_count', e.row_count) AS context");
 
         if ($scope->owner) {
             return $query;
@@ -441,7 +482,7 @@ final class AuditTrailQueryService
             ->join('users as u', 'u.id', '=', 'e.actor_user_id')
             ->where('e.tenant_id', $scope->tenantId)->whereBetween('e.occurred_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->where('e.employee_id', $filters['employee_id']))
-            ->selectRaw("'management_change' AS source_type, e.id AS source_id, e.tenant_id, e.occurred_at, u.id AS actor_user_id, u.name AS actor_name, e.employee_id AS employee_id, emp.name AS employee_name, e.outlet_id AS outlet_id, o.name AS outlet_name, CONCAT('management.', e.subject_type, '.', e.action) AS action, CONCAT('Perubahan ', REPLACE(e.subject_type, '_', ' '), ': ', e.action) AS summary, NULL AS reason, e.subject_type AS resource_type, e.subject_id AS resource_id");
+            ->selectRaw("'management_change' AS source_type, e.id AS source_id, e.tenant_id, e.occurred_at, u.id AS actor_user_id, u.name AS actor_name, e.employee_id AS employee_id, emp.name AS employee_name, e.outlet_id AS outlet_id, o.name AS outlet_name, CONCAT('management.', e.subject_type, '.', e.action) AS action, CONCAT('Perubahan ', REPLACE(e.subject_type, '_', ' '), ': ', e.action) AS summary, NULL AS reason, e.subject_type AS resource_type, e.subject_id AS resource_id, JSON_OBJECT('subject_type', e.subject_type, 'subject_action', e.action) AS context");
 
         return $this->scopeOutlet($query, 'e.outlet_id', $filters['outlet_ids'], $this->includeTenantLevel($scope, $filters));
     }

@@ -50,8 +50,10 @@ describe("Lainnya API adapter", () => {
       employee_name: "Karyawan Contoh 03",
       outlet_id: 1,
       outlet_name: "Outlet Utara",
-      action: "attendance_session.corrected",
-      summary: "Menutup absen keluar",
+      action:
+        "management.attendance_correction.owner_administrative_correction_applied",
+      summary:
+        "Perubahan attendance correction: owner_administrative_correction_applied",
       reason: null,
       resource_type: "attendance_session",
       resource_id: 901,
@@ -63,6 +65,32 @@ describe("Lainnya API adapter", () => {
       { field: "Absen keluar", before: "—", after: "17.00" },
     ])
     expect(entry.details).toBeNull()
+    // The adapter replaces the raw backend summary with a human label.
+    expect(entry.summary).toBe("Koreksi presensi oleh Owner diterapkan")
+  })
+
+  it("labels a raw audit summary instead of echoing backend enums", () => {
+    const entry = mapAuditEntry({
+      source_type: "report_export",
+      source_id: 44,
+      occurred_at: "2026-11-26 10:00:00",
+      actor_user_id: 1,
+      actor_name: "Pemilik Contoh",
+      employee_id: null,
+      employee_name: null,
+      outlet_id: null,
+      outlet_name: null,
+      action: "report.export.attendance_detail_csv",
+      summary: "Ekspor CSV attendance_detail_csv (180 baris)",
+      reason: null,
+      resource_type: "attendance_detail_csv",
+      resource_id: 44,
+      context: { report_type: "attendance_detail_csv", row_count: 180 },
+    })
+
+    expect(entry.summary).toBe("Ekspor CSV rekap · 180 baris")
+    expect(entry.source_type).toBe("report_export")
+    expect(entry.summary).not.toMatch(/attendance_detail_csv/)
   })
 
   it("counts owner, supervisor and employee profiles from access data", () => {
