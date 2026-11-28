@@ -1,7 +1,13 @@
 import { Check, History } from "lucide-react"
+import { useEffect, useRef } from "react"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import type {
@@ -27,6 +33,8 @@ export function DecisionFooter({
   isOwner,
   outcome,
   decisionReason,
+  decisionReasonError,
+  decisionReasonFocus,
   finalReason,
   reversalReason,
   reversalOpen,
@@ -47,6 +55,10 @@ export function DecisionFooter({
   isOwner: boolean
   outcome: FinalizationOutcome
   decisionReason: string
+  /** Server validation for the decision reason, shown inline under the field. */
+  decisionReasonError?: string
+  /** Bumps each time a validation error should move focus to the textarea. */
+  decisionReasonFocus?: number
   finalReason: string
   reversalReason: string
   reversalOpen: boolean
@@ -59,6 +71,12 @@ export function DecisionFooter({
   onReversalOpen: (open: boolean) => void
   onReversalReason: (value: string) => void
 }) {
+  const decisionReasonRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (decisionReasonFocus) decisionReasonRef.current?.focus()
+  }, [decisionReasonFocus])
+
   if (!item) return null
 
   if (stage === "decision") {
@@ -71,19 +89,29 @@ export function DecisionFooter({
             {item.eligibilityReason ?? "Keputusan memerlukan pengelola lain."}
           </p>
         )}
-        <Field>
+        <Field data-invalid={Boolean(decisionReasonError)}>
           <FieldLabel htmlFor="decision-reason">
             Alasan keputusan
             {item.type === "leave" ? " (opsional)" : " (wajib untuk koreksi)"}
           </FieldLabel>
           <Textarea
+            aria-describedby={
+              decisionReasonError ? "decision-reason-error" : undefined
+            }
+            aria-invalid={Boolean(decisionReasonError)}
             disabled={!canDecide || busy}
             id="decision-reason"
             maxLength={1000}
             onChange={(event) => onDecisionReason(event.target.value)}
             placeholder="Tuliskan pertimbangan keputusan"
+            ref={decisionReasonRef}
             value={decisionReason}
           />
+          {decisionReasonError ? (
+            <FieldError id="decision-reason-error">
+              {decisionReasonError}
+            </FieldError>
+          ) : null}
         </Field>
         <div className="flex flex-wrap justify-end gap-2">
           <Button

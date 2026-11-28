@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -9,12 +9,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { type AuthSession, apiRequest } from "@/lib/api"
 import { getAuthenticatedEntryPath } from "@/lib/auth-navigation"
 
 export const Route = createFileRoute("/login")({ component: LoginPage })
+
+type FieldErrors = { identifier?: string; password?: string }
 
 function LoginPage() {
   const [identifier, setIdentifier] = useState("")
@@ -22,7 +29,10 @@ function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [checkingSession, setCheckingSession] = useState(true)
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [expired, setExpired] = useState(false)
+  const identifierRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let active = true
@@ -48,8 +58,19 @@ function LoginPage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setLoading(true)
     setError("")
+
+    const missing: FieldErrors = {}
+    if (!identifier.trim()) missing.identifier = "Email atau nomor wajib diisi."
+    if (!password) missing.password = "Kata sandi wajib diisi."
+    if (missing.identifier || missing.password) {
+      setFieldErrors(missing)
+      ;(missing.identifier ? identifierRef : passwordRef).current?.focus()
+      return
+    }
+
+    setFieldErrors({})
+    setLoading(true)
 
     try {
       const session = await apiRequest<AuthSession>("/auth/login", {
@@ -84,33 +105,65 @@ function LoginPage() {
               Sesi Anda berakhir. Silakan masuk kembali.
             </p>
           )}
-          <form className="space-y-6" onSubmit={submit}>
+          <form className="space-y-6" noValidate onSubmit={submit}>
             <FieldGroup className="gap-4">
-              <Field>
+              <Field data-invalid={Boolean(fieldErrors.identifier)}>
                 <FieldLabel htmlFor="identifier">
                   Email atau nomor telepon
                 </FieldLabel>
                 <Input
+                  aria-describedby={
+                    fieldErrors.identifier ? "identifier-error" : undefined
+                  }
+                  aria-invalid={Boolean(fieldErrors.identifier)}
                   autoComplete="username"
                   autoFocus
                   id="identifier"
                   name="identifier"
-                  onChange={(event) => setIdentifier(event.target.value)}
-                  required
+                  onChange={(event) => {
+                    setIdentifier(event.target.value)
+                    if (fieldErrors.identifier)
+                      setFieldErrors((current) => ({
+                        ...current,
+                        identifier: undefined,
+                      }))
+                  }}
+                  ref={identifierRef}
                   value={identifier}
                 />
+                {fieldErrors.identifier ? (
+                  <FieldError id="identifier-error">
+                    {fieldErrors.identifier}
+                  </FieldError>
+                ) : null}
               </Field>
-              <Field>
+              <Field data-invalid={Boolean(fieldErrors.password)}>
                 <FieldLabel htmlFor="password">Kata sandi</FieldLabel>
                 <Input
+                  aria-describedby={
+                    fieldErrors.password ? "password-error" : undefined
+                  }
+                  aria-invalid={Boolean(fieldErrors.password)}
                   autoComplete="current-password"
                   id="password"
                   name="password"
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
+                  onChange={(event) => {
+                    setPassword(event.target.value)
+                    if (fieldErrors.password)
+                      setFieldErrors((current) => ({
+                        ...current,
+                        password: undefined,
+                      }))
+                  }}
+                  ref={passwordRef}
                   type="password"
                   value={password}
                 />
+                {fieldErrors.password ? (
+                  <FieldError id="password-error">
+                    {fieldErrors.password}
+                  </FieldError>
+                ) : null}
               </Field>
             </FieldGroup>
             {error && (

@@ -296,6 +296,54 @@ describe("Perlu ditindak production page", () => {
     ).toBeTruthy()
   })
 
+  it("renders a reason validation error inline on the textarea, not only at the top", async () => {
+    mockQueue({})
+    await renderPage()
+    apiRequest.mockImplementationOnce(async () => {
+      throw new ApiError("Unprocessable", 422, undefined, {
+        reason: [
+          "Alasan keputusan wajib diisi untuk penolakan, koreksi, dan review.",
+        ],
+      })
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
+
+    const textarea = await screen.findByLabelText(/Alasan keputusan/)
+    const message =
+      "Alasan keputusan wajib diisi untuk penolakan, koreksi, dan review."
+    // Inline under the field, with the a11y wiring pointing at it.
+    await waitFor(() =>
+      expect(textarea.getAttribute("aria-invalid")).toBe("true")
+    )
+    expect(textarea.getAttribute("aria-describedby")).toBe(
+      "decision-reason-error"
+    )
+    const described = document.getElementById("decision-reason-error")
+    expect(described?.textContent).toContain(message)
+    expect(described?.getAttribute("role")).toBe("alert")
+    // Focus moves to the offending field.
+    await waitFor(() => expect(document.activeElement).toBe(textarea))
+    // The page-top alert must not duplicate this field-scoped message.
+    const alerts = screen.getAllByRole("alert")
+    expect(
+      alerts.filter((alert) => alert.textContent?.includes(message))
+    ).toHaveLength(1)
+  })
+
+  it("still shows non-field API failures in the page-top alert", async () => {
+    mockQueue({})
+    await renderPage()
+    apiRequest.mockImplementationOnce(async () => {
+      throw new ApiError("Server bermasalah", 500)
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Setujui" }))
+    expect(await screen.findByText("Server bermasalah")).toBeTruthy()
+    expect(
+      screen.getByLabelText(/Alasan keputusan/).getAttribute("aria-invalid")
+    ).not.toBe("true")
+  })
+
   it("finalizes with the required outcome and the server review basis", async () => {
     mockQueue({
       requests: [approvalRow({ status: "approved" })],

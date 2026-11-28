@@ -4,9 +4,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   BACKOFFICE_ROUTE_HREF,
@@ -46,6 +47,28 @@ function renderShell(
 function nav() {
   return screen.getByRole("navigation", { name: "Navigasi Backoffice" })
 }
+
+/** jsdom has no matchMedia; stub the mobile breakpoint the drawer reads. */
+function stubViewport(mobile: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: mobile && query.includes("max-width: 1023px"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        onchange: null,
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList
+  )
+}
+
+beforeEach(() => stubViewport(true))
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe("BackofficeShell", () => {
   it("follows the final menu: Presensi, Organisasi, Lainnya", () => {
@@ -135,5 +158,132 @@ describe("BackofficeShell", () => {
     expect(
       screen.queryByRole("button", { name: "Keluar dari akun" })
     ).toBeNull()
+  })
+})
+
+describe("BackofficeShell mobile drawer", () => {
+  function openDrawer() {
+    const trigger = screen.getByRole("button", { name: "Buka navigasi" })
+    fireEvent.click(trigger)
+    return trigger
+  }
+
+  it("exposes the trigger's controls target and the open modal semantics", async () => {
+    renderShell()
+    const trigger = screen.getByRole("button", { name: "Buka navigasi" })
+    expect(trigger.getAttribute("aria-controls")).toBe("backoffice-navigation")
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+
+    openDrawer()
+    const dialog = await screen.findByRole("dialog", {
+      name: "Navigasi utama",
+    })
+    expect(dialog.getAttribute("aria-modal")).toBe("true")
+    expect(dialog.id).toBe("backoffice-navigation")
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+  })
+
+  it("moves focus into the drawer and makes the background inert", async () => {
+    renderShell()
+    openDrawer()
+    const dialog = await screen.findByRole("dialog", {
+      name: "Navigasi utama",
+    })
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    )
+    // The page column behind the scrim is inert, so Tab cannot reach it.
+    const main = screen.getByText("Konten halaman").closest("[inert]")
+    expect(main).not.toBeNull()
+  })
+
+  it("closes on Escape and returns focus to the trigger", async () => {
+    renderShell()
+    const trigger = openDrawer()
+    await screen.findByRole("dialog", { name: "Navigasi utama" })
+
+    fireEvent.keyDown(document, { key: "Escape" })
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Navigasi utama" })
+      ).toBeNull()
+    )
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+  })
+
+  it("closes on a scrim click and returns focus to the trigger", async () => {
+    renderShell()
+    const trigger = openDrawer()
+    await screen.findByRole("dialog", { name: "Navigasi utama" })
+
+    // The scrim is the button labelled "Tutup navigasi"; the X shares the
+    // name, so pick the fixed overlay (the one with class `fixed inset-0`).
+    const scrim = screen
+      .getAllByRole("button", { name: "Tutup navigasi" })
+      .find((button) => button.className.includes("fixed inset-0"))
+    expect(scrim).toBeTruthy()
+    fireEvent.click(scrim as HTMLElement)
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Navigasi utama" })
+      ).toBeNull()
+    )
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
+
+  it("keeps Tab inside the drawer", async () => {
+    renderShell()
+    openDrawer()
+    const dialog = await screen.findByRole("dialog", {
+      name: "Navigasi utama",
+    })
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    )
+
+    const focusables = within(dialog).getAllByRole("link")
+    const last = focusables[focusables.length - 1]
+    last.focus()
+    fireEvent.keyDown(last, { key: "Tab" })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(focusables[0])
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "Tab",
+      shiftKey: true,
+    })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it("closes when a menu item is chosen", async () => {
+    renderShell()
+    openDrawer()
+    const dialog = await screen.findByRole("dialog", {
+      name: "Navigasi utama",
+    })
+    fireEvent.click(within(dialog).getByRole("link", { name: "Rekap" }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Navigasi utama" })
+      ).toBeNull()
+    )
+  })
+
+  it("stays a plain sidebar on desktop (no trap, no aria-modal)", () => {
+    stubViewport(false)
+    renderShell()
+    const aside = screen.getByRole("complementary", {
+      name: "Navigasi utama",
+    })
+    expect(aside.getAttribute("role")).toBeNull()
+    expect(aside.getAttribute("aria-modal")).toBeNull()
+    expect(
+      screen
+        .getByRole("button", { name: "Buka navigasi" })
+        .getAttribute("aria-controls")
+    ).toBe("backoffice-navigation")
   })
 })
