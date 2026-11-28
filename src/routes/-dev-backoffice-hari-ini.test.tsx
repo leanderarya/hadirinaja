@@ -166,7 +166,7 @@ describe("preview fixture consistency", () => {
 
       const boardSession = boardRow?.session
         ? {
-            date: boardRow.session.work_date,
+            date: PREVIEW_TODAY,
             checkIn: formatTime(boardRow.session.check_in_at),
             checkOut: boardRow.session.check_out_at
               ? formatTime(boardRow.session.check_out_at)
@@ -185,7 +185,7 @@ describe("preview fixture consistency", () => {
             }
           : null
       )
-      if (boardRow?.session && rekapSession) {
+      if (boardRow?.session?.check_in && rekapSession) {
         expect(
           evidenceDistance(rekapSession.evidence[0], outletOf(shared.outletId))
         ).toBe(boardRow.session.check_in.distance_meters)
@@ -193,7 +193,7 @@ describe("preview fixture consistency", () => {
           boardRow.session.check_in.accuracy_meters
         )
         expect(rekapSession.evidence[0].available).toBe(
-          boardRow.session.check_in.photo_url !== null
+          boardRow.session.check_in.photo_available
         )
       }
 
