@@ -1,8 +1,8 @@
-import { createFileRoute, redirect } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 
-/** The /reports hub is retired; Ringkasan became Hari ini. */
-export const Route = createFileRoute("/reports")({
-  beforeLoad: () => {
-    throw redirect({ to: "/hari-ini", replace: true })
-  },
-})
+/**
+ * Retired /reports layout. Each child route redirects on its own:
+ * /reports → /hari-ini, /reports/attendance → /rekap, /reports/audit → /lainnya.
+ * A redirect here would run first and send every child to /hari-ini.
+ */
+export const Route = createFileRoute("/reports")({})

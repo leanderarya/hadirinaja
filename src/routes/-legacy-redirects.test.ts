@@ -19,7 +19,8 @@ type LoadedRoute = {
 }
 
 const CASES: Array<[() => Promise<unknown>, string]> = [
-  [() => import("./reports"), "/hari-ini"],
+  // The /reports layout must not redirect, or it would win over its
+  // children; /reports itself is redirected by reports.index.
   [() => import("./reports.index"), "/hari-ini"],
   [() => import("./reports.attendance"), "/rekap"],
   [() => import("./reports.audit"), "/lainnya"],
