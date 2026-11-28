@@ -1,10 +1,11 @@
 import { Image, MapPin } from "lucide-react"
 import { DetailSection } from "@/components/backoffice/detail-section"
+import { apiUrl } from "@/lib/api"
 import {
   EVIDENCE_LABEL,
   EvidencePhoto,
   type EvidenceType,
-} from "../../dev-backoffice-rekap/-photo"
+} from "@/routes/dev-backoffice-rekap/-photo"
 import type { QueueItem } from "../-types"
 
 type EvidenceItem = {
@@ -13,7 +14,7 @@ type EvidenceItem = {
 }
 
 function evidenceFor(item: QueueItem): EvidenceItem[] {
-  if (item.type === "leave") return []
+  if (item.type === "leave" || item.type === "overtime") return []
   const proposedInChanged = item.proposedIn !== item.recordedIn
   const time = proposedInChanged
     ? item.proposedIn
@@ -59,6 +60,59 @@ export function EvidenceRow({
       })
     : []
   const evidence = evidenceFor(item)
+  const sessionPhotos = item.sessionPhotos ?? []
+
+  // Production rows resolve photos by event id; the photo block is HIDDEN when
+  // the effective projection refused access or the day stored no evidence.
+  if (item.production) {
+    return (
+      <DetailSection
+        className="shrink-0"
+        id="bukti"
+        title="Bukti presensi tercatat"
+      >
+        {sessionPhotos.length ? (
+          <div className="flex flex-wrap items-start gap-3">
+            {sessionPhotos.map((photo) => (
+              <figure
+                className="flex min-w-0 flex-col gap-1"
+                key={`${photo.eventId}-${photo.type}`}
+              >
+                <a
+                  aria-label={`Buka foto presensi ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")} · ${photo.time}`}
+                  className="block rounded-[6px] focus-visible:outline-2 focus-visible:outline-primary"
+                  href={apiUrl(
+                    `/management/attendance/events/${photo.eventId}/evidence`
+                  )}
+                  referrerPolicy="strict-origin"
+                  rel="noopener"
+                  target="_blank"
+                >
+                  <img
+                    alt={`Foto presensi ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")}`}
+                    className="size-20 rounded-[6px] border border-border object-cover"
+                    loading="lazy"
+                    src={apiUrl(
+                      `/management/attendance/events/${photo.eventId}/evidence`
+                    )}
+                  />
+                </a>
+                <figcaption className="text-caption tabular-nums">
+                  {EVIDENCE_LABEL[photo.type]} · {photo.time}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <p className="text-caption text-muted-foreground">
+            {item.photoUnavailable
+              ? "Foto presensi tidak dapat dimuat untuk kasus ini."
+              : "Tidak ada foto presensi tersimpan untuk tanggal ini."}
+          </p>
+        )}
+      </DetailSection>
+    )
+  }
 
   return (
     <DetailSection

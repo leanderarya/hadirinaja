@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { Check, FileSearch, UserRound } from "lucide-react"
+import { Check, FileSearch } from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -9,7 +9,6 @@ import {
   useSyncExternalStore,
 } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
-import { DetailSection } from "@/components/backoffice/detail-section"
 import {
   DEV_STATES,
   DevStatePopover,
@@ -24,13 +23,11 @@ import {
   subscribe,
   updatePreviewCorrection,
 } from "@/components/backoffice/preview-store"
-import { StatusBadge } from "@/components/backoffice/status-badge"
 import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -38,17 +35,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { QueuePanel } from "./dev-backoffice-perlu-ditindak/-queue-panel"
+import { stageOf } from "./perlu-ditindak/-adapter"
+import { CaseDetailPane } from "./perlu-ditindak/-components/-detail-pane"
+import { QueuePanel } from "./perlu-ditindak/-components/-queue-panel"
 import type {
   CaseType,
   QueueItem,
   Stage,
-} from "./dev-backoffice-perlu-ditindak/-types"
-import { AttendanceComparison } from "./dev-backoffice-perlu-ditindak/detail/-comparison"
-import { EvidenceRow } from "./dev-backoffice-perlu-ditindak/detail/-evidence"
-import { AttendanceTimeline } from "./dev-backoffice-perlu-ditindak/detail/-timeline"
+} from "./perlu-ditindak/-components/-types"
+import {
+  readUrlState,
+  STAGES,
+  type UrlState,
+  writeUrlState,
+} from "./perlu-ditindak/-components/-url-state"
 
 const INITIAL_ITEMS: QueueItem[] = [
   {
@@ -333,12 +334,6 @@ const INITIAL_ITEMS: QueueItem[] = [
   })),
 ]
 
-const STAGES: { id: Stage; label: string }[] = [
-  { id: "decision", label: "Perlu keputusan" },
-  { id: "finalization", label: "Menunggu penetapan" },
-  { id: "history", label: "Riwayat" },
-]
-
 function previewCorrectionToQueueItem(
   correction: PreviewCorrection
 ): QueueItem {
@@ -411,65 +406,8 @@ const DISCOVERED_ITEMS: QueueItem[] = [
   },
 ]
 
-type UrlState = {
-  stage: Stage
-  type: CaseType | "all"
-  outlet: string
-  q: string
-  caseId: string
-}
-
-function readUrlState(): UrlState {
-  if (typeof window === "undefined") {
-    return { stage: "decision", type: "all", outlet: "all", q: "", caseId: "" }
-  }
-  const params = new URLSearchParams(window.location.search)
-  const stageValue = params.get("stage")
-  const typeValue = params.get("type")
-  return {
-    stage: STAGES.some(({ id }) => id === stageValue)
-      ? (stageValue as Stage)
-      : ("decision" as Stage),
-    type: ["correction", "leave", "missing", "conflict"].includes(
-      typeValue ?? ""
-    )
-      ? (typeValue as CaseType)
-      : "all",
-    outlet: params.get("outlet") ?? "all",
-    q: params.get("q") ?? "",
-    caseId: params.get("case") ?? "",
-  }
-}
-
-function writeUrlState(
-  state: ReturnType<typeof readUrlState>,
-  replace = false
-) {
-  const url = new URL(window.location.href)
-  const searchKeys = [
-    ["stage", "stage"],
-    ["type", "type"],
-    ["outlet", "outlet"],
-    ["q", "q"],
-    ["case", "caseId"],
-  ] as const
-  for (const [key, stateKey] of searchKeys) {
-    const value = state[stateKey]
-    const defaultValue = key === "stage" ? "decision" : "all"
-    if (value && value !== defaultValue) url.searchParams.set(key, value)
-    else url.searchParams.delete(key)
-  }
-  window.history[replace ? "replaceState" : "pushState"]({}, "", url)
-}
-
 function stageItems(items: QueueItem[], stage: Stage) {
-  return items.filter((item) =>
-    stage === "decision"
-      ? item.status === "pending"
-      : stage === "finalization"
-        ? item.status === "approved" && !item.finalized
-        : item.status === "rejected" || item.finalized
-  )
+  return items.filter((item) => stageOf(item) === stage)
 }
 
 /** Row collapse duration; matches `duration-180` on the queue row wrapper. */
@@ -554,7 +492,7 @@ function OfflinePerluDitindakPreview() {
   } | null>(null)
 
   const setUrl = useCallback(
-    (next: Partial<typeof urlState>, replace = false) => {
+    (next: Partial<UrlState>, replace = false) => {
       const updated = { ...urlState, ...next }
       writeUrlState(updated, replace)
       setUrlState(updated)
@@ -737,9 +675,11 @@ function OfflinePerluDitindakPreview() {
   }, [leavingId])
 
   function undoDecision(undoItem: QueueItem) {
+    const previewStatus =
+      undoItem.status === "cancelled" ? "rejected" : undoItem.status
     if (undoItem.previewCorrectionId)
       updatePreviewCorrection(undoItem.previewCorrectionId, {
-        status: undoItem.status,
+        status: previewStatus,
         finalized: undoItem.finalized,
         decisionNote: undoItem.decisionNote,
         finalizationNote: undoItem.finalizationNote,
@@ -827,6 +767,111 @@ function OfflinePerluDitindakPreview() {
   )
     ? "tertua 6 hari"
     : "tertua 3 hari"
+
+  const footer =
+    urlState.stage === "decision" ? (
+      <div className="flex flex-col gap-2">
+        {selected && !selected.permission && (
+          <p className="text-caption text-warning-strong">
+            Keputusan memerlukan pengelola lain.
+          </p>
+        )}
+        {approveReasonOpen && (
+          <label
+            className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
+            htmlFor="decision-reason"
+          >
+            Alasan persetujuan{" "}
+            <Textarea
+              id="decision-reason"
+              onChange={(event) => setDecisionReason(event.target.value)}
+              placeholder="Tambahkan konteks (opsional)"
+              value={decisionReason}
+            />
+          </label>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            aria-expanded={approveReasonOpen}
+            className="min-h-8 px-0 text-caption text-muted-foreground hover:text-foreground"
+            onClick={() => setApproveReasonOpen((open) => !open)}
+            type="button"
+          >
+            {approveReasonOpen ? "Tutup alasan" : "Tambah alasan"}
+          </button>
+          <div className="flex gap-2">
+            <Button
+              disabled={!selected?.permission || Boolean(leavingId)}
+              onClick={() => decide("rejected")}
+              type="button"
+              variant="outline"
+            >
+              Tolak
+            </Button>
+            <Button
+              disabled={!selected?.permission || Boolean(leavingId)}
+              onClick={() => decide("approved")}
+              type="button"
+            >
+              <Check aria-hidden="true" data-icon="inline-start" />
+              Setujui
+            </Button>
+          </div>
+        </div>
+      </div>
+    ) : urlState.stage === "finalization" ? (
+      <div className="space-y-2">
+        <p className="text-label">
+          Disetujui — catatan presensi belum diperbarui
+        </p>
+        {selected?.decisionNote && (
+          <p className="text-caption text-muted-foreground">
+            Alasan keputusan: {selected.decisionNote}
+          </p>
+        )}
+        <label
+          className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
+          htmlFor="final-reason"
+        >
+          Alasan penetapan{" "}
+          <Textarea
+            className="h-10 min-h-10 flex-1 resize-none"
+            id="final-reason"
+            onChange={(event) => setFinalReason(event.target.value)}
+            placeholder="Jelaskan hasil yang ditetapkan"
+            value={finalReason}
+          />
+        </label>
+        <div className="flex justify-end">
+          <Button
+            disabled={!finalReason.trim()}
+            onClick={finalize}
+            type="button"
+          >
+            Tetapkan hasil
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <div>
+        <p className="text-label">
+          {selected?.status === "rejected"
+            ? "Ditolak"
+            : "Catatan presensi sudah diperbarui"}
+        </p>
+        {selected?.decisionNote && (
+          <p className="mt-1 text-caption text-muted-foreground">
+            Alasan keputusan: {selected.decisionNote}
+          </p>
+        )}
+        {selected?.finalizationNote && (
+          <p className="mt-1 text-caption text-muted-foreground">
+            Alasan penetapan: {selected.finalizationNote}
+          </p>
+        )}
+      </div>
+    )
+
   return (
     <BackofficePreviewShell
       activeRoute="perlu-ditindak"
@@ -930,6 +975,7 @@ function OfflinePerluDitindakPreview() {
               leave: visibleTypeCount("leave"),
               missing: visibleTypeCount("missing"),
               conflict: visibleTypeCount("conflict"),
+              overtime: visibleTypeCount("overtime"),
             }}
             onChooseCase={chooseCase}
             onOutletChange={(value) => {
@@ -953,256 +999,20 @@ function OfflinePerluDitindakPreview() {
             onTypeChange={(type) => setUrl({ type })}
           />
 
-          <section
-            aria-label="Rincian kasus"
-            className="h-full min-h-0 min-w-0 lg:col-span-7"
-          >
-            {simulation === "memuat" ? (
-              <Card aria-label="Rincian sedang dimuat" className="gap-4 p-5">
-                <Skeleton className="h-8 w-1/2 motion-reduce:animate-none" />
-                <Skeleton className="h-32 motion-reduce:animate-none" />
-                <Skeleton className="h-24 motion-reduce:animate-none" />
-              </Card>
-            ) : selected && simulation === "berisi" ? (
-              <Card
-                className={`flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 dev-review-motion-card ${shownDetailId && shownDetailId !== selected.id ? "case-detail-enter" : ""}`}
-                key={selected.id}
-                onAnimationEnd={(event) => {
-                  if (
-                    event.target === event.currentTarget &&
-                    event.animationName === "case-detail-enter"
-                  )
-                    setShownDetailId(selected.id)
-                }}
-              >
-                <CardHeader className="shrink-0 border-b border-border px-5 py-5">
-                  <div className="flex items-start gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-label text-muted-foreground"
-                    >
-                      <UserRound aria-hidden="true" className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <CardTitle className="text-subtitle leading-tight">
-                        {selected.employee}
-                      </CardTitle>
-                      <p className="mt-1 text-label text-foreground">
-                        {selected.title}
-                      </p>
-                      <p className="mt-0.5 text-caption text-muted-foreground">
-                        {selected.type === "conflict"
-                          ? `${selected.leaveType ?? "Izin"} · ${selected.requestedRange ?? selected.date} · ${selected.outlet} · ${selected.age}`
-                          : `${selected.outlet} · ${selected.date} · ${selected.age}`}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      tone={
-                        selected.supervisorCorrection ||
-                        selected.employeeRequest
-                          ? "info"
-                          : "muted"
-                      }
-                    >
-                      {selected.supervisorCorrection
-                        ? "Koreksi oleh Supervisor"
-                        : selected.employeeRequest
-                          ? "Permintaan karyawan"
-                          : "Temuan sistem"}
-                    </StatusBadge>
-                  </div>
-                </CardHeader>
-                <CardContent
-                  className={`flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden px-5 py-5 lg:grid lg:content-start ${selected.type === "leave" ? "lg:grid-cols-1" : "lg:grid-cols-2"} ${urlState.stage === "history" ? "overflow-y-auto" : "overflow-y-hidden"}`}
-                >
-                  {selected.type === "leave" && (
-                    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
-                      <span>
-                        Tanggal izin:{" "}
-                        <strong>
-                          {selected.requestedRange ?? selected.date}
-                        </strong>
-                      </span>
-                      <span>
-                        Jenis: <strong>{selected.leaveType ?? "Izin"}</strong>
-                      </span>
-                    </div>
-                  )}
-                  {selected.type !== "leave" && (
-                    <AttendanceTimeline item={selected} />
-                  )}
-                  {selected.type !== "leave" && (
-                    <AttendanceComparison item={selected} />
-                  )}
-                  {selected.type === "leave" && (
-                    <DetailSection
-                      className="shrink-0"
-                      id="presensi"
-                      title="Presensi pada tanggal itu"
-                    >
-                      <p className="text-caption text-muted-foreground">
-                        {selected.recordedIn === "—" &&
-                        selected.recordedOut === "—"
-                          ? "Tidak ada presensi"
-                          : `${selected.recordedIn}–${selected.recordedOut}`}
-                      </p>
-                    </DetailSection>
-                  )}
-                  <DetailSection
-                    className="shrink-0"
-                    id="alasan"
-                    title={
-                      selected.supervisorCorrection
-                        ? "Alasan Supervisor"
-                        : "Alasan karyawan"
-                    }
-                  >
-                    <p className="text-caption">{selected.reason}</p>
-                  </DetailSection>
-                  <EvidenceRow item={selected} onOpen={setEvidenceView} />
-                  {urlState.stage !== "finalization" && (
-                    <DetailSection
-                      className={`shrink-0 border-b border-border pb-2 ${selected.type === "leave" ? "" : "lg:col-span-2"}`}
-                      collapsible
-                      id="riwayat"
-                      key={selected.id}
-                      title="Riwayat karyawan"
-                    >
-                      <p className="text-caption text-muted-foreground">
-                        1 koreksi / 30 hari. Fixture riwayat untuk pratinjau
-                        offline.
-                      </p>
-                    </DetailSection>
-                  )}
-                </CardContent>
-                <div className="z-10 shrink-0 border-t border-border bg-card p-5">
-                  {urlState.stage === "decision" && (
-                    <div className="flex flex-col gap-2">
-                      {!selected.permission && (
-                        <p className="text-caption text-warning-strong">
-                          Keputusan memerlukan pengelola lain.
-                        </p>
-                      )}
-                      {approveReasonOpen && (
-                        <label
-                          className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
-                          htmlFor="decision-reason"
-                        >
-                          Alasan persetujuan{" "}
-                          <Textarea
-                            id="decision-reason"
-                            onChange={(event) =>
-                              setDecisionReason(event.target.value)
-                            }
-                            placeholder="Tambahkan konteks (opsional)"
-                            value={decisionReason}
-                          />
-                        </label>
-                      )}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          aria-expanded={approveReasonOpen}
-                          className="min-h-8 px-0 text-caption text-muted-foreground hover:text-foreground"
-                          onClick={() => setApproveReasonOpen((open) => !open)}
-                          type="button"
-                        >
-                          {approveReasonOpen ? "Tutup alasan" : "Tambah alasan"}
-                        </button>
-                        <div className="flex gap-2">
-                          <Button
-                            disabled={
-                              !selected.permission || Boolean(leavingId)
-                            }
-                            onClick={() => decide("rejected")}
-                            type="button"
-                            variant="outline"
-                          >
-                            Tolak
-                          </Button>
-                          <Button
-                            disabled={
-                              !selected.permission || Boolean(leavingId)
-                            }
-                            onClick={() => decide("approved")}
-                            type="button"
-                          >
-                            <Check
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                            />
-                            Setujui
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {urlState.stage === "finalization" && (
-                    <div className="space-y-2">
-                      <p className="text-label">
-                        Disetujui — catatan presensi belum diperbarui
-                      </p>
-                      {selected.decisionNote && (
-                        <p className="text-caption text-muted-foreground">
-                          Alasan keputusan: {selected.decisionNote}
-                        </p>
-                      )}
-                      <label
-                        className="flex flex-col gap-1 text-label lg:flex-row lg:items-center lg:gap-3"
-                        htmlFor="final-reason"
-                      >
-                        Alasan penetapan{" "}
-                        <Textarea
-                          id="final-reason"
-                          onChange={(event) =>
-                            setFinalReason(event.target.value)
-                          }
-                          placeholder="Jelaskan hasil yang ditetapkan"
-                          className="h-10 min-h-10 flex-1 resize-none"
-                          value={finalReason}
-                        />
-                      </label>
-                      <div className="flex justify-end">
-                        <Button
-                          disabled={!finalReason.trim()}
-                          onClick={finalize}
-                          type="button"
-                        >
-                          Tetapkan hasil
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {urlState.stage === "history" && (
-                    <div>
-                      <p className="text-label">
-                        {selected.status === "rejected"
-                          ? "Ditolak"
-                          : "Catatan presensi sudah diperbarui"}
-                      </p>
-                      {selected.decisionNote && (
-                        <p className="mt-1 text-caption text-muted-foreground">
-                          Alasan keputusan: {selected.decisionNote}
-                        </p>
-                      )}
-                      {selected.finalizationNote && (
-                        <p className="mt-1 text-caption text-muted-foreground">
-                          Alasan penetapan: {selected.finalizationNote}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </Card>
-            ) : (
-              <Card className="min-h-[260px] items-center justify-center p-6 text-center">
-                <p className="text-label">
-                  {simulation === "tidak-berwenang"
-                    ? "Tidak berwenang melihat rincian ini"
-                    : "Pilih kasus untuk melihat rinciannya"}
-                </p>
-              </Card>
-            )}
-          </section>
+          <CaseDetailPane
+            entering={Boolean(shownDetailId && shownDetailId !== selected?.id)}
+            footer={footer}
+            history={
+              <p className="text-caption text-muted-foreground">
+                1 koreksi / 30 hari. Fixture riwayat untuk pratinjau offline.
+              </p>
+            }
+            item={selected}
+            onAnimationSettled={setShownDetailId}
+            onOpenEvidence={setEvidenceView}
+            simulation={simulation}
+            stage={urlState.stage}
+          />
         </div>
       </main>
       <Dialog
