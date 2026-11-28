@@ -23,40 +23,38 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
+import { blockerLabel } from "./-access-api"
 import {
-  type ApiResult,
-  blockerLabel,
   type DeletionPreview,
-  type IssuedEmailChangeLink,
+  failureText,
+  type IssuedEmailChange,
   type LooseMember,
-  outletApiId,
-  profileApiId,
-  roleChangeGuard,
-} from "./-access-api"
+  type MutationResult,
+  type RolePayload,
+} from "./-data"
 import {
   EMAIL_PATTERN,
   emailChangeExpiry,
   maskEmail,
-  OUTLETS,
   ROLE_LABELS,
 } from "./-fixture"
-import type { Employee, Role } from "./-types"
+import type { Employee, KaryawanOutlet, Role } from "./-types"
 
 /** Opacity + 0.98→1 scale, 160 ms in / 120 ms out, none under reduced motion. */
 export const DIALOG_MOTION =
   "data-open:animate-in data-open:fade-in data-open:zoom-in-[0.98] data-open:duration-160 data-closed:animate-out data-closed:fade-out data-closed:zoom-out-[0.98] data-closed:duration-120 motion-reduce:animate-none motion-reduce:transition-none"
 
-/** Runs one fixture request and keeps its pending state and 422 message. */
+/** Runs one request and keeps its pending state and 422 message. */
 function useRequest() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  async function run<T>(request: Promise<ApiResult<T>>) {
+  async function run<T>(request: Promise<MutationResult<T>>) {
     setPending(true)
     setError("")
     const result = await request
     setPending(false)
     if (!result.ok) {
-      setError(Object.values(result.body.errors).flat().join(" "))
+      setError(failureText(result))
       return null
     }
     return result.body
@@ -142,17 +140,19 @@ function OutletChecks({
   disabled,
   legend,
   onChange,
+  outlets,
   value,
 }: {
   disabled?: boolean
   legend: string
   onChange: (next: string[]) => void
+  outlets: readonly KaryawanOutlet[]
   value: string[]
 }) {
   return (
     <fieldset className="flex flex-col gap-1">
       <legend className="mb-1 text-label">{legend}</legend>
-      {OUTLETS.map((outlet) => (
+      {outlets.map((outlet) => (
         <label className="flex min-h-8 items-center gap-2" key={outlet.id}>
           <Checkbox
             checked={value.includes(outlet.id)}
@@ -201,21 +201,17 @@ function Submit({
 /** PUT /access/members/{m}/role */
 export function RoleDialog({
   employee,
-  employees,
+  guard,
+  outlets,
   onOpenChange,
   onSubmit,
   open,
 }: {
   employee: Employee
-  employees: Employee[]
+  guard: (employee: Employee, nextRole?: Role) => string | null
+  outlets: readonly KaryawanOutlet[]
   onOpenChange: (open: boolean) => void
-  onSubmit: (payload: {
-    role: Role
-    employee_id?: number
-    outlet_ids?: number[]
-    reason: string
-    password: string
-  }) => Promise<ApiResult<{ updated: true }>>
+  onSubmit: (payload: RolePayload) => Promise<MutationResult>
   open: boolean
 }) {
   const [role, setRole] = useState<Role>(employee.role)
@@ -238,10 +234,10 @@ export function RoleDialog({
     request.reset()
   }, [open])
 
-  const guard = roleChangeGuard(employees, employee, role)
+  const guardText = guard(employee, role)
   const ready =
     role !== employee.role &&
-    !guard &&
+    !guardText &&
     reason.trim().length >= 3 &&
     password.length > 0 &&
     (role !== "supervisor" || scope.length > 0)
@@ -250,9 +246,12 @@ export function RoleDialog({
     const body = await request.run(
       onSubmit({
         role,
-        ...(role === "employee" ? { employee_id: profileApiId(employee) } : {}),
         ...(role === "supervisor"
-          ? { outlet_ids: scope.map(outletApiId) }
+          ? {
+              outlet_ids: scope.map(
+                (id) => outlets.find((outlet) => outlet.id === id)?.apiId ?? 0
+              ),
+            }
           : {}),
         reason: reason.trim(),
         password,
@@ -296,10 +295,11 @@ export function RoleDialog({
             <OutletChecks
               legend="Outlet yang dapat diakses Supervisor"
               onChange={setScope}
+              outlets={outlets}
               value={scope}
             />
           )}
-          {guard && <p className="text-caption">{guard}</p>}
+          {guardText && <p className="text-caption">{guardText}</p>}
           <OwnerConfirmation
             id="role"
             password={password}
@@ -333,15 +333,15 @@ export function RoleDialog({
 /** PUT /access/members/{m}/outlet-scope */
 export function ScopeDialog({
   employee,
+  outlets,
   onOpenChange,
   onSubmit,
   open,
 }: {
   employee: Employee
+  outlets: readonly KaryawanOutlet[]
   onOpenChange: (open: boolean) => void
-  onSubmit: (payload: {
-    outlet_ids: number[]
-  }) => Promise<ApiResult<{ updated: true }>>
+  onSubmit: (payload: { outlet_ids: number[] }) => Promise<MutationResult>
   open: boolean
 }) {
   const [scope, setScope] = useState<string[]>([])
@@ -358,7 +358,11 @@ export function ScopeDialog({
 
   async function submit() {
     const body = await request.run(
-      onSubmit({ outlet_ids: scope.map(outletApiId) })
+      onSubmit({
+        outlet_ids: scope.map(
+          (id) => outlets.find((outlet) => outlet.id === id)?.apiId ?? 0
+        ),
+      })
     )
     if (body) onOpenChange(false)
   }
@@ -375,6 +379,7 @@ export function ScopeDialog({
         <OutletChecks
           legend="Outlet yang dapat diakses"
           onChange={setScope}
+          outlets={outlets}
           value={scope}
         />
         {scope.length === 0 && (
@@ -418,7 +423,7 @@ export function PasswordConfirmDialog({
   description: ReactNode
   id: string
   onOpenChange: (open: boolean) => void
-  onSubmit: (password: string) => Promise<ApiResult<unknown>>
+  onSubmit: (password: string) => Promise<MutationResult<unknown>>
   open: boolean
   title: string
 }) {
@@ -433,7 +438,7 @@ export function PasswordConfirmDialog({
 
   async function submit() {
     const body = await request.run(onSubmit(password))
-    if (body) onOpenChange(false)
+    if (body !== null) onOpenChange(false)
   }
 
   const fields = (
@@ -508,7 +513,7 @@ export function ConfirmAlert({
   confirmLabel: string
   description: string
   onOpenChange: (open: boolean) => void
-  onSubmit: () => Promise<ApiResult<unknown>>
+  onSubmit: () => Promise<MutationResult<unknown>>
   open: boolean
   title: string
 }) {
@@ -557,9 +562,9 @@ export function DeleteDialog({
     employee_id: number | null
     reason: string
     password: string
-  }) => Promise<ApiResult<unknown>>
+  }) => Promise<MutationResult>
   onOpenChange: (open: boolean) => void
-  onPreview: () => Promise<ApiResult<DeletionPreview>>
+  onPreview: () => Promise<MutationResult<DeletionPreview>>
   open: boolean
 }) {
   const [preview, setPreview] = useState<DeletionPreview | null>(null)
@@ -732,6 +737,8 @@ function emailValidationError(
 
 /** Active members get a link; pending invitations keep editing their address. */
 export function EmailDialog({
+  emailChangeUrl,
+  emailSending,
   employee,
   employees,
   looseMembers,
@@ -741,21 +748,21 @@ export function EmailDialog({
   onReissue,
   open,
 }: {
+  emailChangeUrl: (token: string) => string | null
+  emailSending: boolean
   employee: Employee
   employees: Employee[]
   looseMembers: LooseMember[]
   onCopyLink: (url: string) => Promise<boolean>
-  onCreateLink: (password: string) => Promise<ApiResult<IssuedEmailChangeLink>>
+  onCreateLink: (password: string) => Promise<MutationResult<IssuedEmailChange>>
   onOpenChange: (open: boolean) => void
-  onReissue: (payload: { email: string }) => Promise<ApiResult<unknown>>
+  onReissue: (payload: { email: string }) => Promise<MutationResult<unknown>>
   open: boolean
 }) {
   const [step, setStep] = useState<"edit" | "confirm">("edit")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [issuedLink, setIssuedLink] = useState<IssuedEmailChangeLink | null>(
-    null
-  )
+  const [issuedLink, setIssuedLink] = useState<IssuedEmailChange | null>(null)
   const [copyStatus, setCopyStatus] = useState<
     "" | "copying" | "copied" | "failed"
   >("")
@@ -800,12 +807,12 @@ export function EmailDialog({
     if (body) setIssuedLink(body)
   }
 
+  const issuedUrl = issuedLink ? emailChangeUrl(issuedLink.token) : null
+
   async function copyIssuedLink() {
-    if (!issuedLink) return
+    if (!issuedUrl) return
     setCopyStatus("copying")
-    setCopyStatus(
-      (await onCopyLink(emailChangeUrl(issuedLink.token))) ? "copied" : "failed"
-    )
+    setCopyStatus((await onCopyLink(issuedUrl)) ? "copied" : "failed")
   }
 
   return (
@@ -822,12 +829,14 @@ export function EmailDialog({
             {unactivated
               ? step === "edit"
                 ? "Ganti alamat email pada undangan yang belum diaktifkan."
-                : `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
+                : emailSending
+                  ? `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Pratinjau akan membuat tautan aktivasi baru untuk ${email.trim()}.`
+                  : `Undangan lama ke ${maskEmail(employee.email ?? "")} akan diganti. Tautan aktivasi baru akan dibuat untuk ${email.trim()}.`
               : "Karyawan mengganti emailnya sendiri melalui tautan sekali pakai."}
           </DialogDescription>
         </DialogHeader>
         {!unactivated ? (
-          issuedLink ? (
+          issuedLink && issuedUrl ? (
             <section
               aria-label="Tautan ubah email"
               className="flex flex-col gap-3"
@@ -835,9 +844,9 @@ export function EmailDialog({
             >
               <a
                 className="break-all text-body text-primary underline underline-offset-4"
-                href={emailChangeUrl(issuedLink.token)}
+                href={issuedUrl}
               >
-                {emailChangeUrl(issuedLink.token)}
+                {issuedUrl}
               </a>
               <p className="text-caption">
                 Kirim tautan ini ke {employee.name} lewat WhatsApp. Tautan hanya
@@ -1021,10 +1030,6 @@ export function EmailDialog({
   )
 }
 
-function emailChangeUrl(token: string) {
-  return `http://127.0.0.1:4176/dev-backoffice-ubah-email#token=${token}`
-}
-
 /** POST /access/members/{m}/employee-link for an account without profile. */
 export function LinkDialog({
   employee,
@@ -1036,7 +1041,7 @@ export function LinkDialog({
   employee: Employee
   members: LooseMember[]
   onOpenChange: (open: boolean) => void
-  onSubmit: (memberId: number) => Promise<ApiResult<unknown>>
+  onSubmit: (memberId: number) => Promise<MutationResult<unknown>>
   open: boolean
 }) {
   const [memberId, setMemberId] = useState("")

@@ -8,12 +8,13 @@ import {
   employeeTotals,
   INITIAL_EMPLOYEES as REKAP_EMPLOYEES,
 } from "../dev-backoffice-rekap/-data"
+import type { KaryawanSnapshot } from "./-data"
 import type {
   AccountStatus,
   Employee,
   EmployeeDraft,
+  KaryawanOutlet,
   KpiTab,
-  Outlet,
   Role,
   Tenant,
 } from "./-types"
@@ -28,9 +29,21 @@ export const INVITATION_DAYS = 7
 
 export const TENANT: Tenant = { name: "Organisasi Contoh" }
 
-export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
+/** Numeric outlet ids as the API sends them. */
+export const OUTLET_API_IDS: Record<string, number> = {
+  utara: 1,
+  selatan: 2,
+  timur: 3,
+}
+
+export const OUTLETS: KaryawanOutlet[] = PREVIEW_OUTLETS.filter(
   ({ id }) => id !== "barat"
-).map(({ id, name }) => ({ id, name }))
+).map(({ id, name }) => ({
+  id,
+  apiId: OUTLET_API_IDS[id] ?? 0,
+  name,
+  businessUnitId: null,
+}))
 
 /** Outlets the Supervisor viewer can access in the read-only state. */
 export const SUPERVISOR_OUTLET_IDS = ["utara"]
@@ -85,6 +98,7 @@ function base(
   const lastSession = rekapEmployee?.sessions.at(-1)
   const employee: Employee = {
     id: `emp-${number}`,
+    apiId: index,
     name: shared?.name ?? `Karyawan Contoh ${number}`,
     email: `karyawan${number}@contoh.id`,
     phone: `0812-0000-01${number}`,
@@ -184,6 +198,11 @@ export const INITIAL_EMPLOYEES: Employee[] = [
   }),
 ]
 
+/** The signed-in Owner's membership id (`emp-01` in the fixture). */
+export const CURRENT_MEMBERSHIP_ID = INITIAL_EMPLOYEES.find(
+  ({ id }) => id === "emp-01"
+)?.membershipId
+
 export function tabOf(status: AccountStatus): KpiTab {
   if (status === "invited" || status === "expired") return "pending"
   if (status === "none") return "none"
@@ -202,8 +221,19 @@ export function effectiveStatus(employee: Employee): AccountStatus {
   return employee.account
 }
 
-export function outletName(id: string) {
-  return OUTLETS.find((outlet) => outlet.id === id)?.name ?? "—"
+export function outletName(outlets: readonly KaryawanOutlet[], id: string) {
+  return outlets.find((outlet) => outlet.id === id)?.name ?? "—"
+}
+
+export function outletApiId(outlets: readonly KaryawanOutlet[], id: string) {
+  return outlets.find((outlet) => outlet.id === id)?.apiId ?? 0
+}
+
+export function outletOfApiId(
+  outlets: readonly KaryawanOutlet[],
+  apiId: number
+) {
+  return outlets.find((outlet) => outlet.apiId === apiId)?.id ?? ""
 }
 
 export function maskEmail(email: string) {
@@ -295,13 +325,28 @@ export function draftOf(employee: Employee): EmployeeDraft {
   }
 }
 
-export function isDraftDirty(employee: Employee, draft: EmployeeDraft) {
+export function isDraftDirty(
+  employee: Employee,
+  draft: EmployeeDraft,
+  options: { knowsEffectiveFrom: boolean } = { knowsEffectiveFrom: true }
+) {
   const original = draftOf(employee)
   return (
     original.outletId !== draft.outletId ||
-    original.effectiveFrom !== draft.effectiveFrom ||
+    (options.knowsEffectiveFrom &&
+      original.effectiveFrom !== draft.effectiveFrom) ||
     original.phone !== draft.phone.trim()
   )
+}
+
+/** Empty snapshot for loading, error and forbidden states. */
+export const EMPTY_SNAPSHOT: KaryawanSnapshot = {
+  tenantName: "",
+  outlets: [],
+  employees: [],
+  looseMembers: [],
+  resetsByEmployee: {},
+  emailLinksByEmployee: {},
 }
 
 /** Fixture tokens follow the 64-char alphanumeric shape of real tokens. */

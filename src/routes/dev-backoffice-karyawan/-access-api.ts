@@ -11,10 +11,13 @@ import {
   EMAIL_PATTERN,
   fixtureToken,
   NOW,
+  OUTLETS,
+  outletApiId,
   outletName,
+  outletOfApiId,
   SUPERVISOR_OUTLET_IDS,
 } from "./-fixture"
-import type { Employee, Role } from "./-types"
+import type { Employee, KaryawanOutlet, Role } from "./-types"
 
 /** The Owner viewing the preview (Pemilik Contoh). */
 export const CURRENT_EMPLOYEE_ID = "emp-01"
@@ -107,27 +110,8 @@ export type DeletePayload = Confirmation & {
   employee_id?: number | null
 }
 
-/** Numeric outlet ids as the API sends them. */
-export const OUTLET_API_IDS: Record<string, number> = {
-  utara: 1,
-  selatan: 2,
-  timur: 3,
-}
-
-export function outletApiId(id: string) {
-  return OUTLET_API_IDS[id] ?? 0
-}
-
-export function outletFromApiId(id: number) {
-  return (
-    Object.entries(OUTLET_API_IDS).find(([, value]) => value === id)?.[0] ?? ""
-  )
-}
-
-/** `employees.id` for a fixture profile ("emp-04" → 4, "new-2" → 1002). */
 export function profileApiId(employee: Employee) {
-  const digits = Number(employee.id.replace(/\D/g, ""))
-  return employee.id.startsWith("new-") ? 1000 + digits : digits
+  return employee.apiId
 }
 
 function fail(
@@ -253,7 +237,7 @@ export function changeRole(
       "The employee id field is required when role is employee."
     )
   const outlets = (payload.outlet_ids ?? [])
-    .map(outletFromApiId)
+    .map((apiId) => outletOfApiId(OUTLETS, apiId))
     .filter(Boolean)
   if (payload.role === "supervisor" && outlets.length === 0)
     return fail(
@@ -285,7 +269,9 @@ export function replaceSupervisorScope(
       "membership",
       "Hanya Supervisor yang memiliki cakupan Outlet."
     )
-  const outlets = payload.outlet_ids.map(outletFromApiId).filter(Boolean)
+  const outlets = payload.outlet_ids
+    .map((apiId) => outletOfApiId(OUTLETS, apiId))
+    .filter(Boolean)
   if (outlets.length === 0)
     return fail(
       422,
@@ -378,9 +364,9 @@ function invitationData(
         : { id: profileApiId(employee), name: employee.name },
     outlets:
       employee.role === "supervisor"
-        ? employee.scopeOutletIds.map((outlet) => ({
-            id: outletApiId(outlet),
-            name: outlet,
+        ? employee.scopeOutletIds.map((outletId) => ({
+            id: outletApiId(OUTLETS, outletId),
+            name: outletName(OUTLETS, outletId),
           }))
         : [],
     invited_by: "Pemilik Contoh",
@@ -510,7 +496,7 @@ export function issueActiveMemberEmailChangeLink(
     employeeName: target.name,
     currentEmail: target.email ?? "",
     outletId: target.outletId,
-    outletName: outletName(target.outletId),
+    outletName: outletName(OUTLETS, target.outletId),
     expiresAt: EMAIL_CHANGE_LINK_EXPIRES_AT,
   })
 }
@@ -652,7 +638,9 @@ export function createInvitation(
     role: payload.role,
     scopeOutletIds:
       payload.role === "supervisor"
-        ? (payload.outlet_ids ?? []).map(outletFromApiId).filter(Boolean)
+        ? (payload.outlet_ids ?? [])
+            .map((apiId) => outletOfApiId(OUTLETS, apiId))
+            .filter(Boolean)
         : [],
     invitationId: fresh.invitationId,
     invitedAt: fresh.invitedAt,
@@ -919,3 +907,6 @@ export const INITIAL_LOOSE_MEMBERS: LooseMember[] = [
     status: "active",
   },
 ]
+
+/** Outlets the fixture helper functions above need; re-exported for callers. */
+export type { KaryawanOutlet }

@@ -16,7 +16,7 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import { HariIniPage, HariIniPageBody } from "@/routes/hari-ini/-page"
-import { KaryawanPage, KaryawanPageBody } from "@/routes/karyawan/-page"
+import { KaryawanPage } from "@/routes/karyawan/-page"
 import { LainnyaPage } from "@/routes/lainnya/-page"
 import { OutletPage } from "@/routes/outlet/-page"
 import {
@@ -48,7 +48,6 @@ const PAGES = [
     false,
   ],
   [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran", true],
-  [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan", true],
 ] as const
 
 beforeEach(() => {
@@ -142,6 +141,22 @@ describe("production backoffice routes", () => {
     expect(current.map((link) => link.textContent?.trim())).toEqual(["Outlet"])
     expect(await screen.findByText("Belum ada outlet")).toBeTruthy()
     expect(screen.queryByText("Memuat…")).toBeNull()
+  })
+
+  it("renders the wired Karyawan page inside the shell", async () => {
+    render(<KaryawanPage />)
+    expect(
+      await screen.findByRole("heading", { name: "Karyawan" })
+    ).toBeTruthy()
+    const nav = screen.getByRole("navigation", {
+      name: "Navigasi Backoffice",
+    })
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page")[0]
+        ?.textContent?.trim()
+    ).toBe("Karyawan")
   })
 
   it("routes the menu to the production URLs", async () => {
