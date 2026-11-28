@@ -21,6 +21,8 @@ final class AttendanceReportingService
     public function __construct(
         private readonly EffectiveAttendanceReader $projection,
         private readonly ReportingAccessService $access,
+        private readonly AttendanceGeofenceResolver $geofences,
+        private readonly AttendanceEventPresenter $events,
     ) {}
 
     /** @return array<string, mixed> */
@@ -206,6 +208,7 @@ final class AttendanceReportingService
             count($filters['outlet_ids']) === 1 ? $filters['outlet_ids'][0] : null,
         );
         $outletsById = collect($scope->outlets)->keyBy('id');
+        $geofences = $this->resolveGeofences($scope->tenantId, $projectionByKey);
         $rows = [];
 
         foreach ($pairs as $pair) {
@@ -256,6 +259,11 @@ final class AttendanceReportingService
                 'attendance_modes' => collect($session['original']['events'])->pluck('origin')->unique()->values()->all(),
                 'original' => $session['original'],
                 'effective' => $session['effective'],
+                'events' => $this->eventMetadata(
+                    $session['original']['events'] ?? [],
+                    $session['evidence'] ?? [],
+                    $geofences[$session['original']['outlet_id'].'|'.$session['effective']['work_date']] ?? null,
+                ),
                 'actual_duration_seconds' => $session['actual_duration_seconds'],
                 'effective_duration_seconds' => $session['effective']['duration_seconds'],
                 'review_indicators' => $session['review_indicators'],
@@ -344,6 +352,45 @@ final class AttendanceReportingService
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return array<string, array{latitude: float|null, longitude: float|null, radius_meters: int|null}>
+     */
+    private function resolveGeofences(int $tenantId, array $projectionByKey): array
+    {
+        $pairs = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                $outletId = (int) ($session['original']['outlet_id'] ?? 0);
+                $workDate = (string) ($session['effective']['work_date'] ?? '');
+                if ($outletId > 0 && $workDate !== '') {
+                    $pairs[$outletId.'|'.$workDate] = ['outlet_id' => $outletId, 'date' => $workDate];
+                }
+            }
+        }
+
+        return $this->geofences->resolveMany($tenantId, array_values($pairs));
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $events  Physical event facts (id/type/origin/recorded_at/latitude/longitude/accuracy_meters/has_evidence).
+     * @param  list<array<string, mixed>>  $evidence  Projection evidence rows (event_id/available/expires_at).
+     * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
+     * @return list<array<string, mixed>>
+     */
+    private function eventMetadata(array $events, array $evidence, ?array $geofence): array
+    {
+        $availabilityByEvent = collect($evidence)->keyBy(fn (array $row): int => (int) $row['event_id']);
+
+        return collect($events)->map(function (array $event) use ($availabilityByEvent, $geofence): array {
+            $availability = $event['has_evidence']
+                ? $availabilityByEvent->get((int) $event['id'])
+                : null;
+
+            return $this->events->shapeFromFacts($event, $availability, $geofence);
+        })->values()->all();
     }
 
     /** @param array<string, mixed> $filters @return list<array{employee_id:int,work_date:string}> */

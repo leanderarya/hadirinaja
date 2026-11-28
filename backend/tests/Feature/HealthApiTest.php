@@ -109,6 +109,7 @@ class HealthApiTest extends TestCase
             'api/v1/management/approvals/{approvalRequest}/evidence/{evidence}/hold',
             'api/v1/management/approvals/{approvalRequest}/reversal',
             'api/v1/management/attendance',
+            'api/v1/management/attendance/board',
             'api/v1/management/attendance/effective',
             'api/v1/management/attendance/events/{event}/evidence',
             'api/v1/management/attendance/events/{event}/legal-hold-requests',
