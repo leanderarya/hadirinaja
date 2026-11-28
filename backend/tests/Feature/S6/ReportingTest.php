@@ -325,6 +325,9 @@ class ReportingTest extends TestCase
         $this->assertSame(8 * 60 * 60, $row['sessions'][0]['actual_duration_seconds']);
         $this->assertSame(8 * 60 * 60 - 5 * 60, $row['sessions'][0]['effective_duration_seconds']);
         $this->assertSame($requestId, $row['sessions'][0]['correction']['request_id']);
+        $this->assertSame($ownerUser->getKey(), $row['sessions'][0]['correction']['actor_user_id']);
+        $this->assertSame($ownerUser->name, $row['sessions'][0]['correction']['actor']['name']);
+        $this->assertSame('owner', $row['sessions'][0]['correction']['actor']['role']);
         $this->assertSame('approved', $row['overtime_requests'][0]['status']);
         $this->assertSame(60, $row['overtime_requests'][0]['approved_minutes']);
         $this->assertSame(8 * 60 * 60 - 5 * 60, $row['effective_duration_seconds']);
@@ -362,6 +365,74 @@ class ReportingTest extends TestCase
             ->assertOk()->json('entry');
         $this->assertContains('check_in_at', $auditDetail['details']['changed_fields']);
         $this->assertArrayNotHasKey('proposed_values', $auditDetail['details']);
+    }
+
+    public function test_attendance_report_resolves_a_supervisor_correction_actor_in_one_query(): void
+    {
+        $today = CarbonImmutable::today('UTC');
+        Carbon::setTestNow($today->setTime(9, 0));
+        [$ownerUser, , $owner] = $this->tenantWithOwner('Tenant aktor supervisor');
+        [, $outlet] = $this->unitWithOutlet($owner, 'Unit aktor', 'Outlet aktor');
+        $employee = app(OrganizationService::class)->registerEmployee($owner, 'Karyawan aktor');
+        app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, now()->subDay());
+        [, $employeeMembership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($owner, $employeeMembership, $employee);
+        app(AttendancePolicyService::class)->createOutletVersion($owner, $outlet, $today->toDateString(), [
+            'attendance_mode' => 'hybrid',
+            'personal_location_validation' => [
+                'required' => true, 'radius_meters' => 100, 'latitude' => -6.2, 'longitude' => 106.816666,
+            ],
+        ], 'Fixture aktor laporan');
+        $shift = app(ShiftTemplateService::class)->create(
+            $owner, 'Shift aktor', '16:00:00', '20:00:00', false, $today->toDateString(), 'Jadwal uji aktor.',
+        )->versions->firstOrFail();
+        app(EmployeeScheduleService::class)->createWeeklyRule(
+            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
+            $today->isoWeekday(), (int) $shift->getKey(), $today->toDateString(), null, 'Jadwal uji aktor.',
+        );
+
+        $actor = AttendanceActor::personal($employeeMembership);
+        $checkIn = app(AttendanceService::class)->checkIn(
+            $actor, $employee, $outlet, (string) Str::uuid(),
+            ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.816666, 'accuracy_meters' => 20], null,
+        );
+        $this->assertSame(201, $checkIn['status']);
+        $session = AttendanceSession::query()->findOrFail($checkIn['body']['session']['id']);
+        Carbon::setTestNow($today->setTime(13, 0));
+        $checkOut = app(AttendanceService::class)->checkOut(
+            $actor, $employee, (string) Str::uuid(),
+            ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.816666, 'accuracy_meters' => 20], null,
+        );
+        $this->assertSame(200, $checkOut['status']);
+        $session->refresh();
+
+        [$supervisorUser, $supervisor] = $this->membershipFor($owner, TenantRole::Supervisor);
+        app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisor, $outlet);
+
+        Carbon::setTestNow($today->setTime(13, 5));
+        $this->loginAs($supervisorUser);
+        $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/v1/management/attendance/sessions/'.$session->getKey().'/corrections', [
+                'effective_check_in_at' => $today->setTime(9, 5)->toIso8601String(),
+                'effective_check_out_at' => $today->setTime(12, 55)->toIso8601String(),
+                'reason' => 'Penyesuaian terbatas dari catatan supervisor.',
+            ])->assertOk()->assertJsonPath('applied', true)->assertJsonPath('classification', 'routine');
+
+        $this->loginAs($ownerUser);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $row = $this->browserRequest()->getJson($this->reportUrl('attendance', $today->toDateString()))
+            ->assertOk()->json('data.0');
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame($supervisorUser->getKey(), $row['sessions'][0]['correction']['actor_user_id']);
+        $this->assertSame($supervisorUser->name, $row['sessions'][0]['correction']['actor']['name']);
+        $this->assertSame('supervisor', $row['sessions'][0]['correction']['actor']['role']);
+
+        $actorReads = collect($queries)->filter(fn (array $query): bool => str_contains($query['query'], 'tenant_role_assignments')
+            && str_contains($query['query'], 'tenant_memberships'))->count();
+        $this->assertSame(1, $actorReads, 'Actor names and roles must be resolved in one query per page.');
     }
 
     private function employeeAtOutlet($owner, $outlet, string $name, string $workDate)

@@ -11,6 +11,7 @@ use App\Models\AttendanceSession;
 use App\Models\ScheduleException;
 use App\Models\WeeklyScheduleRule;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class AttendanceReportingService
@@ -211,6 +212,7 @@ final class AttendanceReportingService
         $outletsById = collect($scope->outlets)->keyBy('id');
         $geofences = $this->resolveGeofences($scope->tenantId, $projectionByKey);
         $eventFacts = $this->eventGeoFacts($scope->tenantId, $projectionByKey);
+        $actors = $this->actors($scope->tenantId, $this->actorUserIds($projectionByKey));
         $rows = [];
 
         foreach ($pairs as $pair) {
@@ -274,6 +276,7 @@ final class AttendanceReportingService
                     'request_id' => $session['correction']['request_id'],
                     'decision_id' => $session['correction']['decision_id'],
                     'actor_user_id' => $session['correction']['actor_user_id'],
+                    'actor' => $actors[(int) $session['correction']['actor_user_id']] ?? null,
                     'decided_at' => $session['correction']['decided_at'],
                     'classification' => $session['correction']['classification'],
                     'reason' => $session['correction']['reason'],
@@ -307,6 +310,7 @@ final class AttendanceReportingService
                 'outcome' => $projection['finalization']['outcome'],
                 'reason' => $projection['finalization']['reason'],
                 'actor_user_id' => $projection['finalization']['actor_user_id'],
+                'actor' => $actors[(int) $projection['finalization']['actor_user_id']] ?? null,
                 'finalized_at' => $projection['finalization']['finalized_at'],
             ] : null;
             $pendingReviewIds = collect($reviewCases)->where('status', 'pending')->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -355,6 +359,73 @@ final class AttendanceReportingService
         }
 
         return $rows;
+    }
+
+    /**
+     * Every actor user id carried by the shaped sessions and finalizations, so
+     * names and roles can be resolved in one query instead of per row.
+     *
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return list<int>
+     */
+    private function actorUserIds(array $projectionByKey): array
+    {
+        $ids = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                $actorUserId = $session['correction']['actor_user_id'] ?? null;
+                if ($actorUserId !== null) {
+                    $ids[] = (int) $actorUserId;
+                }
+            }
+            $finalizerId = $projection['finalization']['actor_user_id'] ?? null;
+            if ($finalizerId !== null) {
+                $ids[] = (int) $finalizerId;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Resolves actor names and their tenant role in one bounded query.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{name: string, role: string|null}>
+     */
+    private function actors(int $tenantId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $records = DB::table('tenant_memberships as memberships')
+            ->join('users', 'users.id', '=', 'memberships.user_id')
+            ->leftJoin('tenant_role_assignments as assignments', function ($join): void {
+                $join->on('assignments.tenant_membership_id', '=', 'memberships.id')
+                    ->on('assignments.tenant_id', '=', 'memberships.tenant_id');
+            })
+            ->where('memberships.tenant_id', $tenantId)
+            ->whereIn('memberships.user_id', $userIds)
+            ->where('memberships.is_active', true)
+            ->whereNull('memberships.revoked_at')
+            ->orderBy('memberships.id')
+            ->get(['memberships.user_id', 'users.name', 'assignments.role']);
+
+        $actors = [];
+        foreach ($records as $record) {
+            $userId = (int) $record->user_id;
+            if (! isset($actors[$userId])) {
+                $actors[$userId] = ['name' => (string) $record->name, 'role' => null];
+            }
+            if ($record->role === 'owner') {
+                $actors[$userId]['role'] = 'owner';
+            } elseif ($record->role === 'supervisor' && $actors[$userId]['role'] !== 'owner') {
+                $actors[$userId]['role'] = 'supervisor';
+            }
+        }
+
+        return $actors;
     }
 
     /**

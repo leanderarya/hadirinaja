@@ -66,7 +66,7 @@ final class AccessManagementController extends Controller
             ->where('tenant_id', $tenantId)
             ->whereIn('target_membership_id', $memberRecords->modelKeys())
             ->whereNull('used_at')->whereNull('revoked_at')->where('expires_at', '>', now())
-            ->orderByDesc('id')->get(['target_membership_id', 'created_at', 'expires_at'])
+            ->orderByDesc('id')->get(['id', 'target_membership_id', 'created_at', 'expires_at'])
             ->unique('target_membership_id')->keyBy('target_membership_id');
         $members = $memberRecords->map(
             fn (TenantMembership $membership): array => $this->memberData(
@@ -241,9 +241,11 @@ final class AccessManagementController extends Controller
 
         return [
             'id' => (int) $membership->getKey(),
+            'user_id' => (int) $membership->user_id,
             'name' => $membership->user->name,
             'email' => $membership->user->email,
             'active_password_reset' => $activePasswordReset === null || $status !== 'active' ? null : [
+                'id' => (int) $activePasswordReset->id,
                 'created_at' => self::isoTimestamp($activePasswordReset->created_at),
                 'expires_at' => self::isoTimestamp($activePasswordReset->expires_at),
             ],
