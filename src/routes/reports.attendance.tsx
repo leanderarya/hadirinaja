@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
@@ -39,6 +39,7 @@ import {
   apiRequest,
   downloadApiFile,
 } from "@/lib/api"
+import { rekapSearchFromLegacy } from "@/lib/legacy-redirects"
 import { canExportAttendanceCsv } from "@/lib/reporting-access"
 
 const attendanceOutcomes = [
@@ -96,6 +97,15 @@ export function attendanceFilterDefaults(
 
 export const Route = createFileRoute("/reports/attendance")({
   validateSearch: validateAttendanceSearch,
+  // Retired: the attendance report moved to Rekap. `from`/`to`/`status` carry
+  // over. The component stays in the tree until the page tasks land.
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/rekap",
+      search: rekapSearchFromLegacy(search),
+      replace: true,
+    })
+  },
   component: AttendanceReportPage,
 })
 
