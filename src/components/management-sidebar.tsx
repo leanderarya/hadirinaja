@@ -150,7 +150,7 @@ function NavigationLinks({
         : null)
   )
   const { busy, error, logout } = useLogout()
-  const items = getManagementNavigation(context.roles)
+  const items = getManagementNavigation(context.roles, context.kioskEnabled)
   const groups = context.roles.includes("owner")
     ? [
         { label: "Pantau", items: items.slice(0, 1) },
@@ -537,45 +537,47 @@ export function ManagementSidebar({
         className="fixed inset-y-0 start-0 z-40 hidden w-[100px] flex-col items-center gap-1 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
       >
         <LogoIcon className="mb-3 size-[26px] shrink-0 rounded-[7px]" />
-        {getManagementNavigation(context.roles).map((item) => {
-          const Icon = item.icon
-          const classes = cn(
-            "flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md px-0 py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
-            active === item.id &&
-              "bg-canvas text-foreground [&>svg]:text-primary"
-          )
-          const content = (
-            <>
-              <Icon aria-hidden="true" size={16} />
-              <span className="text-[10px] font-medium leading-tight text-inherit">
-                {item.label}
-              </span>
-            </>
-          )
-          return item.href ? (
-            <a
-              key={item.id}
-              href={item.href}
-              className={classes}
-              aria-current={active === item.id ? "page" : undefined}
-            >
-              {content}
-            </a>
-          ) : (
-            <button
-              key={item.id}
-              type="button"
-              className={classes}
-              aria-haspopup="dialog"
-              onClick={() => {
-                setMenuSection(item.id)
-                setOpenMobile(true)
-              }}
-            >
-              {content}
-            </button>
-          )
-        })}
+        {getManagementNavigation(context.roles, context.kioskEnabled).map(
+          (item) => {
+            const Icon = item.icon
+            const classes = cn(
+              "flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md px-0 py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary",
+              active === item.id &&
+                "bg-canvas text-foreground [&>svg]:text-primary"
+            )
+            const content = (
+              <>
+                <Icon aria-hidden="true" size={16} />
+                <span className="text-[10px] font-medium leading-tight text-inherit">
+                  {item.label}
+                </span>
+              </>
+            )
+            return item.href ? (
+              <a
+                key={item.id}
+                href={item.href}
+                className={classes}
+                aria-current={active === item.id ? "page" : undefined}
+              >
+                {content}
+              </a>
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                className={classes}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setMenuSection(item.id)
+                  setOpenMobile(true)
+                }}
+              >
+                {content}
+              </button>
+            )
+          }
+        )}
         <button
           type="button"
           className="flex min-h-14 w-full shrink-0 flex-col items-center gap-1 rounded-md py-2 text-muted-foreground transition-colors duration-150 ease-out hover:bg-surface-wash hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"

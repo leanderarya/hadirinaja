@@ -48,6 +48,7 @@ export function R2cScreensSection() {
     outlets: demoOrganization.outlets.map((outlet) => ({
       id: outlet.id,
       name: outlet.name,
+      address: outlet.address,
       business_unit_id: outlet.businessUnitId,
     })),
   })
@@ -158,7 +159,12 @@ export function R2cScreensSection() {
               ...current,
               outlets: [
                 ...current.outlets.filter((outlet) => outlet.id !== id),
-                { id, name: command.name, business_unit_id: unitId },
+                {
+                  id,
+                  name: command.name,
+                  address: command.address,
+                  business_unit_id: unitId,
+                },
               ],
             }))
             return { unitId, outletId: id }

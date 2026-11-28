@@ -106,7 +106,10 @@ beforeEach(() => {
   pendingEvidence = new Map()
   request.mockImplementation(async (path, options) => {
     if (path === "/auth/me")
-      return { active_membership: { roles: ["owner"] } } as never
+      return {
+        features: { kiosk_enabled: false },
+        active_membership: { roles: ["owner"] },
+      } as never
     if (path === "/management/organization")
       return {
         tenant: { id: 1, name: "Synthetic" },
