@@ -11,8 +11,9 @@ import {
   type Employee,
   formatDay,
   fromInputTime,
-  outletOf,
+  outletForEmployee,
   type Session,
+  TODAY,
   toInputTime,
   toMinutes,
 } from "./-data"
@@ -61,9 +62,12 @@ function initialTimes(
 }
 
 /**
- * Inline administrative correction (Owner). "close" fills a missing checkout,
+ * Inline administrative correction. "close" fills a missing checkout,
  * "adjust" changes the recorded times of a session, "record" creates a
  * session for an empty day. Reason is always required.
+ *
+ * `onSave` may return a promise: while it is pending the submit button is
+ * disabled, and a rejection is shown inline (the API's 422 message).
  */
 export function CorrectionForm({
   actor,
@@ -71,6 +75,7 @@ export function CorrectionForm({
   employee,
   date,
   session,
+  today = TODAY,
   onCancel,
   onSave,
 }: {
@@ -79,10 +84,12 @@ export function CorrectionForm({
   employee: Employee
   date: string
   session?: Session
+  /** The current WIB day; a correction cannot land in the future. */
+  today?: string
   onCancel: () => void
-  onSave: (input: CorrectionInput) => void
+  onSave: (input: CorrectionInput) => void | Promise<void>
 }) {
-  const outlet = outletOf(employee.outletId)
+  const outlet = outletForEmployee(employee)
   const initial = initialTimes(
     kind,
     session,
@@ -95,7 +102,12 @@ export function CorrectionForm({
     initial.checkOutNextDay
   )
   const [reason, setReason] = useState("")
-  const [errors, setErrors] = useState<{ time?: string; reason?: string }>({})
+  const [errors, setErrors] = useState<{
+    time?: string
+    reason?: string
+    submit?: string
+  }>({})
+  const [busy, setBusy] = useState(false)
   const firstField = useRef<HTMLInputElement>(null)
   const reasonField = useRef<HTMLTextAreaElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -138,7 +150,8 @@ export function CorrectionForm({
   const checkoutEarlier =
     Boolean(checkIn && checkOut) && toMinutes(checkOut) < toMinutes(checkIn)
 
-  function submit() {
+  async function submit() {
+    if (busy) return
     const next: typeof errors = {}
     const normalizedReason = reason.trim()
     if (!checkIn || !checkOut) next.time = "Isi jam masuk dan keluar."
@@ -149,6 +162,8 @@ export function CorrectionForm({
       next.time = "Jam keluar harus setelah jam masuk."
     else if (kind === "adjust" && !diff)
       next.time = "Jam belum berubah. Ubah jam masuk atau keluar."
+    else if (checkOut && checkOutNextDay && today && date >= today)
+      next.time = "Keluar keesokan hari hanya untuk hari yang sudah lewat."
     if (!normalizedReason) next.reason = "Tulis alasan koreksi."
     else if (normalizedReason.length > 1000)
       next.reason = "Alasan koreksi maksimal 1.000 karakter."
@@ -161,7 +176,23 @@ export function CorrectionForm({
       reasonField.current?.focus()
       return
     }
-    onSave({ checkIn, checkOut, checkOutNextDay, reason: normalizedReason })
+    setBusy(true)
+    try {
+      await onSave({
+        checkIn,
+        checkOut,
+        checkOutNextDay,
+        reason: normalizedReason,
+      })
+    } catch (caught) {
+      setErrors({
+        submit:
+          caught instanceof Error ? caught.message : "Koreksi belum tersimpan.",
+      })
+      return
+    } finally {
+      setBusy(false)
+    }
   }
 
   const title = TITLES[kind]
@@ -176,6 +207,7 @@ export function CorrectionForm({
         <form
           ref={formRef}
           aria-label={`${title}, ${formatDay(date)}`}
+          aria-busy={busy || undefined}
           className="mt-2 flex flex-col gap-3 rounded-[8px] border border-border bg-canvas p-3"
           noValidate
           onKeyDown={(event) => {
@@ -186,15 +218,17 @@ export function CorrectionForm({
           }}
           onSubmit={(event) => {
             event.preventDefault()
-            submit()
+            void submit()
           }}
         >
           <p className="text-caption">
             {actor === "owner"
               ? "Koreksi administratif oleh Owner. Catatan presensi langsung diperbarui."
-              : appliesImmediately
-                ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
-                : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."}
+              : actor === "supervisor"
+                ? appliesImmediately
+                  ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
+                  : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."
+                : "Koreksi administratif. Catatan presensi langsung diperbarui."}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {checkInEditable ? (
@@ -206,6 +240,7 @@ export function CorrectionForm({
                   }
                   aria-invalid={Boolean(errors.time) || undefined}
                   className={timeInputClass}
+                  disabled={busy}
                   id={`${id}-in`}
                   onChange={(event) => {
                     const nextCheckIn = fromInputTime(event.target.value)
@@ -236,6 +271,7 @@ export function CorrectionForm({
                 aria-describedby={errors.time ? `${id}-time-error` : undefined}
                 aria-invalid={Boolean(errors.time) || undefined}
                 className={timeInputClass}
+                disabled={busy}
                 id={`${id}-out`}
                 onChange={(event) => {
                   const nextCheckOut = fromInputTime(event.target.value)
@@ -256,6 +292,7 @@ export function CorrectionForm({
             <label className="-mt-1 flex items-center gap-2 text-caption">
               <Checkbox
                 checked={checkOutNextDay}
+                disabled={busy}
                 onCheckedChange={(checked) =>
                   setCheckOutNextDay(checked === true)
                 }
@@ -267,6 +304,7 @@ export function CorrectionForm({
             // closingTime is fixture-only [BELUM PASTI]: the helper hides without it.
             <Button
               className="-mt-1 self-start"
+              disabled={busy}
               onClick={() => setCheckOut(outlet.closingTime ?? checkOut)}
               size="xs"
               type="button"
@@ -326,6 +364,7 @@ export function CorrectionForm({
                 <Button
                   aria-pressed={reason === chip}
                   className="rounded-full"
+                  disabled={busy}
                   key={chip}
                   onClick={() => {
                     setReason(chip)
@@ -346,6 +385,7 @@ export function CorrectionForm({
               aria-invalid={Boolean(errors.reason) || undefined}
               aria-required="true"
               className="mt-1 min-h-16 text-[12px]"
+              disabled={busy}
               id={`${id}-reason`}
               maxLength={1000}
               onChange={(event) => setReason(event.target.value)}
@@ -364,16 +404,29 @@ export function CorrectionForm({
               {errors.reason}
             </p>
           )}
+          {errors.submit && (
+            <p className="text-caption text-danger-strong" role="alert">
+              {errors.submit}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
-            <Button onClick={onCancel} size="sm" type="button" variant="ghost">
+            <Button
+              disabled={busy}
+              onClick={onCancel}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
               Batal
             </Button>
-            <Button size="sm" type="submit">
-              {actor === "owner" && kind === "record"
-                ? "Catat presensi"
-                : appliesImmediately
-                  ? "Simpan koreksi"
-                  : "Kirim koreksi"}
+            <Button disabled={busy} size="sm" type="submit">
+              {busy
+                ? "Menyimpan…"
+                : actor === "owner" && kind === "record"
+                  ? "Catat presensi"
+                  : appliesImmediately
+                    ? "Simpan koreksi"
+                    : "Kirim koreksi"}
             </Button>
           </div>
         </form>

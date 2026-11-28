@@ -14,24 +14,31 @@ import {
 import { type Coordinates, distanceMeters } from "@/lib/geofence"
 
 export type CorrectionKind = "close" | "record" | "adjust"
-export type CorrectionActor = "owner" | "supervisor"
+/** `lain` = a correction made by a manager the row does not attribute. */
+export type CorrectionActor = "owner" | "supervisor" | "lain"
 
 /**
- * One photo per attendance event. Mirrors `sessions[].evidence[]` of the
- * management attendance day (`event_id`, `type`, `available`, `expires_at`);
- * the image itself is GET /management/attendance/events/{event}/evidence
- * (jpeg/webp binary, 404 "Bukti kehadiran tidak tersedia." when gone).
+ * One photo per attendance event. Mirrors `sessions[].events[]` of the
+ * management report row (`id`, `type`, `available`, `expires_at`,
+ * `accuracy_meters`, `distance_meters`); the image itself is
+ * GET /management/attendance/events/{event}/evidence (jpeg/webp binary, 404
+ * "Bukti kehadiran tidak tersedia." when gone).
  */
 export type SessionEvidence = {
   event_id: number
   type: "check_in" | "check_out"
   available: boolean
-  expires_at: string
+  /** Retention end from the API; null when the event carries no evidence. */
+  expires_at: string | null
   /** attendance_events.location_accuracy_meters. */
-  accuracy_meters: number
-  /** attendance_events.location_latitude / location_longitude. */
-  location_latitude: number
-  location_longitude: number
+  accuracy_meters: number | null
+  /** API-computed distance to the outlet point. Absent in the preview fixture. */
+  distance_meters?: number | null
+  /** Production: the evidence binary URL. The preview renders a generated photo. */
+  photo_url?: string | null
+  /** Preview fixture only: raw event point, used to derive the distance. */
+  location_latitude?: number
+  location_longitude?: number
 }
 
 /** A Supervisor correction awaiting the Owner's decision (202, applied=false). */
@@ -53,15 +60,23 @@ export type Session = {
   checkOut: string | null
   /** Checkout belongs to the calendar day after `date`. */
   checkOutNextDay?: boolean
-  /** Set when a manager changed or created this record in the preview. */
+  /** API `effective.duration_seconds`; preferred over recomputing from times. */
+  durationMinutes?: number | null
+  /** Set when a manager changed or created this record. */
   administrativeCorrection?: {
     actor: CorrectionActor
     kind: CorrectionKind
     reason: string
   }
   pendingCorrection?: PendingCorrection
-  /** Fixture-only "Tandai perlu dicek"; backend endpoint [BELUM PASTI]. */
+  /** A correction request is awaiting a decision, without the proposed times. */
+  pendingRequest?: boolean
+  /** Fixture-only "Tandai perlu dicek"; the V1 production page hides it. */
   flagged?: boolean
+  /** `review.indicators` of the report row. */
+  reviewIndicators?: string[]
+  /** `review.status === "pending"` of the report row. */
+  reviewPending?: boolean
   evidence: SessionEvidence[]
 }
 
@@ -72,10 +87,14 @@ export type Outlet = {
   name: string
   /** Outlet calendar timezone. */
   timezone: string
+  /** Opening time. Not in the API; fixture only, so the form helper is optional. */
   opensAt: string
-  /** Outlet point (outlets.latitude / outlets.longitude), as in the geofence editor. */
-  latitude: number
-  longitude: number
+  /**
+   * Outlet point (outlets.latitude / outlets.longitude). Only the preview
+   * fixture carries it; the production rows use the API `distance_meters`.
+   */
+  latitude?: number
+  longitude?: number
   /**
    * Outlet closing time for the "jam tutup" helpers. Not in the API (no
    * schedules for Cepat Kopi) — fixture only, [BELUM PASTI].
@@ -89,6 +108,8 @@ export type Employee = {
   apiId: number
   name: string
   outletId: string
+  /** API outlet of the report rows; takes precedence over the fixture list. */
+  outlet?: Outlet
   sessions: Session[]
   /** Reconstruction for an unrecorded day awaiting a Supervisor decision. */
   pendingRecords?: (PendingCorrection & { date: string })[]
@@ -115,7 +136,10 @@ export type Totals = {
 /** Fixture "now": Thursday 26 Nov 2026, late morning. */
 export const TODAY = PREVIEW_TODAY
 
-export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
+/** The preview fixture outlets always carry a point; production ones need not. */
+export type FixtureOutlet = Outlet & { latitude: number; longitude: number }
+
+export const OUTLETS: FixtureOutlet[] = PREVIEW_OUTLETS.filter(
   ({ id }) => id !== "barat"
 ).map(
   ({
@@ -142,8 +166,16 @@ export const OUTLETS: Outlet[] = PREVIEW_OUTLETS.filter(
   }
 )
 
-export function outletOf(outletId: string): Outlet {
+export function outletOf(outletId: string): FixtureOutlet {
   return OUTLETS.find(({ id }) => id === outletId) ?? OUTLETS[0]
+}
+
+/**
+ * The outlet an employee belongs to. Production rows carry the API outlet on
+ * the employee; the preview falls back to the fixture outlet list.
+ */
+export function outletForEmployee(employee: Employee): Outlet {
+  return employee.outlet ?? outletOf(employee.outletId)
 }
 
 // ---------- dates (UTC math only: never depends on the machine timezone) ----
@@ -236,6 +268,63 @@ export const PRESET_PERIODS: Record<
 
 /** Earliest day the fixture holds data for (custom range lower bound). */
 export const DATA_START = "2026-10-01"
+
+/** The API rejects a range wider than this (`ReportingController::assertRange`). */
+export const MAX_RANGE_DAYS = 31
+
+export const REKAP_TIMEZONE = "Asia/Jakarta"
+
+/** Today on the WIB calendar as "YYYY-MM-DD", independent of the machine zone. */
+export function wibToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: REKAP_TIMEZONE,
+    year: "numeric",
+  }).format(now)
+}
+
+/** Inclusive calendar-day count of `from`..`to`; 0 when `to` precedes `from`. */
+export function rangeDays(from: string, to: string) {
+  return daysBetween(from, to).length
+}
+
+/**
+ * Preset ranges on the WIB calendar: this week (Monday–Sunday), this month and
+ * last month. The preview keeps its fixed periods above; the production page
+ * derives these from the real date.
+ */
+export function presetRange(
+  period: PresetPeriod,
+  today = wibToday()
+): { from: string; to: string } {
+  if (period === "week") {
+    const weekday = weekdayOf(today)
+    // Monday starts the week; Sunday (0) belongs to the week that began 6 days ago.
+    const offset = (weekday + 6) % 7
+    const from = addDays(today, -offset)
+    return { from, to: addDays(from, 6) }
+  }
+  if (period === "month") {
+    return { from: `${today.slice(0, 7)}-01`, to: lastDayOfMonth(today) }
+  }
+  const previousMonth = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)
+  return {
+    from: `${previousMonth}-01`,
+    to: lastDayOfMonth(`${previousMonth}-01`),
+  }
+}
+
+function lastDayOfMonth(date: string) {
+  const [year, month] = date.split("-").map(Number)
+  return fromUtc(new Date(Date.UTC(year, month, 0)))
+}
+
+export const PRESET_LABELS: Record<PresetPeriod, string> = {
+  week: "Minggu ini",
+  month: "Bulan ini",
+  "last-month": "Bulan lalu",
+}
 
 // ---------- time ----------
 
@@ -344,6 +433,8 @@ export function intervalMinutes(
 }
 
 export function sessionMinutes(session: Session, timeZone = "Asia/Jakarta") {
+  if (session.durationMinutes !== undefined && session.durationMinutes !== null)
+    return session.durationMinutes
   if (!session.checkOut) return 0
   return intervalMinutes(
     session.date,
@@ -454,11 +545,27 @@ function offsetPoint(origin: Coordinates, north: number, east: number) {
 }
 
 /**
- * Distance from the outlet point, computed client-side from the event's
- * location_latitude/longitude and the outlet coordinates (same haversine as
- * the check-in geofence). Whole metres, rounded up like the geofence message.
+ * Distance from the outlet point. The API already derives it from the event
+ * coordinates (`distance_meters`); the preview computes it from the fixture
+ * point with the same haversine as the check-in geofence. Whole metres,
+ * rounded up like the geofence message.
  */
-export function evidenceDistance(evidence: SessionEvidence, outlet: Outlet) {
+export function evidenceDistance(
+  evidence: SessionEvidence,
+  outlet: Outlet
+): number | null {
+  if (
+    evidence.distance_meters !== undefined &&
+    evidence.distance_meters !== null
+  )
+    return Math.ceil(evidence.distance_meters)
+  if (
+    evidence.location_latitude === undefined ||
+    evidence.location_longitude === undefined ||
+    outlet.latitude === undefined ||
+    outlet.longitude === undefined
+  )
+    return null
   return Math.ceil(
     distanceMeters(
       { latitude: outlet.latitude, longitude: outlet.longitude },
@@ -475,7 +582,7 @@ function seededEvidence(
   date: string,
   seed: number,
   checkOut: string | null,
-  outlet: Outlet
+  outlet: FixtureOutlet
 ): SessionEvidence[] {
   const events: SessionEvidence[] = [
     {
@@ -504,7 +611,7 @@ function previewEvidence(
   sessionApiId: number,
   date: string,
   fixture: PreviewTodaySession,
-  outlet: Outlet
+  outlet: FixtureOutlet
 ): SessionEvidence[] {
   const event = (
     type: SessionEvidence["type"],
@@ -619,12 +726,13 @@ export const INITIAL_EMPLOYEES: Employee[] = SCHEDULES.map((seed, index) => {
 
 export function dayStatus(
   session: Session | undefined,
-  date: string
+  date: string,
+  today = TODAY
 ): DayStatus {
-  if (date > TODAY) return "future"
+  if (date > today) return "future"
   if (!session) return "empty"
   if (session.checkOut) return "complete"
-  return date === TODAY ? "working" : "missing-checkout"
+  return date === today ? "working" : "missing-checkout"
 }
 
 export function sessionsInRange(employee: Employee, from: string, to: string) {
@@ -634,36 +742,48 @@ export function sessionsInRange(employee: Employee, from: string, to: string) {
 export function employeeTotals(
   employee: Employee,
   from: string,
-  to: string
+  to: string,
+  today = TODAY
 ): Totals {
   const sessions = sessionsInRange(employee, from, to)
-  const timeZone = outletOf(employee.outletId).timezone
+  const timeZone = outletForEmployee(employee).timezone
   return {
     days: sessions.length,
     minutes: sessions.reduce(
       (sum, session) => sum + sessionMinutes(session, timeZone),
       0
     ),
-    issues: sessions.filter(needsCheck).length,
+    issues: sessions.filter((session) => needsCheck(session, today)).length,
     missing: sessions.filter(
-      (session) => dayStatus(session, session.date) === "missing-checkout"
+      (session) =>
+        dayStatus(session, session.date, today) === "missing-checkout"
     ).length,
     flagged: sessions.filter((session) => session.flagged).length,
   }
 }
 
-/** A day counts in "Perlu dicek" when checkout is missing or the Owner flagged it. */
-export function needsCheck(session: Session) {
+/**
+ * A day counts in "Perlu dicek" when the server flags the review as pending
+ * (missing checkout, unreviewed indicator, a pending correction) or, in the
+ * preview only, when the Owner flagged it.
+ */
+export function needsCheck(session: Session, today = TODAY) {
   return (
     session.flagged === true ||
-    dayStatus(session, session.date) === "missing-checkout"
+    session.reviewPending === true ||
+    dayStatus(session, session.date, today) === "missing-checkout"
   )
 }
 
-export function teamTotals(employees: Employee[], from: string, to: string) {
+export function teamTotals(
+  employees: Employee[],
+  from: string,
+  to: string,
+  today = TODAY
+) {
   return employees.reduce<Totals>(
     (sum, employee) => {
-      const value = employeeTotals(employee, from, to)
+      const value = employeeTotals(employee, from, to, today)
       return {
         days: sum.days + value.days,
         minutes: sum.minutes + value.minutes,
@@ -812,7 +932,7 @@ export function reconstructionPayload(
   reason: string,
   checkOutNextDay = false
 ) {
-  const outlet = outletOf(employee.outletId)
+  const outlet = outletForEmployee(employee)
   const checkOutDate = checkOutNextDay ? addDays(date, 1) : date
   return {
     employee_id: employee.apiId,

@@ -1,5 +1,6 @@
 import { ImageOff } from "lucide-react"
 import { PreviewPhoto } from "@/components/backoffice/preview-photo"
+import { cn } from "@/lib/utils"
 import {
   type Employee,
   type Session,
@@ -8,7 +9,9 @@ import {
 } from "./-data"
 
 export type EvidenceType = SessionEvidence["type"]
-const PREVIEW_NOW = Date.parse(`${TODAY}T23:59:59+07:00`)
+
+/** The fixture "now": photos live until their fixture expiry. */
+export const PREVIEW_NOW = Date.parse(`${TODAY}T23:59:59+07:00`)
 
 export const EVIDENCE_LABEL: Record<EvidenceType, string> = {
   check_in: "Masuk",
@@ -25,14 +28,51 @@ export function evidenceAvailable(
   evidence: SessionEvidence,
   now = PREVIEW_NOW
 ) {
+  if (!evidence.available || !evidence.expires_at) return false
   const expiresAt = Date.parse(evidence.expires_at)
-  return evidence.available && Number.isFinite(expiresAt) && expiresAt > now
+  return Number.isFinite(expiresAt) && expiresAt > now
 }
 
 /** A recorded event whose photo is missing or no longer available. */
 export function missingPhotos(session: Session | undefined, now = PREVIEW_NOW) {
   return (session?.evidence ?? []).filter(
     (item) => !evidenceAvailable(item, now)
+  )
+}
+
+/**
+ * The photo for one event: the real evidence binary when the row carries a
+ * `photo_url`, otherwise the generated preview stand-in.
+ */
+export function EvidenceImage({
+  employee,
+  date,
+  type,
+  evidence,
+  className,
+}: {
+  employee: Employee
+  date: string
+  type: EvidenceType
+  evidence?: SessionEvidence
+  className?: string
+}) {
+  if (evidence?.photo_url)
+    return (
+      <img
+        alt=""
+        className={cn("object-cover", className)}
+        draggable={false}
+        src={evidence.photo_url}
+      />
+    )
+  return (
+    <PreviewPhoto
+      className={className}
+      date={date}
+      employee={employee}
+      type={type}
+    />
   )
 }
 
@@ -43,6 +83,7 @@ export function PhotoThumb({
   type,
   evidence,
   dayLabel,
+  now = PREVIEW_NOW,
   onOpen,
 }: {
   employee: Employee
@@ -50,10 +91,11 @@ export function PhotoThumb({
   type: EvidenceType
   evidence: SessionEvidence | undefined
   dayLabel: string
+  now?: number
   onOpen: () => void
 }) {
   const label = EVIDENCE_LABEL[type]
-  const available = evidence ? evidenceAvailable(evidence) : false
+  const available = evidence ? evidenceAvailable(evidence, now) : false
   const status = !evidence
     ? "belum ada"
     : available
@@ -70,10 +112,11 @@ export function PhotoThumb({
       type="button"
     >
       {available ? (
-        <PreviewPhoto
+        <EvidenceImage
           className="size-full"
           date={date}
           employee={employee}
+          evidence={evidence}
           type={type}
         />
       ) : (

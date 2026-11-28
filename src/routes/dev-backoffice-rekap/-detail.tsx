@@ -17,7 +17,7 @@ import {
   formatDuration,
   formatRange,
   needsCheck,
-  outletOf,
+  outletForEmployee,
   PERLU_DITINDAK_SEARCH,
   pendingLabel,
   sessionMinutes,
@@ -28,6 +28,7 @@ import {
   evidenceOf,
   missingPhotos,
   PhotoThumb,
+  PREVIEW_NOW,
 } from "./-photo"
 import { averageMinutes, HATCH } from "./-table"
 
@@ -45,12 +46,15 @@ export function RekapDetail({
   editing,
   scrollToDate,
   correctionActor,
+  today = TODAY,
+  now = PREVIEW_NOW,
   onEdit,
   onCancelEdit,
   onSave,
   onUndoPending,
   onOpenEvidence,
   onOpenQueue,
+  queueHref = `/dev-backoffice-perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`,
   onClose,
 }: {
   employee: Employee
@@ -60,21 +64,32 @@ export function RekapDetail({
   /** Bring this day into view and mark it: "YYYY-MM-DD", optionally "#nonce" to repeat. */
   scrollToDate: string
   correctionActor: CorrectionActor
+  /** The current WIB day; future days hold nothing to review or record. */
+  today?: string
+  /** Fixture clock for photo availability. */
+  now?: number
   onEdit: (date: string, kind: CorrectionKind) => void
   onCancelEdit: () => void
-  onSave: (date: string, kind: CorrectionKind, input: CorrectionInput) => void
-  onUndoPending: (date: string) => void
+  onSave: (
+    date: string,
+    kind: CorrectionKind,
+    input: CorrectionInput
+  ) => void | Promise<void>
+  /** "Batalkan usulan" is a preview-only action (no manager endpoint). */
+  onUndoPending?: (date: string) => void
   onOpenEvidence: (date: string, type: EvidenceType) => void
   /** Go to Perlu ditindak, where pending corrections are decided. */
   onOpenQueue: () => void
+  /** The production page points this at `/perlu-ditindak`. */
+  queueHref?: string
   onClose: () => void
 }) {
   const from = days[0]
   const to = days[days.length - 1]
-  const totals = employeeTotals(employee, from, to)
-  const outlet = outletOf(employee.outletId)
+  const totals = employeeTotals(employee, from, to, today)
+  const outlet = outletForEmployee(employee)
   // The day list stops at today: future days hold nothing to review or record.
-  const listed = days.filter((date) => date <= TODAY)
+  const listed = days.filter((date) => date <= today)
   const listRef = useRef<HTMLOListElement>(null)
   const targetDate = scrollToDate.split("#")[0]
 
@@ -144,9 +159,9 @@ export function RekapDetail({
       >
         {listed.map((date) => {
           const session = employee.sessions.find((item) => item.date === date)
-          const status = dayStatus(session, date)
+          const status = dayStatus(session, date, today)
           const active = editing?.date === date
-          const flaggedOrMissing = session ? needsCheck(session) : false
+          const flaggedOrMissing = session ? needsCheck(session, today) : false
           const pendingRecord = employee.pendingRecords?.find(
             (item) => item.date === date
           )
@@ -158,7 +173,7 @@ export function RekapDetail({
               : ""
           // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
           const highlighted = date === targetDate && !active
-          const noPhoto = missingPhotos(session).length > 0
+          const noPhoto = missingPhotos(session, now).length > 0
           const canEdit = !readOnly && !active && !pending
           const day = formatDay(date)
           return (
@@ -240,7 +255,10 @@ export function RekapDetail({
                             Diperbarui oleh{" "}
                             {session.administrativeCorrection.actor === "owner"
                               ? "Owner"
-                              : "Supervisor"}
+                              : session.administrativeCorrection.actor ===
+                                  "supervisor"
+                                ? "Supervisor"
+                                : "pengelola"}
                           </StatusBadge>
                         )}
                       </span>
@@ -276,6 +294,7 @@ export function RekapDetail({
                         employee={employee}
                         evidence={evidenceOf(session, type)}
                         key={type}
+                        now={now}
                         onOpen={() => onOpenEvidence(date, type)}
                         type={type}
                       />
@@ -291,7 +310,8 @@ export function RekapDetail({
                   data-testid="pending-correction"
                 >
                   <p className="text-caption text-brand-700 tabular-nums">
-                    {proposal} · menunggu ditetapkan
+                    {proposal || "Koreksi presensi menunggu ditetapkan"}
+                    {" · menunggu ditetapkan"}
                   </p>
                   <span className="-ml-2 flex flex-wrap items-center gap-1">
                     {/* A link (it navigates) styled like its sibling xs ghost button. */}
@@ -300,7 +320,7 @@ export function RekapDetail({
                         size: "xs",
                         variant: "ghost",
                       })}
-                      href={`/dev-backoffice-perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`}
+                      href={queueHref}
                       onClick={(event) => {
                         // Client-side navigation; the href keeps open-in-new-tab working.
                         event.preventDefault()
@@ -309,7 +329,7 @@ export function RekapDetail({
                     >
                       Tetapkan di Perlu ditindak
                     </a>
-                    {!readOnly && (
+                    {onUndoPending && !readOnly && (
                       <Button
                         onClick={() => onUndoPending(date)}
                         size="xs"
@@ -348,6 +368,7 @@ export function RekapDetail({
                   onCancel={onCancelEdit}
                   onSave={(input) => onSave(date, editing.kind, input)}
                   session={session}
+                  today={today}
                 />
               )}
             </li>
