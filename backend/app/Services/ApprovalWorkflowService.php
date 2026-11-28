@@ -24,6 +24,7 @@ use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -927,10 +928,13 @@ final class ApprovalWorkflowService
             : $requests->lazy(200)->filter(fn (ApprovalRequest $request): bool => $request->request_type !== 'attendance_correction'
                 || $this->canViewRequest($current, $user, $request))->take(200)->collect();
         $pending = $requests->where('status', 'pending')->count();
+        $tenantId = (int) $current->tenant_id;
+        $finalizations = $this->finalizationViews($tenantId, $requests);
+        $sourceRoles = $this->requesterRoles($tenantId, $requests);
 
         return [
             'pending_count' => $pending,
-            'requests' => $requests->map(fn (ApprovalRequest $request): array => $this->requestView($current, $user, $request))->values()->all(),
+            'requests' => $requests->map(fn (ApprovalRequest $request): array => $this->requestView($current, $user, $request, $finalizations, $sourceRoles))->values()->all(),
         ];
     }
 
@@ -964,7 +968,10 @@ final class ApprovalWorkflowService
             throw new AuthorizationException('Permintaan tidak tersedia dalam cakupan akses Anda.');
         }
 
-        return $this->requestView($current, $user, $request);
+        $tenantId = (int) $current->tenant_id;
+        $page = collect([$request]);
+
+        return $this->requestView($current, $user, $request, $this->finalizationViews($tenantId, $page), $this->requesterRoles($tenantId, $page));
     }
 
     /** @return list<array<string, mixed>> */
@@ -979,7 +986,11 @@ final class ApprovalWorkflowService
                 ->when($employeeId !== null, fn ($subject) => $subject->orWhere('employee_id', $employeeId)))
             ->orderByDesc('created_at')->limit(100)->get();
 
-        return $requests->map(fn (ApprovalRequest $request): array => $this->requestView($current, $user, $request))->all();
+        $tenantId = (int) $current->tenant_id;
+        $finalizations = $this->finalizationViews($tenantId, $requests);
+        $sourceRoles = $this->requesterRoles($tenantId, $requests);
+
+        return $requests->map(fn (ApprovalRequest $request): array => $this->requestView($current, $user, $request, $finalizations, $sourceRoles))->all();
     }
 
     private function createLeaveRequest(TenantMembership $membership, User $user, Employee $employee, array $data, string $key): ApprovalRequest
@@ -1626,9 +1637,23 @@ final class ApprovalWorkflowService
         }
     }
 
-    /** @return array<string, mixed> */
-    private function requestView(TenantMembership $membership, User $user, ApprovalRequest $request): array
-    {
+    /**
+     * @param  array<string, array<string, mixed>>|null  $finalizations  Preloaded map keyed by employee:work_date.
+     * @param  array<int, list<string>>|null  $sourceRoles  Preloaded requester membership roles keyed by membership id.
+     * @return array<string, mixed>
+     */
+    private function requestView(
+        TenantMembership $membership,
+        User $user,
+        ApprovalRequest $request,
+        ?array $finalizations = null,
+        ?array $sourceRoles = null,
+    ): array {
+        $tenantId = (int) $membership->tenant_id;
+        $finalizations ??= $this->finalizationViews($tenantId, collect([$request]));
+        $sourceRoles ??= $this->requesterRoles($tenantId, collect([$request]));
+        $finalization = $this->finalizationFor($request, $finalizations);
+
         $eligible = false;
         $eligibilityReason = 'Akun ini tidak memiliki peran peninjau yang sesuai.';
         if ($request->status === 'pending') {
@@ -1656,6 +1681,10 @@ final class ApprovalWorkflowService
             'ends_on' => $request->ends_on?->toDateString(),
             'reason' => $request->reason,
             'details' => $request->details,
+            'case_type' => $this->caseType($request),
+            'source' => $this->requestSource($request, $sourceRoles),
+            'finalized' => $finalization !== null,
+            'finalization' => $finalization,
             'classification' => $request->correction?->classification ?? ($request->details['classification'] ?? null),
             'correction' => $request->correction ? [
                 'original_values' => $request->correction->original_values,
@@ -1675,6 +1704,126 @@ final class ApprovalWorkflowService
                 'effective_values' => $decision->effective_values,
             ])->all(),
         ];
+    }
+
+    private function caseType(ApprovalRequest $request): ?string
+    {
+        $caseType = $request->details['case_type'] ?? null;
+
+        return is_string($caseType) && $caseType !== '' ? $caseType : null;
+    }
+
+    /**
+     * Derives the queue "source" from how the request was created:
+     * - attendance_review rows are discovered by the system (requester_user_id is null) => "system".
+     * - any other request created by a requester whose membership holds the Owner role => "owner_correction".
+     * - created by a requester holding the Supervisor role => "supervisor_correction".
+     * - everything else (Employee submissions) => "employee_request".
+     *
+     * @param  array<int, list<string>>  $sourceRoles
+     */
+    private function requestSource(ApprovalRequest $request, array $sourceRoles): string
+    {
+        if ($request->request_type === 'attendance_review' || $request->requester_user_id === null) {
+            return 'system';
+        }
+
+        $roles = $sourceRoles[(int) $request->requester_membership_id] ?? [];
+        if (in_array(TenantRole::Owner->value, $roles, true)) {
+            return 'owner_correction';
+        }
+        if (in_array(TenantRole::Supervisor->value, $roles, true)) {
+            return 'supervisor_correction';
+        }
+
+        return 'employee_request';
+    }
+
+    /** @param  array<string, array<string, mixed>>  $finalizations */
+    private function finalizationFor(ApprovalRequest $request, array $finalizations): ?array
+    {
+        if ($request->work_date === null) {
+            return null;
+        }
+
+        return $finalizations[$this->finalizationKey((int) $request->employee_id, $request->work_date->toDateString())] ?? null;
+    }
+
+    private function finalizationKey(int $employeeId, string $workDate): string
+    {
+        return $employeeId.':'.$workDate;
+    }
+
+    /**
+     * Loads the latest finalization per employee+work_date for a page of requests in a single query.
+     *
+     * @param  Collection<int, ApprovalRequest>  $requests
+     * @return array<string, array<string, mixed>>
+     */
+    private function finalizationViews(int $tenantId, Collection $requests): array
+    {
+        $employeeIds = [];
+        $workDates = [];
+        foreach ($requests as $request) {
+            if ($request->work_date !== null) {
+                $employeeIds[] = (int) $request->employee_id;
+                $workDates[] = $request->work_date->toDateString();
+            }
+        }
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        $rows = AttendanceFinalization::query()->forTenant($tenantId)
+            ->join('users as actor', 'actor.id', '=', 'attendance_finalizations.actor_user_id')
+            ->whereIn('attendance_finalizations.employee_id', array_values(array_unique($employeeIds)))
+            ->whereIn('attendance_finalizations.work_date', array_values(array_unique($workDates)))
+            ->orderByDesc('attendance_finalizations.revision')
+            ->orderByDesc('attendance_finalizations.id')
+            ->get([
+                'attendance_finalizations.employee_id',
+                'attendance_finalizations.work_date',
+                'attendance_finalizations.revision',
+                'attendance_finalizations.outcome',
+                'attendance_finalizations.reason',
+                'attendance_finalizations.finalized_at',
+                'actor.name as actor_name',
+            ]);
+
+        $views = [];
+        foreach ($rows as $row) {
+            $key = $this->finalizationKey((int) $row->employee_id, CarbonImmutable::parse($row->work_date)->toDateString());
+            $views[$key] ??= [
+                'revision' => (int) $row->revision,
+                'outcome' => $row->outcome,
+                'reason' => $row->reason,
+                'finalized_at' => CarbonImmutable::parse($row->finalized_at)->toIso8601String(),
+                'finalized_by_name' => $row->actor_name,
+            ];
+        }
+
+        return $views;
+    }
+
+    /**
+     * Resolves, for a page of requests, the roles of the requester memberships in a single query.
+     *
+     * @param  Collection<int, ApprovalRequest>  $requests
+     * @return array<int, list<string>>
+     */
+    private function requesterRoles(int $tenantId, Collection $requests): array
+    {
+        $membershipIds = $requests->pluck('requester_membership_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        if ($membershipIds === []) {
+            return [];
+        }
+
+        $roles = [];
+        foreach (TenantRoleAssignment::query()->forTenant($tenantId)->whereIn('tenant_membership_id', $membershipIds)->get(['tenant_membership_id', 'role']) as $assignment) {
+            $roles[(int) $assignment->tenant_membership_id][] = $assignment->role->value;
+        }
+
+        return $roles;
     }
 
     private function assertOutcomeMatchesProjection(array $projection, string $outcome): void
