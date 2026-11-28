@@ -48,6 +48,7 @@ export function EvidenceDialog({
   onClose,
   onAdjust,
   onToggleFlag,
+  rangeFrom,
 }: {
   employee: Employee
   target: EvidenceTarget
@@ -63,6 +64,11 @@ export function EvidenceDialog({
    */
   onToggleFlag?: (date: string) => void
   onAdjust?: (date: string) => void
+  /**
+   * First day of the loaded range. Days before it are outside the fetched rows,
+   * so the strip labels them as such instead of claiming "no session".
+   */
+  rangeFrom?: string
   onClose: () => void
 }) {
   const [date, setDate] = useState(target?.date ?? "")
@@ -236,14 +242,22 @@ export function EvidenceDialog({
                   (item) => item.date === day
                 )
                 const selected = day === date
+                const outsideRange = rangeFrom ? day < rangeFrom : false
                 return (
                   <li className="shrink-0" key={day}>
                     <button
                       aria-current={selected ? "date" : undefined}
-                      aria-label={`${formatDay(day)}${daySession ? "" : ", tidak ada sesi"}`}
-                      className={`flex w-[54px] flex-col items-center gap-1 rounded-[8px] border p-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${selected ? "border-primary bg-primary/10" : daySession ? "border-border hover:border-border-hover" : "border-dashed border-border"}`}
+                      aria-label={`${formatDay(day)}${
+                        outsideRange
+                          ? ", di luar rentang"
+                          : daySession
+                            ? ""
+                            : ", tidak ada sesi"
+                      }`}
+                      className={`flex w-[54px] flex-col items-center gap-1 rounded-[8px] border p-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none ${selected ? "border-primary bg-primary/10" : daySession ? "border-border hover:border-border-hover" : "border-dashed border-border"} ${outsideRange ? "opacity-40" : ""}`}
                       data-backoffice-motion=""
                       data-date={day}
+                      data-outside-range={outsideRange || undefined}
                       onClick={() => setDate(day)}
                       ref={selected ? selectedSlot : undefined}
                       type="button"

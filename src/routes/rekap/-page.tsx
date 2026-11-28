@@ -586,6 +586,7 @@ export function RekapWorkspace({
               <EvidenceDialog
                 employee={selected}
                 now={now}
+                rangeFrom={from}
                 onAdjust={adjustFromEvidence}
                 onClose={() => setEvidenceTarget(null)}
                 readOnly={false}
