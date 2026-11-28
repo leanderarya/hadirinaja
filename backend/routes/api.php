@@ -136,6 +136,7 @@ Route::prefix('/v1/management')
             });
 
         Route::get('/attendance', [AttendanceController::class, 'managementIndex'])->name('attendance.index');
+        Route::get('/attendance/board', [AttendanceController::class, 'managementBoard'])->name('attendance.board');
         Route::get('/attendance/events/{event}/evidence', [AttendanceController::class, 'evidence'])
             ->whereNumber('event')->name('attendance.events.evidence');
         Route::get('/attendance/legal-holds', [AttendanceEvidenceLegalHoldController::class, 'index'])->name('attendance.legal-holds.index');

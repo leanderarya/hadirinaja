@@ -13,14 +13,18 @@ use App\Models\EmployeeUserLink;
 use App\Models\KioskDevice;
 use App\Models\Outlet;
 use App\Models\TenantMembership;
+use App\Services\ApprovalWorkflowService;
+use App\Services\AttendanceBoardService;
+use App\Services\AttendanceEventPresenter;
 use App\Services\AttendanceEvidenceAuditLogger;
 use App\Services\AttendanceEvidenceExpirationService;
 use App\Services\AttendanceEvidenceStorage;
+use App\Services\AttendanceGeofenceResolver;
 use App\Services\AttendanceService;
-use App\Services\ApprovalWorkflowService;
 use App\Services\EffectiveAttendanceReader;
 use App\Services\EmployeePinService;
 use App\Services\TenantAuthorization;
+use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -42,6 +46,9 @@ final class AttendanceController extends Controller
         private readonly AttendanceEvidenceAuditLogger $evidenceAudit,
         private readonly EffectiveAttendanceReader $projection,
         private readonly ApprovalWorkflowService $approvals,
+        private readonly AttendanceBoardService $board,
+        private readonly AttendanceEventPresenter $eventPresenter,
+        private readonly AttendanceGeofenceResolver $geofences,
     ) {}
 
     public function personalCurrent(Request $request): JsonResponse
@@ -238,6 +245,40 @@ final class AttendanceController extends Controller
         ));
     }
 
+    public function managementBoard(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'date' => ['sometimes', 'date_format:Y-m-d'],
+            'outlet_ids' => ['sometimes', 'array'],
+            'outlet_ids.*' => ['integer', 'min:1'],
+        ]);
+        $membership = $this->activeMembership($request);
+        $tenantId = (int) $membership->tenant_id;
+        $date = $validated['date'] ?? CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->toDateString();
+        $requested = isset($validated['outlet_ids'])
+            ? array_values(array_unique(array_map('intval', $validated['outlet_ids'])))
+            : null;
+
+        // Only Owner and Supervisor manage attendance; other roles are rejected.
+        if (! $this->authorization->isOwner($membership)
+            && ! $this->authorization->hasRole($membership, TenantRole::Supervisor)) {
+            throw new AuthorizationException('Papan kehadiran hanya tersedia untuk Owner dan Supervisor.');
+        }
+
+        // outletsFor already enforces owner (all) vs supervisor (scoped).
+        $authorized = $this->authorization->outletsFor($request->user(), $tenantId);
+        if ($requested !== null && array_diff($requested, $authorized->pluck('id')->map(fn ($id): int => (int) $id)->all()) !== []) {
+            throw new AuthorizationException('Outlet tidak tersedia dalam cakupan Anda.');
+        }
+
+        return response()->json($this->board->build(
+            $tenantId,
+            $authorized->all(),
+            $date,
+            $requested,
+        ));
+    }
+
     public function managementIndex(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -264,8 +305,16 @@ final class AttendanceController extends Controller
             ->whereBetween('work_date', [$validated['from'], $validated['to']])
             ->orderByDesc('check_in_at')->limit(500)->get();
 
+        $geofencesByDate = $this->geofences->resolveMany(
+            (int) $membership->tenant_id,
+            $sessions->map(fn (AttendanceSession $session): array => [
+                'outlet_id' => (int) $session->outlet_id,
+                'date' => $session->work_date->toDateString(),
+            ])->unique(fn (array $pair): string => $pair['outlet_id'].'|'.$pair['date'])->values()->all(),
+        );
+
         $projectionCache = [];
-        $sessionViews = $sessions->map(function (AttendanceSession $session) use ($membership, &$projectionCache): array {
+        $sessionViews = $sessions->map(function (AttendanceSession $session) use ($membership, &$projectionCache, $geofencesByDate): array {
             $workDate = $session->work_date->toDateString();
             $key = (int) $session->employee_id.'|'.$workDate;
             $day = $projectionCache[$key] ??= $this->projection->project(
@@ -289,13 +338,10 @@ final class AttendanceController extends Controller
                 'check_in_at' => $session->check_in_at->utc()->toIso8601String(),
                 'check_out_at' => $session->check_out_at?->utc()->toIso8601String(),
                 'review_indicators' => $session->review_indicators,
-                'events' => $session->events->map(fn (AttendanceEvent $event): array => [
-                    'id' => (int) $event->getKey(),
-                    'type' => $event->event_type,
-                    'origin' => $event->origin,
-                    'recorded_at' => $event->recorded_at->utc()->toIso8601String(),
-                    'has_evidence' => $event->evidence !== null,
-                ])->values(),
+                'events' => $session->events->map(fn (AttendanceEvent $event): array => $this->eventPresenter->shape(
+                    $event,
+                    $geofencesByDate[(int) $session->outlet_id.'|'.$workDate] ?? null,
+                ))->values(),
                 'effective_attendance' => $effective,
                 'effective_outcome' => $effective ? $day['outcome'] : null,
                 'review' => $effective ? $day['review'] : null,
