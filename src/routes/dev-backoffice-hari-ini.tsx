@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
-import { AlertCircle, ArrowUpRight, ShieldCheck } from "lucide-react"
+import { ShieldCheck } from "lucide-react"
 import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
@@ -10,33 +10,30 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
-import { EmptyState } from "@/components/backoffice/empty-state"
-import { KpiTabs } from "@/components/backoffice/kpi-tabs"
+import {
+  type HariIniLinks,
+  HariIniPanel,
+  type HariIniStatus,
+} from "@/components/backoffice/hari-ini/panel"
 import { PageHeader } from "@/components/backoffice/page-header"
+import { rekapEmployeeHref } from "@/components/backoffice/preview-links"
 import { getSnapshot, subscribe } from "@/components/backoffice/preview-store"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Skeleton } from "@/components/ui/skeleton"
-import { AttendanceBoard } from "./dev-backoffice-hari-ini/-board"
-import { AttendanceDetailSheet } from "./dev-backoffice-hari-ini/-detail-sheet"
 import {
   ORGANIZATION,
   OUTLETS,
   type OutletId,
   SUPERVISOR_OUTLET_IDS,
+  TODAY,
 } from "./dev-backoffice-hari-ini/-fixture"
 import {
   type BoardFilter,
   boardRows,
-  filterCounts,
   formatDay,
   formatTime,
-  groupByOutlet,
-  latestEvents,
   useFixtureClock,
 } from "./dev-backoffice-hari-ini/-model"
-import { ActivityFeed, ArrivalsChart } from "./dev-backoffice-hari-ini/-side"
 import { previewDecisionCount } from "./dev-backoffice-perlu-ditindak"
 
 /** Default set + `sebagian`; `tidak-berwenang` = Supervisor (own outlets, read-only). */
@@ -54,6 +51,16 @@ const FILTER_EMPTY: Record<BoardFilter, string> = {
 }
 
 export const PERLU_DITINDAK_HREF = "/dev-backoffice-perlu-ditindak"
+
+const PREVIEW_LINKS: HariIniLinks = {
+  perluDitindak: PERLU_DITINDAK_HREF,
+  rekap: ({ employee, date }) => rekapEmployeeHref(employee, date),
+}
+
+const PREVIEW_STATUS: Record<"memuat" | "gagal", HariIniStatus> = {
+  memuat: "loading",
+  gagal: "error",
+}
 
 function LiveIndicator({ now }: { now: Date }) {
   return (
@@ -93,16 +100,18 @@ export function HariIniPreview() {
       ? all.filter((row) => row.employee.outlet_id !== "timur")
       : all
   }, [visibleOutlets, mode])
-  const counts = filterCounts(rows)
-  const groups = groupByOutlet(
-    rows,
-    mode === "sebagian"
-      ? visibleOutlets.filter((id) => id !== "timur")
-      : visibleOutlets,
-    filter
+  const outlets = useMemo(
+    () =>
+      mode === "sebagian"
+        ? OUTLETS.filter(
+            (outlet) =>
+              visibleOutlets.includes(outlet.id) && outlet.id !== "timur"
+          )
+        : OUTLETS.filter((outlet) => visibleOutlets.includes(outlet.id)),
+    [visibleOutlets, mode]
   )
-  const selectedRow = rows.find((row) => row.employee.id === selectedId) ?? null
-  const loading = mode === "memuat"
+  const status: HariIniStatus =
+    mode === "memuat" || mode === "gagal" ? PREVIEW_STATUS[mode] : "ready"
 
   return (
     <BackofficePreviewShell
@@ -130,7 +139,9 @@ export function HariIniPreview() {
         <PageHeader
           actions={
             <div className="flex items-center gap-4">
-              {mode !== "gagal" && !loading && <LiveIndicator now={now} />}
+              {mode !== "gagal" && mode !== "memuat" && (
+                <LiveIndicator now={now} />
+              )}
               <NativeSelect
                 aria-label="Outlet"
                 id="outlet-filter"
@@ -158,167 +169,49 @@ export function HariIniPreview() {
           title="Hari ini"
         />
 
-        {mode === "gagal" ? (
-          <EmptyState
-            action={
-              <Button onClick={() => setMode("berisi")} size="sm" type="button">
-                Coba lagi
-              </Button>
-            }
-            description="Data kehadiran hari ini tidak dapat dimuat. Periksa koneksi, lalu coba lagi."
-            icon={AlertCircle}
-            title="Kehadiran gagal dimuat"
-            tone="error"
-          />
-        ) : (
-          <>
-            {mode === "sebagian" && (
-              <Alert className="shrink-0" role="status" variant="warning">
-                <AlertTitle>Outlet Timur belum dimuat</AlertTitle>
-                <AlertDescription>
-                  Angka di bawah belum termasuk Outlet Timur.
-                </AlertDescription>
-              </Alert>
-            )}
-            {supervisor && (
-              <Alert className="shrink-0" role="status">
-                <ShieldCheck aria-hidden="true" />
-                <AlertTitle>Anda melihat outlet yang Anda pegang</AlertTitle>
-                <AlertDescription>
-                  Mode lihat saja. Perubahan jam dilakukan oleh Owner.
-                </AlertDescription>
-              </Alert>
-            )}
-
-            <KpiTabs
-              className="grid-cols-4"
-              controls="papan-panel"
-              idPrefix="kpi"
-              items={[
-                {
-                  id: "bekerja",
-                  label: "Sedang bekerja",
-                  value: loading ? null : `${counts.bekerja}/${counts.total}`,
-                },
-                {
-                  id: "pulang",
-                  label: "Sudah pulang",
-                  value: loading ? null : counts.pulang,
-                },
-                {
-                  id: "belum",
-                  label: "Belum absen",
-                  value: loading ? null : counts.belum,
-                  hint: loading ? undefined : "hari ini",
-                },
-                {
-                  id: "dicek",
-                  label: "Perlu dicek",
-                  value: loading ? null : counts.dicek,
-                  hint: !loading && counts.dicek ? "lihat detail" : undefined,
-                },
-              ]}
-              label="Saring papan kehadiran"
-              onClear={() => setFilter(null)}
-              onSelect={setFilter}
-              selected={filter}
-            />
-
-            <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
-              <section
-                aria-busy={loading || undefined}
-                aria-labelledby={filter ? `kpi-${filter}` : "papan-title"}
-                className="col-span-8 flex min-h-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-(--shadow-surface)"
-                id="papan-panel"
-                role={filter ? "tabpanel" : "region"}
-              >
-                <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-4">
-                  <h2 className="text-subtitle" id="papan-title">
-                    Papan kehadiran
-                  </h2>
-                  <span className="flex items-center gap-3">
-                    {filter === "dicek" && counts.dicek > 0 && (
-                      <a
-                        className="flex items-center gap-1 text-caption text-primary hover:text-primary-hover"
-                        href={PERLU_DITINDAK_HREF}
-                      >
-                        Tindak lanjuti di Perlu ditindak
-                        <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                      </a>
-                    )}
-                    {filter && (
-                      <Button
-                        onClick={() => setFilter(null)}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Tampilkan semua
-                      </Button>
-                    )}
-                  </span>
-                </div>
-                {loading ? (
-                  <div className="flex flex-col gap-2 px-5 pb-5">
-                    {Array.from({ length: 6 }, (_, index) => (
-                      <Skeleton
-                        className="h-12 rounded-[8px] motion-reduce:animate-none"
-                        key={index}
-                      />
-                    ))}
-                    <span className="sr-only">Memuat papan kehadiran.</span>
-                  </div>
-                ) : (
-                  <AttendanceBoard
-                    emptyLabel={filter ? FILTER_EMPTY[filter] : ""}
-                    groups={groups}
-                    now={now}
-                    onSelect={setSelectedId}
-                    selectedId={selectedId}
-                  />
-                )}
-              </section>
-
-              <aside
-                aria-label="Ringkasan hari ini"
-                className="col-span-4 flex min-h-0 flex-col gap-5"
-              >
-                {loading ? (
-                  <>
-                    <div className="flex h-44 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
-                      <Skeleton className="h-5 w-40 motion-reduce:animate-none" />
-                      <Skeleton className="flex-1 motion-reduce:animate-none" />
-                    </div>
-                    <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-(--shadow-surface)">
-                      <Skeleton className="h-5 w-36 motion-reduce:animate-none" />
-                      {Array.from({ length: 4 }, (_, index) => (
-                        <Skeleton
-                          className="h-10 motion-reduce:animate-none"
-                          key={index}
-                        />
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <ArrivalsChart rows={rows} />
-                    <ActivityFeed
-                      events={latestEvents(rows)}
-                      now={now}
-                      onSelect={setSelectedId}
-                      selectedId={selectedId}
-                    />
-                  </>
-                )}
-              </aside>
-            </div>
-          </>
-        )}
-        <AttendanceDetailSheet
+        <HariIniPanel
+          banner={
+            <>
+              {mode === "sebagian" && (
+                <Alert className="shrink-0" role="status" variant="warning">
+                  <AlertTitle>Outlet Timur belum dimuat</AlertTitle>
+                  <AlertDescription>
+                    Angka di bawah belum termasuk Outlet Timur.
+                  </AlertDescription>
+                </Alert>
+              )}
+              {supervisor && (
+                <Alert className="shrink-0" role="status">
+                  <ShieldCheck aria-hidden="true" />
+                  <AlertTitle>Anda melihat outlet yang Anda pegang</AlertTitle>
+                  <AlertDescription>
+                    Mode lihat saja. Perubahan jam dilakukan oleh Owner.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </>
+          }
+          canCorrect={!supervisor}
+          date={TODAY}
+          emptyFor={FILTER_EMPTY}
+          filter={filter}
+          links={PREVIEW_LINKS}
           now={now}
-          onClose={() => setSelectedId(null)}
-          readOnly={supervisor}
-          row={selectedRow}
+          onClearFilter={() => setFilter(null)}
+          onRetry={() => setMode("berisi")}
+          onSelect={setSelectedId}
+          onSelectFilter={setFilter}
+          outlets={outlets}
+          photo={{
+            artFor: (employee) => ({
+              date: TODAY,
+              employeeId: employee.id,
+              outletId: employee.outlet_id,
+            }),
+          }}
+          rows={rows}
+          selectedId={selectedId}
+          status={status}
         />
       </main>
     </BackofficePreviewShell>

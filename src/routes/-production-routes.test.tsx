@@ -39,7 +39,6 @@ const SESSION = {
 }
 
 const PAGES = [
-  [HariIniPage, HariIniPageBody, "Hari ini", "Papan kehadiran hari ini", true],
   [
     PerluDitindakPage,
     PerluDitindakPageBody,
@@ -157,6 +156,23 @@ describe("production backoffice routes", () => {
         .filter((link) => link.getAttribute("aria-current") === "page")[0]
         ?.textContent?.trim()
     ).toBe("Karyawan")
+  })
+
+  it("renders Hari ini with the live board instead of the placeholder", async () => {
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return SESSION
+      if (path.startsWith("/management/attendance/board")) {
+        return { date: "2026-11-28", outlets: [], employees: [] }
+      }
+      throw new Error(`unexpected path ${path}`)
+    })
+    render(<HariIniPage />)
+    expect(
+      await screen.findByRole("heading", { name: "Hari ini" })
+    ).toBeTruthy()
+    expect(await screen.findByText("Belum ada outlet")).toBeTruthy()
+    expect(screen.queryByText("Memuat…")).toBeNull()
+    expect(HariIniPageBody).toBeTypeOf("function")
   })
 
   it("routes the menu to the production URLs", async () => {
