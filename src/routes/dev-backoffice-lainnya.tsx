@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import { useSyncExternalStore } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
   DEV_STATES,
@@ -6,7 +7,17 @@ import {
   devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
-import { ORGANIZATION } from "./dev-backoffice-lainnya/-fixture"
+import { PageHeader } from "@/components/backoffice/page-header"
+import {
+  getActivityEvents,
+  subscribe as subscribePreviewStore,
+} from "@/components/backoffice/preview-store"
+import {
+  previewEntries,
+  previewScopeCaption,
+  previewSupervisorEntries,
+} from "./dev-backoffice-lainnya/-data"
+import { ROLE_SUMMARY } from "./dev-backoffice-lainnya/-fixture"
 import type { Simulation } from "./dev-backoffice-lainnya/-types"
 import { LainnyaWorkspace } from "./dev-backoffice-lainnya/-workspace"
 
@@ -15,6 +26,18 @@ function LainnyaPreviewPage() {
     DEV_STATES,
     "berisi"
   )
+  // Re-render when shared preview-store activity (email links, corrections)
+  // changes, so the preview keeps mirroring the other DEV pages.
+  useSyncExternalStore(
+    subscribePreviewStore,
+    getActivityEvents,
+    getActivityEvents
+  )
+
+  const readOnly = simulation === "tidak-berwenang"
+  const empty = simulation === "kosong"
+  const all = readOnly ? previewSupervisorEntries() : previewEntries()
+  const entries = empty ? [] : all
 
   return (
     <BackofficePreviewShell
@@ -27,13 +50,29 @@ function LainnyaPreviewPage() {
           value={simulation}
         />
       }
-      organization={ORGANIZATION.name}
+      organization="Organisasi Contoh"
     >
-      <LainnyaWorkspace
-        key={simulation}
-        onRetry={() => changeSimulation("berisi")}
-        simulation={simulation}
-      />
+      <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
+        <PageHeader
+          className="shrink-0 md:min-h-8 md:items-center"
+          title="Lainnya"
+        />
+        <LainnyaWorkspace
+          activityCount={
+            simulation === "memuat" || simulation === "gagal"
+              ? null
+              : entries.length
+          }
+          entries={entries}
+          onCloseDetail={() => undefined}
+          onOpenDetail={async (entry) => ({ ...entry, details: null })}
+          onRetry={() => changeSimulation("berisi")}
+          readOnly={readOnly}
+          roleSummary={ROLE_SUMMARY}
+          scopeCaption={readOnly ? previewScopeCaption() : null}
+          simulation={simulation}
+        />
+      </main>
     </BackofficePreviewShell>
   )
 }

@@ -1,7 +1,28 @@
+import { ShieldAlert } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+
 import {
   BackofficePage,
-  BackofficePageBody,
+  useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import { EmptyState } from "@/components/backoffice/empty-state"
+import {
+  BackofficeToast,
+  useBackofficeToast,
+} from "@/components/backoffice/toast"
+import { ApiError } from "@/lib/api"
+import { createLainnyaApiSource } from "@/lib/backoffice/lainnya-api"
+import type {
+  ActivityDetailEntry,
+  AuditEntry,
+  LainnyaData,
+  RoleSummary,
+  Simulation,
+} from "@/routes/dev-backoffice-lainnya/-types"
+import { LainnyaWorkspace } from "@/routes/dev-backoffice-lainnya/-workspace"
+import { KioskSheet } from "./-kiosk"
+
+const EMPTY_ROLES: RoleSummary = { owner: 0, supervisor: 0, employee: 0 }
 
 /**
  * Lainnya. T6 replaces `LainnyaPageBody` with the activity and link entries.
@@ -15,5 +36,179 @@ export function LainnyaPage() {
 }
 
 export function LainnyaPageBody() {
-  return <BackofficePageBody label="Lainnya" />
+  const session = useBackofficePageSession()
+  const source = useMemo(
+    () => createLainnyaApiSource(session.auth),
+    [session.auth]
+  )
+  const { toast, show, dismiss, hold } = useBackofficeToast()
+
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "error" | "forbidden"
+  >("loading")
+  const [data, setData] = useState<LainnyaData | null>(null)
+  const [error, setError] = useState("")
+
+  const [kioskOpen, setKioskOpen] = useState(false)
+  const [kioskLoading, setKioskLoading] = useState(false)
+  const [kioskError, setKioskError] = useState("")
+  const [pairing, setPairing] = useState<{
+    code: string
+    expiresAt: string
+  } | null>(null)
+
+  const load = useCallback(async () => {
+    setStatus("loading")
+    setError("")
+    try {
+      const next = await source.load()
+      setData(next)
+      setStatus("ready")
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 403) {
+        setStatus("forbidden")
+        return
+      }
+      setStatus("error")
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Lainnya belum dapat dimuat. Periksa koneksi, lalu coba lagi."
+      )
+    }
+  }, [source])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const reloadKiosks = useCallback(async () => {
+    setKioskLoading(true)
+    setKioskError("")
+    try {
+      const kiosks = await source.listKiosks()
+      setData((current) => (current ? { ...current, kiosks } : current))
+    } catch (caught) {
+      setKioskError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Perangkat kiosk belum dapat dimuat."
+      )
+    } finally {
+      setKioskLoading(false)
+    }
+  }, [source])
+
+  function openKiosk() {
+    setKioskOpen(true)
+    void reloadKiosks()
+  }
+
+  async function openDetail(
+    entry: AuditEntry
+  ): Promise<ActivityDetailEntry | null> {
+    try {
+      return await source.loadDetail(entry)
+    } catch (caught) {
+      show(
+        caught instanceof ApiError
+          ? caught.message
+          : "Rincian aktivitas belum dapat dimuat."
+      )
+      return null
+    }
+  }
+
+  async function pairKiosk(input: { outletId: number; name: string }) {
+    const result = await source.issuePairingCode(input)
+    setPairing(result)
+    show("Kode pemasangan kiosk dibuat. Masukkan pada perangkat sebelum habis.")
+  }
+
+  async function revokeKiosk(id: number) {
+    await source.revokeKiosk(id)
+    const kiosks = await source.listKiosks()
+    setData((current) => (current ? { ...current, kiosks } : current))
+    show("Akses perangkat kiosk dicabut.")
+  }
+
+  const simulation: Simulation =
+    status === "loading"
+      ? "memuat"
+      : status === "error"
+        ? "gagal"
+        : data?.entries.length === 0
+          ? "kosong"
+          : "berisi"
+
+  const readOnly = data?.readOnly ?? !session.roles.includes("owner")
+  const roleSummary = data?.roleSummary ?? EMPTY_ROLES
+  const kiosk = data?.kioskEnabled
+    ? {
+        enabled: true,
+        canManage: !readOnly,
+        deviceCount: data.kiosks.length,
+        onOpen: readOnly ? undefined : openKiosk,
+      }
+    : {
+        enabled: false,
+        canManage: false,
+        deviceCount: 0,
+      }
+
+  return (
+    <>
+      {status === "forbidden" ? (
+        <section
+          aria-label="Lainnya"
+          className="flex min-h-0 flex-1 items-center justify-center rounded-[var(--radius-card)] border border-border bg-card p-6"
+        >
+          <EmptyState
+            icon={ShieldAlert}
+            title="Anda tidak punya akses ke bagian ini."
+          />
+        </section>
+      ) : (
+        <LainnyaWorkspace
+          accessHref="/karyawan"
+          activityCount={data ? data.activityCount : null}
+          entries={data?.entries ?? []}
+          kiosk={kiosk}
+          onCloseDetail={() => undefined}
+          onOpenDetail={openDetail}
+          onRetry={() => void load()}
+          organizationName={session.tenantName}
+          readOnly={readOnly}
+          roleSummary={roleSummary}
+          scheduleMode="text"
+          scopeCaption={data?.scopeCaption ?? null}
+          simulation={simulation}
+        />
+      )}
+
+      {status === "error" ? (
+        <p className="sr-only" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <KioskSheet
+        devices={data?.kiosks ?? []}
+        loadError={kioskError}
+        loading={kioskLoading}
+        onOpenChange={(open) => {
+          setKioskOpen(open)
+          if (!open) setPairing(null)
+        }}
+        onPair={pairKiosk}
+        onReload={reloadKiosks}
+        onRevoke={revokeKiosk}
+        open={kioskOpen}
+        outlets={data?.outlets ?? []}
+        pairing={pairing}
+      />
+
+      <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
+    </>
+  )
 }

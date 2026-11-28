@@ -17,7 +17,7 @@ vi.mock("@/components/management-sidebar", () => ({
 
 import { HariIniPage, HariIniPageBody } from "@/routes/hari-ini/-page"
 import { KaryawanPage, KaryawanPageBody } from "@/routes/karyawan/-page"
-import { LainnyaPage, LainnyaPageBody } from "@/routes/lainnya/-page"
+import { LainnyaPage } from "@/routes/lainnya/-page"
 import { OutletPage, OutletPageBody } from "@/routes/outlet/-page"
 import {
   PerluDitindakPage,
@@ -49,7 +49,6 @@ const PAGES = [
   [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran"],
   [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan"],
   [OutletPage, OutletPageBody, "Outlet", "Daftar outlet"],
-  [LainnyaPage, LainnyaPageBody, "Lainnya", "Lainnya"],
 ] as const
 
 beforeEach(() => {
@@ -85,6 +84,19 @@ describe("production backoffice routes", () => {
     expect(screen.getByRole("region", { name: bodyLabel })).toBeTruthy()
     expect(screen.getByText("Memuat…")).toBeTruthy()
     expect(PageBody).toBeTypeOf("function")
+  })
+
+  it("renders Lainnya inside the shell rather than the empty slot", async () => {
+    render(<LainnyaPage />)
+    expect(await screen.findByRole("heading", { name: "Lainnya" })).toBeTruthy()
+    const nav = screen.getByRole("navigation", {
+      name: "Navigasi Backoffice",
+    })
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+    expect(current).toHaveLength(1)
+    expect(current[0]?.textContent?.trim()).toBe("Lainnya")
   })
 
   it("routes the menu to the production URLs", async () => {

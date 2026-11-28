@@ -3,6 +3,7 @@ import {
   CalendarOff,
   History,
   Info,
+  MonitorSmartphone,
   ShieldCheck,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -16,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ORGANIZATION, ROLE_SUMMARY } from "./-fixture"
+import type { RoleSummary } from "./-types"
 
 const CARD =
   "h-full py-0 motion-reduce:transition-none nexus:motion-reduce:transition-none"
@@ -51,15 +52,34 @@ function EntryBody({
   )
 }
 
+export type KioskCardModel = {
+  enabled: boolean
+  canManage: boolean
+  deviceCount: number
+  onOpen?: () => void
+}
+
 /** Summary cards for the remaining modules. */
 export function EntryCards({
   activityCount,
   loading,
   readOnly,
+  roleSummary,
+  accessHref = "/dev-backoffice-karyawan?tab=pending",
+  scheduleMode = "explain",
+  organizationName = "Organisasi Contoh",
+  kiosk,
 }: {
   activityCount: number | null
   loading: boolean
   readOnly: boolean
+  roleSummary: RoleSummary
+  /** Where the access card links; production uses `/karyawan`. */
+  accessHref?: string
+  /** Preview explains the unused schedule feature; production shows it plainly. */
+  scheduleMode?: "explain" | "text"
+  organizationName?: string
+  kiosk?: KioskCardModel | null
 }) {
   if (loading) {
     return (
@@ -97,7 +117,7 @@ export function EntryCards({
         </Card>
       </li>
       <li className="min-w-0">
-        <ScheduleCard />
+        <ScheduleCard mode={scheduleMode} organizationName={organizationName} />
       </li>
       <li className="min-w-0">
         {readOnly ? (
@@ -111,30 +131,106 @@ export function EntryCards({
           </Card>
         ) : (
           <a
-            aria-label={`Akses & peran: ${ROLE_SUMMARY.employee} karyawan, ${ROLE_SUMMARY.owner} Owner, ${ROLE_SUMMARY.supervisor} Supervisor. Kelola undangan di Karyawan`}
+            aria-label={`Akses & peran: ${roleSummary.employee} karyawan, ${roleSummary.owner} Owner, ${roleSummary.supervisor} Supervisor. Kelola undangan di Karyawan`}
             className="block h-full rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            href="/dev-backoffice-karyawan?tab=pending"
+            href={accessHref}
           >
             <Card className={CARD}>
               <EntryBody
-                caption={`${ROLE_SUMMARY.owner} Owner · ${ROLE_SUMMARY.supervisor} Supervisor`}
+                caption={`${roleSummary.owner} Owner · ${roleSummary.supervisor} Supervisor`}
                 icon={<ShieldCheck aria-hidden="true" className="size-4" />}
                 title="Akses & peran"
                 trailing={
                   <ArrowUpRight aria-hidden="true" className="size-4" />
                 }
-                value={`${ROLE_SUMMARY.employee} karyawan`}
+                value={`${roleSummary.employee} karyawan`}
               />
             </Card>
           </a>
         )}
       </li>
+      {kiosk ? (
+        <li className="min-w-0">
+          <KioskCard kiosk={kiosk} />
+        </li>
+      ) : null}
     </ul>
   )
 }
 
-/** Unused feature: muted, but focusable and explains itself instead of failing. */
-function ScheduleCard() {
+/** Kiosk card: quiet when V1.0 disables it, actionable for an Owner otherwise. */
+function KioskCard({ kiosk }: { kiosk: KioskCardModel }) {
+  if (!kiosk.enabled) {
+    return (
+      <Card className={`${CARD} bg-card/60`}>
+        <EntryBody
+          caption=""
+          icon={<MonitorSmartphone aria-hidden="true" className="size-4" />}
+          title="Kiosk"
+          value={
+            <span className="text-muted-foreground">
+              Kiosk belum tersedia di versi ini.
+            </span>
+          }
+        />
+      </Card>
+    )
+  }
+
+  if (!kiosk.canManage) {
+    return (
+      <Card className={`${CARD} bg-card/60`}>
+        <EntryBody
+          caption=""
+          icon={<MonitorSmartphone aria-hidden="true" className="size-4" />}
+          title="Kiosk"
+          value={<span className="text-muted-foreground">Dikelola Owner</span>}
+        />
+      </Card>
+    )
+  }
+
+  return (
+    <button
+      aria-label={`Kiosk: ${kiosk.deviceCount} perangkat terdaftar. Kelola perangkat kiosk`}
+      className={FRAME}
+      onClick={kiosk.onOpen}
+      type="button"
+    >
+      <Card className={CARD}>
+        <EntryBody
+          caption="Kode pemasangan berlaku 5 menit"
+          icon={<MonitorSmartphone aria-hidden="true" className="size-4" />}
+          title="Kiosk"
+          trailing={<ArrowUpRight aria-hidden="true" className="size-4" />}
+          value={`${kiosk.deviceCount} perangkat`}
+        />
+      </Card>
+    </button>
+  )
+}
+
+/** Unused feature. In production it is a plain text card; the preview explains it. */
+function ScheduleCard({
+  mode = "explain",
+  organizationName = "Organisasi Contoh",
+}: {
+  mode?: "explain" | "text"
+  organizationName?: string
+}) {
+  if (mode === "text") {
+    return (
+      <Card className={`${CARD} bg-card/60`} data-unused-feature="">
+        <EntryBody
+          caption="Aktifkan bila butuh jadwal"
+          icon={<CalendarOff aria-hidden="true" className="size-4" />}
+          title="Jadwal & shift"
+          value={<span className="text-muted-foreground">Tidak dipakai</span>}
+        />
+      </Card>
+    )
+  }
+
   return (
     <Popover>
       <PopoverTrigger
@@ -167,7 +263,7 @@ function ScheduleCard() {
             Jadwal & shift belum dipakai
           </PopoverTitle>
           <PopoverDescription className="text-body">
-            {`${ORGANIZATION.name} belum memakai jadwal di aplikasi. Absen tetap bisa dilakukan kapan saja.`}
+            {`${organizationName} belum memakai jadwal di aplikasi. Absen tetap bisa dilakukan kapan saja.`}
           </PopoverDescription>
         </PopoverHeader>
         <p className="text-caption">

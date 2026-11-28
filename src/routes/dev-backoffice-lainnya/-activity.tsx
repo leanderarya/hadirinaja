@@ -15,7 +15,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { dayHeading, formatTime, KIND_LABEL, localDate } from "./-fixture"
 import { PanelFrame, PanelMessage } from "./-panel"
-import type { ActivityKind, AuditEntry, Simulation } from "./-types"
+import type {
+  ActivityDetailEntry,
+  ActivityKind,
+  AuditEntry,
+  Simulation,
+} from "./-types"
 
 const ROW =
   "flex items-center gap-3 border-b border-b-border py-3 pr-5 pl-[17px]"
@@ -28,6 +33,14 @@ export function filterActivity(
   return entries.filter(
     (entry) =>
       (!kind || entry.kind === kind) && (!actor || entry.actor_name === actor)
+  )
+}
+
+/** Kinds present in the data, in the stable KIND_LABEL order. */
+export function presentKinds(entries: AuditEntry[]): ActivityKind[] {
+  const present = new Set(entries.map((entry) => entry.kind))
+  return (Object.keys(KIND_LABEL) as ActivityKind[]).filter((kind) =>
+    present.has(kind)
   )
 }
 
@@ -52,22 +65,25 @@ export function ActivityPanel({
   scopeCaption,
   simulation,
   onRetry,
+  selectedKey,
+  onSelect,
 }: {
   entries: AuditEntry[]
   /** Supervisor: outlets in scope. */
   scopeCaption: string | null
   simulation: Simulation
   onRetry: () => void
+  selectedKey: string | null
+  onSelect: (entry: AuditEntry) => void
 }) {
   const [kind, setKind] = useState<ActivityKind | "">("")
   const [actor, setActor] = useState("")
-  const [openId, setOpenId] = useState<string | null>(null)
   const actors = [
     ...new Set(entries.map((entry) => entry.actor_name).filter(Boolean)),
   ] as string[]
   const visible = filterActivity(entries, kind, actor)
-  const selected = entries.find((entry) => key(entry) === openId) ?? null
   const ready = simulation === "berisi" || simulation === "tidak-berwenang"
+  const kinds = presentKinds(entries)
 
   return (
     <PanelFrame
@@ -87,7 +103,7 @@ export function ActivityPanel({
               value={kind}
             >
               <NativeSelectOption value="">Semua jenis</NativeSelectOption>
-              {(Object.keys(KIND_LABEL) as ActivityKind[]).map((id) => (
+              {kinds.map((id) => (
                 <NativeSelectOption key={id} value={id}>
                   {KIND_LABEL[id]}
                 </NativeSelectOption>
@@ -174,8 +190,8 @@ export function ActivityPanel({
                       aria-haspopup="dialog"
                       className={ROW}
                       data-activity-row={key(entry)}
-                      onSelect={() => setOpenId(key(entry))}
-                      selected={openId === key(entry)}
+                      onSelect={() => onSelect(entry)}
+                      selected={selectedKey === key(entry)}
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="truncate text-label">
@@ -197,24 +213,45 @@ export function ActivityPanel({
           ))}
         </div>
       )}
-
-      <ActivityDetail entry={selected} onClose={() => setOpenId(null)} />
     </PanelFrame>
   )
 }
 
-function key(entry: AuditEntry) {
+export function auditEntryKey(entry: AuditEntry) {
   return `${entry.source_type}-${entry.source_id}`
+}
+
+function key(entry: AuditEntry) {
+  return auditEntryKey(entry)
+}
+
+/** Keys of a free-form details map, with secrets never rendered. */
+function detailPairs(details: Record<string, unknown> | null | undefined) {
+  if (!details) return [] as Array<[string, string]>
+  return Object.entries(details).map(([field, value]) => [
+    field,
+    plainDetailValue(value),
+  ])
+}
+
+function plainDetailValue(value: unknown): string {
+  if (value === null || value === undefined) return "—"
+  if (Array.isArray(value)) return value.join(", ")
+  if (typeof value === "object") return "Tersedia"
+  return String(value)
 }
 
 /** Side detail, read-only: who, when, where, why, and before/after values. */
 export function ActivityDetail({
   entry,
+  loading = false,
   onClose,
 }: {
-  entry: AuditEntry | null
+  entry: ActivityDetailEntry | null
+  loading?: boolean
   onClose: () => void
 }) {
+  const details = detailPairs(entry?.details)
   return (
     <Sheet onOpenChange={(open) => !open && onClose()} open={entry !== null}>
       <SheetContent
@@ -252,11 +289,7 @@ export function ActivityDetail({
                 id="perubahan"
                 title="Sebelum dan sesudah"
               >
-                {entry.changes.length === 0 ? (
-                  <p className="text-caption">
-                    Tidak ada nilai yang berubah pada catatan ini.
-                  </p>
-                ) : (
+                {entry.changes.length > 0 ? (
                   <table className="w-full table-fixed text-left">
                     <thead>
                       <tr className="text-caption">
@@ -288,6 +321,22 @@ export function ActivityDetail({
                       ))}
                     </tbody>
                   </table>
+                ) : loading ? (
+                  <p className="text-caption">Memuat rincian…</p>
+                ) : details.length > 0 ? (
+                  <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2">
+                    {details.map(([field, value]) => (
+                      <Field
+                        key={field}
+                        label={field.replaceAll("_", " ")}
+                        value={value}
+                      />
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-caption">
+                    Tidak ada nilai yang berubah pada catatan ini.
+                  </p>
                 )}
               </DetailSection>
               <p className="mt-auto text-caption">
