@@ -282,6 +282,58 @@ describe("production Rekap page", () => {
     )
   })
 
+  it("never shows the preview fixture outlet names", async () => {
+    // The API answers with real (synthetic) outlet names only.
+    const reportRow = row({
+      outlets: [{ id: 3, name: "Pusat" }],
+    })
+    routeApi([reportRow], OWNER)
+    render(<RekapPage />)
+    // Wait until the outlet select is populated with the loaded dataset.
+    const select = (await screen.findByLabelText(
+      "Filter outlet"
+    )) as HTMLSelectElement
+    await waitFor(() =>
+      expect(
+        Array.from(select.options).map((option) => option.textContent)
+      ).toContain("Pusat")
+    )
+    const optionNames = Array.from(select.options).map(
+      (option) => option.textContent
+    )
+    for (const fixture of ["Outlet Utara", "Outlet Selatan", "Outlet Timur"]) {
+      expect(optionNames).not.toContain(fixture)
+    }
+  })
+
+  it("disables the outlet filter and lists only Semua outlet while loading", async () => {
+    let release: (value: unknown) => void = () => undefined
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return OWNER
+      if (path.startsWith("/management/reports/attendance"))
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      throw new Error(`unexpected request ${path}`)
+    })
+    render(<RekapPage />)
+    const select = (await screen.findByLabelText(
+      "Filter outlet"
+    )) as HTMLSelectElement
+    // While the first report page is in flight the filter is inert.
+    expect(select.disabled).toBe(true)
+    expect(
+      Array.from(select.options).map((option) => option.textContent)
+    ).toEqual(["Semua outlet"])
+    release(reportPage([row({ outlets: [{ id: 3, name: "Pusat" }] })]))
+    await waitFor(() => expect(select.disabled).toBe(false))
+    await waitFor(() =>
+      expect(
+        Array.from(select.options).map((option) => option.textContent)
+      ).toContain("Pusat")
+    )
+  })
+
   it("applies an Owner correction immediately, sends the exact body and refetches", async () => {
     let corrected = false
     apiRequest.mockImplementation(async (path: string, options?: unknown) => {

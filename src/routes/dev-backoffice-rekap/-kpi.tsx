@@ -22,7 +22,9 @@ function KpiBody({
         <strong className="text-[27px] leading-none font-bold tabular-nums">
           {value}
         </strong>
-        {hint && <span className="truncate text-caption">{hint}</span>}
+        {hint && (
+          <span className="min-w-0 text-caption md:truncate">{hint}</span>
+        )}
       </span>
     </CardContent>
   )
@@ -49,7 +51,10 @@ export function RekapKpis({
 }) {
   if (loading) {
     return (
-      <div aria-hidden="true" className="grid shrink-0 grid-cols-3 gap-5">
+      <div
+        aria-hidden="true"
+        className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
+      >
         {[0, 1, 2].map((key) => (
           <Skeleton
             className="h-[90px] rounded-[10px] motion-reduce:animate-none"
@@ -64,7 +69,7 @@ export function RekapKpis({
   return (
     <section
       aria-label="Ringkasan periode"
-      className="grid shrink-0 grid-cols-3 gap-5"
+      className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
     >
       <Card className={cardClass}>
         <KpiBody
