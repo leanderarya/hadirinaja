@@ -199,12 +199,17 @@ async function ready() {
 }
 
 beforeEach(() => {
+  // Pin the clock to TODAY (10.00 WIB) so "tomorrow" never drifts with the
+  // real date. Only Date is faked; timers stay real for waitFor.
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date(`${TODAY}T03:00:00Z`))
   apiRequest.mockReset()
   window.history.replaceState({}, "", "/outlet")
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
 })
 
 describe("production Outlet page", () => {
