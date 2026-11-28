@@ -96,7 +96,9 @@ describe("BackofficePage", () => {
       </BackofficePage>
     )
     expect(await screen.findByText("Peran: owner")).toBeTruthy()
-    expect(apiRequest).toHaveBeenCalledTimes(1)
+    expect(
+      apiRequest.mock.calls.filter(([path]) => path === "/auth/me")
+    ).toHaveLength(1)
   })
 
   it("shows a retryable error state on a failed load", async () => {

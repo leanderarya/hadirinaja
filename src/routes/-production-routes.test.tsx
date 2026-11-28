@@ -39,22 +39,29 @@ const SESSION = {
 }
 
 const PAGES = [
-  [HariIniPage, HariIniPageBody, "Hari ini", "Papan kehadiran hari ini"],
+  [HariIniPage, HariIniPageBody, "Hari ini", "Papan kehadiran hari ini", true],
   [
     PerluDitindakPage,
     PerluDitindakPageBody,
     "Perlu ditindak",
     "Antrean perlu ditindak",
+    false,
   ],
-  [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran"],
-  [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan"],
-  [OutletPage, OutletPageBody, "Outlet", "Daftar outlet"],
-  [LainnyaPage, LainnyaPageBody, "Lainnya", "Lainnya"],
+  [RekapPage, RekapPageBody, "Rekap", "Rekap kehadiran", true],
+  [KaryawanPage, KaryawanPageBody, "Karyawan", "Daftar karyawan", true],
+  [OutletPage, OutletPageBody, "Outlet", "Daftar outlet", true],
+  [LainnyaPage, LainnyaPageBody, "Lainnya", "Lainnya", true],
 ] as const
 
 beforeEach(() => {
   apiRequest.mockReset()
-  apiRequest.mockResolvedValue(SESSION)
+  apiRequest.mockImplementation(async (path: string) => {
+    if (path === "/management/approvals")
+      return { pending_count: 0, requests: [] }
+    if (path === "/management/organization")
+      return { outlets: [], tenant: { id: 2, name: "Kopi Contoh" } }
+    return SESSION
+  })
   Object.defineProperty(window, "location", {
     configurable: true,
     value: { ...originalLocation, assign: vi.fn() },
@@ -71,7 +78,7 @@ afterEach(() => {
 describe("production backoffice routes", () => {
   it.each(
     PAGES
-  )("%#: renders the shell with an active item and the empty body slot", async (Page, PageBody, title, bodyLabel) => {
+  )("%#: renders the shell with an active item and the body slot", async (Page, PageBody, title, bodyLabel, placeholder) => {
     render(<Page />)
     expect(await screen.findByRole("heading", { name: title })).toBeTruthy()
     const nav = screen.getByRole("navigation", {
@@ -82,8 +89,9 @@ describe("production backoffice routes", () => {
       .filter((link) => link.getAttribute("aria-current") === "page")
     expect(current).toHaveLength(1)
     expect(current[0]?.textContent?.trim()).toBe(title)
-    expect(screen.getByRole("region", { name: bodyLabel })).toBeTruthy()
-    expect(screen.getByText("Memuat…")).toBeTruthy()
+    expect(await screen.findByRole("region", { name: bodyLabel })).toBeTruthy()
+    // Pages still on the T0 frame say "Memuat…"; filled pages do not.
+    if (placeholder) expect(screen.getByText("Memuat…")).toBeTruthy()
     expect(PageBody).toBeTypeOf("function")
   })
 

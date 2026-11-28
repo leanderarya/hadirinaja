@@ -121,8 +121,20 @@ describe("useBackofficeSession", () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it("leaves the Perlu ditindak count unwired", async () => {
-    apiRequest.mockResolvedValue(sessionWith(["owner"]))
+  it("wires the Perlu ditindak badge from the queue pending count", async () => {
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/management/approvals") return { pending_count: 7 }
+      return sessionWith(["owner"])
+    })
+    const { result } = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(result.current.pendingDecisionCount).toBe(7))
+  })
+
+  it("leaves the badge hidden when the queue count cannot be read", async () => {
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/management/approvals") throw new ApiError("Forbidden", 403)
+      return sessionWith(["owner"])
+    })
     const { result } = renderHook(() => useBackofficeSession())
     await waitFor(() => expect(result.current.status).toBe("ready"))
     expect(result.current.pendingDecisionCount).toBeUndefined()
