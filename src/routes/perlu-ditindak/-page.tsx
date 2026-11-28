@@ -108,6 +108,8 @@ export function PerluDitindakPageBody() {
   const [supplementBlocked, setSupplementBlocked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
+  const [decisionReasonError, setDecisionReasonError] = useState("")
+  const [decisionReasonFocus, setDecisionReasonFocus] = useState(0)
   const [discovery, setDiscovery] = useState<
     "idle" | "loading" | "empty" | "error"
   >("idle")
@@ -257,6 +259,7 @@ export function PerluDitindakPageBody() {
     setReversalOpen(false)
     setSupplementBlocked(false)
     setActionError("")
+    setDecisionReasonError("")
     // The draft only resets when the case or its server-suggested outcome
     // changes; `suggestedOutcomeState` is a primitive for that reason.
   }, [selectedKey, suggestedOutcomeState])
@@ -350,7 +353,11 @@ export function PerluDitindakPageBody() {
     action: () => Promise<void>,
     successMessage: string,
     fallback: string,
-    fields: readonly string[]
+    fields: readonly string[],
+    inlineField?: {
+      field: string
+      onError: (message: string) => void
+    }
   ): Promise<boolean> {
     if (busy) return false
     setBusy(true)
@@ -361,7 +368,18 @@ export function PerluDitindakPageBody() {
       show(successMessage)
       return true
     } catch (caught) {
-      setActionError(mutationMessage(caught, fields, fallback))
+      // A field-scoped validation error belongs next to its input; API errors
+      // without that field still surface in the page-top alert.
+      const scoped = inlineField
+        ? caught instanceof ApiError
+          ? caught.errors?.[inlineField.field]?.[0]
+          : undefined
+        : undefined
+      if (inlineField && scoped) {
+        inlineField.onError(scoped)
+      } else {
+        setActionError(mutationMessage(caught, fields, fallback))
+      }
       return false
     } finally {
       setBusy(false)
@@ -377,13 +395,21 @@ export function PerluDitindakPageBody() {
     setLeavingId(item.id)
     setLeavingItem(item)
     setLeavingIndex(index)
+    setDecisionReasonError("")
     const settled = mutate(
       () => source.decide(item, decision, decisionReason),
       decision === "approved"
         ? "Kasus disetujui · menunggu penetapan"
         : "Kasus ditolak · masuk riwayat",
       "Keputusan belum dapat disimpan.",
-      ["decision", "reason"]
+      ["decision", "reason"],
+      {
+        field: "reason",
+        onError: (message) => {
+          setDecisionReasonError(message)
+          setDecisionReasonFocus((count) => count + 1)
+        },
+      }
     )
     pendingLeave.current = { nextId: next?.id ?? "", settled }
   }
@@ -662,11 +688,16 @@ export function PerluDitindakPageBody() {
               busy={busy || supplementBlocked}
               canDecideRole={canDecideQueue}
               decisionReason={decisionReason}
+              decisionReasonError={decisionReasonError}
+              decisionReasonFocus={decisionReasonFocus}
               finalReason={finalReason}
               isOwner={isOwner}
               item={selected}
               onDecide={decide}
-              onDecisionReason={setDecisionReason}
+              onDecisionReason={(value) => {
+                setDecisionReason(value)
+                if (decisionReasonError) setDecisionReasonError("")
+              }}
               onFinalReason={setFinalReason}
               onFinalize={finalize}
               onOutcome={setOutcome}
