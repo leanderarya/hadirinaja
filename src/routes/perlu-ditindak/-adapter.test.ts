@@ -539,6 +539,21 @@ describe("adaptDayContext", () => {
     expect(conflict.blockedReason).toContain("konflik")
   })
 
+  it("allows a re-finalization when a correction changed the basis", () => {
+    const reopened = adaptDayContext(
+      [
+        {
+          ...day,
+          is_finalized: false,
+          requires_refinalization: true,
+          finalization: { revision: 1, outcome: "present", reason: "Awal." },
+        },
+      ],
+      "2026-11-24"
+    )
+    expect(reopened.blockedReason).toBeNull()
+  })
+
   it("maps the pending-absence outcome to absence", () => {
     expect(
       adaptDayContext(

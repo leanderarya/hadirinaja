@@ -441,6 +441,8 @@ export type EffectiveDayApi = {
   outcome: string
   approved_leave: { category?: string } | null
   is_finalized: boolean
+  /** True when an approved correction changed the basis since the last finalization. */
+  requires_refinalization?: boolean
   finalization_review_basis?: string | null
   finalization: { revision: number; outcome: string; reason: string } | null
   review: { status: string; indicators: string[] }
@@ -531,9 +533,11 @@ export function adaptDayContext(
     }))
   )
   const first = day.sessions[0]
-  const blockedReason = day.is_finalized
-    ? null
-    : day.review.status === "pending" || day.unresolved_conflicts.length > 0
+  // `is_finalized` stays false when an approved correction changed the basis, so
+  // the server is ready for the next revision; only a still-valid finalization
+  // closes the dialog. `reviewed_basis` is the hash the server validates.
+  const blockedReason =
+    day.review.status === "pending" || day.unresolved_conflicts.length > 0
       ? "Selesaikan tinjauan dan konflik kehadiran sebelum menetapkan hasil."
       : null
   return {
