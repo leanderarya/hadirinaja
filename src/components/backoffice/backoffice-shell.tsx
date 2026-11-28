@@ -9,7 +9,7 @@ import {
   Users,
   X,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -127,6 +127,28 @@ export type BackofficeShellSession = {
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-primary"
 
+/** The drawer id, so the trigger can point at it with `aria-controls`. */
+const DRAWER_ID = "backoffice-navigation"
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",")
+
+function focusableWithin(container: HTMLElement) {
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  ).filter(
+    (element) =>
+      !element.hasAttribute("hidden") &&
+      element.getAttribute("aria-hidden") !== "true"
+  )
+}
+
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   return (
@@ -180,6 +202,78 @@ export function BackofficeShell({
   const navSections = backofficeNavSections(hrefFor)
   const tenantName = session?.tenantName ?? organization ?? "Organisasi"
 
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const drawerRef = useRef<HTMLElement>(null)
+  // Only the drawer below `lg` is modal; on desktop the same aside is the
+  // always-visible sidebar and must not trap focus or hide the page.
+  const [drawerModal, setDrawerModal] = useState(false)
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 1023px)")
+    if (!media) {
+      setDrawerModal(true)
+      return
+    }
+    const sync = () => setDrawerModal(media.matches)
+    sync()
+    media.addEventListener("change", sync)
+    return () => media.removeEventListener("change", sync)
+  }, [])
+
+  const drawerActive = sidebarOpen && drawerModal
+  const restoreFocusRef = useRef(false)
+
+  useEffect(() => {
+    if (!drawerActive) return
+    const drawer = drawerRef.current
+    if (!drawer) return
+    const focusables = focusableWithin(drawer)
+    ;(focusables[0] ?? drawer).focus()
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault()
+        restoreFocusRef.current = true
+        setSidebarOpen(false)
+        return
+      }
+      if (event.key !== "Tab") return
+      const items = focusableWithin(drawer as HTMLElement)
+      if (!items.length) {
+        event.preventDefault()
+        drawer?.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !drawer?.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (
+        !event.shiftKey &&
+        (active === last || !drawer?.contains(active))
+      ) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [drawerActive])
+
+  useEffect(() => {
+    if (drawerActive || !restoreFocusRef.current) return
+    restoreFocusRef.current = false
+    triggerRef.current?.focus()
+  }, [drawerActive])
+
+  function closeDrawer() {
+    if (drawerModal) restoreFocusRef.current = true
+    setSidebarOpen(false)
+  }
+
   return (
     <div className="flex min-h-screen overflow-x-hidden bg-canvas text-foreground lg:h-dvh lg:min-h-0 lg:overflow-hidden">
       <BackofficeReducedMotion />
@@ -187,13 +281,21 @@ export function BackofficeShell({
         <button
           aria-label="Tutup navigasi"
           className="fixed inset-0 z-30 bg-foreground/30 backdrop-blur-[1px] lg:hidden"
-          onClick={() => setSidebarOpen(false)}
+          onClick={closeDrawer}
+          tabIndex={-1}
           type="button"
         />
       ) : null}
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: the drawer becomes role="dialog" while open on mobile; aria-modal only applies then. */}
       <aside
         aria-label="Navigasi utama"
+        aria-modal={drawerActive ? true : undefined}
         className={`fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 transition-none lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        id={DRAWER_ID}
+        inert={drawerModal && !sidebarOpen ? true : undefined}
+        ref={drawerRef}
+        role={drawerActive ? "dialog" : undefined}
+        tabIndex={drawerActive ? -1 : undefined}
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-6">
           <a
@@ -205,7 +307,7 @@ export function BackofficeShell({
           <button
             aria-label="Tutup navigasi"
             className={`grid size-11 place-items-center rounded-[7px] border border-border text-muted-foreground hover:bg-accent lg:hidden ${focusRing}`}
-            onClick={() => setSidebarOpen(false)}
+            onClick={closeDrawer}
             type="button"
           >
             <X aria-hidden="true" className="size-4" />
@@ -248,7 +350,7 @@ export function BackofficeShell({
                       className={className}
                       href={item.href}
                       key={item.route}
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={closeDrawer}
                     >
                       {content}
                     </a>
@@ -279,13 +381,18 @@ export function BackofficeShell({
           </p>
         )}
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-y-auto">
+      <div
+        className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-y-auto"
+        inert={drawerActive ? true : undefined}
+      >
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 sm:px-6">
           <button
+            aria-controls={DRAWER_ID}
             aria-expanded={sidebarOpen}
             aria-label="Buka navigasi"
             className={`grid size-11 place-items-center rounded-[8px] border border-border text-muted-foreground hover:bg-muted lg:hidden ${focusRing}`}
             onClick={() => setSidebarOpen(true)}
+            ref={triggerRef}
             type="button"
           >
             <Menu aria-hidden="true" className="size-4" />
