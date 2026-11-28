@@ -172,10 +172,21 @@ export function outletOf(outletId: string): FixtureOutlet {
 
 /**
  * The outlet an employee belongs to. Production rows carry the API outlet on
- * the employee; the preview falls back to the fixture outlet list.
+ * the employee; only the preview ids resolve against the fixture list, so a
+ * production row with no outlet gets a neutral placeholder rather than a
+ * fixture outlet.
  */
 export function outletForEmployee(employee: Employee): Outlet {
-  return employee.outlet ?? outletOf(employee.outletId)
+  if (employee.outlet) return employee.outlet
+  const fixture = OUTLETS.find(({ id }) => id === employee.outletId)
+  if (fixture) return fixture
+  return {
+    id: employee.outletId,
+    apiId: 0,
+    name: "Tanpa outlet",
+    timezone: REKAP_TIMEZONE,
+    opensAt: "",
+  }
 }
 
 // ---------- dates (UTC math only: never depends on the machine timezone) ----
