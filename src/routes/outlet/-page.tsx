@@ -1,19 +1,24 @@
+import { useMemo } from "react"
 import {
   BackofficePage,
-  BackofficePageBody,
+  useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import { createApiOutletSource } from "./-api"
+import { OutletWorkspace } from "./-workspace"
 
-/**
- * Outlet. T5 replaces `OutletPageBody` with the outlet list, detail and rules.
- */
+/** Owner edits; Supervisor gets the same page read-only. */
+export function OutletPageBody() {
+  const session = useBackofficePageSession()
+  const readOnly = !session.roles.includes("owner")
+  const source = useMemo(() => createApiOutletSource(), [])
+
+  return <OutletWorkspace readOnly={readOnly} source={source} />
+}
+
 export function OutletPage() {
   return (
     <BackofficePage activeRoute="outlet" title="Outlet">
       <OutletPageBody />
     </BackofficePage>
   )
-}
-
-export function OutletPageBody() {
-  return <BackofficePageBody label="Daftar outlet" />
 }

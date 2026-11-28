@@ -1,46 +1,10 @@
-export type Simulation =
-  | "berisi"
-  | "memuat"
-  | "kosong"
-  | "gagal"
-  | "tidak-berwenang"
-
-/** Rules that the organization sets and an Outlet may override. */
-export type Rules = {
-  radiusMeters: number
-  photoRequired: boolean
-  forgotCheckoutHours: number
-  lateToleranceMinutes: number
-}
-
-export type RuleKey = keyof Rules
-
-export type Overrides = Partial<Rules>
-
-export type Outlet = {
-  id: string
-  name: string
-  address: string
-  latitude: number
-  longitude: number
-  employeeCount: number
-  /** Farthest check-in distance (m) per employee over the last 30 days. */
-  checkInDistances: number[]
-}
-
-/** "org" for the organization default, otherwise an Outlet id. */
-export type Scope = "org" | string
-
-export type PolicyChange = {
-  id: string
-  scope: Scope
-  /** Local date (YYYY-MM-DD) the change starts to apply. */
-  effectiveFrom: string
-  actor: string
-  reason: string
-  /** Organization: full rules. Outlet: complete override set for that date. */
-  values: Overrides
-  cancelled?: boolean
-}
-
-export type ChangeStatus = "scheduled" | "active" | "previous" | "cancelled"
+export type {
+  ChangeStatus,
+  Outlet,
+  Overrides,
+  PolicyChange,
+  RuleKey,
+  Rules,
+  Scope,
+  Simulation,
+} from "../outlet/-types"

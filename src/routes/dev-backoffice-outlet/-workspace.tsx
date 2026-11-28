@@ -28,6 +28,7 @@ import {
   CHANGES,
   CURRENT_ACTOR,
   clampRadius,
+  DEFAULT_RULES,
   effectiveRules,
   formatDate,
   OUTLETS,
@@ -35,6 +36,7 @@ import {
   outletName,
   SUPERVISOR_OUTLET_IDS,
   TODAY,
+  TOMORROW,
   whenLabel,
 } from "./-fixture"
 import { OutletList } from "./-list"
@@ -101,7 +103,7 @@ export function OutletWorkspace({
     selectedId === "org"
       ? null
       : (visible.find((outlet) => outlet.id === selectedId) ?? null)
-  const draft = drafts[selectedId] ?? baseValues(changes, selectedId)
+  const draft = drafts[selectedId] ?? baseValues(changes, selectedId, TODAY)
   const addressDraft = selectedOutlet
     ? (addressDrafts[selectedOutlet.id] ?? selectedOutlet.address)
     : ""
@@ -158,7 +160,7 @@ export function OutletWorkspace({
   }) {
     const scope = selectedId
     const values = { ...draft }
-    const before = effectiveRules(changes, scope)
+    const before = effectiveRules(changes, scope, TODAY)
     setPending(true)
     timers.current.push(
       setTimeout(() => {
@@ -190,12 +192,12 @@ export function OutletWorkspace({
         const after =
           scope === "org"
             ? (values as typeof before)
-            : { ...orgRules(changes), ...values }
-        const name = scope === "org" ? "organisasi" : outletName(scope)
+            : { ...orgRules(changes, TODAY), ...values }
+        const name = scope === "org" ? "organisasi" : outletName(scope, visible)
         show(
           after.radiusMeters !== before.radiusMeters
-            ? `Radius ${name} jadi ${after.radiusMeters} m mulai ${whenLabel(effectiveFrom)}`
-            : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom)}`
+            ? `Radius ${name} jadi ${after.radiusMeters} m mulai ${whenLabel(effectiveFrom, TOMORROW)}`
+            : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, TOMORROW)}`
         )
       }, SAVE_DELAY_MS)
     )
@@ -230,7 +232,7 @@ export function OutletWorkspace({
     }
     const radius = clampRadius(Number(input.radiusMeters))
     setOutlets((current) => [...current, outlet])
-    if (radius !== orgRules(changes).radiusMeters)
+    if (radius !== orgRules(changes, TODAY).radiusMeters)
       setChanges((current) => [
         ...current,
         {
@@ -268,7 +270,7 @@ export function OutletWorkspace({
         className="shrink-0 md:min-h-8 md:items-center"
         description={
           readOnly
-            ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map(outletName).join(", ")}`
+            ? `Tampilan Supervisor, hanya baca · Outlet yang dapat Anda akses: ${SUPERVISOR_OUTLET_IDS.map((id) => outletName(id, visible)).join(", ")}`
             : undefined
         }
         title="Outlet"
@@ -284,6 +286,8 @@ export function OutletWorkspace({
           outlets={visible}
           selectedId={selectedId}
           simulation={simulation}
+          today={TODAY}
+          tomorrow={TOMORROW}
         />
         <section
           aria-label="Rincian outlet"
@@ -324,6 +328,8 @@ export function OutletWorkspace({
               pending={pending}
               readOnly={readOnly}
               scope={selectedId}
+              today={TODAY}
+              tomorrow={TOMORROW}
             />
           )}
         </section>
@@ -331,7 +337,9 @@ export function OutletWorkspace({
 
       {!readOnly && (
         <AddOutletSheet
-          defaultRadius={orgRules(changes).radiusMeters}
+          defaultRadius={
+            orgRules(changes, TODAY).radiusMeters ?? DEFAULT_RULES.radiusMeters
+          }
           onOpenChange={setAddOpen}
           onSubmit={addOutlet}
           open={addOpen}
@@ -347,7 +355,7 @@ export function OutletWorkspace({
             <AlertDialogTitle>Batalkan perubahan terjadwal?</AlertDialogTitle>
             <AlertDialogDescription>
               {cancelling
-                ? `Perubahan ${cancelling.scope === "org" ? "organisasi" : outletName(cancelling.scope)} mulai ${formatDate(cancelling.effectiveFrom)} tidak diterapkan. Aturan saat ini tetap berlaku dan tercatat di riwayat.`
+                ? `Perubahan ${cancelling.scope === "org" ? "organisasi" : outletName(cancelling.scope, visible)} mulai ${formatDate(cancelling.effectiveFrom)} tidak diterapkan. Aturan saat ini tetap berlaku dan tercatat di riwayat.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
