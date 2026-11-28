@@ -58,11 +58,14 @@ export function dayHeading(iso: string, now = NOW) {
   return label
 }
 
+/** Stable display order for the "Jenis aktivitas" filter. */
 export const KIND_LABEL: Record<ActivityKind, string> = {
   persetujuan: "Persetujuan permintaan",
   koreksi: "Koreksi oleh Owner",
   outlet: "Outlet & aturan",
   karyawan: "Karyawan & akses",
+  presensi: "Presensi tercatat",
+  lainnya: "Lainnya",
 }
 
 type EntrySeed = Omit<
