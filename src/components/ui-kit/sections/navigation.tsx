@@ -57,7 +57,7 @@ export function NavigationSection() {
         title="Owner Mobile Navigation · Six destinations"
       >
         <div className="owner-mobile-navigation-demo w-full max-w-sm overflow-hidden rounded-xl border bg-background">
-          <OwnerMobileNavigation active="employees" preview />
+          <OwnerMobileNavigation active="karyawan" preview />
         </div>
       </UiKitSection>
 

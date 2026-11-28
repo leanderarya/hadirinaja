@@ -7,6 +7,12 @@ import { useLayoutEffect, useSyncExternalStore } from "react"
 export const BACKOFFICE_THEME = "nexus"
 
 const BACKOFFICE_PREFIXES = [
+  "/hari-ini",
+  "/perlu-ditindak",
+  "/rekap",
+  "/karyawan",
+  "/outlet",
+  "/lainnya",
   "/reports",
   "/scheduling",
   "/approvals",
