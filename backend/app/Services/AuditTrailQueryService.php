@@ -28,7 +28,7 @@ final class AuditTrailQueryService
         $page = $query->paginate($filters['per_page'], ['*'], 'page', $filters['page']);
 
         return [
-            'data' => $page->items(),
+            'data' => $this->withChanges($page->items(), $scope->tenantId),
             'pagination' => [
                 'current_page' => $page->currentPage(),
                 'per_page' => $page->perPage(),
@@ -58,7 +58,214 @@ final class AuditTrailQueryService
         return [
             ...(array) $record,
             'details' => $this->safeDetails($source, $entry, (int) $record->tenant_id),
+            'changes' => $this->changesFor($source, [$entry], (int) $record->tenant_id)[$entry] ?? [],
         ];
+    }
+
+    /**
+     * Attaches a `changes` array to each list row, derived from the same underlying data the
+     * detail view exposes, in one query per source type present on the page.
+     *
+     * @param  array<int, mixed>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function withChanges(array $items, int $tenantId): array
+    {
+        $grouped = [];
+        foreach ($items as $item) {
+            $row = (array) $item;
+            $grouped[$row['source_type']][] = (int) $row['source_id'];
+        }
+
+        $bySource = [];
+        foreach ($grouped as $source => $ids) {
+            $bySource[$source] = $this->changesFor((string) $source, $ids, $tenantId);
+        }
+
+        $result = [];
+        foreach ($items as $item) {
+            $row = (array) $item;
+            $row['changes'] = $bySource[$row['source_type']][(int) $row['source_id']] ?? [];
+            $result[] = $row;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, list<array{field: string, before: ?string, after: ?string}>>
+     */
+    private function changesFor(string $source, array $ids, int $tenantId): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $details = match ($source) {
+            'management_change' => $this->managementChangeDetails($ids, $tenantId),
+            'schedule_change' => $this->scheduleChangeDetails($ids, $tenantId),
+            'approval_decision' => $this->approvalDecisionDetails($ids, $tenantId),
+            default => [],
+        };
+
+        $changes = [];
+        foreach ($details as $id => $map) {
+            $changes[$id] = $this->deriveChanges($map);
+        }
+
+        return $changes;
+    }
+
+    /** @param list<int> $ids @return array<int, array<string, mixed>> */
+    private function managementChangeDetails(array $ids, int $tenantId): array
+    {
+        $rows = DB::table('management_change_events')->where('tenant_id', $tenantId)
+            ->whereIn('id', $ids)->get(['id', 'details']);
+
+        $details = [];
+        foreach ($rows as $row) {
+            $decoded = json_decode((string) $row->details, true);
+            $details[(int) $row->id] = is_array($decoded) ? $decoded : [];
+        }
+
+        return $details;
+    }
+
+    /** @param list<int> $ids @return array<int, array<string, mixed>> */
+    private function scheduleChangeDetails(array $ids, int $tenantId): array
+    {
+        $rows = DB::table('scheduling_change_events')->where('tenant_id', $tenantId)
+            ->whereIn('id', $ids)->get(['id', 'previous_values', 'new_values']);
+
+        $details = [];
+        foreach ($rows as $row) {
+            $map = [];
+            $previous = json_decode((string) $row->previous_values, true);
+            $next = json_decode((string) $row->new_values, true);
+            foreach (is_array($previous) ? $previous : [] as $field => $value) {
+                $map['old_'.$field] = $value;
+            }
+            foreach (is_array($next) ? $next : [] as $field => $value) {
+                $map['new_'.$field] = $value;
+            }
+            $details[(int) $row->id] = $map;
+        }
+
+        return $details;
+    }
+
+    /** @param list<int> $ids @return array<int, array<string, mixed>> */
+    private function approvalDecisionDetails(array $ids, int $tenantId): array
+    {
+        $rows = DB::table('approval_decisions')->where('tenant_id', $tenantId)
+            ->whereIn('id', $ids)->get(['id', 'original_values', 'proposed_values', 'effective_values']);
+
+        $details = [];
+        foreach ($rows as $row) {
+            $map = [];
+            $original = json_decode((string) $row->original_values, true);
+            $effective = json_decode((string) $row->effective_values, true);
+            $proposed = json_decode((string) $row->proposed_values, true);
+            $after = is_array($effective) ? $effective : (is_array($proposed) ? $proposed : []);
+            foreach (is_array($original) ? $original : [] as $field => $value) {
+                $map['old_'.$field] = $value;
+            }
+            foreach ($after as $field => $value) {
+                $map['new_'.$field] = $value;
+            }
+            $details[(int) $row->id] = $map;
+        }
+
+        return $details;
+    }
+
+    /**
+     * Maps a free-form details map to before/after pairs. Recognises:
+     * - `before`/`after` associative arrays (diffed per key);
+     * - `previous_values`/`new_values` associative arrays (same treatment);
+     * - `old_<field>`/`new_<field>` key pairs.
+     * Fields that look like secrets or credentials are omitted so tokens and raw emails never leak.
+     *
+     * @param  array<string, mixed>  $details
+     * @return list<array{field: string, before: ?string, after: ?string}>
+     */
+    private function deriveChanges(array $details): array
+    {
+        $changes = [];
+        $seen = [];
+
+        $pairs = [
+            ['before', 'after'],
+            ['previous_values', 'new_values'],
+        ];
+        foreach ($pairs as [$beforeKey, $afterKey]) {
+            $before = $details[$beforeKey] ?? null;
+            $after = $details[$afterKey] ?? null;
+            if (! is_array($before) && ! is_array($after)) {
+                continue;
+            }
+            $before = is_array($before) ? $before : [];
+            $after = is_array($after) ? $after : [];
+            foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $field) {
+                $field = (string) $field;
+                if (isset($seen[$field]) || $this->sensitiveField($field)) {
+                    continue;
+                }
+                $oldValue = $before[$field] ?? null;
+                $newValue = $after[$field] ?? null;
+                if ($oldValue === $newValue) {
+                    continue;
+                }
+                $seen[$field] = true;
+                $changes[] = [
+                    'field' => $field,
+                    'before' => $this->normalizeChangeValue($oldValue),
+                    'after' => $this->normalizeChangeValue($newValue),
+                ];
+            }
+        }
+
+        foreach (array_keys($details) as $key) {
+            $key = (string) $key;
+            if (! str_starts_with($key, 'old_')) {
+                continue;
+            }
+            $field = substr($key, 4);
+            $newKey = 'new_'.$field;
+            if ($field === '' || ! array_key_exists($newKey, $details) || isset($seen[$field]) || $this->sensitiveField($field)) {
+                continue;
+            }
+            $seen[$field] = true;
+            $changes[] = [
+                'field' => $field,
+                'before' => $this->normalizeChangeValue($details[$key]),
+                'after' => $this->normalizeChangeValue($details[$newKey]),
+            ];
+        }
+
+        return $changes;
+    }
+
+    private function sensitiveField(string $field): bool
+    {
+        return preg_match('/(token|password|secret|digest|hash|authorization|api[_-]?key|credential|email)/i', $field) === 1;
+    }
+
+    private function normalizeChangeValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+        $encoded = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $encoded === false ? null : $encoded;
     }
 
     /** @param array<string, mixed> $filters */
