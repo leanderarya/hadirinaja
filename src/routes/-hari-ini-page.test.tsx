@@ -302,6 +302,11 @@ describe("Hari ini production page", () => {
     const sheet = screen.getByRole("dialog")
     expect(within(sheet).getByText("Akurasi GPS ±10 m")).toBeTruthy()
     expect(within(sheet).getByText(/Outlet Utama · radius 100 m/)).toBeTruthy()
+    // The outlet/radius caption sits below the map, outside the role="img" box,
+    // so it never overlaps the drawn radius circle.
+    const map = within(sheet).getByRole("img", { name: /Peta Outlet Utama/ })
+    const caption = within(sheet).getByText(/Outlet Utama · radius 100 m/)
+    expect(map.contains(caption)).toBe(false)
     // No employee marker in the mini map: only the outlet point is drawn.
     expect(within(sheet).queryByText(/posisi karyawan/i)).toBeNull()
   })

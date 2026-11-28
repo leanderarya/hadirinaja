@@ -108,7 +108,7 @@ export function AttendanceDetailSheet({
       }}
       open={row !== null}
     >
-      <SheetContent className="sheet-above-review-fab w-[440px] gap-0 overflow-y-auto data-[side=right]:sm:max-w-[440px]">
+      <SheetContent className="sheet-above-review-fab w-full gap-0 overflow-y-auto data-[side=right]:sm:max-w-[440px] data-[side=right]:sm:w-[440px]">
         {row && outlet && (
           <>
             <SheetHeader className="flex-row items-center gap-3 p-5 pr-14">
@@ -176,19 +176,24 @@ export function AttendanceDetailSheet({
 
               <DetailSection id="lokasi" idPrefix="hari-ini" title="Lokasi">
                 {/* Outlet point and radius only: the employee's position is not exposed. */}
-                <div
-                  aria-label={`Peta ${outlet.name}, radius ${outlet.radius_meters ?? "tidak diketahui"} m`}
-                  className="relative grid h-32 place-items-center overflow-hidden rounded-[8px] border border-border bg-muted"
-                  role="img"
-                >
-                  <span className="absolute size-24 rounded-full border-2 border-dashed border-chart-1/50" />
-                  <MapPin aria-hidden="true" className="size-5 text-chart-1" />
-                  <span className="absolute bottom-2 left-3 text-caption text-muted-foreground">
+                <div className="flex flex-col gap-2">
+                  <div
+                    aria-label={`Peta ${outlet.name}, radius ${outlet.radius_meters ?? "tidak diketahui"} m`}
+                    className="relative grid h-32 place-items-center overflow-hidden rounded-[8px] border border-border bg-muted"
+                    role="img"
+                  >
+                    <span className="absolute size-24 rounded-full border-2 border-dashed border-chart-1/50" />
+                    <MapPin
+                      aria-hidden="true"
+                      className="size-5 text-chart-1"
+                    />
+                  </div>
+                  <p className="text-caption text-muted-foreground">
                     {outlet.name}
                     {outlet.radius_meters !== null
                       ? ` · radius ${outlet.radius_meters} m`
                       : ""}
-                  </span>
+                  </p>
                 </div>
               </DetailSection>
 
