@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { DetailDrawer } from "@/components/backoffice/detail-drawer"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
@@ -8,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { ApiError } from "@/lib/api"
 import {
   type PolicyResponse,
@@ -107,6 +109,9 @@ export function OutletWorkspace({
   const [addOpen, setAddOpen] = useState(false)
   const [addPending, setAddPending] = useState(false)
   const [addError, setAddError] = useState("")
+  /** Below `md` the detail opens as a full-height sheet instead of a column. */
+  const isMobile = useIsMobile()
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const { toast, show, dismiss, hold } = useBackofficeToast()
   const ticket = useRef(0)
 
@@ -207,12 +212,16 @@ export function OutletWorkspace({
     ? (addressDrafts[selectedOutlet.id] ?? selectedOutlet.address)
     : ""
 
-  const select = useCallback((id: Scope) => {
-    setRequested(id)
-    setScheduleError("")
-    setAddressError("")
-    writeSelected(id)
-  }, [])
+  const select = useCallback(
+    (id: Scope) => {
+      setRequested(id)
+      setScheduleError("")
+      setAddressError("")
+      writeSelected(id)
+      if (isMobile) setMobileDetailOpen(true)
+    },
+    [isMobile]
+  )
 
   function changeDraft(next: Overrides) {
     setScheduleError("")
@@ -386,6 +395,56 @@ export function OutletWorkspace({
     </Button>
   ) : undefined
 
+  /** Rendered inline on `md`+ and inside the full-height drawer below `md`. */
+  const detailSection = loading ? (
+    <Card
+      aria-label="Memuat rincian…"
+      className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
+      role="status"
+    >
+      <Skeleton className="h-10 w-1/2 motion-reduce:animate-none" />
+      <Skeleton className="h-56 motion-reduce:animate-none" />
+      <Skeleton className="h-32 motion-reduce:animate-none" />
+    </Card>
+  ) : failed ? (
+    <Card className="grid h-full place-items-center p-5 text-center">
+      <div className="flex flex-col items-center gap-3">
+        <p className="text-caption" role="alert">
+          {state.status === "error"
+            ? state.message
+            : "Rincian tersedia setelah data dimuat."}
+        </p>
+        <Button onClick={() => void load()} type="button">
+          Coba lagi
+        </Button>
+      </div>
+    </Card>
+  ) : (
+    <OutletDetail
+      actions={{
+        onAddressChange: changeAddress,
+        onDiscard: discard,
+        onDiscardAddress: discardAddress,
+        onDraftChange: changeDraft,
+        onSaveAddress: () => void saveAddress(),
+        onSchedule: (input) => void schedule(input),
+      }}
+      addressDraft={addressDraft}
+      addressError={addressError || undefined}
+      addressPending={addressPending}
+      changes={changes}
+      draft={draft}
+      outlet={selectedOutlet}
+      outlets={outlets}
+      pending={pending}
+      readOnly={readOnly}
+      scheduleError={scheduleError || undefined}
+      scope={selectedId}
+      today={today}
+      tomorrow={tomorrow}
+    />
+  )
+
   const content = forbidden ? (
     <Card className="grid flex-1 place-items-center p-6 text-center">
       <p className="text-body text-muted-foreground" role="alert">
@@ -411,56 +470,9 @@ export function OutletWorkspace({
       />
       <section
         aria-label="Rincian outlet"
-        className="col-span-8 min-h-0 min-w-0"
+        className="col-span-8 hidden min-h-0 min-w-0 md:block"
       >
-        {loading ? (
-          <Card
-            aria-label="Memuat rincian…"
-            className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
-            role="status"
-          >
-            <Skeleton className="h-10 w-1/2 motion-reduce:animate-none" />
-            <Skeleton className="h-56 motion-reduce:animate-none" />
-            <Skeleton className="h-32 motion-reduce:animate-none" />
-          </Card>
-        ) : failed ? (
-          <Card className="grid h-full place-items-center p-5 text-center">
-            <div className="flex flex-col items-center gap-3">
-              <p className="text-caption" role="alert">
-                {state.status === "error"
-                  ? state.message
-                  : "Rincian tersedia setelah data dimuat."}
-              </p>
-              <Button onClick={() => void load()} type="button">
-                Coba lagi
-              </Button>
-            </div>
-          </Card>
-        ) : (
-          <OutletDetail
-            actions={{
-              onAddressChange: changeAddress,
-              onDiscard: discard,
-              onDiscardAddress: discardAddress,
-              onDraftChange: changeDraft,
-              onSaveAddress: () => void saveAddress(),
-              onSchedule: (input) => void schedule(input),
-            }}
-            addressDraft={addressDraft}
-            addressError={addressError || undefined}
-            addressPending={addressPending}
-            changes={changes}
-            draft={draft}
-            outlet={selectedOutlet}
-            outlets={outlets}
-            pending={pending}
-            readOnly={readOnly}
-            scheduleError={scheduleError || undefined}
-            scope={selectedId}
-            today={today}
-            tomorrow={tomorrow}
-          />
-        )}
+        {detailSection}
       </section>
     </div>
   )
@@ -485,6 +497,23 @@ export function OutletWorkspace({
         </div>
       )}
       {content}
+
+      <DetailDrawer
+        description={
+          selectedId === "org"
+            ? "Aturan organisasi"
+            : (selectedOutlet?.name ?? "Rincian outlet")
+        }
+        onClose={() => setMobileDetailOpen(false)}
+        open={isMobile && mobileDetailOpen && !forbidden}
+        title={
+          selectedId === "org"
+            ? "Aturan organisasi"
+            : (selectedOutlet?.name ?? "Rincian outlet")
+        }
+      >
+        {detailSection}
+      </DetailDrawer>
 
       {!readOnly && (
         <AddOutletSheet

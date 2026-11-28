@@ -41,7 +41,7 @@ export function OutletList({
   return (
     <section
       aria-label="Daftar outlet"
-      className="col-span-4 min-h-0 min-w-0"
+      className="col-span-12 min-h-0 min-w-0 md:col-span-4"
       id="outlet-list"
     >
       <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">

@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { DetailDrawer } from "@/components/backoffice/detail-drawer"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
@@ -18,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useIsMobile } from "@/hooks/use-mobile"
 import {
   AddOutletSheet,
   type NewOutletInput,
@@ -78,6 +80,9 @@ export function OutletWorkspace({
   const [pending, setPending] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [cancelling, setCancelling] = useState<PolicyChange | null>(null)
+  /** Below `md` the detail opens as a full-height sheet instead of a column. */
+  const isMobile = useIsMobile()
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const { toast, show, dismiss, hold } = useBackofficeToast()
   const sequence = useRef(0)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -108,10 +113,14 @@ export function OutletWorkspace({
     ? (addressDrafts[selectedOutlet.id] ?? selectedOutlet.address)
     : ""
 
-  const select = useCallback((id: Scope) => {
-    setRequested(id)
-    writeSelected(id)
-  }, [])
+  const select = useCallback(
+    (id: Scope) => {
+      setRequested(id)
+      writeSelected(id)
+      if (isMobile) setMobileDetailOpen(true)
+    },
+    [isMobile]
+  )
 
   function changeDraft(next: Overrides) {
     setDrafts((current) => ({ ...current, [selectedId]: next }))
@@ -252,6 +261,50 @@ export function OutletWorkspace({
   const loading = simulation === "memuat"
   const failed = simulation === "gagal"
 
+  /** Rendered inline on `md`+ and inside the full-height drawer below `md`. */
+  const detailSection = loading ? (
+    <Card
+      aria-label="Memuat rincian…"
+      className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
+      role="status"
+    >
+      <Skeleton className="h-10 w-1/2 motion-reduce:animate-none" />
+      <Skeleton className="h-56 motion-reduce:animate-none" />
+      <Skeleton className="h-32 motion-reduce:animate-none" />
+    </Card>
+  ) : failed ? (
+    <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
+      <p className="text-caption">Rincian tersedia setelah data dimuat.</p>
+    </Card>
+  ) : (
+    <OutletDetail
+      actions={{
+        onDraftChange: changeDraft,
+        onSchedule: schedule,
+        onDiscard: discard,
+        onCancelScheduled: setCancelling,
+        onAddressChange: changeAddress,
+        onSaveAddress: saveAddress,
+        onDiscardAddress: discardAddress,
+      }}
+      addressDraft={addressDraft}
+      changes={changes}
+      draft={draft}
+      outlet={selectedOutlet}
+      outlets={visible}
+      pending={pending}
+      readOnly={readOnly}
+      scope={selectedId}
+      today={TODAY}
+      tomorrow={TOMORROW}
+    />
+  )
+
+  const detailTitle =
+    selectedId === "org"
+      ? "Aturan organisasi"
+      : (selectedOutlet?.name ?? "Rincian outlet")
+
   return (
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden p-5">
       <PageHeader
@@ -291,49 +344,20 @@ export function OutletWorkspace({
         />
         <section
           aria-label="Rincian outlet"
-          className="col-span-8 min-h-0 min-w-0"
+          className="col-span-8 hidden min-h-0 min-w-0 md:block"
         >
-          {loading ? (
-            <Card
-              aria-label="Memuat rincian…"
-              className="h-full gap-5 p-5 nexus:gap-5 motion-reduce:transition-none nexus:motion-reduce:transition-none"
-              role="status"
-            >
-              <Skeleton className="h-10 w-1/2 motion-reduce:animate-none" />
-              <Skeleton className="h-56 motion-reduce:animate-none" />
-              <Skeleton className="h-32 motion-reduce:animate-none" />
-            </Card>
-          ) : failed ? (
-            <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
-              <p className="text-caption">
-                Rincian tersedia setelah data dimuat.
-              </p>
-            </Card>
-          ) : (
-            <OutletDetail
-              actions={{
-                onDraftChange: changeDraft,
-                onSchedule: schedule,
-                onDiscard: discard,
-                onCancelScheduled: setCancelling,
-                onAddressChange: changeAddress,
-                onSaveAddress: saveAddress,
-                onDiscardAddress: discardAddress,
-              }}
-              addressDraft={addressDraft}
-              changes={changes}
-              draft={draft}
-              outlet={selectedOutlet}
-              outlets={visible}
-              pending={pending}
-              readOnly={readOnly}
-              scope={selectedId}
-              today={TODAY}
-              tomorrow={TOMORROW}
-            />
-          )}
+          {detailSection}
         </section>
       </div>
+
+      <DetailDrawer
+        description={detailTitle}
+        onClose={() => setMobileDetailOpen(false)}
+        open={isMobile && mobileDetailOpen}
+        title={detailTitle}
+      >
+        {detailSection}
+      </DetailDrawer>
 
       {!readOnly && (
         <AddOutletSheet
