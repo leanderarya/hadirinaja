@@ -31,6 +31,7 @@ export type PolicyResponse = {
       configuration: PolicyConfiguration
       reason: string | null
       actor_user_id?: number | null
+      actor_name?: string | null
     }>
     outlet_versions: Array<{
       id: number
@@ -38,6 +39,7 @@ export type PolicyResponse = {
       overrides: Record<string, unknown>
       reason: string | null
       actor_user_id?: number | null
+      actor_name?: string | null
     }>
   }
 }
