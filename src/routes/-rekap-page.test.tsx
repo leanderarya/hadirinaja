@@ -297,6 +297,7 @@ describe("production Rekap page", () => {
                       request_id: 9,
                       decision_id: 90,
                       actor_user_id: 1,
+                      actor: { name: "Sari Pemilik", role: "owner" },
                       decided_at: "2026-11-24T11:00:00+00:00",
                       classification: "sensitive",
                       reason: "Lupa absen keluar",
@@ -363,6 +364,7 @@ describe("production Rekap page", () => {
                         request_id: 9,
                         decision_id: 90,
                         actor_user_id: 2,
+                        actor: { name: "Bayu Supervisor", role: "supervisor" },
                         decided_at: "2026-11-24T11:00:00+00:00",
                         classification: "routine",
                         reason: "Absen keluar terlambat dicatat",
@@ -397,11 +399,10 @@ describe("production Rekap page", () => {
     )
     expect(await screen.findByText(SUPERVISOR_UPDATED)).toBeTruthy()
     const region = await screen.findByRole("region", { name: /Karyawan Satu/ })
-    // The toast says Supervisor because that is the acting role; the badge is
-    // neutral because the row cannot prove who acted.
-    expect(
-      within(region).getAllByText("Dikoreksi manajemen").length
-    ).toBeGreaterThan(0)
+    // A Supervisor correction names the Supervisor the API resolved.
+    const badge = within(region).getByText("Dikoreksi oleh Bayu Supervisor")
+    expect(badge.getAttribute("title")).toBe("Supervisor")
+    expect(within(region).queryByText("Dikoreksi manajemen")).toBeNull()
     expect(within(region).queryByText(/Diperbarui oleh Supervisor/)).toBeNull()
   })
 
@@ -714,6 +715,7 @@ describe("production Rekap page", () => {
                       decision_id: 90,
                       // A different user than the signed-in Owner.
                       actor_user_id: 99,
+                      actor: null,
                       decided_at: "2026-11-24T11:00:00+00:00",
                       classification: "routine",
                       reason: "Lupa absen keluar",

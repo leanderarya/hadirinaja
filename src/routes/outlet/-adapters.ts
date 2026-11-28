@@ -134,7 +134,7 @@ function tenantChange(
     id: `org-${version.id}`,
     scope: "org",
     effectiveFrom: version.effective_from,
-    actor: actorName(version.actor_user_id, directory),
+    actor: version.actor_name ?? actorName(version.actor_user_id, directory),
     reason: version.reason ?? "",
     values: rules,
   }
@@ -150,7 +150,7 @@ function outletChange(
     id: `${scope}-${version.id}`,
     scope,
     effectiveFrom: version.effective_from,
-    actor: actorName(version.actor_user_id, directory),
+    actor: version.actor_name ?? actorName(version.actor_user_id, directory),
     reason: version.reason ?? "",
     values: overridesFromVersion(version.overrides),
   }

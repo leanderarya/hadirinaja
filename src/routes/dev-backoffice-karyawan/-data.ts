@@ -26,8 +26,7 @@ export type EmailLinkView = {
 
 /**
  * Unrevoked password reset of an account (server row, no token). The access
- * payload omits the id, so production cannot revoke by id; only the preview
- * knows its own reset ids.
+ * payload now carries the id, so production can revoke the active link too.
  */
 export type ResetView = {
   resetId?: number

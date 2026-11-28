@@ -163,6 +163,60 @@ class SchedulingPolicyTest extends TestCase
         $this->assertDatabaseCount('tenant_attendance_policy_versions', $tenantPolicyCount + 1);
     }
 
+    public function test_policy_history_exposes_actor_name_without_changing_existing_fields(): void
+    {
+        [$user, , $owner] = $this->tenantWithOwner('Policy actor tenant');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($user);
+        $effectiveFrom = CarbonImmutable::today('Asia/Jakarta')->addDay()->toDateString();
+        $this->browserRequest()->postJson('/api/v1/management/scheduling/policies/tenant', [
+            'effective_from' => $effectiveFrom,
+            'reason' => 'Kebijakan aktor.',
+            'configuration' => [
+                'late_tolerance_minutes' => 5,
+                'check_in_window' => ['early_minutes' => 60, 'late_minutes' => 60],
+                'attendance_mode' => 'kiosk',
+                'personal_location_validation' => ['required' => true, 'radius_meters' => 100],
+                'retroactive_request_limit_days' => 7,
+                'operational_review' => ['schedule_change_reason_required' => true, 'minimum_notice_hours' => 24],
+            ],
+        ])->assertCreated();
+        $this->browserRequest()->postJson('/api/v1/management/scheduling/outlets/'.$outlet->getKey().'/policy', [
+            'effective_from' => $effectiveFrom,
+            'reason' => 'Override aktor.',
+            'overrides' => ['late_tolerance_minutes' => 8],
+        ])->assertCreated();
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $payload = $this->browserRequest()->getJson(
+            '/api/v1/management/scheduling/policies?outlet_id='.$outlet->getKey().'&effective_date='.$effectiveFrom,
+        )->assertOk()->json();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $tenantVersion = collect($payload['history']['tenant_versions'])
+            ->firstWhere('reason', 'Kebijakan aktor.');
+        $outletVersion = collect($payload['history']['outlet_versions'])
+            ->firstWhere('reason', 'Override aktor.');
+        $this->assertNotNull($tenantVersion);
+        $this->assertNotNull($outletVersion);
+        $this->assertSame($user->getKey(), $tenantVersion['actor_user_id']);
+        $this->assertSame($user->name, $tenantVersion['actor_name']);
+        $this->assertSame('Kebijakan aktor.', $tenantVersion['reason']);
+        $this->assertArrayHasKey('configuration', $tenantVersion);
+        $this->assertSame($user->getKey(), $outletVersion['actor_user_id']);
+        $this->assertSame($user->name, $outletVersion['actor_name']);
+        $this->assertSame('Override aktor.', $outletVersion['reason']);
+        $this->assertArrayHasKey('overrides', $outletVersion);
+
+        $nameReads = collect($queries)->filter(fn (array $query): bool => preg_match(
+            '/\\bfrom\\s+`?users`?\\b/i',
+            $query['query'],
+        ) === 1 && str_contains($query['query'], '`id` in'))->count();
+        $this->assertSame(1, $nameReads, 'Policy history actor names must be resolved in one query.');
+    }
+
     public function test_geofence_coordinates_require_a_complete_pair_without_partial_policy_writes(): void
     {
         [$user, , $owner] = $this->tenantWithOwner('Geofence validation tenant');

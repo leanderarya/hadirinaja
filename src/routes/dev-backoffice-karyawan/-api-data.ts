@@ -170,6 +170,7 @@ export function buildSnapshot(
     if (!employeeId) continue
     if (member.active_password_reset)
       resetsByEmployee[employeeId] = {
+        resetId: member.active_password_reset.id,
         expiresAt: member.active_password_reset.expires_at,
       }
     if (member.email_change_link)

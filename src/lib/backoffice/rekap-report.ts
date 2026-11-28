@@ -37,6 +37,8 @@ export type ReportSession = {
     request_id: number
     decision_id: number
     actor_user_id: number
+    /** Resolved server-side: the acting manager's name and role, or null. */
+    actor: { name: string; role: "owner" | "supervisor" | null } | null
     decided_at: string
     classification: string
     reason: string
@@ -206,25 +208,21 @@ export function mapSession(
   }
 }
 
-/** Resolves a decision `actor_user_id` to a display name, if the caller can. */
-export type CorrectionNameLookup = (actorUserId: number) => string | undefined
-
 /**
- * The correction note for a row. The report exposes only `actor_user_id`, not
- * the actor's role or name, and an Owner can also make routine corrections — so
- * the role is never guessed. The label stays neutral unless a caller can
- * resolve the id to a name from data it already holds.
+ * The correction note for a row. The API resolves the decision's
+ * `actor_user_id` to `actor: { name, role }`; when it cannot, the label stays
+ * neutral instead of guessing the manager's role from the classification.
  */
 export function mapCorrection(
-  row: ReportRow,
-  resolveActorName?: CorrectionNameLookup
+  row: ReportRow
 ): Session["administrativeCorrection"] | undefined {
   const correction = row.sessions[0]?.correction
   if (!correction) return undefined
-  const actorName = resolveActorName?.(correction.actor_user_id)
+  const actor = correction.actor
   return {
     actor: "lain",
-    ...(actorName ? { actorName } : {}),
+    ...(actor?.name ? { actorName: actor.name } : {}),
+    ...(actor ? { actorRole: actor.role } : {}),
     kind: "adjust",
     reason: correction.reason,
   }
@@ -252,14 +250,13 @@ export function outletFromRow(
  */
 export function groupEmployees(
   rows: readonly ReportRow[],
-  photoUrl?: PhotoUrlBuilder,
-  resolveActorName?: CorrectionNameLookup
+  photoUrl?: PhotoUrlBuilder
 ): Employee[] {
   const byId = new Map<number, Employee>()
   for (const row of rows) {
     const outlet = outletFromRow(row)
     const session = mapSession(row, photoUrl)
-    const correction = mapCorrection(row, resolveActorName)
+    const correction = mapCorrection(row)
     const existing = byId.get(row.employee.id)
     if (!existing) {
       byId.set(row.employee.id, {

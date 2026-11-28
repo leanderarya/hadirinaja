@@ -322,9 +322,12 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $issued = app(OwnerPasswordResetService::class)->issue($owner, (int) $target->getKey(), 'password');
         $response = $this->browserRequest()->getJson('/api/v1/management/access')->assertOk();
         $member = collect($response->json('members'))->firstWhere('id', (int) $target->getKey());
+        $this->assertSame((int) $targetUser->getKey(), $member['user_id']);
         $this->assertNotNull($member['active_password_reset']);
+        $this->assertSame((int) $issued['reset_id'], $member['active_password_reset']['id']);
         $this->assertSame($issued['expires_at'], $member['active_password_reset']['expires_at']);
         $this->assertArrayHasKey('created_at', $member['active_password_reset']);
+        $this->assertArrayNotHasKey('token_digest', $member['active_password_reset']);
         $payload = json_encode($response->json('members'), JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString($issued['reset_token'], $payload);
         $this->assertStringNotContainsString(hash('sha256', $issued['reset_token']), $payload);
@@ -340,6 +343,38 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $expired = collect($this->browserRequest()->getJson('/api/v1/management/access')->assertOk()->json('members'))
             ->firstWhere('id', (int) $target->getKey());
         $this->assertNull($expired['active_password_reset']);
+    }
+
+    public function test_access_member_data_resolves_active_resets_in_one_query(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-28 03:00:00', 'UTC'));
+        [$ownerUser, , $owner] = $this->tenantWithOwner();
+        $expectedResets = [];
+        for ($index = 1; $index <= 5; $index++) {
+            [, $target] = $this->membershipFor($owner, TenantRole::Employee);
+            $issued = app(OwnerPasswordResetService::class)->issue($owner, (int) $target->getKey(), 'password');
+            $expectedResets[(int) $target->getKey()] = (int) $issued['reset_id'];
+        }
+
+        $this->loginAs($ownerUser);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $members = $this->browserRequest()->getJson('/api/v1/management/access')->assertOk()->json('members');
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $resetReads = collect($queries)->filter(fn (array $query): bool => preg_match(
+            '/\\bfrom\\s+`?owner_password_resets`?/i',
+            $query['query'],
+        ) === 1)->count();
+        $this->assertSame(1, $resetReads, 'Active resets must be resolved in one query, not per member.');
+
+        foreach ($members as $member) {
+            if (! isset($expectedResets[$member['id']])) {
+                continue;
+            }
+            $this->assertSame($expectedResets[$member['id']], $member['active_password_reset']['id']);
+        }
     }
 
     /** @param array<string, mixed> $overrides */

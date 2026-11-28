@@ -220,6 +220,25 @@ describe("change history", () => {
     expect(rows[1].values).toMatchObject({ radiusMeters: 50 })
   })
 
+  it("prefers the server-resolved actor name over the directory", () => {
+    const rows = changesFromPolicy(
+      policy({
+        history: {
+          tenant_versions: [
+            { ...history.tenant_versions[0], actor_name: "Sari Pemilik" },
+            { ...history.tenant_versions[1], actor_name: null },
+          ],
+          outlet_versions: [],
+        },
+      }),
+      "org",
+      new Map([[12, "Nama Direktori"]])
+    )
+    expect(rows[0].actor).toBe("Sari Pemilik")
+    // A null actor_name keeps the previous fallback behaviour.
+    expect(rows[1].actor).toBe("Nama Direktori")
+  })
+
   it("builds outlet rows from the override map", () => {
     const rows = changesFromPolicy(policy({ history }), "7", new Map())
     expect(rows).toEqual([

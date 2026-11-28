@@ -460,7 +460,7 @@ export function AccessSection({
               type="button"
               variant="ghost"
             >
-              Cabut tautan
+              Cabut tautan reset
             </Button>
           </div>
         </section>
@@ -470,9 +470,9 @@ export function AccessSection({
             Tautan reset aktif sampai {clockWib(reset.expiresAt)}. Tautan tidak
             bisa ditampilkan lagi.
           </p>
-          {/* Revoke needs the reset id; the access payload omits it. */}
+          {/* The access payload carries the reset id, so the active link can be revoked. */}
           {reset.resetId !== undefined
-            ? quiet("Cabut tautan", "revoke-reset")
+            ? quiet("Cabut tautan reset", "revoke-reset")
             : quiet("Buat tautan baru", "reset")}
         </div>
       ) : revokedNotice ? (
@@ -518,7 +518,7 @@ export function AccessSection({
           />
           <PasswordConfirmDialog
             alert
-            confirmLabel="Cabut tautan"
+            confirmLabel="Cabut tautan reset"
             description="Tautan reset tidak bisa dipakai lagi. Kata sandi lama tetap berlaku."
             id="revoke-reset"
             onOpenChange={close}
