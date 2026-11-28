@@ -442,6 +442,65 @@ describe("production Rekap page", () => {
     expect(within(region).getByText("Menunggu persetujuan Owner")).toBeTruthy()
   })
 
+  it("offers Urungkan only when the response names the applied decision", async () => {
+    let corrected = false
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return OWNER
+      if (path.startsWith("/management/reports/attendance"))
+        return reportPage([corrected ? row() : openRowFixture()])
+      if (path === "/management/attendance/sessions/250/corrections") {
+        corrected = true
+        return {
+          applied: true,
+          request: {
+            id: 9,
+            status: "approved",
+            decision_history: [{ id: 90, action: "approved" }],
+          },
+        }
+      }
+      if (path === "/management/approvals/9/reversal") {
+        corrected = false
+        return { request: { id: 9, status: "reversed" } }
+      }
+      throw new Error(`unexpected request ${path}`)
+    })
+
+    render(<RekapPage />)
+    const detail = await openRow()
+    fireEvent.click(
+      within(detail).getByRole("button", { name: "Tutup absen keluar" })
+    )
+    const form = within(detail).getByRole("form", {
+      name: /Tutup absen keluar/,
+    })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "17:00" },
+    })
+    fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
+      target: { value: "Lupa absen keluar" },
+    })
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Simpan koreksi" })
+    )
+    const undo = await screen.findByRole("button", { name: "Batalkan" })
+    fireEvent.click(undo)
+    await waitFor(() =>
+      expect(
+        apiRequest.mock.calls.some(
+          ([path]) => path === "/management/approvals/9/reversal"
+        )
+      ).toBe(true)
+    )
+    const reversal = apiRequest.mock.calls.find(
+      ([path]) => path === "/management/approvals/9/reversal"
+    )
+    expect((reversal?.[1] as { body: unknown }).body).toEqual({
+      decision_id: 90,
+      reason: "Dibatalkan dari Rekap",
+    })
+  })
+
   it("shows the API's 422 message inline next to the correction", async () => {
     apiRequest.mockImplementation(async (path: string) => {
       if (path === "/auth/me") return OWNER

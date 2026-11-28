@@ -334,8 +334,13 @@ export function RekapWorkspace({
         return
       }
       const message = actor === "owner" ? OWNER_UPDATED : SUPERVISOR_UPDATED
-      // Undo is offered only when the response named the decision it applied.
-      if (outcome.requestId !== undefined && outcome.decisionId !== undefined) {
+      // Undo is offered only to the Owner (the reversal endpoint authorises
+      // Owner only) and only when the response named the applied decision.
+      if (
+        actor === "owner" &&
+        outcome.requestId !== undefined &&
+        outcome.decisionId !== undefined
+      ) {
         const requestId = outcome.requestId
         const decisionId = outcome.decisionId
         show(message, {
