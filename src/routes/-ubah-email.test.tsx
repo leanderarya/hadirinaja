@@ -65,7 +65,7 @@ it("removes the fragment before inspection and submits the user's new email and 
   fireEvent.change(screen.getByLabelText("Konfirmasi email baru"), {
     target: { value: "new.member@example.test" },
   })
-  fireEvent.change(screen.getByLabelText("Password saat ini"), {
+  fireEvent.change(screen.getByLabelText("Kata sandi saat ini"), {
     target: { value: "CurrentPassword123!" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Simpan email baru" }))
@@ -80,7 +80,7 @@ it("removes the fragment before inspection and submits the user's new email and 
       password: "CurrentPassword123!",
     },
   })
-  expect(screen.queryByLabelText("Password saat ini")).toBeNull()
+  expect(screen.queryByLabelText("Kata sandi saat ini")).toBeNull()
 })
 
 it("rejects a malformed fragment without making a request", async () => {
@@ -99,6 +99,18 @@ it("shows one honest terminal state for every expired, used or revoked link", as
   expect(screen.queryByLabelText("Email baru")).toBeNull()
 })
 
+it("shows the expiry in the app's Indonesian date style and says 'kata sandi'", async () => {
+  render(<Page />)
+  await screen.findByText("Akun: m***@example.test")
+  // 2026-11-27T12:00:00Z is 19.00 WIB on Friday, 27 Nov.
+  expect(
+    screen.getByText("Tautan berlaku sampai Jumat, 27 Nov · 19.00 WIB.")
+  ).toBeTruthy()
+  expect(screen.getByLabelText("Kata sandi saat ini")).toBeTruthy()
+  // The English word must not survive anywhere in the copy.
+  expect(document.body.textContent).not.toMatch(/password/i)
+})
+
 it("shows the HadirinAja brand only once on the page", async () => {
   render(<Page />)
   await screen.findByText("Akun: m***@example.test")
@@ -114,7 +126,7 @@ it("rejects mismatched confirmation and keeps the form open", async () => {
   fireEvent.change(screen.getByLabelText("Konfirmasi email baru"), {
     target: { value: "second@example.test" },
   })
-  fireEvent.change(screen.getByLabelText("Password saat ini"), {
+  fireEvent.change(screen.getByLabelText("Kata sandi saat ini"), {
     target: { value: "CurrentPassword123!" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Simpan email baru" }))

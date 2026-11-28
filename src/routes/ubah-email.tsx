@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ApiError, apiRequest } from "@/lib/api"
+import { formatExpiryWib } from "@/lib/instant"
 
 type LinkSummary = { email_masked: string; expires_at: string; name: string }
 
@@ -146,8 +147,8 @@ function ChangeEmailPage() {
         <CardHeader>
           <CardTitle>Ubah email HadirinAja</CardTitle>
           <CardDescription>
-            Isi email baru dan password saat ini untuk menyelesaikan perubahan.
-            Tautan hanya dapat digunakan sekali.
+            Isi email baru dan kata sandi saat ini untuk menyelesaikan
+            perubahan. Tautan hanya dapat digunakan sekali.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -161,7 +162,7 @@ function ChangeEmailPage() {
             <>
               <Alert>
                 <AlertDescription role="status">
-                  Email berhasil diganti. Sesi dan tautan reset password lama
+                  Email berhasil diganti. Sesi dan tautan reset kata sandi lama
                   sudah dicabut. Masuk kembali dengan email baru.
                 </AlertDescription>
               </Alert>
@@ -206,16 +207,12 @@ function ChangeEmailPage() {
                     }
                   />
                   <FieldDescription>
-                    Tautan berlaku sampai{" "}
-                    {new Date(summary.expires_at).toLocaleString("id-ID", {
-                      timeZone: "Asia/Jakarta",
-                    })}{" "}
-                    WIB.
+                    Tautan berlaku sampai {formatExpiryWib(summary.expires_at)}.
                   </FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="change-email-password">
-                    Password saat ini
+                    Kata sandi saat ini
                   </FieldLabel>
                   <Input
                     id="change-email-password"
