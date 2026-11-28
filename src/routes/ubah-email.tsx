@@ -18,10 +18,10 @@ import {
 import { Input } from "@/components/ui/input"
 import { ApiError, apiRequest } from "@/lib/api"
 
-type LinkSummary = { email_masked: string; expires_at: string }
+type LinkSummary = { email_masked: string; expires_at: string; name: string }
 
 const unavailableMessage =
-  "Tautan sudah kedaluwarsa, digunakan, atau dicabut. Minta pengelola menerbitkan tautan baru."
+  "Tautan ini sudah tidak berlaku. Minta tautan baru ke Owner atau Supervisor."
 
 export const Route = createFileRoute("/ubah-email")({
   head: () => ({
@@ -166,12 +166,15 @@ function ChangeEmailPage() {
                 </AlertDescription>
               </Alert>
               <a className="text-body underline" href="/login">
-                Masuk ke HadirinAja
+                Masuk
               </a>
             </>
           ) : summary ? (
             <form onSubmit={(event) => void submit(event)}>
               <FieldGroup>
+                <p className="text-body">
+                  {summary.name ? `Halo, ${summary.name}.` : "Halo."}
+                </p>
                 <p className="text-body">Akun: {summary.email_masked}</p>
                 <Field>
                   <FieldLabel htmlFor="change-email-new">Email baru</FieldLabel>
