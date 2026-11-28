@@ -20,6 +20,7 @@ import {
   outletForEmployee,
   PERLU_DITINDAK_SEARCH,
   pendingLabel,
+  type Session,
   sessionMinutes,
   TODAY,
 } from "./-data"
@@ -38,6 +39,20 @@ const indent = "pl-[104px]"
 /** Row actions appear on hover, on keyboard focus anywhere in the row, and stay on the highlighted day. */
 export const REVEAL =
   "opacity-0 group-hover/day:opacity-100 group-focus-within/day:opacity-100 focus-visible:opacity-100"
+
+/**
+ * The correction badge. The preview knows the actor's role; a production row
+ * only knows the decision's `actor_user_id`, so it stays neutral ("Dikoreksi
+ * manajemen") unless the page resolved that id to a name.
+ */
+export function correctionLabel(
+  correction: NonNullable<Session["administrativeCorrection"]>
+) {
+  if (correction.actor === "owner") return "Diperbarui oleh Owner"
+  if (correction.actor === "supervisor") return "Diperbarui oleh Supervisor"
+  if (correction.actorName) return `Dikoreksi oleh ${correction.actorName}`
+  return "Dikoreksi manajemen"
+}
 
 export function RekapDetail({
   employee,
@@ -260,13 +275,7 @@ export function RekapDetail({
                         )}
                         {session.administrativeCorrection && (
                           <StatusBadge tone="info">
-                            Diperbarui oleh{" "}
-                            {session.administrativeCorrection.actor === "owner"
-                              ? "Owner"
-                              : session.administrativeCorrection.actor ===
-                                  "supervisor"
-                                ? "Supervisor"
-                                : "pengelola"}
+                            {correctionLabel(session.administrativeCorrection)}
                           </StatusBadge>
                         )}
                       </span>

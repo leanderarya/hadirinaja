@@ -1,5 +1,5 @@
 import { RefreshCw, ShieldAlert } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   BackofficePage,
@@ -21,6 +21,11 @@ import {
   type RekapRange,
   type RekapSource,
 } from "@/lib/backoffice/rekap-api"
+import {
+  parseRekapSearch,
+  type RekapSearch,
+  rangeForDate,
+} from "@/lib/backoffice/rekap-search"
 import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-form"
 import {
   type CorrectionActor,
@@ -65,13 +70,8 @@ export const SUPERVISOR_UPDATED = "Catatan presensi diperbarui oleh Supervisor"
 export const CORRECTION_PENDING = "Koreksi dikirim ke Owner untuk disetujui."
 export const CORRECTION_REVERSED = "Koreksi dibatalkan"
 
-/** Search params the legacy report redirect forwards, plus the employee deep link. */
-export type RekapSearch = {
-  from?: string
-  to?: string
-  status?: string
-  employee_id?: string
-}
+/** Search params the legacy report redirect forwards, plus the Hari ini deep link. */
+export type { RekapSearch } from "@/lib/backoffice/rekap-search"
 
 export const QUEUE_HREF = `/perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`
 
@@ -105,7 +105,11 @@ function fieldMessage(error: ApiError) {
  * Rekap. Loads every page of the attendance report for a range, groups the rows
  * per employee and lets a manager correct a day. CSV is Owner-only.
  */
-export function RekapPage({ search = {} }: { search?: RekapSearch }) {
+export function RekapPage({
+  search = {},
+}: {
+  search?: Record<string, unknown>
+}) {
   return (
     <BackofficePage activeRoute="rekap" title="Rekap">
       <RekapPageBody search={search} />
@@ -113,7 +117,13 @@ export function RekapPage({ search = {} }: { search?: RekapSearch }) {
   )
 }
 
-export function RekapPageBody({ search = {} }: { search?: RekapSearch }) {
+export function RekapPageBody({
+  search = {},
+}: {
+  search?: Record<string, unknown>
+}) {
+  // Invalid URL values are dropped here, once, so the page only sees clean data.
+  const params = useMemo(() => parseRekapSearch(search), [search])
   const session = useBackofficePageSession()
   const roles = session.roles
   const source = useMemo(
@@ -126,7 +136,7 @@ export function RekapPageBody({ search = {} }: { search?: RekapSearch }) {
     <RekapWorkspace
       actor={actorFor(roles)}
       canExport={roles.includes("owner")}
-      search={search}
+      search={params}
       source={source}
       today={today}
     />
@@ -150,13 +160,19 @@ export function RekapWorkspace({
   /** Epoch ms used for evidence retention; injected in tests. */
   now?: number
 }) {
-  // A legacy link may carry an explicit range and status; otherwise the month preset.
+  /**
+   * The opening range, in priority order: an explicit `from`/`to` pair (legacy
+   * report link), the 31-day window that ends on a deep-linked `date`, or the
+   * current month preset.
+   */
   const initialRange = useMemo<RekapRange>(
     () =>
       search.from && search.to
         ? { from: search.from, to: search.to }
-        : presetRange("month", today),
-    [search.from, search.to, today]
+        : search.date
+          ? rangeForDate(search.date)
+          : presetRange("month", today),
+    [search.date, search.from, search.to, today]
   )
   const [status, setStatus] = useState<
     "loading" | "ready" | "error" | "forbidden"
@@ -166,7 +182,7 @@ export function RekapWorkspace({
   const [legacyStatus, setLegacyStatus] = useState(search.status ?? "")
 
   const [period, setPeriod] = useState<Period>(
-    search.from && search.to ? "custom" : "month"
+    (search.from && search.to) || search.date ? "custom" : "month"
   )
   const [customRange, setCustomRange] = useState(initialRange)
   const [outlet, setOutlet] = useState("all")
@@ -176,9 +192,10 @@ export function RekapWorkspace({
     key: "name",
     direction: "ascending",
   })
-  const [selectedId, setSelectedId] = useState(search.employee_id ?? "")
+  const [selectedId, setSelectedId] = useState(search.employee ?? "")
   const [editing, setEditing] = useState<Editing>(null)
-  const [scrollToDate, setScrollToDate] = useState("")
+  // A deep-linked day is highlighted once the rows are in.
+  const [scrollToDate, setScrollToDate] = useState(search.date ?? "")
   const [evidenceTarget, setEvidenceTarget] = useState<EvidenceTarget>(null)
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -246,6 +263,22 @@ export function RekapWorkspace({
 
   const days = useMemo(() => daysBetween(from, to), [from, to])
   const hasAttendance = totals.days > 0
+
+  /**
+   * A deep link may carry only `date` (Hari ini's "Lihat rekap" on a day that
+   * has no chosen employee): open the first employee who has a session that
+   * day so the day's detail is visible. Runs once, after the first load.
+   */
+  const openedDeepLink = useRef(false)
+  useEffect(() => {
+    if (openedDeepLink.current || status !== "ready" || !search.date) return
+    openedDeepLink.current = true
+    if (selectedId) return
+    const match = rows.find((employee) =>
+      employee.sessions.some((item) => item.date === search.date)
+    )
+    if (match) setSelectedId(match.id)
+  }, [rows, search.date, selectedId, status])
   const selected =
     status === "ready"
       ? rows.find((employee) => employee.id === selectedId)

@@ -235,7 +235,14 @@ export function createRekapApiSource(session: AuthSession): RekapSource {
     async load(range) {
       const rows = await loadAllRows(range)
       return {
-        employees: groupEmployees(rows, evidencePhotoUrl),
+        employees: groupEmployees(
+          rows,
+          evidencePhotoUrl,
+          // The only actor the session can name without another call is the
+          // signed-in user; any other id stays neutral.
+          (actorUserId) =>
+            actorUserId === session.user.id ? session.user.name : undefined
+        ),
         rowCount: rows.length,
         outlets: outletOptions(rows),
         readOnly: !roles.includes("owner"),

@@ -64,7 +64,13 @@ export type Session = {
   durationMinutes?: number | null
   /** Set when a manager changed or created this record. */
   administrativeCorrection?: {
+    /**
+     * "owner"/"supervisor" only when known for certain (the preview assigns it).
+     * A production row exposes only `actor_user_id`, so it stays "lain".
+     */
     actor: CorrectionActor
+    /** Resolved actor name, when the loaded data can supply one. */
+    actorName?: string
     kind: CorrectionKind
     reason: string
   }

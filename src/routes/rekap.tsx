@@ -8,16 +8,12 @@ export const Route = createFileRoute("/rekap")({
 })
 
 /**
- * Rekap reads `from`/`to`/`status` (forwarded by the legacy report redirect) and
- * `employee_id` (Karyawan's "Lihat rekap" link) from the URL. The search is read
- * loosely: unexpected values are ignored by the page, not rejected here.
+ * Rekap reads its deep-link params loosely: `employee` (Hari ini; `employee_id`
+ * is the Karyawan alias), `date`, and the legacy report redirect's
+ * `from`/`to`/`status`. `parseRekapSearch` drops invalid values silently, so the
+ * route forwards the raw search rather than rejecting it.
  */
 function RekapRoute() {
-  const search = Route.useSearch() as {
-    from?: string
-    to?: string
-    status?: string
-    employee_id?: string
-  }
+  const search = Route.useSearch() as Record<string, unknown>
   return <RekapPage search={search} />
 }

@@ -269,8 +269,14 @@ describe("production Rekap page", () => {
     routeApi([row()], OWNER)
     render(<RekapPage />)
     const download = await screen.findByRole("button", { name: "Unduh CSV" })
+    // The button renders while the report loads but is disabled until then.
+    await waitFor(() =>
+      expect((download as HTMLButtonElement).disabled).toBe(false)
+    )
     fireEvent.click(download)
-    await waitFor(() => expect(downloadApiFile).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(downloadApiFile).toHaveBeenCalledTimes(1), {
+      timeout: 4000,
+    })
     expect(String(downloadApiFile.mock.calls[0][0])).toContain(
       "/management/reports/attendance.csv"
     )
@@ -337,12 +343,8 @@ describe("production Rekap page", () => {
       within(form).getByRole("button", { name: "Simpan koreksi" })
     )
     expect(await screen.findByText(OWNER_UPDATED)).toBeTruthy()
-    // Refetched, and the label comes from the data.
-    expect(
-      within(
-        await screen.findByRole("region", { name: /Karyawan Satu/ })
-      ).getAllByText(/Diperbarui oleh Owner/).length
-    ).toBeGreaterThan(0)
+    // Refetched, and the label comes from the data: the actor is this Owner.
+    expect(await screen.findByText("Dikoreksi oleh Sari Pemilik")).toBeTruthy()
   })
 
   it("reports a routine Supervisor correction as applied by the Supervisor", async () => {
@@ -394,11 +396,13 @@ describe("production Rekap page", () => {
       within(form).getByRole("button", { name: "Simpan koreksi" })
     )
     expect(await screen.findByText(SUPERVISOR_UPDATED)).toBeTruthy()
+    const region = await screen.findByRole("region", { name: /Karyawan Satu/ })
+    // The toast says Supervisor because that is the acting role; the badge is
+    // neutral because the row cannot prove who acted.
     expect(
-      within(
-        await screen.findByRole("region", { name: /Karyawan Satu/ })
-      ).getAllByText(/Diperbarui oleh Supervisor/).length
+      within(region).getAllByText("Dikoreksi manajemen").length
     ).toBeGreaterThan(0)
+    expect(within(region).queryByText(/Diperbarui oleh Supervisor/)).toBeNull()
   })
 
   it("toasts a 202 Supervisor correction as awaiting the Owner, not applied", async () => {
@@ -615,7 +619,7 @@ describe("production Rekap page", () => {
     release({ applied: true, request: { id: 9, status: "approved" } })
   })
 
-  it("preselects the employee named by ?employee_id", async () => {
+  it("preselects the employee named by ?employee_id (the Karyawan alias)", async () => {
     routeApi([row(), row({ work_date: "2026-11-23" })], OWNER)
     render(<RekapPage search={{ employee_id: "11" }} />)
     expect(
@@ -623,5 +627,129 @@ describe("production Rekap page", () => {
         await screen.findByRole("region", { name: /Karyawan Satu/ })
       ).getByRole("heading", { name: "Karyawan Satu" })
     ).toBeTruthy()
+  })
+
+  it("opens the Hari ini `employee` + `date` deep link on that day", async () => {
+    routeApi([row()], OWNER)
+    render(<RekapPage search={{ employee: "11", date: "2026-11-24" }} />)
+    const detail = await screen.findByRole("region", { name: /Karyawan Satu/ })
+    expect(
+      within(detail).getByRole("heading", { name: "Karyawan Satu" })
+    ).toBeTruthy()
+    // The requested day is highlighted.
+    expect(
+      detail
+        .querySelector('[data-date="2026-11-24"]')
+        ?.getAttribute("data-highlighted")
+    ).toBe("true")
+    // The range covers the date (a 31-day window ending on it).
+    const call = apiRequest.mock.calls.find(([path]) =>
+      String(path).startsWith("/management/reports/attendance")
+    )
+    expect(String(call?.[0])).toContain("from=2026-10-25")
+    expect(String(call?.[0])).toContain("to=2026-11-24")
+  })
+
+  it("opens the first employee with a session when only `date` is given", async () => {
+    routeApi(
+      [
+        row({ work_date: "2026-11-20" }),
+        row({
+          work_date: "2026-11-24",
+          employee: { id: 12, name: "Karyawan Dua" },
+        }),
+      ],
+      OWNER
+    )
+    render(<RekapPage search={{ date: "2026-11-24" }} />)
+    // Karyawan Satu has no session on 24 Nov; Dua does, so Dua opens.
+    const detail = await screen.findByRole("region", { name: /Karyawan Dua/ })
+    expect(
+      within(detail).getByRole("heading", { name: "Karyawan Dua" })
+    ).toBeTruthy()
+  })
+
+  it("drops invalid deep-link values silently and falls back", async () => {
+    routeApi([row()], OWNER)
+    render(
+      <RekapPage
+        search={{
+          employee: "abc",
+          date: "2026-11-31",
+          from: "2026-10-01",
+          to: "2026-11-24",
+          status: "mangkir",
+        }}
+      />
+    )
+    // Nothing is preselected and the month preset loads.
+    expect(
+      await screen.findByRole("button", {
+        name: "Karyawan Satu, lihat rincian harian",
+      })
+    ).toBeTruthy()
+    expect(screen.queryByRole("region", { name: /Karyawan Satu$/ })).toBeNull()
+    const call = apiRequest.mock.calls.find(([path]) =>
+      String(path).startsWith("/management/reports/attendance")
+    )
+    const requested = new URL(String(call?.[0]), "http://x")
+    // The over-wide range and unknown status were dropped.
+    expect(requested.searchParams.get("status")).toBeNull()
+    expect(requested.searchParams.get("from")).not.toBe("2026-10-01")
+  })
+
+  it("labels a production correction neutrally when the actor cannot be named", async () => {
+    let corrected = false
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return OWNER
+      if (path.startsWith("/management/reports/attendance"))
+        return reportPage([
+          corrected
+            ? row({
+                sessions: [
+                  {
+                    ...row().sessions[0],
+                    correction: {
+                      request_id: 9,
+                      decision_id: 90,
+                      // A different user than the signed-in Owner.
+                      actor_user_id: 99,
+                      decided_at: "2026-11-24T11:00:00+00:00",
+                      classification: "routine",
+                      reason: "Lupa absen keluar",
+                    },
+                  },
+                ],
+              })
+            : openRowFixture(),
+        ])
+      if (path === "/management/attendance/sessions/250/corrections") {
+        corrected = true
+        return { applied: true, request: { id: 9, status: "approved" } }
+      }
+      throw new Error(`unexpected request ${path}`)
+    })
+
+    render(<RekapPage />)
+    const detail = await openRow()
+    fireEvent.click(
+      within(detail).getByRole("button", { name: "Tutup absen keluar" })
+    )
+    const form = within(detail).getByRole("form", {
+      name: /Tutup absen keluar/,
+    })
+    fireEvent.change(within(form).getByLabelText("Keluar"), {
+      target: { value: "17:00" },
+    })
+    fireEvent.change(within(form).getByLabelText(/Alasan koreksi/), {
+      target: { value: "Lupa absen keluar" },
+    })
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Simpan koreksi" })
+    )
+    expect(await screen.findByText("Dikoreksi manajemen")).toBeTruthy()
+    // Neither role is guessed, even though the classification was "routine".
+    expect(screen.queryByText(/Diperbarui oleh Supervisor/)).toBeNull()
+    expect(screen.queryByText(/Diperbarui oleh Owner/)).toBeNull()
   })
 })

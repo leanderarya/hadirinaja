@@ -4,7 +4,6 @@
  * every shape conversion is unit tested in `rekap-report.test.ts`.
  */
 import {
-  type CorrectionActor,
   type Employee,
   type Outlet,
   REKAP_TIMEZONE,
@@ -207,19 +206,28 @@ export function mapSession(
   }
 }
 
+/** Resolves a decision `actor_user_id` to a display name, if the caller can. */
+export type CorrectionNameLookup = (actorUserId: number) => string | undefined
+
 /**
- * The manager label derived from the row's own classification. The report does
- * not expose the acting user's role, but `routine` is only ever a Supervisor
- * correction while everything else took an Owner decision.
+ * The correction note for a row. The report exposes only `actor_user_id`, not
+ * the actor's role or name, and an Owner can also make routine corrections — so
+ * the role is never guessed. The label stays neutral unless a caller can
+ * resolve the id to a name from data it already holds.
  */
 export function mapCorrection(
-  row: ReportRow
+  row: ReportRow,
+  resolveActorName?: CorrectionNameLookup
 ): Session["administrativeCorrection"] | undefined {
   const correction = row.sessions[0]?.correction
   if (!correction) return undefined
-  const actor: CorrectionActor =
-    correction.classification === "routine" ? "supervisor" : "owner"
-  return { actor, kind: "adjust", reason: correction.reason }
+  const actorName = resolveActorName?.(correction.actor_user_id)
+  return {
+    actor: "lain",
+    ...(actorName ? { actorName } : {}),
+    kind: "adjust",
+    reason: correction.reason,
+  }
 }
 
 /** The outlet of the row, in the UI's outlet shape. */
@@ -244,13 +252,14 @@ export function outletFromRow(
  */
 export function groupEmployees(
   rows: readonly ReportRow[],
-  photoUrl?: PhotoUrlBuilder
+  photoUrl?: PhotoUrlBuilder,
+  resolveActorName?: CorrectionNameLookup
 ): Employee[] {
   const byId = new Map<number, Employee>()
   for (const row of rows) {
     const outlet = outletFromRow(row)
     const session = mapSession(row, photoUrl)
-    const correction = mapCorrection(row)
+    const correction = mapCorrection(row, resolveActorName)
     const existing = byId.get(row.employee.id)
     if (!existing) {
       byId.set(row.employee.id, {

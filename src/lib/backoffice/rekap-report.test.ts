@@ -191,7 +191,9 @@ describe("rekap report adapter", () => {
     ).toBe(true)
   })
 
-  it("labels the manager from the correction classification", () => {
+  it("never guesses the manager's role from the correction classification", () => {
+    // An Owner can make routine corrections too, so neither classification
+    // proves who acted. Without a name resolved from loaded data, stay neutral.
     const correction = {
       request_id: 9,
       decision_id: 90,
@@ -200,25 +202,52 @@ describe("rekap report adapter", () => {
       classification: "routine",
       reason: "Absen keluar terlambat dicatat",
     }
-    const routine = groupEmployees([
-      row({ sessions: [{ ...row().sessions[0], correction }] }),
-    ])[0]
-    expect(routine.sessions[0].administrativeCorrection).toEqual({
-      actor: "supervisor",
-      kind: "adjust",
-      reason: "Absen keluar terlambat dicatat",
+    for (const classification of ["routine", "sensitive"]) {
+      const [employee] = groupEmployees([
+        row({
+          sessions: [
+            {
+              ...row().sessions[0],
+              correction: { ...correction, classification },
+            },
+          ],
+        }),
+      ])
+      expect(employee.sessions[0].administrativeCorrection).toEqual({
+        actor: "lain",
+        kind: "adjust",
+        reason: "Absen keluar terlambat dicatat",
+      })
+    }
+  })
+
+  it("adds the actor name only when a lookup can resolve it", () => {
+    const correction = {
+      request_id: 9,
+      decision_id: 90,
+      actor_user_id: 5,
+      decided_at: "2026-11-24T11:00:00+00:00",
+      classification: "sensitive",
+      reason: "Lupa absen keluar",
+    }
+    const named = groupEmployees(
+      [row({ sessions: [{ ...row().sessions[0], correction }] })],
+      undefined,
+      (id) => (id === 5 ? "Sari Pemilik" : undefined)
+    )[0]
+    expect(named.sessions[0].administrativeCorrection).toMatchObject({
+      actor: "lain",
+      actorName: "Sari Pemilik",
     })
-    const sensitive = groupEmployees([
-      row({
-        sessions: [
-          {
-            ...row().sessions[0],
-            correction: { ...correction, classification: "sensitive" },
-          },
-        ],
-      }),
-    ])[0]
-    expect(sensitive.sessions[0].administrativeCorrection?.actor).toBe("owner")
+    // An unknown id leaves the label neutral.
+    const unknown = groupEmployees(
+      [row({ sessions: [{ ...row().sessions[0], correction }] })],
+      undefined,
+      () => undefined
+    )[0]
+    expect(
+      unknown.sessions[0].administrativeCorrection?.actorName
+    ).toBeUndefined()
   })
 
   it("groups rows per employee with the days in ascending order", () => {
