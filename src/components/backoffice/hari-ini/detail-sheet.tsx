@@ -108,7 +108,7 @@ export function AttendanceDetailSheet({
       }}
       open={row !== null}
     >
-      <SheetContent className="sheet-above-review-fab w-full gap-0 overflow-y-auto data-[side=right]:sm:max-w-[440px] data-[side=right]:sm:w-[440px]">
+      <SheetContent className="sheet-above-review-fab gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:w-[440px] data-[side=right]:sm:max-w-[440px]">
         {row && outlet && (
           <>
             <SheetHeader className="flex-row items-center gap-3 p-5 pr-14">

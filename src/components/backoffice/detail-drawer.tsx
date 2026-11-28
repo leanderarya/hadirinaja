@@ -37,7 +37,7 @@ export function DetailDrawer({
       open={open}
     >
       <SheetContent
-        className="w-full gap-0 overflow-hidden data-[side=right]:sm:w-[440px] data-[side=right]:sm:max-w-[440px]"
+        className="gap-0 overflow-hidden data-[side=right]:w-full data-[side=right]:sm:w-[440px] data-[side=right]:sm:max-w-[440px]"
         data-backoffice-motion=""
         showCloseButton={false}
         side="right"
