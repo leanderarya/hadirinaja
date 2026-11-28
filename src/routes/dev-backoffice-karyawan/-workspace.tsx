@@ -1,5 +1,6 @@
 import { RefreshCw, UserPlus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { DetailDrawer } from "@/components/backoffice/detail-drawer"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
@@ -9,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
 import {
   copyToClipboard,
@@ -139,6 +141,9 @@ export function KaryawanWorkspace({
   const [addOpen, setAddOpen] = useState(false)
   const [deactivateId, setDeactivateId] = useState("")
   const [reactivateId, setReactivateId] = useState("")
+  /** Below `md` the detail opens as a full-height sheet instead of a column. */
+  const isMobile = useIsMobile()
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const [bulkPending, setBulkPending] = useState<"" | "invite" | "resend">("")
   const [selection, setSelection] = useState<string[]>([])
   /** Month totals and the last check-in, from the summary endpoint. */
@@ -344,6 +349,7 @@ export function KaryawanWorkspace({
   function select(id: string) {
     setSaveError("")
     setUrl({ id })
+    if (isMobile) setMobileDetailOpen(true)
   }
 
   const moveSelection = useCallback(
@@ -746,6 +752,64 @@ export function KaryawanWorkspace({
   const readOnly = !canManage
   const loading = status === "loading"
 
+  /** Rendered inline on `md`+ and inside the full-height drawer below `md`. */
+  const detailSection = loading ? (
+    <EmployeeDetailSkeleton />
+  ) : detailEmployee && selectedDraft && selected ? (
+    <EmployeeDetail
+      access={{
+        canIssueEmailChangeLink:
+          !forbidden &&
+          dataSource.capabilities.canIssueEmailChangeLink(selected, viewerRole),
+        client: clientFor(selected),
+        emailChangeUrl: dataSource.emailChangeUrl,
+        emailLink: snapshot.emailLinksByEmployee[selected.id],
+        employees,
+        looseMembers: snapshot.looseMembers,
+        outlets: snapshot.outlets,
+        rekapHref: dataSource.rekapHref,
+        reset: snapshot.resetsByEmployee[selected.id],
+        roleGuard: (employee, nextRole) =>
+          dataSource.capabilities.roleGuard(employees, employee, nextRole),
+        selfId: selfMembershipId,
+        viewerRole,
+        emailSending: dataSource.capabilities.emailSending,
+      }}
+      actions={{
+        onResend: () => void reissue(selected),
+        onInvite: (email) => void invite(selected, email),
+        onCopyLink: () => void copyLink(selected),
+        onCopyResetLink: (url) => void copyResetLink(url),
+        onDeactivate: () => setDeactivateId(selected.id),
+        onReactivate: () => setReactivateId(selected.id),
+        onDraftChange: (next) => changeDraft(selected, next),
+        onSave: () => void save(selected),
+        onDiscard: () => discard(selected),
+      }}
+      dirty={dirty}
+      draft={selectedDraft}
+      employee={detailEmployee}
+      pending={
+        pending?.id === selected.id &&
+        pending.kind !== "deactivate" &&
+        pending.kind !== "reactivate"
+          ? pending.kind
+          : ""
+      }
+      readOnly={readOnly}
+      saveError={saveError}
+      showPhone={dataSource.capabilities.phone}
+    />
+  ) : (
+    <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
+      <p className="text-caption">
+        {scoped.length === 0
+          ? "Rincian karyawan tampil di sini."
+          : "Pilih karyawan untuk melihat rinciannya."}
+      </p>
+    </Card>
+  )
+
   if (forbidden || status === "forbidden")
     return (
       <Card className="grid min-h-40 place-items-center p-6 text-center">
@@ -890,75 +954,24 @@ export function KaryawanWorkspace({
 
             <section
               aria-label="Rincian karyawan"
-              className="col-span-5 min-h-0 min-w-0"
+              className="col-span-5 hidden min-h-0 min-w-0 md:block"
             >
-              {loading ? (
-                <EmployeeDetailSkeleton />
-              ) : detailEmployee && selectedDraft ? (
-                <EmployeeDetail
-                  access={{
-                    canIssueEmailChangeLink:
-                      !forbidden &&
-                      dataSource.capabilities.canIssueEmailChangeLink(
-                        selected,
-                        viewerRole
-                      ),
-                    client: clientFor(selected),
-                    emailChangeUrl: dataSource.emailChangeUrl,
-                    emailLink: snapshot.emailLinksByEmployee[selected.id],
-                    employees,
-                    looseMembers: snapshot.looseMembers,
-                    outlets: snapshot.outlets,
-                    rekapHref: dataSource.rekapHref,
-                    reset: snapshot.resetsByEmployee[selected.id],
-                    roleGuard: (employee, nextRole) =>
-                      dataSource.capabilities.roleGuard(
-                        employees,
-                        employee,
-                        nextRole
-                      ),
-                    selfId: selfMembershipId,
-                    viewerRole,
-                    emailSending: dataSource.capabilities.emailSending,
-                  }}
-                  actions={{
-                    onResend: () => void reissue(selected),
-                    onInvite: (email) => void invite(selected, email),
-                    onCopyLink: () => void copyLink(selected),
-                    onCopyResetLink: (url) => void copyResetLink(url),
-                    onDeactivate: () => setDeactivateId(selected.id),
-                    onReactivate: () => setReactivateId(selected.id),
-                    onDraftChange: (next) => changeDraft(selected, next),
-                    onSave: () => void save(selected),
-                    onDiscard: () => discard(selected),
-                  }}
-                  dirty={dirty}
-                  draft={selectedDraft}
-                  employee={detailEmployee}
-                  pending={
-                    pending?.id === selected.id &&
-                    pending.kind !== "deactivate" &&
-                    pending.kind !== "reactivate"
-                      ? pending.kind
-                      : ""
-                  }
-                  readOnly={readOnly}
-                  saveError={saveError}
-                  showPhone={dataSource.capabilities.phone}
-                />
-              ) : (
-                <Card className="grid h-full place-items-center p-5 text-center motion-reduce:transition-none nexus:motion-reduce:transition-none">
-                  <p className="text-caption">
-                    {scoped.length === 0
-                      ? "Rincian karyawan tampil di sini."
-                      : "Pilih karyawan untuk melihat rinciannya."}
-                  </p>
-                </Card>
-              )}
+              {detailSection}
             </section>
           </div>
         </>
       )}
+
+      <DetailDrawer
+        description={
+          detailEmployee ? `Rincian ${detailEmployee.name}` : "Rincian karyawan"
+        }
+        onClose={() => setMobileDetailOpen(false)}
+        open={isMobile && mobileDetailOpen && Boolean(detailEmployee)}
+        title={detailEmployee?.name ?? "Rincian karyawan"}
+      >
+        {detailSection}
+      </DetailDrawer>
 
       {canManage && (
         <AddEmployeeDialog

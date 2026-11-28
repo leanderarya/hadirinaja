@@ -18,7 +18,8 @@ import type {
 
 export type ListFilters = { q: string; outlet: string; role: Role | "all" }
 
-const COLUMNS = "grid-cols-[minmax(0,1fr)_128px_148px] items-center gap-3"
+const COLUMNS =
+  "grid-cols-[minmax(0,1fr)] items-center gap-3 md:grid-cols-[minmax(0,1fr)_128px_148px]"
 
 /** Bulk actions only exist for rows that can still be invited or reminded. */
 export function bulkCounts(selected: Employee[]) {
@@ -93,14 +94,14 @@ export function EmployeeList({
   return (
     <section
       aria-label="Daftar karyawan"
-      className="col-span-7 min-h-0 min-w-0"
+      className="col-span-12 min-h-0 min-w-0 md:col-span-7"
       id="karyawan-list"
     >
       <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
         <div
           className={`shrink-0 flex-col gap-2 border-b border-border px-4 py-3 ${totalCount === 0 ? "hidden" : "flex"}`}
         >
-          <div className="grid grid-cols-[minmax(0,1fr)_132px_120px] gap-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_132px_120px]">
             <label className="relative block">
               <span className="sr-only">Cari karyawan</span>
               <Search
@@ -322,8 +323,8 @@ export function EmployeeList({
                   className={`grid min-w-0 flex-1 ${COLUMNS} text-[10px] font-semibold tracking-[0.06em] whitespace-nowrap text-muted-foreground uppercase`}
                 >
                   <span>Nama</span>
-                  <span>Outlet · peran</span>
-                  <span>Status akun</span>
+                  <span className="hidden md:block">Outlet · peran</span>
+                  <span className="hidden md:block">Status akun</span>
                 </div>
               )}
             </div>
@@ -363,7 +364,15 @@ export function EmployeeList({
                             "Tanpa kontak"}
                         </span>
                       </span>
-                      <span className="min-w-0">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
+                        <StatusPill employee={employee} />
+                        <span className="truncate text-caption">
+                          {outletName(outlets, employee.outletId)} ·{" "}
+                          {ROLE_LABELS[employee.role]}
+                          {age ? ` · ${age}` : ""}
+                        </span>
+                      </span>
+                      <span className="min-w-0 hidden md:block">
                         <span className="block truncate text-[12px]">
                           {outletName(outlets, employee.outletId)}
                         </span>
@@ -371,7 +380,7 @@ export function EmployeeList({
                           {ROLE_LABELS[employee.role]}
                         </span>
                       </span>
-                      <span className="flex min-w-0 flex-col items-start gap-0.5">
+                      <span className="hidden min-w-0 flex-col items-start gap-0.5 md:flex">
                         <StatusPill employee={employee} />
                         {age && <span className="text-caption">{age}</span>}
                       </span>
