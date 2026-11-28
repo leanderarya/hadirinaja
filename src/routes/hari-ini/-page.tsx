@@ -57,7 +57,10 @@ function isForbidden(caught: unknown) {
  */
 export function HariIniPageBody() {
   const session = useBackofficePageSession()
+  // Owner and Supervisor may correct (Owner-approved matrix); the board is
+  // already scoped to the Supervisor's outlets and the server re-checks.
   const isOwner = session.roles.includes("owner")
+  const canCorrect = isOwner || session.roles.includes("supervisor")
   const [outletId, setOutletId] = useState("all")
   const [filter, setFilter] = useState<BoardFilter | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -171,7 +174,7 @@ export function HariIniPageBody() {
             </Alert>
           ) : undefined
         }
-        canCorrect={isOwner}
+        canCorrect={canCorrect}
         date={board?.date ?? todayInWib()}
         emptyFor={FILTER_EMPTY}
         filter={filter}

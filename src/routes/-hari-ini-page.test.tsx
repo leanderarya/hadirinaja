@@ -306,7 +306,7 @@ describe("Hari ini production page", () => {
     expect(within(sheet).queryByText(/posisi karyawan/i)).toBeNull()
   })
 
-  it("gives an owner the Ubah jam entry point and a supervisor none", async () => {
+  it("gives owners and supervisors the Ubah jam entry point", async () => {
     setUp({ roles: ["owner"] })
     render(<HariIniPage />)
     fireEvent.click(
@@ -327,8 +327,10 @@ describe("Hari ini production page", () => {
     )
     const supervisorSheet = screen.getByRole("dialog")
     expect(
-      within(supervisorSheet).queryByRole("link", { name: "Ubah jam" })
-    ).toBeNull()
+      within(supervisorSheet)
+        .getByRole("link", { name: "Ubah jam" })
+        .getAttribute("href")
+    ).toBe(`/rekap?employee=11&date=${BOARD.date}`)
     expect(
       within(supervisorSheet).getByRole("link", { name: "Lihat rekap" })
     ).toBeTruthy()
