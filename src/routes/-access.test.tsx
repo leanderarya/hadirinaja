@@ -5,7 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 const { apiRequest, search } = vi.hoisted(() => ({ apiRequest: vi.fn(), search: {} }))
 vi.mock("@/lib/api", () => ({ apiRequest, ApiError: class extends Error {} }))
-vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (options: object) => ({ options, useSearch: () => search }) }))
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: object) => ({ options, useSearch: () => search }),
+  getRouteApi: () => ({ useSearch: () => search }),
+}))
 vi.mock("@/components/management-sidebar", () => ({ ManagementSidebar: () => null, ManagementTopbar: () => null }))
 vi.mock("@/components/r2c/screen-blocks", () => ({
   PageHeading: ({ title }: { title: string }) => <h1>{title}</h1>,

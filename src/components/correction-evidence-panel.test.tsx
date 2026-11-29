@@ -8,7 +8,7 @@ import {
   CorrectionRetentionSettings,
   HistoricalComparison,
   CorrectionReversalForm,
-} from "@/routes/approvals"
+} from "@/routes/-approvals-page"
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
