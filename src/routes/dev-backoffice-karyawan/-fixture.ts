@@ -323,10 +323,20 @@ export function initials(name: string) {
 
 export function draftOf(employee: Employee): EmployeeDraft {
   return {
+    name: employee.name,
     outletId: employee.outletId,
     effectiveFrom: employee.effectiveFrom,
     phone: employee.phone ?? "",
   }
+}
+
+/** UI validation for the profile name, mirroring the API (required, max 120). */
+export const NAME_MAX_LENGTH = 120
+
+export function nameValidationError(value: string): string {
+  if (!value.trim()) return "Nama wajib diisi"
+  if (value.trim().length > NAME_MAX_LENGTH) return "Nama maksimal 120 karakter"
+  return ""
 }
 
 export function isDraftDirty(
@@ -336,6 +346,7 @@ export function isDraftDirty(
 ) {
   const original = draftOf(employee)
   return (
+    original.name !== draft.name.trim() ||
     original.outletId !== draft.outletId ||
     (options.knowsEffectiveFrom &&
       original.effectiveFrom !== draft.effectiveFrom) ||

@@ -435,6 +435,7 @@ export function createPreviewDataSource(options: {
               current.id === employee.id
                 ? {
                     ...current,
+                    name: draft.name.trim() || current.name,
                     outletId: draft.outletId,
                     effectiveFrom: draft.effectiveFrom,
                     phone: draft.phone.trim() || null,

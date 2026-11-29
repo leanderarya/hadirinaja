@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 export function DirtySaveBar({
   children,
   className,
+  disabled = false,
   error,
   message = "Belum disimpan.",
   onDiscard,
@@ -22,6 +23,8 @@ export function DirtySaveBar({
 }: {
   children?: ReactNode
   className?: string
+  /** Blocks the primary action while the draft fails validation. */
+  disabled?: boolean
   error?: string
   message?: ReactNode
   onDiscard: () => void
@@ -49,7 +52,12 @@ export function DirtySaveBar({
         <Button onClick={onDiscard} size="sm" type="button" variant="ghost">
           Buang
         </Button>
-        <Button disabled={pending} onClick={onPrimary} size="sm" type="button">
+        <Button
+          disabled={pending || disabled}
+          onClick={onPrimary}
+          size="sm"
+          type="button"
+        >
           {pending && <Spinner data-icon="inline-start" />}
           {primaryLabel}
         </Button>
