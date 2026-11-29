@@ -1,13 +1,19 @@
+import { useRouter } from "@tanstack/react-router"
 import { createContext, type ReactNode, useContext } from "react"
 
 import { PageHeader } from "@/components/backoffice/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { prefetchRoute } from "@/lib/backoffice/prefetch"
 import {
   type BackofficeSession,
   useBackofficeSession,
 } from "./backoffice-session"
-import { type BackofficeRoute, BackofficeShell } from "./backoffice-shell"
+import {
+  BACKOFFICE_ROUTE_HREF,
+  type BackofficeRoute,
+  BackofficeShell,
+} from "./backoffice-shell"
 
 const BackofficeSessionContext = createContext<BackofficeSession | null>(null)
 
@@ -54,6 +60,23 @@ export function BackofficePage({
     pendingDecisionCount,
   } = useBackofficeSession()
 
+  // Client-side navigation + prefetch. `useRouter` returns undefined outside a
+  // RouterProvider (unit tests render pages bare), so the links stay plain there.
+  const router = useRouter({ warn: false })
+  const navigate = router
+    ? (route: BackofficeRoute) => {
+        void router.navigate({
+          to: BACKOFFICE_ROUTE_HREF[route] as "/hari-ini",
+        })
+        return true
+      }
+    : undefined
+  const prefetch = router
+    ? (route: BackofficeRoute) => {
+        if (session) prefetchRoute(route, { session: session.auth })
+      }
+    : undefined
+
   if (status === "loading") return <BackofficeStatusFrame title={title} />
 
   if (status === "error" || !shellSession || !session)
@@ -73,6 +96,8 @@ export function BackofficePage({
         logoutBusy={logoutBusy}
         logoutError={logoutError}
         onLogout={() => void logout()}
+        onNavigate={navigate}
+        onPrefetch={prefetch}
         session={shellSession}
       >
         <main className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5">
