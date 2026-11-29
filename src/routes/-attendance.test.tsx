@@ -1572,7 +1572,13 @@ describe("Employee attendance camera", () => {
     expect(
       await screen.findByRole("button", { name: "Periksa status lagi" })
     ).toBeTruthy()
-    expect(await screen.findByText(/foto lokal tidak tersedia/i)).toBeTruthy()
+    expect(
+      (
+        await screen.findAllByText(
+          "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+        )
+      ).length
+    ).toBeGreaterThan(0)
     expect(
       screen.queryByRole("button", { name: "Periksa lalu kirim ulang" })
     ).toBeNull()
@@ -1638,5 +1644,149 @@ describe("Employee attendance camera", () => {
     expect(
       screen.queryByRole("img", { name: "Pratinjau foto bukti presensi" })
     ).toBeNull()
+  })
+})
+
+describe("Employee attendance stuck pending discard", () => {
+  const stuckKey = "e7b4e8f7-9c4b-4a2a-9ca4-0cb0cd4d8263"
+  const discardNotice =
+    "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
+  const youngNotFoundCopy =
+    "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+
+  function seedStuckMetadata(
+    savedAt: number,
+    overrides: Record<string, unknown> = {}
+  ) {
+    storedMetadata.set("7.2.17", {
+      key: stuckKey,
+      operation: "check_in",
+      userId: 7,
+      tenantId: 2,
+      employeeId: 17,
+      outletId: 3,
+      savedAt,
+      ...overrides,
+    })
+  }
+
+  function mockStatusNotFound() {
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === `/attendance/me/operations/check_in/${stuckKey}`)
+        return { state: "not_found" }
+      if (path === `/attendance/me/operations/check_out/${stuckKey}`)
+        return { state: "not_found" }
+      return defaultRequest?.(path)
+    })
+  }
+
+  it("discards an old photo-less pending operation the server never stored", async () => {
+    seedStuckMetadata(Date.now() - 25 * 60 * 60 * 1000)
+    mockStatusNotFound()
+    render(<AttendancePage />)
+
+    expect(await screen.findByText(discardNotice)).toBeTruthy()
+    await waitFor(() => expect(storedMetadata.size).toBe(0))
+    expect(screen.queryByText(/administratif/i)).toBeNull()
+    await enabledButton("Absen masuk")
+    expect(
+      apiRequest.mock.calls.some(([path]) => path === "/attendance/me/check-in")
+    ).toBe(false)
+  })
+
+  it("discards an old recovered checkout whose session is no longer active", async () => {
+    seedStuckMetadata(Date.now() - 25 * 60 * 60 * 1000, {
+      operation: "check_out",
+      outletId: 6,
+      checkoutSessionId: 51,
+    })
+    mockStatusNotFound()
+    render(<AttendancePage />)
+
+    expect(await screen.findByText(discardNotice)).toBeTruthy()
+    await waitFor(() => expect(storedMetadata.size).toBe(0))
+    expect(screen.queryByText(/administratif/i)).toBeNull()
+    await enabledButton("Absen masuk")
+    expect(
+      apiRequest.mock.calls.some(
+        ([path]) => path === "/attendance/me/check-out"
+      )
+    ).toBe(false)
+  })
+
+  it("keeps a young photo-less pending operation and shows the waiting copy", async () => {
+    seedStuckMetadata(Date.now() - 30_000)
+    mockStatusNotFound()
+    render(<AttendancePage />)
+
+    expect(
+      (await screen.findAllByText(youngNotFoundCopy)).length
+    ).toBeGreaterThan(0)
+    expect(storedMetadata.size).toBe(1)
+    expect(screen.queryByText(/administratif/i)).toBeNull()
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /^Absen masuk/,
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
+  })
+
+  it("keeps an old pending with a photo for resend and discards it via Batalkan absen ini", async () => {
+    seedStuckMetadata(Date.now() - 25 * 60 * 60 * 1000)
+    storedPhotos.set(stuckKey, {
+      key: stuckKey,
+      operation: "check_in",
+      userId: 7,
+      tenantId: 2,
+      employeeId: 17,
+      outletId: 3,
+      location: { status: "unavailable" },
+      photo: new Blob(["old-photo"], { type: "image/jpeg" }),
+      photoSkipped: undefined,
+      savedAt: Date.now() - 25 * 60 * 60 * 1000,
+    })
+    mockStatusNotFound()
+    render(<AttendancePage />)
+
+    await screen.findByRole("button", { name: "Periksa lalu kirim ulang" })
+    expect(storedMetadata.size).toBe(1)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Batalkan absen ini" })
+    )
+    expect(await screen.findByText(discardNotice)).toBeTruthy()
+    await waitFor(() => expect(storedMetadata.size).toBe(0))
+    await enabledButton("Absen masuk")
+    expect(
+      apiRequest.mock.calls.some(([path]) => path === "/attendance/me/check-in")
+    ).toBe(false)
+  })
+
+  it("never discards when the status request itself fails", async () => {
+    seedStuckMetadata(Date.now() - 25 * 60 * 60 * 1000)
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === `/attendance/me/operations/check_in/${stuckKey}`)
+        throw new TypeError("offline")
+      return defaultRequest?.(path)
+    })
+    render(<AttendancePage />)
+
+    expect(
+      await screen.findByText(
+        "Status kehadiran belum dapat diperiksa. Hasil tetap belum pasti; periksa kembali sebelum mengirim ulang."
+      )
+    ).toBeTruthy()
+    expect(storedMetadata.size).toBe(1)
+    expect(screen.queryByText(discardNotice)).toBeNull()
+    expect(
+      (
+        screen.getByRole("button", {
+          name: /^Absen masuk/,
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true)
   })
 })

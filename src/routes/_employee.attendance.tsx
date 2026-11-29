@@ -84,6 +84,14 @@ const OutletGeofenceMap = lazy(() =>
 const ATTENDANCE_HOME_KEY = "employee:attendance:home"
 const ATTENDANCE_REQUESTS_KEY = "employee:attendance:requests"
 
+/** Well above the 30 s request timeout: a pending op older than this whose
+ * key is unknown to the server can never be confirmed there. */
+const PENDING_DISCARD_AFTER_MS = 2 * 60 * 1000
+const PENDING_DISCARD_NOTICE =
+  "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
+const PENDING_NOT_FOUND_COPY =
+  "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+
 /** Map placeholder with the same box as `.outlet-geofence-map`. */
 function OutletGeofenceMapFallback() {
   return <div aria-hidden="true" className="outlet-geofence-map" />
@@ -206,6 +214,7 @@ type PendingOperation = {
   employeeId: number
   outletId: number | null
   checkoutSessionId?: number
+  savedAt?: number
   location: LocationEvidence | null
   needsRecovery: boolean
   photoUnavailable?: boolean
@@ -305,6 +314,7 @@ function AttendancePage() {
   const cameraRef = useRef<MediaStream | null>(null)
   const submissionInFlight = useRef(false)
   const statusCheckInFlight = useRef(false)
+  const attendanceRef = useRef<AttendanceState | null>(null)
   const identityChangeInProgress = useRef(false)
   const verificationAttempt = useRef(0)
   const intervalRef = useRef<number | null>(null)
@@ -772,6 +782,22 @@ function AttendancePage() {
     []
   )
 
+  // The server never stored this operation (real not_found) and it can no
+  // longer be confirmed or resent; drop the local trace so the employee can
+  // start a fresh operation themselves.
+  const discardPendingAttendance = useCallback(
+    async (operation: PendingOperation) => {
+      if (await clearPendingOperation(operation)) {
+        setPending(null)
+        setOperationState("idle")
+        setError("")
+        setNotice(PENDING_DISCARD_NOTICE)
+        await refreshLatestState()
+      }
+    },
+    [clearPendingOperation, refreshLatestState]
+  )
+
   const leaveVerificationAfterSuccess = useCallback(() => {
     if (draft?.operation === "check_out") setSelectedOutletId("")
     stopCamera()
@@ -861,14 +887,33 @@ function AttendancePage() {
           setError("Status server masih diproses. Jangan mulai presensi lain.")
           return "pending"
         } else if (result.state === "not_found") {
+          // A genuine not_found from the server (any thrown error is handled
+          // below and never discards). The photo was already reaped after
+          // 24 h but the metadata never was, so the employee stayed locked
+          // out with nothing on the server to resolve administratively.
+          const resentable = Boolean(operation.photo || operation.photoSkipped)
+          const savedAt =
+            typeof operation.savedAt === "number" ? operation.savedAt : 0
+          const oldEnough = Date.now() - savedAt >= PENDING_DISCARD_AFTER_MS
+          const activeSessionId = attendanceRef.current?.employee
+            ? (attendanceRef.current.active_session?.id ?? null)
+            : null
+          const sessionClosed =
+            operation.operation === "check_out" &&
+            operation.checkoutSessionId !== undefined &&
+            activeSessionId !== operation.checkoutSessionId
+          if (oldEnough && (!resentable || sessionClosed)) {
+            await discardPendingAttendance(operation)
+            return "not_found"
+          }
           setOperationState("not_found")
           setPending(
             (current) => current && { ...current, needsRecovery: false }
           )
           setError(
-            operation.photo || operation.photoSkipped
+            resentable
               ? "Server belum menemukan operasi ini. Periksa status lagi; pengiriman ulang hanya memakai data dan kunci yang sama."
-              : "Server belum menemukan operasi ini, tetapi foto lokal sudah dibersihkan. Jangan buat operasi baru; minta penyelesaian administratif yang diaudit."
+              : PENDING_NOT_FOUND_COPY
           )
           return "not_found"
         }
@@ -889,8 +934,19 @@ function AttendancePage() {
         statusCheckInFlight.current = false
       }
     },
-    [clearPendingOperation, leaveVerificationAfterSuccess, refreshLatestState]
+    [
+      clearPendingOperation,
+      discardPendingAttendance,
+      leaveVerificationAfterSuccess,
+      refreshLatestState,
+    ]
   )
+
+  // Recovery decisions must use the freshest attendance state of this load,
+  // so mirror it into a ref that recoverStatus can read synchronously.
+  useEffect(() => {
+    attendanceRef.current = attendance
+  }, [attendance])
 
   useEffect(() => {
     if (pending?.needsRecovery) void recoverStatus(pending)
@@ -913,6 +969,7 @@ function AttendancePage() {
     }
     submissionInFlight.current = true
     let requestStarted = false
+    const savedAt = Date.now()
     setBusy(true)
     setError("")
     setNotice("")
@@ -935,7 +992,7 @@ function AttendancePage() {
         location: next.location,
         photo: next.photo,
         photoSkipped: next.photoSkipped,
-        savedAt: Date.now(),
+        savedAt,
       })
       savePendingAttendanceMetadata({
         ...identity,
@@ -943,9 +1000,9 @@ function AttendancePage() {
         operation: next.operation,
         outletId: next.outletId,
         checkoutSessionId: next.checkoutSessionId,
-        savedAt: Date.now(),
+        savedAt,
       })
-      setPending(next)
+      setPending({ ...next, savedAt })
       setCameraOpen(false)
       setPhotoBlob(null)
 
@@ -1004,7 +1061,7 @@ function AttendancePage() {
 
       if (result.operation?.state !== "completed") {
         setOperationState("pending")
-        setPending({ ...next, needsRecovery: true })
+        setPending({ ...next, savedAt, needsRecovery: true })
         setError("Status server belum pasti. Memeriksa hasil operasi…")
         return
       }
@@ -1063,7 +1120,7 @@ function AttendancePage() {
         caught.code === "idempotency_key_conflict"
       ) {
         setOperationState("pending")
-        setPending({ ...next, needsRecovery: true })
+        setPending({ ...next, savedAt, needsRecovery: true })
         setError(
           "Hasil permintaan belum pasti. Periksa status sebelum mengulang."
         )
@@ -1284,6 +1341,16 @@ function AttendancePage() {
     setBusy(true)
     try {
       await recoverStatus(pending)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function discardStuckAttendance() {
+    if (!pending) return
+    setBusy(true)
+    try {
+      await discardPendingAttendance(pending)
     } finally {
       setBusy(false)
     }
@@ -1636,6 +1703,11 @@ function AttendancePage() {
       (outlet) => [outlet.id, outlet.name] as const
     ),
   ])
+  const pendingDiscardableByAge = pending
+    ? Date.now() -
+        (typeof pending.savedAt === "number" ? pending.savedAt : 0) >=
+      PENDING_DISCARD_AFTER_MS
+    : false
   const actionsUnavailable =
     loading ||
     !photoIdentity ||
@@ -1942,6 +2014,11 @@ function AttendancePage() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {notice && !attendanceReceipt && (
+          <Alert role="status" variant="neutral">
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        )}
         {(!stateFresh ||
           (!loading && !attendance) ||
           (readyAttendance && !readyAttendance.effective_attendance)) && (
@@ -2028,9 +2105,9 @@ function AttendancePage() {
                       : operationState === "pending"
                         ? "Server belum mengonfirmasi hasil. Jangan mulai operasi baru."
                         : operationState === "not_found"
-                          ? pending.photo
+                          ? pending.photo || pending.photoSkipped
                             ? "Belum ada catatan untuk permintaan ini. Foto dan kunci operasi tetap disimpan sementara."
-                            : "Belum ada catatan dan foto lokal tidak tersedia. Jangan kirim operasi baru; minta penyelesaian administratif yang diaudit."
+                            : PENDING_NOT_FOUND_COPY
                           : "Memeriksa status permintaan…"}
                 </AlertDescription>
                 <div className="employee-pending-actions">
@@ -2044,12 +2121,23 @@ function AttendancePage() {
                   {operationState === "not_found" &&
                   pending.location &&
                   (pending.photo || pending.photoSkipped) ? (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void retrySameOperation()}
-                    >
-                      Periksa lalu kirim ulang
-                    </Button>
+                    <>
+                      <Button
+                        disabled={busy}
+                        onClick={() => void retrySameOperation()}
+                      >
+                        Periksa lalu kirim ulang
+                      </Button>
+                      {pendingDiscardableByAge ? (
+                        <Button
+                          disabled={busy}
+                          onClick={() => void discardStuckAttendance()}
+                          variant="outline"
+                        >
+                          Batalkan absen ini
+                        </Button>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
               </Alert>
@@ -2448,7 +2536,13 @@ function AttendancePage() {
           </p>
         ) : null}
         <p className="sr-only">{notice}</p>
-        <Button className="min-h-11" onClick={() => setAttendanceReceipt(null)}>
+        <Button
+          className="min-h-11"
+          onClick={() => {
+            setAttendanceReceipt(null)
+            setNotice("")
+          }}
+        >
           Kembali ke beranda
         </Button>
       </section>
