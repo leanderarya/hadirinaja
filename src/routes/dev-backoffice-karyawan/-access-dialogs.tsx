@@ -96,12 +96,15 @@ function ErrorText({ error }: { error: string }) {
 /** Owner password + reason, as PUT role and DELETE permanent-deletion need. */
 function OwnerConfirmation({
   id,
+  onSubmit,
   password,
   reason,
   setPassword,
   setReason,
 }: {
   id: string
+  /** Enter in the password field; omit to keep Enter inert (destructive). */
+  onSubmit?: () => void
   password: string
   reason?: string
   setPassword: (value: string) => void
@@ -126,7 +129,10 @@ function OwnerConfirmation({
       */}
       <form
         className="contents"
-        onSubmit={(event) => event.preventDefault()}
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (password) onSubmit?.()
+        }}
       >
         <input
           aria-hidden="true"
@@ -147,6 +153,13 @@ function OwnerConfirmation({
             id={`${id}-password`}
             name="password"
             onChange={(event) => setPassword(event.target.value)}
+            onKeyDown={(event) => {
+              // The form holds two text fields and no submit button, so the
+              // browser never submits it implicitly; handle Enter here.
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (password) onSubmit?.()
+            }}
             type="password"
             value={password}
           />
@@ -465,6 +478,7 @@ export function PasswordConfirmDialog({
     <>
       <OwnerConfirmation
         id={id}
+        onSubmit={alert || request.pending ? undefined : () => void submit()}
         password={password}
         setPassword={setPassword}
       />

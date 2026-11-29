@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PasswordConfirmDialog } from "@/routes/dev-backoffice-karyawan/-access-dialogs"
@@ -31,5 +37,24 @@ describe("Owner password confirmation and browser autofill", () => {
     expect(username).not.toBeNull()
     expect(username?.getAttribute("tabindex")).toBe("-1")
     expect(password.getAttribute("autocomplete")).toBe("current-password")
+  })
+
+  it("submits with Enter in the password field", async () => {
+    const onSubmit = vi.fn().mockResolvedValue({ ok: true, body: {} })
+    render(
+      <PasswordConfirmDialog
+        confirmLabel="Buat tautan reset"
+        description="Tautan berlaku 24 jam."
+        id="reset"
+        onOpenChange={vi.fn()}
+        onSubmit={onSubmit}
+        open
+        title="Reset kata sandi"
+      />
+    )
+    const password = screen.getByLabelText("Kata sandi Anda")
+    fireEvent.change(password, { target: { value: "rahasia" } })
+    fireEvent.keyDown(password, { key: "Enter" })
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("rahasia"))
   })
 })
