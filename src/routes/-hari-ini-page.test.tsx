@@ -22,6 +22,7 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import type { AttendanceBoardResponse } from "@/lib/backoffice/hari-ini-api"
+import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
 import { HariIniPage } from "@/routes/hari-ini/-page"
 
 const originalLocation = window.location
@@ -324,6 +325,9 @@ describe("Hari ini production page", () => {
         .getAttribute("href")
     ).toBe(`/rekap?employee=11&date=${BOARD.date}`)
     cleanup()
+    // A role switch is a new login: drop the cached session so the second
+    // mount re-reads /auth/me as the supervisor.
+    resetBackofficeCache()
 
     setUp({ roles: ["supervisor"] })
     render(<HariIniPage />)

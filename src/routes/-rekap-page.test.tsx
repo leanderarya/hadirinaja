@@ -25,6 +25,7 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import { ApiError } from "@/lib/api"
+import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
 import {
   CORRECTION_PENDING,
   CSV_DOWNLOADED,
@@ -267,6 +268,9 @@ describe("production Rekap page", () => {
     expect(screen.queryByRole("button", { name: "Unduh CSV" })).toBeNull()
     unmount()
 
+    // A role switch is a new login: drop the cached session and page data so
+    // the Owner mount re-reads them.
+    resetBackofficeCache()
     routeApi([row()], OWNER)
     render(<RekapPage />)
     const download = await screen.findByRole("button", { name: "Unduh CSV" })

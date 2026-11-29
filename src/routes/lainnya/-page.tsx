@@ -12,6 +12,12 @@ import {
 } from "@/components/backoffice/toast"
 import { ApiError } from "@/lib/api"
 import { createLainnyaApiSource } from "@/lib/backoffice/lainnya-api"
+import {
+  getCachedSnapshot,
+  isError,
+  revalidate,
+} from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 import type {
   ActivityDetailEntry,
   AuditEntry,
@@ -45,8 +51,12 @@ export function LainnyaPageBody() {
 
   const [status, setStatus] = useState<
     "loading" | "ready" | "error" | "forbidden"
-  >("loading")
-  const [data, setData] = useState<LainnyaData | null>(null)
+  >(() =>
+    getCachedSnapshot<LainnyaData>(swrKeys.lainnya()).data ? "ready" : "loading"
+  )
+  const [data, setData] = useState<LainnyaData | null>(
+    () => getCachedSnapshot<LainnyaData>(swrKeys.lainnya()).data ?? null
+  )
   const [error, setError] = useState("")
 
   const [kioskOpen, setKioskOpen] = useState(false)
@@ -57,26 +67,34 @@ export function LainnyaPageBody() {
     expiresAt: string
   } | null>(null)
 
-  const load = useCallback(async () => {
-    setStatus("loading")
-    setError("")
-    try {
-      const next = await source.load()
-      setData(next)
-      setStatus("ready")
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 403) {
-        setStatus("forbidden")
-        return
+  const load = useCallback(
+    async (options: { force?: boolean } = {}) => {
+      // A fresh read replaces the seeded skeleton only when nothing is cached.
+      if (!getCachedSnapshot<LainnyaData>(swrKeys.lainnya()).data)
+        setStatus("loading")
+      setError("")
+      try {
+        const next = await revalidate(swrKeys.lainnya(), () => source.load(), {
+          force: options.force,
+        })
+        setData(next)
+        setStatus("ready")
+      } catch (caught) {
+        if (!isError(caught)) return
+        if (caught instanceof ApiError && caught.status === 403) {
+          setStatus("forbidden")
+          return
+        }
+        setStatus("error")
+        setError(
+          caught instanceof ApiError
+            ? caught.message
+            : "Lainnya belum dapat dimuat. Periksa koneksi, lalu coba lagi."
+        )
       }
-      setStatus("error")
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Lainnya belum dapat dimuat. Periksa koneksi, lalu coba lagi."
-      )
-    }
-  }, [source])
+    },
+    [source]
+  )
 
   useEffect(() => {
     void load()
@@ -176,7 +194,7 @@ export function LainnyaPageBody() {
           kiosk={kiosk}
           onCloseDetail={() => undefined}
           onOpenDetail={openDetail}
-          onRetry={() => void load()}
+          onRetry={() => void load({ force: true })}
           organizationName={session.tenantName}
           readOnly={readOnly}
           roleSummary={roleSummary}

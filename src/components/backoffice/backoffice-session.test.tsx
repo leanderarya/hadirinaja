@@ -151,3 +151,85 @@ describe("useBackofficeSession", () => {
     expect(logout).toHaveBeenCalledOnce()
   })
 })
+
+describe("useBackofficeSession caching", () => {
+  it("a second mount with a cached session is ready synchronously", async () => {
+    apiRequest.mockImplementation(async (path: string) =>
+      path === "/management/approvals"
+        ? { pending_count: 0 }
+        : sessionWith(["owner"])
+    )
+    const first = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(first.result.current.status).toBe("ready"))
+    first.unmount()
+
+    // Second navigation: no /auth/me wait, the cached shell is ready at once.
+    const second = renderHook(() => useBackofficeSession())
+    expect(second.result.current.status).toBe("ready")
+    expect(second.result.current.shellSession?.roles).toEqual(["owner"])
+  })
+
+  it("reads /auth/me at most once for two quick navigations", async () => {
+    let meCalls = 0
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") {
+        meCalls += 1
+        return sessionWith(["owner"])
+      }
+      return { pending_count: 0 }
+    })
+
+    const first = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(first.result.current.status).toBe("ready"))
+    first.unmount()
+
+    const second = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(second.result.current.status).toBe("ready"))
+    second.unmount()
+
+    // Both navigations share one /auth/me within the freshness window.
+    expect(meCalls).toBe(1)
+  })
+
+  it("clears the cache on logout so the next mount re-reads", async () => {
+    let meCalls = 0
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") {
+        meCalls += 1
+        return sessionWith(["owner"])
+      }
+      return { pending_count: 0 }
+    })
+    const first = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(first.result.current.status).toBe("ready"))
+    await act(async () => {
+      await first.result.current.logout()
+    })
+    first.unmount()
+
+    const second = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(second.result.current.status).toBe("ready"))
+    expect(meCalls).toBe(2)
+  })
+
+  it("clears the cache when the session-expired event fires", async () => {
+    apiRequest.mockImplementation(async (path: string) =>
+      path === "/management/approvals"
+        ? { pending_count: 0 }
+        : sessionWith(["owner"])
+    )
+    const first = renderHook(() => useBackofficeSession())
+    await waitFor(() => expect(first.result.current.status).toBe("ready"))
+
+    // The mounted hook listens for expiry: it clears the store and redirects.
+    act(() => {
+      window.dispatchEvent(new Event("hadirinaja:session-expired"))
+    })
+    expect(assign).toHaveBeenCalledWith("/login?expired=1")
+
+    // After the clear the store is back to loading, so a new mount re-reads.
+    first.unmount()
+    const second = renderHook(() => useBackofficeSession())
+    expect(second.result.current.status).toBe("loading")
+  })
+})
