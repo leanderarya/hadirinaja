@@ -516,6 +516,9 @@ export function createApiDataSource(): KaryawanDataSource {
           account: "invited",
           invitationId: invitation.body.invitation.id,
           expiresAt: invitation.body.invitation.expires_at,
+          // Shown once, right after the sheet closes: the roster refetch
+          // never carries the token back, so the workspace must keep it.
+          activationToken: invitation.body.activation_token,
         },
       }
     },
