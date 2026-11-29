@@ -10,7 +10,9 @@ const LABELS: Record<AccountStatus, string> = {
   invited: "Undangan terkirim",
   expired: "Undangan kedaluwarsa",
   none: "Belum diundang",
-  deactivated: "Nonaktif",
+  // "Akses nonaktif": the account exists (is_active = false) but is not
+  // revoked — history stays and the access can be reactivated.
+  deactivated: "Akses nonaktif",
 }
 
 const TONES: Record<AccountStatus, StatusTone> = {
