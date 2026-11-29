@@ -17,7 +17,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { type Coordinates, validCoordinates } from "@/lib/geofence"
 import { RadiusMap } from "./-map"
+import { PointEditor } from "./-point-editor"
 import {
   changeStatus,
   changeSummary,
@@ -106,9 +108,35 @@ export function OutletDetail({
   const currentOverrides = isOrg ? {} : overridesOn(changes, scope, today)
   const custom = Object.keys(currentOverrides).length > 0
   const addressDirty = Boolean(outlet && addressDraft !== outlet.address)
+  const [editingPoint, setEditingPoint] = useState(false)
+
+  const currentRules = effectiveRules(changes, scope, today)
+  /** In-force point: the API already resolves an outlet's point from policy. */
+  const currentPoint =
+    coordinatesOf(outlet) ??
+    (isOrg ? coordinatesOf(currentRules) : null)
+  /** Draft point wins; otherwise the outlet keeps its resolved point. */
+  const draftPoint =
+    coordinatesOf(draft) ?? (isOrg ? null : coordinatesOf(outlet))
 
   function setRule<K extends RuleKey>(key: K, value: Rules[K]) {
     actions.onDraftChange({ ...draft, [key]: value })
+  }
+  function setPoint(next: Coordinates) {
+    actions.onDraftChange({
+      ...draft,
+      latitude: next.latitude,
+      longitude: next.longitude,
+    })
+  }
+  function cancelPointEdit() {
+    setEditingPoint(false)
+    // Drop only the point keys so a radius change in the draft survives.
+    if (!("latitude" in draft) && !("longitude" in draft)) return
+    const next = { ...draft }
+    delete next.latitude
+    delete next.longitude
+    actions.onDraftChange(next)
   }
   function toggleOverride(key: RuleKey) {
     const next = { ...draft }
@@ -219,10 +247,44 @@ export function OutletDetail({
         key={scope}
       >
         {!isOrg && outlet && (
-          <DetailSection id="lokasi" title="Lokasi">
-            <div className="grid grid-cols-[minmax(0,1fr)_232px] gap-4">
+          <DetailSection
+            action={
+              !readOnly && !editingPoint ? (
+                <Button
+                  onClick={() => setEditingPoint(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <MapPin aria-hidden="true" data-icon="inline-start" />
+                  Ubah titik
+                </Button>
+              ) : undefined
+            }
+            id="lokasi"
+            title="Lokasi"
+          >
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_232px]">
               <div className="min-w-0">
-                <RadiusMap outlet={outlet} radiusMeters={values.radiusMeters} />
+                {editingPoint ? (
+                  <PointEditor
+                    current={currentPoint}
+                    name={outlet.name}
+                    onCancel={cancelPointEdit}
+                    onChange={setPoint}
+                    point={draftPoint}
+                    radiusMeters={values.radiusMeters}
+                  />
+                ) : (
+                  <RadiusMap
+                    outlet={{
+                      ...outlet,
+                      latitude: draftPoint?.latitude ?? outlet.latitude,
+                      longitude: draftPoint?.longitude ?? outlet.longitude,
+                    }}
+                    radiusMeters={values.radiusMeters}
+                  />
+                )}
               </div>
               <div className="flex min-w-0 flex-col gap-2">
                 {radiusField}
@@ -431,9 +493,25 @@ export function baseValues(
 }
 
 function sameValues(a: Overrides, b: Overrides) {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<RuleKey>
+  const keys = new Set([
+    ...Object.keys(a),
+    ...Object.keys(b),
+  ]) as Set<keyof Overrides>
   for (const key of keys) if (a[key] !== b[key]) return false
   return true
+}
+
+/** The geofence point of a rule set, or null when it has no usable coordinate. */
+export function coordinatesOf(
+  rules: Overrides | Rules | null
+): Coordinates | null {
+  if (
+    typeof rules?.latitude !== "number" ||
+    typeof rules?.longitude !== "number" ||
+    !validCoordinates({ latitude: rules.latitude, longitude: rules.longitude })
+  )
+    return null
+  return { latitude: rules.latitude, longitude: rules.longitude }
 }
 
 function GpsInfo() {

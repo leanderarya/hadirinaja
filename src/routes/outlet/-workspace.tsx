@@ -30,8 +30,9 @@ import {
   parseCoordinates,
 } from "./-add-sheet"
 import type { OutletSource } from "./-api"
-import { baseValues, OutletDetail } from "./-detail"
+import { baseValues, coordinatesOf, OutletDetail } from "./-detail"
 import { OutletList } from "./-list"
+import { samePoint } from "./-point-editor"
 import {
   clampRadius,
   effectiveRules,
@@ -309,6 +310,12 @@ export function OutletWorkspace({
       } else {
         const removing =
           !("radiusMeters" in values) || values.radiusMeters === undefined
+        /** A point in the draft override map means the Owner moved the outlet. */
+        const point =
+          typeof values.latitude === "number" &&
+          typeof values.longitude === "number"
+            ? { latitude: values.latitude, longitude: values.longitude }
+            : undefined
         await source.saveOutletPolicy(Number(scope), {
           effectiveFrom,
           reason,
@@ -319,7 +326,8 @@ export function OutletWorkspace({
           ),
           overrides: outletSubmissionOverrides(
             data.policies[scope],
-            removing ? null : (values.radiusMeters ?? null)
+            removing ? null : (values.radiusMeters ?? null),
+            point
           ),
         })
       }
@@ -330,10 +338,23 @@ export function OutletWorkspace({
       })
       const name = scope === "org" ? "organisasi" : (selectedOutlet?.name ?? "")
       const after = values.radiusMeters ?? before.radiusMeters
+      const beforePoint =
+        scope !== "org" && selectedOutlet
+          ? coordinatesOf(selectedOutlet)
+          : coordinatesOf(before)
+      const nextPoint =
+        typeof values.latitude === "number" &&
+        typeof values.longitude === "number"
+          ? { latitude: values.latitude, longitude: values.longitude }
+          : null
+      const pointMoved = nextPoint !== null && !samePoint(beforePoint, nextPoint)
+      const radiusChanged = after !== before.radiusMeters
       show(
-        after !== before.radiusMeters
+        radiusChanged
           ? `Radius ${name} jadi ${after} m mulai ${whenLabel(effectiveFrom, tomorrow)}`
-          : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, tomorrow)}`
+          : pointMoved
+            ? `Titik ${name} dipindah mulai ${whenLabel(effectiveFrom, tomorrow)}`
+            : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, tomorrow)}`
       )
     } catch (caught) {
       setScheduleError(messageFor(caught, "Perubahan belum dapat dijadwalkan."))
