@@ -14,18 +14,18 @@ const buttonVariants = cva(
     },
     variants: {
       size: {
-        default: "h-11 px-4 nexus:h-8 nexus:px-2.5",
-        icon: "size-11 nexus:size-8 nexus:[&_svg:not([class*='size-'])]:size-4",
+        default: "h-11 px-4 nexus:h-9 nexus:px-3",
+        icon: "size-11 nexus:size-9 nexus:[&_svg:not([class*='size-'])]:size-4",
         "icon-lg":
-          "size-11 nexus:size-9 nexus:[&_svg:not([class*='size-'])]:size-4",
-        "icon-sm": "size-8 nexus:size-7 nexus:rounded-[7px]",
+          "size-11 nexus:size-10 nexus:[&_svg:not([class*='size-'])]:size-4",
+        "icon-sm": "size-8 nexus:size-8 nexus:rounded-[7px]",
         "icon-xl":
-          "size-11 [&_svg:not([class*='size-'])]:size-5 nexus:size-9 nexus:[&_svg:not([class*='size-'])]:size-4",
+          "size-11 [&_svg:not([class*='size-'])]:size-5 nexus:size-10 nexus:[&_svg:not([class*='size-'])]:size-4",
         "icon-xs":
           "size-7 rounded-md before:rounded-[calc(var(--radius-md)-1px)] sm:size-6 not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-[18px] sm:not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-3.5 nexus:size-6 nexus:rounded-sm",
-        lg: "h-12 px-5 nexus:h-9 nexus:px-3.5 nexus:text-[13px]",
-        sm: "h-10 gap-1.5 px-3 nexus:h-7 nexus:gap-1 nexus:rounded-[7px] nexus:px-2.5 nexus:text-[11px]",
-        xl: "h-11 px-4 text-sm [&_svg:not([class*='size-'])]:size-5 nexus:h-9 nexus:px-4 nexus:text-[13px] nexus:[&_svg:not([class*='size-'])]:size-4",
+        lg: "h-12 px-5 nexus:h-10 nexus:px-3.5 nexus:text-[13px]",
+        sm: "h-10 gap-1.5 px-3 nexus:h-8 nexus:gap-1 nexus:rounded-[7px] nexus:px-2.5 nexus:text-[12px]",
+        xl: "h-11 px-4 text-sm [&_svg:not([class*='size-'])]:size-5 nexus:h-10 nexus:px-4 nexus:text-[13px] nexus:[&_svg:not([class*='size-'])]:size-4",
         xs: "h-7 gap-1 rounded-[var(--radius-xs)] px-2 text-[0.6875rem] [&_svg:not([class*='size-'])]:size-3.5 nexus:h-6 nexus:px-2 nexus:[&_svg:not([class*='size-'])]:size-3",
       },
       variant: {

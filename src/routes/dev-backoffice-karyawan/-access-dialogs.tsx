@@ -96,12 +96,15 @@ function ErrorText({ error }: { error: string }) {
 /** Owner password + reason, as PUT role and DELETE permanent-deletion need. */
 function OwnerConfirmation({
   id,
+  onSubmit,
   password,
   reason,
   setPassword,
   setReason,
 }: {
   id: string
+  /** Enter in the password field; omit to keep Enter inert (destructive). */
+  onSubmit?: () => void
   password: string
   reason?: string
   setPassword: (value: string) => void
@@ -119,19 +122,49 @@ function OwnerConfirmation({
           />
         </Labeled>
       )}
-      <Labeled
-        hint="Konfirmasi bahwa Anda Owner organisasi ini."
-        htmlFor={`${id}-password`}
-        label="Kata sandi Anda"
+      {/*
+        Own <form> plus a hidden username field: without them the browser's
+        password manager treats the nearest text field on the page (the
+        Karyawan search box) as the username and fills the Owner's email there.
+      */}
+      <form
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (password) onSubmit?.()
+        }}
       >
-        <Input
-          autoComplete="current-password"
-          id={`${id}-password`}
-          onChange={(event) => setPassword(event.target.value)}
-          type="password"
-          value={password}
+        <input
+          aria-hidden="true"
+          autoComplete="username"
+          className="sr-only"
+          name="username"
+          readOnly
+          tabIndex={-1}
+          type="text"
         />
-      </Labeled>
+        <Labeled
+          hint="Konfirmasi bahwa Anda Owner organisasi ini."
+          htmlFor={`${id}-password`}
+          label="Kata sandi Anda"
+        >
+          <Input
+            autoComplete="current-password"
+            id={`${id}-password`}
+            name="password"
+            onChange={(event) => setPassword(event.target.value)}
+            onKeyDown={(event) => {
+              // The form holds two text fields and no submit button, so the
+              // browser never submits it implicitly; handle Enter here.
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (password) onSubmit?.()
+            }}
+            type="password"
+            value={password}
+          />
+        </Labeled>
+      </form>
     </>
   )
 }
@@ -445,6 +478,7 @@ export function PasswordConfirmDialog({
     <>
       <OwnerConfirmation
         id={id}
+        onSubmit={alert || request.pending ? undefined : () => void submit()}
         password={password}
         setPassword={setPassword}
       />

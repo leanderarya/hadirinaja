@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 
 import {
   BackofficePage,
@@ -25,6 +25,8 @@ import {
   type HariIniBoard,
 } from "@/lib/backoffice/hari-ini-api"
 import { PERLU_DITINDAK_HREF, rekapHref } from "@/lib/backoffice/rekap-links"
+import { useSwr } from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 
 /** Refresh cadence while the tab is visible; matches the preview's copy. */
 export const BOARD_REFRESH_MS = 60_000
@@ -42,7 +44,7 @@ const LINKS: HariIniLinks = {
 }
 
 type LoadState =
-  | { status: "loading"; board: HariIniBoard | null }
+  | { status: "loading"; board: null }
   | { status: "ready"; board: HariIniBoard }
   | { status: "error"; board: HariIniBoard | null }
   | { status: "forbidden"; board: null }
@@ -52,8 +54,9 @@ function isForbidden(caught: unknown) {
 }
 
 /**
- * Hari ini (landing): today's attendance board in WIB. One board read per
- * load, refreshed every minute while the tab is visible.
+ * Hari ini (landing): today's attendance board in WIB, read through the shared
+ * SWR cache so a revisit renders instantly and refreshes in the background.
+ * Refreshed every minute while the tab is visible.
  */
 export function HariIniPageBody() {
   const session = useBackofficePageSession()
@@ -64,50 +67,34 @@ export function HariIniPageBody() {
   const [outletId, setOutletId] = useState("all")
   const [filter, setFilter] = useState<BoardFilter | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [state, setState] = useState<LoadState>({
-    status: "loading",
-    board: null,
-  })
   const [now, setNow] = useState(() => new Date())
-  // Only the newest request may write state; a refresh supersedes it.
-  const ticket = useRef(0)
 
-  // Today is recomputed on every load, so a tab open past WIB midnight moves on.
-  const load = useCallback(async (signal?: AbortSignal) => {
-    const current = ++ticket.current
-    const stale = () => ticket.current !== current
-    try {
-      const board = await fetchAttendanceBoard(todayInWib(), signal)
-      if (!stale()) setState({ status: "ready", board })
-    } catch (caught) {
-      if (stale() || (caught instanceof Error && caught.name === "AbortError"))
-        return
-      setState((previous) =>
-        isForbidden(caught)
-          ? { status: "forbidden", board: null }
-          : { status: "error", board: previous.board }
-      )
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void load(controller.signal)
-    return () => {
-      ticket.current += 1
-      controller.abort()
-    }
-  }, [load])
+  // Today is recomputed on every tick, so a tab open past WIB midnight moves on.
+  const date = todayInWib(now)
+  const { data, error, isLoading, refresh } = useSwr(
+    swrKeys.hariIniBoard(date),
+    (signal) => fetchAttendanceBoard(date, signal)
+  )
 
   // Keep durations and "x mnt lalu" live, and refetch once a minute while visible.
   useEffect(() => {
     const tick = window.setInterval(() => {
       setNow(new Date())
       if (document.hidden) return
-      void load()
+      void refresh()
     }, BOARD_REFRESH_MS)
     return () => window.clearInterval(tick)
-  }, [load])
+  }, [refresh])
+
+  const load = () => void refresh()
+
+  const state: LoadState = isForbidden(error)
+    ? { status: "forbidden", board: null }
+    : data
+      ? { status: "ready", board: data }
+      : error && !isLoading
+        ? { status: "error", board: null }
+        : { status: "loading", board: null }
 
   const board = state.board
   const outlets = board?.outlets ?? []

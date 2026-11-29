@@ -1,3 +1,7 @@
+import { beforeEach } from "vitest"
+
+import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
+
 type JsdomTestGlobal = typeof globalThis & {
   jsdom?: { window: Window }
 }
@@ -10,3 +14,9 @@ if (typeof window !== "undefined" && testGlobal.jsdom) {
     value: testGlobal.jsdom.window.localStorage,
   })
 }
+
+// The session store and SWR cache are module-level so they survive across
+// navigations; reset them so one test's data never leaks into the next.
+beforeEach(() => {
+  resetBackofficeCache()
+})

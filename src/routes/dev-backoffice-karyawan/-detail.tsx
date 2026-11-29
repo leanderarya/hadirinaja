@@ -156,7 +156,6 @@ export function EmployeeDetail({
             {showPhone && (
               <FieldRow htmlFor="karyawan-phone" label="Telepon">
                 <Input
-                  className="h-8 text-[12px]"
                   disabled={readOnly}
                   id="karyawan-phone"
                   inputMode="tel"
@@ -170,7 +169,6 @@ export function EmployeeDetail({
             )}
             <FieldRow htmlFor="karyawan-effective" label="Berlaku mulai">
               <Input
-                className="h-8 text-[12px]"
                 disabled={readOnly}
                 id="karyawan-effective"
                 onChange={(event) =>

@@ -12,6 +12,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { ApiError } from "@/lib/api"
 import {
+  getCachedSnapshot,
+  invalidate,
+  isError,
+  isForbidden as isForbiddenError,
+  revalidate,
+} from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
+import {
   type PolicyResponse,
   policyToday,
   policyTomorrow,
@@ -30,8 +38,9 @@ import {
   parseCoordinates,
 } from "./-add-sheet"
 import type { OutletSource } from "./-api"
-import { baseValues, OutletDetail } from "./-detail"
+import { baseValues, coordinatesOf, OutletDetail } from "./-detail"
 import { OutletList } from "./-list"
+import { samePoint } from "./-point-editor"
 import {
   clampRadius,
   effectiveRules,
@@ -53,6 +62,45 @@ type Loaded = {
    * carried by an outlet read.
    */
   organizationFallback: PolicyResponse | null
+}
+
+/**
+ * The one read the Outlet page needs: organization, members and every scope's
+ * policy. Shared by the page (through the SWR cache) and the route prefetch so a
+ * hover warms exactly the key the page later reads.
+ */
+export async function loadOutletData(
+  source: OutletSource,
+  readOnly: boolean
+): Promise<Loaded> {
+  const organization = await source.readOrganization()
+  // The organization policy read and its history are Owner-only; a Supervisor
+  // reads the outlet policy, whose `tenant_default` already carries the
+  // organization values.
+  const [orgPolicy, members, outletPolicies] = await Promise.all([
+    readOnly ? Promise.resolve(null) : source.readPolicy(null),
+    source.readMembers().catch(() => null),
+    Promise.all(
+      organization.outlets.map((outlet) => source.readPolicy(outlet.id))
+    ),
+  ])
+  const policies: Loaded["policies"] = { org: orgPolicy }
+  organization.outlets.forEach((outlet, index) => {
+    policies[String(outlet.id)] = outletPolicies[index]
+  })
+  return {
+    outlets: toOutletViews(organization).outlets,
+    directory: memberDirectory(members?.members ?? []),
+    policies,
+    /** First outlet read supplies the organization rules to a Supervisor. */
+    organizationFallback:
+      orgPolicy ?? outletPolicies.find((policy) => policy !== null) ?? null,
+  }
+}
+
+/** The SWR key for the Outlet page; role-scoped because the reads differ. */
+export function outletCacheKey(readOnly: boolean) {
+  return `${swrKeys.outlet()}:${readOnly ? "ro" : "rw"}`
 }
 
 type State =
@@ -98,7 +146,12 @@ export function OutletWorkspace({
    */
   title?: boolean
 }) {
-  const [state, setState] = useState<State>({ status: "loading" })
+  const [state, setState] = useState<State>(() => {
+    const cached = getCachedSnapshot<Loaded>(outletCacheKey(readOnly))
+    return cached.data
+      ? { status: "ready", data: cached.data }
+      : { status: "loading" }
+  })
   const [requested, setRequested] = useState(readSelected)
   const [drafts, setDrafts] = useState<Record<Scope, Overrides>>({})
   const [addressDrafts, setAddressDrafts] = useState<Record<string, string>>({})
@@ -118,50 +171,33 @@ export function OutletWorkspace({
   const today = useMemo(() => policyToday(), [])
   const tomorrow = useMemo(() => policyTomorrow(), [])
 
-  const load = useCallback(async () => {
-    const current = ++ticket.current
-    try {
-      const organization = await source.readOrganization()
-      // The organization policy read and its history are Owner-only; a
-      // Supervisor reads the outlet policy, whose `tenant_default` already
-      // carries the organization values.
-      const [orgPolicy, members, outletPolicies] = await Promise.all([
-        readOnly ? Promise.resolve(null) : source.readPolicy(null),
-        source.readMembers().catch(() => null),
-        Promise.all(
-          organization.outlets.map((outlet) => source.readPolicy(outlet.id))
-        ),
-      ])
-      if (ticket.current !== current) return
-      const policies: Loaded["policies"] = { org: orgPolicy }
-      organization.outlets.forEach((outlet, index) => {
-        policies[String(outlet.id)] = outletPolicies[index]
-      })
-      setState({
-        status: "ready",
-        data: {
-          outlets: toOutletViews(organization).outlets,
-          directory: memberDirectory(members?.members ?? []),
-          policies,
-          /** First outlet read supplies the organization rules to a Supervisor. */
-          organizationFallback:
-            orgPolicy ??
-            outletPolicies.find((policy) => policy !== null) ??
-            null,
-        },
-      })
-    } catch (caught) {
-      if (ticket.current !== current) return
-      if (caught instanceof ApiError && caught.status === 403) {
-        setState({ status: "forbidden", message: FORBIDDEN })
-        return
+  const outletKey = outletCacheKey(readOnly)
+
+  const load = useCallback(
+    async (options: { force?: boolean } = {}) => {
+      const current = ++ticket.current
+      try {
+        const data = await revalidate<Loaded>(
+          outletKey,
+          () => loadOutletData(source, readOnly),
+          { force: options.force }
+        )
+        if (ticket.current !== current) return
+        setState({ status: "ready", data })
+      } catch (caught) {
+        if (ticket.current !== current || !isError(caught)) return
+        if (isForbiddenError(caught)) {
+          setState({ status: "forbidden", message: FORBIDDEN })
+          return
+        }
+        setState({
+          status: "error",
+          message: messageFor(caught, "Data outlet belum dapat dimuat."),
+        })
       }
-      setState({
-        status: "error",
-        message: messageFor(caught, "Data outlet belum dapat dimuat."),
-      })
-    }
-  }, [readOnly, source])
+    },
+    [outletKey, readOnly, source]
+  )
 
   useEffect(() => {
     void load()
@@ -169,6 +205,12 @@ export function OutletWorkspace({
       ticket.current += 1
     }
   }, [load])
+
+  /** Force a fresh read after a write or a manual retry, bypassing the cache. */
+  const refresh = useCallback(() => {
+    invalidate(outletKey)
+    return load({ force: true })
+  }, [load, outletKey])
 
   const data = state.status === "ready" ? state.data : null
   const outlets = data?.outlets ?? []
@@ -265,7 +307,7 @@ export function OutletWorkspace({
         name: outlet.name,
         address,
       })
-      await load()
+      await refresh()
       setAddressDrafts((current) => {
         const { [outlet.id]: _removed, ...rest } = current
         return rest
@@ -309,6 +351,12 @@ export function OutletWorkspace({
       } else {
         const removing =
           !("radiusMeters" in values) || values.radiusMeters === undefined
+        /** A point in the draft override map means the Owner moved the outlet. */
+        const point =
+          typeof values.latitude === "number" &&
+          typeof values.longitude === "number"
+            ? { latitude: values.latitude, longitude: values.longitude }
+            : undefined
         await source.saveOutletPolicy(Number(scope), {
           effectiveFrom,
           reason,
@@ -319,21 +367,36 @@ export function OutletWorkspace({
           ),
           overrides: outletSubmissionOverrides(
             data.policies[scope],
-            removing ? null : (values.radiusMeters ?? null)
+            removing ? null : (values.radiusMeters ?? null),
+            point
           ),
         })
       }
-      await load()
+      await refresh()
       setDrafts((current) => {
         const { [scope]: _removed, ...rest } = current
         return rest
       })
       const name = scope === "org" ? "organisasi" : (selectedOutlet?.name ?? "")
       const after = values.radiusMeters ?? before.radiusMeters
+      const beforePoint =
+        scope !== "org" && selectedOutlet
+          ? coordinatesOf(selectedOutlet)
+          : coordinatesOf(before)
+      const nextPoint =
+        typeof values.latitude === "number" &&
+        typeof values.longitude === "number"
+          ? { latitude: values.latitude, longitude: values.longitude }
+          : null
+      const pointMoved =
+        nextPoint !== null && !samePoint(beforePoint, nextPoint)
+      const radiusChanged = after !== before.radiusMeters
       show(
-        after !== before.radiusMeters
+        radiusChanged
           ? `Radius ${name} jadi ${after} m mulai ${whenLabel(effectiveFrom, tomorrow)}`
-          : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, tomorrow)}`
+          : pointMoved
+            ? `Titik ${name} dipindah mulai ${whenLabel(effectiveFrom, tomorrow)}`
+            : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, tomorrow)}`
       )
     } catch (caught) {
       setScheduleError(messageFor(caught, "Perubahan belum dapat dijadwalkan."))
@@ -355,7 +418,7 @@ export function OutletWorkspace({
         longitude: point.longitude,
         radiusMeters: clampRadius(Number(input.radiusMeters)),
       })
-      await load()
+      await refresh()
       setAddOpen(false)
       show(`${input.name.trim()} ditambahkan`)
     } catch (caught) {
@@ -414,7 +477,7 @@ export function OutletWorkspace({
             ? state.message
             : "Rincian tersedia setelah data dimuat."}
         </p>
-        <Button onClick={() => void load()} type="button">
+        <Button onClick={() => void refresh()} type="button">
           Coba lagi
         </Button>
       </div>
@@ -460,7 +523,7 @@ export function OutletWorkspace({
           setAddError("")
           setAddOpen(true)
         }}
-        onRetry={() => void load()}
+        onRetry={() => void refresh()}
         onSelect={select}
         outlets={outlets}
         selectedId={selectedId}

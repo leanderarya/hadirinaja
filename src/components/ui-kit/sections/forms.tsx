@@ -114,9 +114,19 @@ export function FormsSection() {
       </UiKitSection>
 
       <UiKitSection id="input" importPath="@/components/ui/input" title="Input · Pen control">
-        <div className="grid max-w-xl gap-3 sm:grid-cols-2">
-          <Input aria-label="Outlet" placeholder="Pilih outlet" />
-          <Input aria-invalid="true" aria-label="Nilai yang perlu diperiksa" defaultValue="Periksa nilai" />
+        <div className="flex flex-col gap-4">
+          <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+            <Input aria-label="Outlet" placeholder="Pilih outlet" />
+            <Input aria-invalid="true" aria-label="Nilai yang perlu diperiksa" defaultValue="Periksa nilai" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-caption">Sizes · default 36, sm 32, lg 40 px</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input aria-label="Input kecil" placeholder="sm" size="sm" />
+              <Input aria-label="Input default" placeholder="default" />
+              <Input aria-label="Input besar" placeholder="lg" size="lg" />
+            </div>
+          </div>
         </div>
       </UiKitSection>
 

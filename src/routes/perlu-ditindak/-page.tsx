@@ -4,6 +4,7 @@ import {
   BackofficePage,
   useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import { revalidatePendingDecisionCount } from "@/components/backoffice/backoffice-session-store"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import {
   BackofficeToast,
@@ -14,6 +15,8 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
+import { getCached, isError, revalidate } from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 import {
   employeeHistoryWithin,
   matchesFilters,
@@ -90,12 +93,17 @@ export function PerluDitindakPageBody() {
   const canDecideQueue = isOwner || session.roles.includes("supervisor")
 
   const initialUrl = useRef(readUrlState())
-  const [state, setState] = useState<LoadState>({
-    status: "loading",
-    snapshot: null,
-    error: null,
-    forbidden: false,
-  })
+  const cachedQueue = useRef(getCached<QueueSnapshot>(swrKeys.queue()))
+  const [state, setState] = useState<LoadState>(() =>
+    cachedQueue.current
+      ? {
+          status: "ready",
+          snapshot: cachedQueue.current,
+          error: null,
+          forbidden: false,
+        }
+      : { status: "loading", snapshot: null, error: null, forbidden: false }
+  )
   const [urlState, setUrlState] = useState<UrlState>(initialUrl.current)
   const [outletFilter, setOutletFilter] = useState(initialUrl.current.outlet)
   const [query, setQuery] = useState(initialUrl.current.q)
@@ -125,32 +133,49 @@ export function PerluDitindakPageBody() {
   } | null>(null)
   const ticket = useRef(0)
 
-  const load = useCallback(async () => {
-    const current = ++ticket.current
-    try {
-      const snapshot = await source.load()
-      if (ticket.current !== current) return
-      setState({ status: "ready", snapshot, error: null, forbidden: false })
-    } catch (caught) {
-      if (ticket.current !== current) return
-      // 401/419 already reached the shell through `apiRequest`.
-      setState({
-        status: "error",
-        snapshot: null,
-        error:
-          caught instanceof ApiError
-            ? caught.message
-            : "Antrean belum dapat dimuat. Periksa koneksi, lalu coba lagi.",
-        forbidden: isForbidden(caught),
-      })
-    }
-  }, [source])
+  const load = useCallback(
+    async (options: { force?: boolean } = {}) => {
+      const current = ++ticket.current
+      try {
+        const snapshot = await revalidate(
+          swrKeys.queue(),
+          () => source.load(),
+          {
+            force: options.force,
+          }
+        )
+        if (ticket.current !== current) return
+        setState({ status: "ready", snapshot, error: null, forbidden: false })
+      } catch (caught) {
+        if (ticket.current !== current) return
+        // A superseded (aborted) read is not a failure to surface.
+        if (!isError(caught)) return
+        // 401/419 already reached the shell through `apiRequest`.
+        setState({
+          status: "error",
+          snapshot: null,
+          error:
+            caught instanceof ApiError
+              ? caught.message
+              : "Antrean belum dapat dimuat. Periksa koneksi, lalu coba lagi.",
+          forbidden: isForbidden(caught),
+        })
+      }
+    },
+    [source]
+  )
 
   useEffect(() => {
     void load()
     return () => {
       ticket.current += 1
     }
+  }, [load])
+
+  // After a decision, the badge and queue both change: force a fresh read.
+  const reloadAndRefreshBadge = useCallback(async () => {
+    await load({ force: true })
+    void revalidatePendingDecisionCount({ force: true })
   }, [load])
 
   const retry = useCallback(() => {
@@ -160,7 +185,7 @@ export function PerluDitindakPageBody() {
       error: null,
       forbidden: false,
     })
-    void load()
+    void load({ force: true })
   }, [load])
 
   const setUrl = useCallback((next: Partial<UrlState>, replace = false) => {
@@ -364,7 +389,7 @@ export function PerluDitindakPageBody() {
     setActionError("")
     try {
       await action()
-      await load()
+      await reloadAndRefreshBadge()
       show(successMessage)
       return true
     } catch (caught) {
@@ -461,7 +486,7 @@ export function PerluDitindakPageBody() {
         setLastSearch(wibClockNow())
         setDiscovery("idle")
         if (result.created > 0) setUrl({ stage: "decision", type: "all" })
-        await load()
+        await reloadAndRefreshBadge()
         show(
           result.created > 0
             ? `${result.created} kasus baru ditemukan`

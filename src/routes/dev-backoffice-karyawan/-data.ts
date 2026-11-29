@@ -204,6 +204,13 @@ export type KaryawanDataSource = {
    * loading state like any network read.
    */
   bootstrap?: () => MutationResult<KaryawanSnapshot> | null
+  /**
+   * Silent refresh used when `bootstrap` seeded the page from cache: fetch in
+   * the background and deliver the fresh snapshot without a skeleton.
+   */
+  backgroundRevalidate?: (
+    deliver: (result: MutationResult<KaryawanSnapshot>) => void
+  ) => void
   /** Absolute invitation-activation URL for a one-time token. */
   activationUrl: (token: string) => string | null
   /** Absolute password-reset URL for a one-time token. */

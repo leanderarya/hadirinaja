@@ -6,7 +6,7 @@ final class SchedulingDefaults
 {
     public const TIMEZONE = 'Asia/Jakarta';
 
-    public const MIN_GEOFENCE_METERS = 25;
+    public const MIN_GEOFENCE_METERS = 10;
 
     /** @return list<int> */
     public static function operatingWeekdays(): array

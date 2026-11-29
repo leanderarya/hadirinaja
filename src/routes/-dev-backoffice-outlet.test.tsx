@@ -53,13 +53,13 @@ afterEach(() => {
 })
 
 describe("development Outlet workspace", () => {
-  it("clamps the radius to 25–500 m in steps of 5", () => {
-    expect(clampRadius(10)).toBe(25)
+  it("clamps the radius to 10–500 m in steps of 5", () => {
+    expect(clampRadius(5)).toBe(10)
     expect(clampRadius(73)).toBe(75)
     expect(clampRadius(900)).toBe(500)
     open("?id=utara")
-    expect(setRadius("10").value).toBe("25")
-    expect(screen.getByText("Minimal 25 m.")).toBeTruthy()
+    expect(setRadius("5").value).toBe("10")
+    expect(screen.getByText("Minimal 10 m.")).toBeTruthy()
     expect(setRadius("900").value).toBe("500")
     expect(screen.getByText("Maksimal 500 m.")).toBeTruthy()
   })
@@ -75,17 +75,12 @@ describe("development Outlet workspace", () => {
     expect(outsideCount(utara, 50)).toBe(2)
     expect(consequence()).toBe("2 karyawan di luar 50 m · 30 hari terakhir")
     expect(tone()).toBe("warning")
-    expect(document.querySelectorAll("[data-outside]")).toHaveLength(2)
     setRadius("75")
     expect(consequence()).toBe("0 karyawan di luar 75 m · 30 hari terakhir")
     expect(tone()).toBe("neutral")
-    expect(document.querySelectorAll("[data-outside]")).toHaveLength(0)
-    expect(
-      (screen.getByTestId("radius-circle") as unknown as SVGElement).style.r
-    ).toBe("75px")
-    setRadius("25")
+    setRadius("10")
     expect(consequence()).toBe(
-      `${outsideCount(utara, 25)} karyawan di luar 25 m · 30 hari terakhir`
+      `${outsideCount(utara, 10)} karyawan di luar 10 m · 30 hari terakhir`
     )
   })
 
@@ -195,7 +190,10 @@ describe("development Outlet workspace", () => {
     expect(screen.getByTestId("radius-now").textContent).toBe(
       "Saat ini 50 m · 75 m mulai besok"
     )
-    const row = screen.getByRole("button", { name: /Outlet Utara/ })
+    const row = within(screen.getByRole("list", { name: "Outlet" })).getByRole(
+      "button",
+      { name: /Outlet Utara/ }
+    )
     expect(row.textContent).toContain("Radius 50 m")
     expect(row.textContent).toContain("Berubah besok")
 
@@ -248,7 +246,9 @@ describe("development Outlet workspace", () => {
     expect(
       within(panel).getByRole("heading", { name: "Aturan organisasi" })
     ).toBeTruthy()
-    expect(screen.queryByTestId("radius-circle")).toBeNull()
+    expect(
+      screen.queryByRole("region", { name: /Peta batas lokasi/ })
+    ).toBeNull()
     expect(screen.getByLabelText("Radius absen")).toBeTruthy()
     expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.getByTestId("radius-consequence").textContent).toBe(
@@ -263,12 +263,12 @@ describe("development Outlet workspace", () => {
         name: "",
         address: "",
         coordinates: "x",
-        radiusMeters: "10",
+        radiusMeters: "5",
       })
     ).toEqual({
       name: "Isi nama outlet.",
       coordinates: "Tempel koordinat dengan format -6.9667, 110.4167.",
-      radiusMeters: "Radius minimal 25 m.",
+      radiusMeters: "Radius minimal 10 m.",
     })
     expect(
       validateOutlet({
@@ -333,10 +333,8 @@ describe("development Outlet workspace", () => {
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("50 m")
     expect(screen.queryByRole("slider")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
-    expect(
-      (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement)
-        .readOnly
-    ).toBe(true)
+    expect(screen.queryByLabelText("Alamat (opsional)")).toBeNull()
+    expect(screen.queryByText(/\/500 karakter/)).toBeNull()
     expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.queryByText("Ikuti organisasi")).toBeNull()
   })

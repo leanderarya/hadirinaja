@@ -6,8 +6,10 @@ export function getRouter() {
     routeTree,
 
     scrollRestoration: true,
+    // Hover/focus warms a route's chunk (and its loader) so a click is instant.
+    // A 30 s stale window keeps a hovered link from re-preloading on re-entry.
     defaultPreload: "intent",
-    defaultPreloadStaleTime: 0,
+    defaultPreloadStaleTime: 30_000,
   })
 
   return router

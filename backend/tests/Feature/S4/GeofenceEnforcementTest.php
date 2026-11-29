@@ -70,6 +70,24 @@ class GeofenceEnforcementTest extends TestCase
         $this->assertDatabaseCount('attendance_evidence', 2);
     }
 
+    public function test_10_meter_minimum_radius_is_a_configured_geofence(): void
+    {
+        config(['attendance_evidence.require_personal_photo' => false]);
+        $f = $this->fixture(10);
+        $location = ['status' => 'provided', 'latitude' => rad2deg(10 / 6371000), 'longitude' => 0, 'accuracy_meters' => 10];
+        $call = fn ($operation, $body) => $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->post('/api/v1/attendance/me/'.$operation, $body, ['Accept' => 'application/json']);
+        $this->getJson('/api/v1/attendance/me')->assertOk()
+            ->assertJsonPath('personal_location.radius_meters', 10)
+            ->assertJsonPath('personal_location.geofence_configured', true);
+        $in = ['outlet_id' => $f['outlet']->id, 'location' => $location];
+        $call('check-in', [...$in, 'location' => [...$location, 'latitude' => rad2deg(10.01 / 6371000)]])
+            ->assertUnprocessable()->assertJsonPath('code', 'location_outside_range');
+        $call('check-in', [...$in, 'location' => [...$location, 'accuracy_meters' => 10.001]])
+            ->assertUnprocessable()->assertJsonPath('code', 'location_low_accuracy');
+        $call('check-in', $in)->assertCreated();
+    }
+
     #[DataProvider('locations')]
     public function test_check_in_enforces_location_before_any_attendance_write(?array $location, bool $allowed): void
     {

@@ -17,7 +17,6 @@ import { ApiError } from "@/lib/api"
 import {
   type CorrectionOutcome,
   createRekapApiSource,
-  type RekapDataset,
   type RekapRange,
   type RekapSource,
 } from "@/lib/backoffice/rekap-api"
@@ -26,6 +25,8 @@ import {
   type RekapSearch,
   rangeForDate,
 } from "@/lib/backoffice/rekap-search"
+import { isError, isForbidden, useSwr } from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-form"
 import {
   type CorrectionActor,
@@ -176,11 +177,6 @@ export function RekapWorkspace({
           : presetRange("month", today),
     [search.date, search.from, search.to, today]
   )
-  const [status, setStatus] = useState<
-    "loading" | "ready" | "error" | "forbidden"
-  >("loading")
-  const [dataset, setDataset] = useState<RekapDataset | null>(null)
-  const [error, setError] = useState("")
   const [legacyStatus, setLegacyStatus] = useState(search.status ?? "")
 
   const [period, setPeriod] = useState<Period>(
@@ -208,30 +204,34 @@ export function RekapWorkspace({
   const { from, to } = range
   const tooWide = rangeDays(from, to) > MAX_RANGE_DAYS
 
-  const load = useCallback(async () => {
-    setStatus("loading")
-    setError("")
-    try {
-      const next = await source.load({ from, to, status: legacyStatus })
-      setDataset(next)
-      setStatus("ready")
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 403) {
-        setStatus("forbidden")
-        return
-      }
-      setStatus("error")
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Rekap belum dapat dimuat. Periksa koneksi, lalu coba lagi."
-      )
-    }
-  }, [from, legacyStatus, source, to])
+  // Read through the shared cache: a revisit of the same range renders its last
+  // report immediately and refreshes in the background.
+  const {
+    data: dataset,
+    error: loadError,
+    isLoading,
+    refresh,
+  } = useSwr(swrKeys.rekap(from, to, legacyStatus), () =>
+    source.load({ from, to, status: legacyStatus })
+  )
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  const status: "loading" | "ready" | "error" | "forbidden" = isForbidden(
+    loadError
+  )
+    ? "forbidden"
+    : dataset
+      ? "ready"
+      : loadError && !isLoading
+        ? "error"
+        : "loading"
+  const error = isError(loadError)
+    ? loadError instanceof ApiError
+      ? loadError.message
+      : "Rekap belum dapat dimuat. Periksa koneksi, lalu coba lagi."
+    : ""
+
+  // Mutations and the retry button call this; it always re-reads the range.
+  const load = useCallback(() => refresh(), [refresh])
 
   const employees = dataset?.employees ?? []
 
@@ -419,14 +419,11 @@ export function RekapWorkspace({
   async function downloadCsv() {
     if (!canExport || exporting) return
     setExporting(true)
-    setError("")
     try {
       await source.exportCsv({ from, to })
       show(CSV_DOWNLOADED)
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError ? caught.message : "CSV belum dapat dibuat."
-      )
+    } catch {
+      // The toast is the only feedback; a failed export shows no confirmation.
     } finally {
       setExporting(false)
     }

@@ -39,14 +39,14 @@ function SelectTrigger({
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & {
-  size?: "sm" | "default"
+  size?: "sm" | "default" | "lg"
 }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-1.5 rounded-[var(--radius-input)] border border-border bg-canvas px-2.5 py-1 text-xs whitespace-nowrap outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 nexus:bg-surface nexus:font-medium nexus:focus-visible:ring-0 nexus:data-[size=default]:h-8 nexus:data-[size=sm]:h-7 nexus:data-[size=sm]:rounded-[7px] nexus:data-[size=sm]:text-[11px] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "flex w-fit items-center justify-between gap-1.5 rounded-[var(--radius-input)] border border-border bg-canvas px-2.5 py-1 text-xs whitespace-nowrap outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-placeholder:text-muted-foreground data-[size=default]:h-9 data-[size=sm]:h-8 nexus:bg-surface nexus:font-medium nexus:focus-visible:ring-0 nexus:data-[size=default]:h-9 nexus:data-[size=sm]:h-8 nexus:data-[size=sm]:rounded-[7px] nexus:data-[size=sm]:text-[12px] nexus:data-[size=lg]:h-10 nexus:data-[size=lg]:text-[14px] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
         className
       )}
       {...props}

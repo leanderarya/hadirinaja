@@ -181,6 +181,8 @@ export function BackofficeShell({
   logoutError,
   homeHref = "/hari-ini",
   hrefFor = (route) => BACKOFFICE_ROUTE_HREF[route],
+  onNavigate,
+  onPrefetch,
 }: {
   activeRoute: BackofficeRoute
   children: ReactNode
@@ -197,6 +199,15 @@ export function BackofficeShell({
   logoutError?: string
   homeHref?: string
   hrefFor?: (route: BackofficeRoute) => string
+  /**
+   * Client-side navigation for a nav item. Returning `true` (or a promise of
+   * it) means the click was handled and the anchor's default (a full document
+   * reload) is prevented. `undefined` keeps the plain link, so tests and the
+   * DEV preview render exactly as before.
+   */
+  onNavigate?: (route: BackofficeRoute) => boolean | Promise<boolean> | void
+  /** Warm the target route's data on hover/focus. */
+  onPrefetch?: (route: BackofficeRoute) => void
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const navSections = backofficeNavSections(hrefFor)
@@ -344,13 +355,30 @@ export function BackofficeShell({
                       )}
                     </>
                   )
+                  const handleClick = (event: React.MouseEvent) => {
+                    closeDrawer()
+                    // Let the browser handle modified clicks and new tabs.
+                    if (
+                      !onNavigate ||
+                      event.metaKey ||
+                      event.altKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.button !== 0
+                    )
+                      return
+                    event.preventDefault()
+                    void onNavigate(item.route)
+                  }
                   return item.enabled ? (
                     <a
                       aria-current={current ? "page" : undefined}
                       className={className}
                       href={item.href}
                       key={item.route}
-                      onClick={closeDrawer}
+                      onClick={handleClick}
+                      onFocus={() => onPrefetch?.(item.route)}
+                      onMouseEnter={() => onPrefetch?.(item.route)}
                     >
                       {content}
                     </a>

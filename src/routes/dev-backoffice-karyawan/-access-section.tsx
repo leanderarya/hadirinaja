@@ -394,7 +394,7 @@ export function AccessSection({
           {!employee.email && (
             <Input
               aria-label="Email untuk undangan"
-              className="h-8 max-w-56 text-[12px]"
+              className="max-w-56"
               onChange={(event) => setInviteEmail(event.target.value)}
               placeholder="nama@contoh.id"
               type="email"

@@ -7,6 +7,7 @@
  * - GET /management/scheduling/policies[?outlet_id] — effective rules + history
  * - GET /management/access — member directory (actor names, best effort)
  */
+import type { Coordinates } from "@/lib/geofence"
 import type { PolicyConfiguration, PolicyResponse } from "@/lib/policy-editor"
 import { policyDefaults } from "@/lib/policy-editor"
 import type {
@@ -78,6 +79,8 @@ export function rulesFromConfiguration(
     lateToleranceMinutes:
       numberOrNull(configuration.late_tolerance_minutes) ??
       ORGANIZATION_DEFAULTS.lateToleranceMinutes,
+    latitude: numberOrNull(location.latitude),
+    longitude: numberOrNull(location.longitude),
   }
 }
 
@@ -93,6 +96,14 @@ export function overridesFromVersion(
       (location as Record<string, unknown>).radius_meters
     )
     if (radius !== null) value.radiusMeters = radius
+    const latitude = numberOrNull(
+      (location as Record<string, unknown>).latitude
+    )
+    const longitude = numberOrNull(
+      (location as Record<string, unknown>).longitude
+    )
+    if (latitude !== null) value.latitude = latitude
+    if (longitude !== null) value.longitude = longitude
   }
   const tolerance = numberOrNull(overrides.late_tolerance_minutes)
   if (tolerance !== null) value.lateToleranceMinutes = tolerance
@@ -238,34 +249,40 @@ export function organizationSubmission(
 /**
  * Body for POST /management/scheduling/outlets/{outlet}/policy. Outlet
  * versions store a partial override map: keep every existing override and set
- * or drop only the radius (dropping returns the rule to the organization).
+ * or drop only the radius and the geofence point.
+ *
+ * - `radiusMeters: null` drops the radius override (returns to the organization).
+ * - `point: undefined` keeps whatever point the version already had.
+ * - `point: null` drops the latitude/longitude override.
+ * - `point: {…}` moves the outlet to that coordinate.
  */
 export function outletSubmissionOverrides(
   policy: PolicyResponse | null,
-  radiusMeters: number | null
+  radiusMeters: number | null,
+  point?: Coordinates | null
 ): Record<string, unknown> {
   const raw = policy?.effective.outlet_overrides
   const overrides: Record<string, unknown> =
     raw && !Array.isArray(raw) ? structuredClone(raw) : {}
   const location = overrides.personal_location_validation
-  if (radiusMeters === null) {
-    if (location && typeof location === "object" && !Array.isArray(location)) {
-      const next = { ...(location as Record<string, unknown>) }
-      delete next.radius_meters
-      if (Object.keys(next).length)
-        overrides.personal_location_validation = next
-      else delete overrides.personal_location_validation
-    }
-    return overrides
-  }
-  const existing =
+  const next =
     location && typeof location === "object" && !Array.isArray(location)
-      ? (location as Record<string, unknown>)
+      ? { ...(location as Record<string, unknown>) }
       : {}
-  overrides.personal_location_validation = {
-    ...existing,
-    radius_meters: radiusMeters,
+
+  if (radiusMeters === null) delete next.radius_meters
+  else next.radius_meters = radiusMeters
+
+  if (point === null) {
+    delete next.latitude
+    delete next.longitude
+  } else if (point) {
+    next.latitude = point.latitude
+    next.longitude = point.longitude
   }
+
+  if (Object.keys(next).length) overrides.personal_location_validation = next
+  else delete overrides.personal_location_validation
   return overrides
 }
 

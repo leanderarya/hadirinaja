@@ -12,9 +12,13 @@ export type Rules = {
   photoRequired: boolean
   forgotCheckoutHours: number
   lateToleranceMinutes: number
+  /** Effective geofence point; absent when the policy has no coordinate. */
+  latitude?: number | null
+  longitude?: number | null
 }
 
-export type RuleKey = keyof Rules
+/** Rule values that carry a dedicated override toggle (point handled apart). */
+export type RuleKey = Exclude<keyof Rules, "latitude" | "longitude">
 
 export type Overrides = Partial<Rules>
 

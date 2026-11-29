@@ -184,14 +184,27 @@ export function KaryawanWorkspace({
     })
   }, [dataSource])
 
+  // Keep the silent refresh on a ref so the effect does not re-run when the
+  // data source hands back a new callback identity.
+  const backgroundRevalidate = useRef(dataSource.backgroundRevalidate)
+  backgroundRevalidate.current = dataSource.backgroundRevalidate
+
   useEffect(() => {
     if (forbidden) {
       setStatus("ready")
       setSnapshot(EMPTY_SNAPSHOT)
       return
     }
-    // A bootstrap result is already on screen; do not flash a second load.
-    if (bootstrap.current) return
+    // A bootstrap result is already on screen; refresh it silently so a
+    // revisited page renders cached data at once but still revalidates.
+    if (bootstrap.current) {
+      if (bootstrap.current.ok && backgroundRevalidate.current) {
+        backgroundRevalidate.current((result) => {
+          if (result.ok) setSnapshot(result.body)
+        })
+      }
+      return
+    }
     load()
     return () => {
       ticket.current += 1
