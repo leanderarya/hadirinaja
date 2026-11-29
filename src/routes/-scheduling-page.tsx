@@ -7,7 +7,8 @@ import {
   Settings2,
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { EmployeeShell } from "@/components/employee-shell"
+import { revalidateEmployeeSession } from "@/components/employee/employee-session-store"
+import { EmployeeChromePublisher } from "@/components/employee/employee-shell-bridge"
 import {
   ManagementSidebar,
   ManagementTopbar,
@@ -93,8 +94,9 @@ import {
 } from "@/components/ui/sheet"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
+import { ApiError, apiRequest } from "@/lib/api"
 import { getAuthRecoveryPath } from "@/lib/auth-navigation"
+import { getCachedSnapshot, revalidate } from "@/lib/backoffice/swr-cache"
 import { configurationSearch } from "@/lib/configuration-navigation"
 import { getSchedulingSection } from "@/lib/management-navigation"
 import type { PolicyConfiguration } from "@/lib/policy-editor"
@@ -102,6 +104,9 @@ import { schedulingSearch } from "@/lib/scheduling-search"
 import type { ShiftContext as SchedulingContext } from "@/lib/shift-templates"
 import { useConfigurationDraft } from "@/lib/use-configuration-draft"
 import { cn } from "@/lib/utils"
+
+const SCHEDULING_CONTEXT_KEY = "employee:scheduling:context"
+
 import { AttendancePolicy } from "./-attendance-policy"
 import { NotificationInbox } from "./-notification-inbox"
 import { ShiftChanges } from "./-shift-changes"
@@ -614,11 +619,37 @@ export function SchedulingPage({
 
   useEffect(() => {
     let cancelled = false
+    function applyContext(nextContext: SchedulingContext) {
+      setContext(nextContext)
+      const firstOutlet = nextContext.outlets[0]
+      setBusinessUnitId(
+        firstOutlet
+          ? String(firstOutlet.business_unit_id)
+          : nextContext.business_units[0]
+            ? String(nextContext.business_units[0].id)
+            : ""
+      )
+      setOperationalOutlet(firstOutlet ? String(firstOutlet.id) : "")
+      setRuleEmployeeId(
+        nextContext.employees[0] ? String(nextContext.employees[0].id) : ""
+      )
+      setExceptionEmployeeId(
+        nextContext.employees[0] ? String(nextContext.employees[0].id) : ""
+      )
+    }
     async function bootstrap() {
       const generation = pageDataRequest.current
       try {
-        const session = await apiRequest<AuthSession>("/auth/me")
+        const sessionSnapshot = await revalidateEmployeeSession()
+        if (sessionSnapshot.state.status !== "ready") {
+          if (!cancelled)
+            setError("Sesi atau organisasi aktif belum dapat dimuat.")
+          return
+        }
+        const session = sessionSnapshot.state.session
         if (!session.active_membership) {
+          // The shared session store redirects for a missing membership;
+          // this guard only covers a late resolving session.
           window.location.assign("/select-tenant")
           return
         }
@@ -630,31 +661,32 @@ export function SchedulingPage({
             (role) => role === "owner" || role === "supervisor"
           )
         ) {
-          setError(
-            "Akses konfigurasi hanya tersedia untuk Owner atau Supervisor yang berwenang."
-          )
+          if (!cancelled)
+            setError(
+              "Akses konfigurasi hanya tersedia untuk Owner atau Supervisor yang berwenang."
+            )
           return
         }
-        const nextContext = await apiRequest<SchedulingContext>(
-          "/management/scheduling/context"
+        // A revisited tab renders its last known context at once; the fetch
+        // below refreshes it in the background.
+        const cachedContext = getCachedSnapshot<SchedulingContext>(
+          SCHEDULING_CONTEXT_KEY
+        )
+        if (
+          cachedContext.data &&
+          !cancelled &&
+          generation === pageDataRequest.current
+        ) {
+          applyContext(cachedContext.data)
+          setLoading(false)
+        }
+        const nextContext = await revalidate(
+          SCHEDULING_CONTEXT_KEY,
+          () => apiRequest<SchedulingContext>("/management/scheduling/context"),
+          { force: true }
         )
         if (cancelled || generation !== pageDataRequest.current) return
-        setContext(nextContext)
-        const firstOutlet = nextContext.outlets[0]
-        setBusinessUnitId(
-          firstOutlet
-            ? String(firstOutlet.business_unit_id)
-            : nextContext.business_units[0]
-              ? String(nextContext.business_units[0].id)
-              : ""
-        )
-        setOperationalOutlet(firstOutlet ? String(firstOutlet.id) : "")
-        setRuleEmployeeId(
-          nextContext.employees[0] ? String(nextContext.employees[0].id) : ""
-        )
-        setExceptionEmployeeId(
-          nextContext.employees[0] ? String(nextContext.employees[0].id) : ""
-        )
+        applyContext(nextContext)
       } catch (caught) {
         if (
           caught instanceof ApiError &&
@@ -894,14 +926,15 @@ export function SchedulingPage({
 
   if (!context) {
     return (
-      <EmployeeShell active="schedule">
+      <>
+        <EmployeeChromePublisher />
         <Alert className="max-w-lg" variant="destructive">
           <AlertTitle>Jadwal belum dapat dibuka</AlertTitle>
           <AlertDescription>
             {error || "Periksa sesi dan organisasi aktif Anda."}
           </AlertDescription>
         </Alert>
-      </EmployeeShell>
+      </>
     )
   }
 
@@ -1071,15 +1104,14 @@ export function SchedulingPage({
 
   if (!canManage) {
     return (
-      <EmployeeShell
-        active="schedule"
-        accountName={context.user.name}
-        outletContext={{
-          outlets: context.outlets.map(({ id, name }) => ({ id, name })),
-          selectedOutletId: null,
-          selectedOutletName: "Semua Outlet",
-        }}
-      >
+      <>
+        <EmployeeChromePublisher
+          outletContext={{
+            outlets: context.outlets.map(({ id, name }) => ({ id, name })),
+            selectedOutletId: null,
+            selectedOutletName: "Semua Outlet",
+          }}
+        />
         <header className="employee-schedule-heading flex flex-col gap-1">
           <h1 className="text-title">Jadwal</h1>
           <p className="text-caption text-muted-foreground">
@@ -1129,7 +1161,7 @@ export function SchedulingPage({
             }}
           />
         ) : null}
-      </EmployeeShell>
+      </>
     )
   }
 
@@ -1197,216 +1229,195 @@ export function SchedulingPage({
   }
 
   return (
-    <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      {calendarDraft.dialog}
-      <div className="flex min-h-svh w-full bg-canvas">
-        <ManagementSidebar
-          activePage={configuration ? "settings" : "scheduling"}
-          context={navigationContext}
-        />
-        <div className="min-w-0 flex-1">
-          <ManagementTopbar
+    <>
+      <EmployeeChromePublisher chromeless />
+      <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
+        {calendarDraft.dialog}
+        <div className="flex min-h-svh w-full bg-canvas">
+          <ManagementSidebar
+            activePage={configuration ? "settings" : "scheduling"}
             context={navigationContext}
-            settingsBack={Boolean(configuration)}
-            onLogout={logout}
-            busy={busy}
           />
+          <div className="min-w-0 flex-1">
+            <ManagementTopbar
+              context={navigationContext}
+              settingsBack={Boolean(configuration)}
+              onLogout={logout}
+              busy={busy}
+            />
 
-          <AlertDialog
-            open={configConfirmation !== null && calendarEditorReady}
-            onOpenChange={(open) => {
-              if (!open) setConfigConfirmation(null)
-            }}
-          >
-            <AlertDialogContent finalFocus={configConfirmTrigger}>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{configConfirmation?.title}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {configConfirmation?.description}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Batal</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={!calendarEditorReady || busy || uncertainCalendar}
-                  onClick={() => {
-                    const pending = configConfirmation
-                    setConfigConfirmation(null)
-                    if (pending && canSubmitCalendar()) void pending.action()
-                  }}
-                >
-                  {configConfirmation?.actionLabel}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-          <main
-            data-b3-compact={configuration ? "true" : undefined}
-            data-policy-page={activeTab === "kebijakan" ? "true" : undefined}
-            data-b3-config={activeTab !== "jadwal" ? "true" : undefined}
-            className="flex min-w-0 flex-col gap-[14px] wrap-anywhere p-4 md:gap-4 md:p-6"
-            data-r2c-screen="scheduling"
-          >
-            {!configuration && settingsContext && navigationContext ? (
-              <Button
-                className={
-                  activeTab === "kebijakan" ? "w-full bg-surface" : "w-fit"
-                }
-                variant="ghost"
-                render={<a href="/settings" />}
-              >
-                ← Kembali ke Pengaturan
-              </Button>
-            ) : null}
-            {!configuration && settingsContext && activeTab !== "jadwal" ? (
-              <Breadcrumb className="hidden md:block">
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <BreadcrumbLink href="/settings">Pengaturan</BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage>
-                      {activeTab === "shift"
-                        ? "Template shift"
-                        : activeTab === "kebijakan"
-                          ? "Kebijakan presensi"
-                          : "Kalender Outlet"}
-                    </BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            ) : null}
-            {activeTab !== "kebijakan" ? (
-              <>
-                {!configuration ? (
-                  <NotificationInbox
-                    key={`inbox:${context.tenant.id}:${context.user.id}`}
-                  />
-                ) : null}
-                <PageHeading
-                  minimal={Boolean(configuration)}
-                  title={
-                    activeTab === "jadwal"
-                      ? "Jadwal"
-                      : activeTab === "shift"
-                        ? "Template shift"
-                        : activeTab === "kebijakan"
-                          ? "Kebijakan presensi"
-                          : "Kalender Outlet"
-                  }
-                  role={
-                    context.roles.includes("owner") ? "Owner" : "Supervisor"
-                  }
-                  description={
-                    activeTab === "shift"
-                      ? "Template shift organisasi dan revisi bertanggal berlaku."
-                      : activeTab === "kebijakan"
-                        ? "Nilai yang berlaku, sumbernya, dan perubahan mendatang."
-                        : activeTab === "kalender"
-                          ? "Hari buka/tutup dan zona waktu Outlet."
-                          : "Jadwal mingguan, penugasan shift, dan pengecualian tanggal."
-                  }
-                />
-                {!configuration ? (
-                  <ContextAlert
-                    title={`${context.roles.includes("owner") ? "Owner" : "Supervisor"} · ${context.outlets.map((outlet) => outlet.name).join(" & ") || "Belum ada Outlet"}`}
+            <AlertDialog
+              open={configConfirmation !== null && calendarEditorReady}
+              onOpenChange={(open) => {
+                if (!open) setConfigConfirmation(null)
+              }}
+            >
+              <AlertDialogContent finalFocus={configConfirmTrigger}>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    {configConfirmation?.title}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {configConfirmation?.description}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Batal</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={!calendarEditorReady || busy || uncertainCalendar}
+                    onClick={() => {
+                      const pending = configConfirmation
+                      setConfigConfirmation(null)
+                      if (pending && canSubmitCalendar()) void pending.action()
+                    }}
                   >
-                    {context.roles.includes("owner")
-                      ? activeTab === "jadwal"
-                        ? "Kelola jadwal organisasi aktif. Template shift, kebijakan presensi, dan kalender tersedia di Pengaturan."
-                        : "Perubahan disimpan sebagai versi baru. Penugasan mingguan dan jadwal lama tetap mengikuti versi yang dipilih."
-                      : "Jadwal hanya menampilkan Outlet yang dapat Anda akses. Izin untuk mengubah konfigurasi tersedia di Pengaturan."}
-                  </ContextAlert>
-                ) : null}
-
-                {error && !scheduleEditor ? (
-                  <Alert variant="destructive">
-                    <AlertTitle>Permintaan belum berhasil</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                ) : null}
-                {notice && !scheduleEditor ? (
-                  <Alert>
-                    <AlertTitle>Perubahan tersimpan</AlertTitle>
-                    <AlertDescription>{notice}</AlertDescription>
-                  </Alert>
-                ) : null}
-
-                <div
+                    {configConfirmation?.actionLabel}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+            <main
+              data-b3-compact={configuration ? "true" : undefined}
+              data-policy-page={activeTab === "kebijakan" ? "true" : undefined}
+              data-b3-config={activeTab !== "jadwal" ? "true" : undefined}
+              className="flex min-w-0 flex-col gap-[14px] wrap-anywhere p-4 md:gap-4 md:p-6"
+              data-r2c-screen="scheduling"
+            >
+              {!configuration && settingsContext && navigationContext ? (
+                <Button
                   className={
-                    configuration === "kalender"
-                      ? "rounded-[16px] border border-border bg-surface p-3"
-                      : undefined
+                    activeTab === "kebijakan" ? "w-full bg-surface" : "w-fit"
                   }
+                  variant="ghost"
+                  render={<a href="/settings" />}
                 >
-                  <FieldGroup
-                    className={cn(
-                      "grid min-w-0 gap-3",
+                  ← Kembali ke Pengaturan
+                </Button>
+              ) : null}
+              {!configuration && settingsContext && activeTab !== "jadwal" ? (
+                <Breadcrumb className="hidden md:block">
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink href="/settings">
+                        Pengaturan
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage>
+                        {activeTab === "shift"
+                          ? "Template shift"
+                          : activeTab === "kebijakan"
+                            ? "Kebijakan presensi"
+                            : "Kalender Outlet"}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+              ) : null}
+              {activeTab !== "kebijakan" ? (
+                <>
+                  {!configuration ? (
+                    <NotificationInbox
+                      key={`inbox:${context.tenant.id}:${context.user.id}`}
+                    />
+                  ) : null}
+                  <PageHeading
+                    minimal={Boolean(configuration)}
+                    title={
+                      activeTab === "jadwal"
+                        ? "Jadwal"
+                        : activeTab === "shift"
+                          ? "Template shift"
+                          : activeTab === "kebijakan"
+                            ? "Kebijakan presensi"
+                            : "Kalender Outlet"
+                    }
+                    role={
+                      context.roles.includes("owner") ? "Owner" : "Supervisor"
+                    }
+                    description={
+                      activeTab === "shift"
+                        ? "Template shift organisasi dan revisi bertanggal berlaku."
+                        : activeTab === "kebijakan"
+                          ? "Nilai yang berlaku, sumbernya, dan perubahan mendatang."
+                          : activeTab === "kalender"
+                            ? "Hari buka/tutup dan zona waktu Outlet."
+                            : "Jadwal mingguan, penugasan shift, dan pengecualian tanggal."
+                    }
+                  />
+                  {!configuration ? (
+                    <ContextAlert
+                      title={`${context.roles.includes("owner") ? "Owner" : "Supervisor"} · ${context.outlets.map((outlet) => outlet.name).join(" & ") || "Belum ada Outlet"}`}
+                    >
+                      {context.roles.includes("owner")
+                        ? activeTab === "jadwal"
+                          ? "Kelola jadwal organisasi aktif. Template shift, kebijakan presensi, dan kalender tersedia di Pengaturan."
+                          : "Perubahan disimpan sebagai versi baru. Penugasan mingguan dan jadwal lama tetap mengikuti versi yang dipilih."
+                        : "Jadwal hanya menampilkan Outlet yang dapat Anda akses. Izin untuk mengubah konfigurasi tersedia di Pengaturan."}
+                    </ContextAlert>
+                  ) : null}
+
+                  {error && !scheduleEditor ? (
+                    <Alert variant="destructive">
+                      <AlertTitle>Permintaan belum berhasil</AlertTitle>
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  {notice && !scheduleEditor ? (
+                    <Alert>
+                      <AlertTitle>Perubahan tersimpan</AlertTitle>
+                      <AlertDescription>{notice}</AlertDescription>
+                    </Alert>
+                  ) : null}
+
+                  <div
+                    className={
                       configuration === "kalender"
-                        ? "grid-cols-1 sm:grid-cols-3"
-                        : "md:grid-cols-2"
-                    )}
+                        ? "rounded-[16px] border border-border bg-surface p-3"
+                        : undefined
+                    }
                   >
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-start">
-                          Tanggal awal (lokal)
-                        </FieldLabel>
-                        <Input
-                          id="calendar-start"
-                          type="date"
-                          value={weekStart}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            if (value)
-                              calendarDraft.attempt(() => changeWeek(value))
-                          }}
+                    <FieldGroup
+                      className={cn(
+                        "grid min-w-0 gap-3",
+                        configuration === "kalender"
+                          ? "grid-cols-1 sm:grid-cols-3"
+                          : "md:grid-cols-2"
+                      )}
+                    >
+                      {configuration === "kalender" ? (
+                        <Field>
+                          <FieldLabel htmlFor="calendar-start">
+                            Tanggal awal (lokal)
+                          </FieldLabel>
+                          <Input
+                            id="calendar-start"
+                            type="date"
+                            value={weekStart}
+                            onChange={(event) => {
+                              const value = event.target.value
+                              if (value)
+                                calendarDraft.attempt(() => changeWeek(value))
+                            }}
+                          />
+                        </Field>
+                      ) : activeTab === "jadwal" || activeTab === "kalender" ? (
+                        <WorkWeekControl
+                          weekStart={weekStart}
+                          onChange={(value) =>
+                            calendarDraft.attempt(() => changeWeek(value))
+                          }
+                          disabled={busy || loading || plannerBusy}
                         />
-                      </Field>
-                    ) : activeTab === "jadwal" || activeTab === "kalender" ? (
-                      <WorkWeekControl
-                        weekStart={weekStart}
-                        onChange={(value) =>
-                          calendarDraft.attempt(() => changeWeek(value))
-                        }
-                        disabled={busy || loading || plannerBusy}
-                      />
-                    ) : null}
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-outlet">
-                          Outlet
-                        </FieldLabel>
-                        <NativeSelect
-                          id="calendar-outlet"
-                          value={outletId}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            calendarDraft.attempt(() => setOutletId(value))
-                          }}
-                        >
-                          <NativeSelectOption value="">
-                            Pilih Outlet
-                          </NativeSelectOption>
-                          {managerOutlets.map((outlet) => (
-                            <NativeSelectOption
-                              key={outlet.id}
-                              value={outlet.id}
-                            >
-                              {outlet.name}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </Field>
-                    ) : (
-                      <LabeledControl
-                        label="Outlet"
-                        helper="Pilih dari Outlet yang dapat Anda akses."
-                        control={
+                      ) : null}
+                      {configuration === "kalender" ? (
+                        <Field>
+                          <FieldLabel htmlFor="calendar-outlet">
+                            Outlet
+                          </FieldLabel>
                           <NativeSelect
-                            id="outlet-filter"
-                            disabled={plannerBusy}
+                            id="calendar-outlet"
                             value={outletId}
                             onChange={(event) => {
                               const value = event.target.value
@@ -1425,1133 +1436,1054 @@ export function SchedulingPage({
                               </NativeSelectOption>
                             ))}
                           </NativeSelect>
-                        }
-                      />
-                    )}
-                    {configuration === "kalender" ? (
-                      <Field>
-                        <FieldLabel htmlFor="calendar-days">
-                          Rentang (1–14 hari)
-                        </FieldLabel>
-                        <Input
-                          id="calendar-days"
-                          type="number"
-                          min={1}
-                          max={14}
-                          value={configSearch.days}
-                          onChange={(event) => {
-                            const days = Number(event.target.value)
-                            if (days >= 1 && days <= 14)
-                              calendarDraft.attempt(
-                                () =>
-                                  void navigate({
-                                    to: "/settings/outlet-calendar",
-                                    search: { ...configSearch, days },
-                                  })
-                              )
-                          }}
-                        />
-                      </Field>
-                    ) : null}
-                  </FieldGroup>
-                </div>
-                {!configuration ? (
-                  <details className="min-w-0">
-                    <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
-                      Filter unit bisnis
-                    </summary>
-                    <div className="max-w-sm pt-2">
-                      <LabeledControl
-                        label="Unit bisnis"
-                        helper="Pilihan Outlet mengikuti unit bisnis."
-                        control={
-                          <NativeSelect
-                            id="business-unit-filter"
-                            disabled={plannerBusy}
-                            value={businessUnitId}
-                            onChange={(event) => {
-                              const value = event.target.value
-                              calendarDraft.attempt(() => {
-                                const outlet = context.outlets.find(
-                                  (item) =>
-                                    !value ||
-                                    String(item.business_unit_id) === value
-                                )
-                                setBusinessUnitId(value)
-                                setOutletId(outlet ? String(outlet.id) : "")
-                              })
-                            }}
-                          >
-                            <NativeSelectOption value="">
-                              Semua unit bisnis
-                            </NativeSelectOption>
-                            {context.business_units.map((unit) => (
-                              <NativeSelectOption key={unit.id} value={unit.id}>
-                                {unit.name}
+                        </Field>
+                      ) : (
+                        <LabeledControl
+                          label="Outlet"
+                          helper="Pilih dari Outlet yang dapat Anda akses."
+                          control={
+                            <NativeSelect
+                              id="outlet-filter"
+                              disabled={plannerBusy}
+                              value={outletId}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                calendarDraft.attempt(() => setOutletId(value))
+                              }}
+                            >
+                              <NativeSelectOption value="">
+                                Pilih Outlet
                               </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                        }
-                      />
-                    </div>
-                  </details>
-                ) : null}
-              </>
-            ) : null}
-            {canManage ? (
-              <Tabs
-                onValueChange={(value) =>
-                  calendarDraft.attempt(() => {
-                    const section = String(value)
-                    const changeSection = () => {
+                              {managerOutlets.map((outlet) => (
+                                <NativeSelectOption
+                                  key={outlet.id}
+                                  value={outlet.id}
+                                >
+                                  {outlet.name}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          }
+                        />
+                      )}
+                      {configuration === "kalender" ? (
+                        <Field>
+                          <FieldLabel htmlFor="calendar-days">
+                            Rentang (1–14 hari)
+                          </FieldLabel>
+                          <Input
+                            id="calendar-days"
+                            type="number"
+                            min={1}
+                            max={14}
+                            value={configSearch.days}
+                            onChange={(event) => {
+                              const days = Number(event.target.value)
+                              if (days >= 1 && days <= 14)
+                                calendarDraft.attempt(
+                                  () =>
+                                    void navigate({
+                                      to: "/settings/outlet-calendar",
+                                      search: { ...configSearch, days },
+                                    })
+                                )
+                            }}
+                          />
+                        </Field>
+                      ) : null}
+                    </FieldGroup>
+                  </div>
+                  {!configuration ? (
+                    <details className="min-w-0">
+                      <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-label text-brand-700">
+                        Filter unit bisnis
+                      </summary>
+                      <div className="max-w-sm pt-2">
+                        <LabeledControl
+                          label="Unit bisnis"
+                          helper="Pilihan Outlet mengikuti unit bisnis."
+                          control={
+                            <NativeSelect
+                              id="business-unit-filter"
+                              disabled={plannerBusy}
+                              value={businessUnitId}
+                              onChange={(event) => {
+                                const value = event.target.value
+                                calendarDraft.attempt(() => {
+                                  const outlet = context.outlets.find(
+                                    (item) =>
+                                      !value ||
+                                      String(item.business_unit_id) === value
+                                  )
+                                  setBusinessUnitId(value)
+                                  setOutletId(outlet ? String(outlet.id) : "")
+                                })
+                              }}
+                            >
+                              <NativeSelectOption value="">
+                                Semua unit bisnis
+                              </NativeSelectOption>
+                              {context.business_units.map((unit) => (
+                                <NativeSelectOption
+                                  key={unit.id}
+                                  value={unit.id}
+                                >
+                                  {unit.name}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          }
+                        />
+                      </div>
+                    </details>
+                  ) : null}
+                </>
+              ) : null}
+              {canManage ? (
+                <Tabs
+                  onValueChange={(value) =>
+                    calendarDraft.attempt(() => {
+                      const section = String(value)
+                      const changeSection = () => {
+                        setActiveTab(section)
+                        window.history.replaceState(
+                          window.history.state,
+                          "",
+                          `${window.location.pathname}${window.location.search}${section === "jadwal" ? "" : `#${section}`}`
+                        )
+                      }
+                      if (activeTab === "kebijakan") {
+                        const leave = new CustomEvent(
+                          "hadirinaja:leave-policy",
+                          {
+                            cancelable: true,
+                            detail: changeSection,
+                          }
+                        )
+                        if (!window.dispatchEvent(leave)) return
+                      }
                       setActiveTab(section)
                       window.history.replaceState(
                         window.history.state,
                         "",
                         `${window.location.pathname}${window.location.search}${section === "jadwal" ? "" : `#${section}`}`
                       )
-                    }
-                    if (activeTab === "kebijakan") {
-                      const leave = new CustomEvent("hadirinaja:leave-policy", {
-                        cancelable: true,
-                        detail: changeSection,
-                      })
-                      if (!window.dispatchEvent(leave)) return
-                    }
-                    setActiveTab(section)
-                    window.history.replaceState(
-                      window.history.state,
-                      "",
-                      `${window.location.pathname}${window.location.search}${section === "jadwal" ? "" : `#${section}`}`
-                    )
-                    window.dispatchEvent(new HashChangeEvent("hashchange"))
-                  })
-                }
-                value={activeTab}
-              >
-                <TabsContent
-                  className="flex min-w-0 flex-col gap-4"
-                  value="jadwal"
+                      window.dispatchEvent(new HashChangeEvent("hashchange"))
+                    })
+                  }
+                  value={activeTab}
                 >
-                  <Tabs
-                    value={operation}
-                    onValueChange={(value) => setOperation(String(value))}
+                  <TabsContent
+                    className="flex min-w-0 flex-col gap-4"
+                    value="jadwal"
                   >
-                    <TabsList
-                      aria-label="Operasional jadwal"
-                      className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
+                    <Tabs
+                      value={operation}
+                      onValueChange={(value) => setOperation(String(value))}
                     >
-                      <TabsTrigger disabled={plannerBusy} value="planner">
-                        Planner mingguan
-                      </TabsTrigger>
-                      <TabsTrigger disabled={plannerBusy} value="mingguan">
-                        Jadwal berlaku
-                      </TabsTrigger>
-                      <TabsTrigger disabled={plannerBusy} value="penugasan">
-                        Penugasan shift
-                      </TabsTrigger>
-                      <TabsTrigger disabled={plannerBusy} value="pengecualian">
-                        Pengecualian
-                      </TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="planner" className="min-w-0 pt-4">
-                      {operation === "planner" && outletId ? (
-                        <WeeklyPlanner
-                          key={`${context.tenant.id}:${context.user.id}:${outletId}:${weekStart}`}
-                          outletId={Number(outletId)}
-                          outletName={
-                            context.outlets.find(
-                              (outlet) => outlet.id === Number(outletId)
-                            )?.name ?? "Outlet"
-                          }
-                          weekStart={weekStart}
-                          templates={context.shift_templates}
-                          onBusyChange={setPlannerBusy}
-                          onPublished={() => {
-                            void loadPageData(context, outletId, weekStart)
-                          }}
-                        />
-                      ) : (
-                        <p className="text-body">
-                          Pilih Outlet untuk merencanakan minggu ini.
-                        </p>
-                      )}
-                    </TabsContent>
-                    <TabsContent
-                      value="mingguan"
-                      className="flex min-w-0 flex-col gap-4 pt-4"
-                    >
-                      {loading ? (
-                        <p
-                          role="status"
-                          className="text-body text-muted-foreground"
-                        >
-                          Memuat jadwal…
-                        </p>
-                      ) : error ? (
-                        <Button
-                          variant="outline"
-                          className="self-start"
-                          onClick={() =>
-                            void loadPageData(context, outletId, weekStart)
-                          }
-                        >
-                          Coba lagi
-                        </Button>
-                      ) : !weekRows.length ? (
-                        <Empty>
-                          <EmptyHeader>
-                            <EmptyTitle>
-                              Belum ada jadwal untuk Outlet ini
-                            </EmptyTitle>
-                            <EmptyDescription>
-                              Karyawan dengan penugasan atau jadwal pada minggu
-                              ini akan tampil di sini.
-                            </EmptyDescription>
-                          </EmptyHeader>
-                        </Empty>
-                      ) : (
-                        <ScheduleMatrix
-                          days={displayDays}
-                          employees={weekRows}
-                          onSelect={(employee, day) => {
-                            scheduleTrigger.current =
-                              document.activeElement instanceof HTMLElement
-                                ? document.activeElement
-                                : null
-                            setSelectedDay({ employee, day })
-                          }}
-                        />
-                      )}
-                      <p className="text-caption">
-                        Jam lokal Outlet · * pengecualian satu tanggal · catatan
-                        dan riwayat tidak ditimpa
-                      </p>
-                      {operationalSummaries}
-                    </TabsContent>
-                    <TabsContent value="penugasan" className="pt-4">
-                      {assignmentSummary}
-                    </TabsContent>
-                    <TabsContent value="pengecualian" className="pt-4">
-                      {exceptionSummary}
-                    </TabsContent>
-                  </Tabs>
-                </TabsContent>
-
-                <TabsContent value="kebijakan" className="pt-0">
-                  {activeTab === "kebijakan" ? (
-                    <AttendancePolicy
-                      key={`${context.tenant.id}-${isOwner}`}
-                      context={context}
-                      settingsContext={settingsContext}
-                      compact={Boolean(configuration)}
-                    />
-                  ) : null}
-                </TabsContent>
-                <TabsContent
-                  className="b3-calendar-pane flex flex-col gap-3 pt-3"
-                  value="kalender"
-                >
-                  {uncertainCalendar && !calendarModal
-                    ? calendarRecoveryAlert
-                    : null}
-                  <fieldset
-                    disabled={busy || uncertainCalendar || !calendarReady}
-                    className="contents"
-                  >
-                    <Card>
-                      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <CardTitle>Kalender operasional</CardTitle>
-                          <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            {calendar?.outlet.name ? (
-                              <span>{calendar.outlet.name}</span>
-                            ) : null}
-                            {calendarTimezones.length === 1 ? (
-                              <Badge variant="outline">
-                                {calendarTimezones[0]}
-                              </Badge>
-                            ) : calendarTimezones.length > 1 ? (
-                              <span>Zona waktu dapat berbeda per tanggal</span>
-                            ) : null}
-                          </CardDescription>
-                          <p className="text-caption text-muted-foreground">
-                            Referensi libur tidak mengubah status buka/tutup.
-                          </p>
-                        </div>
-                        {context.capabilities.manage_calendars ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={!calendarReady}
-                              onClick={(event) =>
-                                openCalendarModal(
-                                  "version",
-                                  event.currentTarget
-                                )
-                              }
-                            >
-                              Jadwalkan perubahan
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={!calendarReady}
-                              onClick={(event) =>
-                                openCalendarModal(
-                                  "holiday",
-                                  event.currentTarget
-                                )
-                              }
-                            >
-                              Catat libur
-                            </Button>
-                          </div>
-                        ) : null}
-                      </CardHeader>
-                      <CardContent className="pt-0">
-                        {loading && !calendar ? (
-                          <p
-                            role="status"
-                            className="py-4 text-caption text-muted-foreground"
-                          >
-                            Memuat kalender…
-                          </p>
-                        ) : !outletId ? (
-                          <p
-                            role="status"
-                            className="py-4 text-caption text-muted-foreground"
-                          >
-                            {managerOutlets.length
-                              ? "Pilih Outlet untuk melihat kalender."
-                              : "Belum ada Outlet yang dapat Anda akses."}
-                          </p>
-                        ) : error && !calendar ? null : calendar?.days
-                            .length ? (
-                          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                            {calendar.days.map((day) => (
-                              <article
-                                className="flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-border bg-surface p-3"
-                                key={day.date}
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <time
-                                    dateTime={day.date}
-                                    className="text-label [font-size:15px] font-semibold"
-                                  >
-                                    {formatWorkDate(day.date)}
-                                  </time>
-                                  <Badge
-                                    variant={
-                                      day.status === "open"
-                                        ? "secondary"
-                                        : "outline"
-                                    }
-                                  >
-                                    {day.status === "open" ? "Buka" : "Tutup"}
-                                  </Badge>
-                                </div>
-                                {calendarTimezones.length > 1 ? (
-                                  <p className="text-caption text-muted-foreground">
-                                    {day.timezone}
-                                  </p>
-                                ) : null}
-                                {day.exception ? (
-                                  <Badge className="w-fit" variant="outline">
-                                    Pengecualian · revisi{" "}
-                                    {day.exception.revision}
-                                  </Badge>
-                                ) : null}
-                                {day.holiday_references.length ? (
-                                  <div className="flex min-w-0 flex-col gap-1">
-                                    {day.holiday_references.map((holiday) => (
-                                      <p
-                                        className="wrap-anywhere text-caption text-muted-foreground"
-                                        key={holiday.id}
-                                      >
-                                        Libur: {holiday.name}
-                                        {holiday.region
-                                          ? ` · ${holiday.region}`
-                                          : ""}
-                                      </p>
-                                    ))}
-                                  </div>
-                                ) : null}
-                                {context.capabilities.manage_calendars ? (
-                                  <Button
-                                    className="mt-auto min-h-10 self-start"
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={`Atur status ${formatWorkDate(day.date)}`}
-                                    title={`Atur status ${formatWorkDate(day.date)}`}
-                                    disabled={!calendarReady}
-                                    onClick={(event) =>
-                                      openCalendarModal(
-                                        "exception",
-                                        event.currentTarget,
-                                        day.date
-                                      )
-                                    }
-                                  >
-                                    Atur status
-                                  </Button>
-                                ) : null}
-                              </article>
-                            ))}
-                          </div>
-                        ) : (
-                          <p
-                            role="status"
-                            className="py-4 text-caption text-muted-foreground"
-                          >
-                            Belum ada hari pada rentang ini.
-                          </p>
-                        )}
-                      </CardContent>
-                    </Card>
-
-                    {context.capabilities.manage_calendars &&
-                    calendar?.versions?.length ? (
-                      <details className="rounded-[16px] border border-border bg-surface px-4 py-2">
-                        <summary className="flex min-h-11 cursor-pointer items-center text-label">
-                          Riwayat perubahan ({calendar.versions.length})
-                        </summary>
-                        <ol className="grid gap-2 pb-3">
-                          {calendar.versions.map((version) => (
-                            <li
-                              className="rounded-xl border border-border p-3"
-                              key={version.id}
-                            >
-                              <p className="text-label">
-                                Perubahan #{version.id} · berlaku mulai{" "}
-                                {version.effective_from} UTC
-                              </p>
-                              <p className="text-caption text-muted-foreground">
-                                {version.timezone} ·{" "}
-                                {version.operating_weekdays
-                                  .map(
-                                    (id) =>
-                                      weekdays.find((day) => day.id === id)
-                                        ?.label ?? String(id)
-                                  )
-                                  .join(", ")}
-                              </p>
-                              {version.reason ? (
-                                <p className="mt-1 text-caption">
-                                  Alasan: {version.reason}
-                                </p>
-                              ) : null}
-                            </li>
-                          ))}
-                        </ol>
-                      </details>
-                    ) : null}
-
-                    {!context.capabilities.manage_calendars ? (
-                      <Alert>
-                        <AlertTitle>Kalender Outlet</AlertTitle>
-                        <AlertDescription>
-                          Supervisor hanya dapat melihat Outlet yang diizinkan.
-                        </AlertDescription>
-                      </Alert>
-                    ) : null}
-
-                    <Dialog
-                      modal
-                      open={calendarModal === "version" && calendarEditorReady}
-                      onOpenChange={requestCalendarModalClose}
-                    >
-                      <DialogContent
-                        finalFocus={calendarModalTrigger}
-                        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
-                      >
-                        <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
-                          <DialogTitle>
-                            Jadwalkan perubahan kalender
-                          </DialogTitle>
-                          <DialogDescription>
-                            Perubahan berlaku mulai tanggal UTC yang dipilih.
-                            Status untuk satu tanggal diatur terpisah.
-                          </DialogDescription>
-                        </DialogHeader>
-                        {uncertainCalendar ? calendarRecoveryAlert : null}
-                        <form
-                          className="flex min-h-0 flex-1 flex-col"
-                          onSubmit={(event) => {
-                            event.preventDefault()
-                            if (!canSubmitCalendar()) return
-                            configConfirmTrigger.current =
-                              event.currentTarget.querySelector(
-                                'button[type="submit"]'
-                              )
-                            setConfigConfirmation({
-                              title: "Jadwalkan perubahan kalender?",
-                              description:
-                                "Perubahan berlaku mulai tanggal UTC yang dipilih. Riwayat kalender sebelumnya tetap tersimpan.",
-                              actionLabel: "Jadwalkan perubahan",
-                              action: () => createCalendarVersion(event),
-                            })
-                          }}
-                          onChangeCapture={() => calendarDraft.mark()}
-                        >
-                          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
-                            <fieldset
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady
-                              }
-                              className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
-                            >
-                              <Field>
-                                <FieldLabel htmlFor="calendar-timezone">
-                                  Zona waktu Outlet
-                                </FieldLabel>
-                                <Input
-                                  id="calendar-timezone"
-                                  onChange={(event) =>
-                                    setCalendarTimezone(event.target.value)
-                                  }
-                                  required
-                                  value={calendarTimezone}
-                                />
-                              </Field>
-                              <Field>
-                                <FieldLabel htmlFor="calendar-effective">
-                                  Mulai berlaku (UTC)
-                                </FieldLabel>
-                                <Input
-                                  id="calendar-effective"
-                                  min={new Date().toISOString().slice(0, 10)}
-                                  onChange={(event) =>
-                                    setCalendarEffectiveFrom(event.target.value)
-                                  }
-                                  required
-                                  type="date"
-                                  value={calendarEffectiveFrom}
-                                />
-                              </Field>
-                              <FieldSet className="gap-3 sm:col-span-2">
-                                <FieldLegend variant="label">
-                                  Hari operasional normal
-                                </FieldLegend>
-                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                  {weekdays.map((day) => (
-                                    <Field
-                                      orientation="horizontal"
-                                      className="items-center"
-                                      key={day.id}
-                                    >
-                                      <Checkbox
-                                        checked={calendarWeekdays.includes(
-                                          day.id
-                                        )}
-                                        id={`calendar-day-${day.id}`}
-                                        onCheckedChange={(checked) =>
-                                          setCalendarWeekdays((current) =>
-                                            checked
-                                              ? [...current, day.id].sort()
-                                              : current.filter(
-                                                  (value) => value !== day.id
-                                                )
-                                          )
-                                        }
-                                      />
-                                      <FieldLabel
-                                        htmlFor={`calendar-day-${day.id}`}
-                                      >
-                                        {day.label}
-                                      </FieldLabel>
-                                    </Field>
-                                  ))}
-                                </div>
-                              </FieldSet>
-                              <Field className="sm:col-span-2">
-                                <FieldLabel htmlFor="calendar-reason">
-                                  Alasan perubahan
-                                </FieldLabel>
-                                <Input
-                                  id="calendar-reason"
-                                  maxLength={1000}
-                                  minLength={3}
-                                  onChange={(event) =>
-                                    setCalendarReason(event.target.value)
-                                  }
-                                  required
-                                  value={calendarReason}
-                                />
-                              </Field>
-                            </fieldset>
-                          </div>
-                          <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => requestCalendarModalClose(false)}
-                            >
-                              Batal
-                            </Button>
-                            <Button
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady ||
-                                calendarWeekdays.length === 0
-                              }
-                              type="submit"
-                            >
-                              Jadwalkan perubahan
-                            </Button>
-                          </div>
-                        </form>
-                      </DialogContent>
-                    </Dialog>
-
-                    <Dialog
-                      modal
-                      open={calendarModal === "holiday" && calendarEditorReady}
-                      onOpenChange={requestCalendarModalClose}
-                    >
-                      <DialogContent
-                        finalFocus={calendarModalTrigger}
-                        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
-                      >
-                        <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
-                          <DialogTitle>Catat hari libur</DialogTitle>
-                          <DialogDescription>
-                            Referensi ini hanya catatan; Outlet tidak otomatis
-                            tutup.
-                          </DialogDescription>
-                        </DialogHeader>
-                        {uncertainCalendar ? calendarRecoveryAlert : null}
-                        <form
-                          className="flex min-h-0 flex-1 flex-col"
-                          onSubmit={(event) => {
-                            event.preventDefault()
-                            if (!canSubmitCalendar()) return
-                            configConfirmTrigger.current =
-                              event.currentTarget.querySelector(
-                                'button[type="submit"]'
-                              )
-                            setConfigConfirmation({
-                              title: "Catat hari libur?",
-                              description:
-                                "Referensi hari libur hanya sebagai catatan. Outlet tidak otomatis tutup.",
-                              actionLabel: "Catat hari libur",
-                              action: () => createHoliday(event),
-                            })
-                          }}
-                          onChangeCapture={() => calendarDraft.mark()}
-                        >
-                          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
-                            <fieldset
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady
-                              }
-                              className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-3"
-                            >
-                              <Field>
-                                <FieldLabel htmlFor="holiday-date">
-                                  Tanggal
-                                </FieldLabel>
-                                <Input
-                                  id="holiday-date"
-                                  onChange={(event) =>
-                                    setHolidayDate(event.target.value)
-                                  }
-                                  required
-                                  type="date"
-                                  value={holidayDate}
-                                />
-                              </Field>
-                              <Field>
-                                <FieldLabel htmlFor="holiday-name">
-                                  Nama hari
-                                </FieldLabel>
-                                <Input
-                                  id="holiday-name"
-                                  maxLength={160}
-                                  minLength={2}
-                                  onChange={(event) =>
-                                    setHolidayName(event.target.value)
-                                  }
-                                  required
-                                  value={holidayName}
-                                />
-                              </Field>
-                              <Field>
-                                <FieldLabel htmlFor="holiday-region">
-                                  Wilayah (opsional)
-                                </FieldLabel>
-                                <Input
-                                  id="holiday-region"
-                                  maxLength={120}
-                                  onChange={(event) =>
-                                    setHolidayRegion(event.target.value)
-                                  }
-                                  value={holidayRegion}
-                                />
-                              </Field>
-                            </fieldset>
-                          </div>
-                          <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => requestCalendarModalClose(false)}
-                            >
-                              Batal
-                            </Button>
-                            <Button
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady
-                              }
-                              type="submit"
-                              variant="outline"
-                            >
-                              Catat hari libur
-                            </Button>
-                          </div>
-                        </form>
-                      </DialogContent>
-                    </Dialog>
-
-                    <Dialog
-                      modal
-                      open={
-                        calendarModal === "exception" && calendarEditorReady
-                      }
-                      onOpenChange={requestCalendarModalClose}
-                    >
-                      <DialogContent
-                        finalFocus={calendarModalTrigger}
-                        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
-                      >
-                        <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
-                          <DialogTitle>Atur status tanggal</DialogTitle>
-                          <DialogDescription>
-                            Tanggal mengikuti waktu lokal Outlet. Referensi
-                            libur tidak mengubah status.
-                          </DialogDescription>
-                        </DialogHeader>
-                        {uncertainCalendar ? calendarRecoveryAlert : null}
-                        <form
-                          className="flex min-h-0 flex-1 flex-col"
-                          onSubmit={(event) => {
-                            event.preventDefault()
-                            if (!canSubmitCalendar()) return
-                            configConfirmTrigger.current =
-                              event.currentTarget.querySelector(
-                                'button[type="submit"]'
-                              )
-                            setConfigConfirmation({
-                              title:
-                                "Terapkan status Outlet untuk tanggal ini?",
-                              description:
-                                "Status hanya berlaku pada tanggal yang dipilih. Referensi hari libur tidak otomatis menutup Outlet.",
-                              actionLabel: "Terapkan status",
-                              action: () => createCalendarException(event),
-                            })
-                          }}
-                          onChangeCapture={() => calendarDraft.mark()}
-                        >
-                          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
-                            <fieldset
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady
-                              }
-                              className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
-                            >
-                              <Field>
-                                <FieldLabel htmlFor="calendar-exception-date">
-                                  Tanggal
-                                </FieldLabel>
-                                <Input
-                                  id="calendar-exception-date"
-                                  min={new Date().toISOString().slice(0, 10)}
-                                  onChange={(event) =>
-                                    setCalendarExceptionDate(event.target.value)
-                                  }
-                                  required
-                                  type="date"
-                                  value={calendarExceptionDate}
-                                />
-                              </Field>
-                              <Field>
-                                <FieldLabel htmlFor="calendar-exception-status">
-                                  Status Outlet
-                                </FieldLabel>
-                                <NativeSelect
-                                  id="calendar-exception-status"
-                                  onChange={(event) =>
-                                    setCalendarExceptionStatus(
-                                      event.target.value as "open" | "closed"
-                                    )
-                                  }
-                                  value={calendarExceptionStatus}
-                                >
-                                  <NativeSelectOption value="closed">
-                                    Tutup
-                                  </NativeSelectOption>
-                                  <NativeSelectOption value="open">
-                                    Buka
-                                  </NativeSelectOption>
-                                </NativeSelect>
-                              </Field>
-                              <Field className="sm:col-span-2">
-                                <FieldLabel htmlFor="calendar-holiday">
-                                  Referensi hari libur (opsional)
-                                </FieldLabel>
-                                <NativeSelect
-                                  id="calendar-holiday"
-                                  onChange={(event) =>
-                                    setCalendarExceptionHoliday(
-                                      event.target.value
-                                    )
-                                  }
-                                  value={calendarExceptionHoliday}
-                                >
-                                  <NativeSelectOption value="">
-                                    Tanpa referensi
-                                  </NativeSelectOption>
-                                  {flatHolidayOptions.map((holiday) => (
-                                    <NativeSelectOption
-                                      key={`${holiday.id}-${holiday.name}`}
-                                      value={holiday.id}
-                                    >
-                                      {holiday.name}
-                                    </NativeSelectOption>
-                                  ))}
-                                </NativeSelect>
-                              </Field>
-                              <Field className="sm:col-span-2">
-                                <FieldLabel htmlFor="calendar-exception-reason">
-                                  Alasan operasional
-                                </FieldLabel>
-                                <Input
-                                  id="calendar-exception-reason"
-                                  maxLength={1000}
-                                  minLength={3}
-                                  onChange={(event) =>
-                                    setCalendarExceptionReason(
-                                      event.target.value
-                                    )
-                                  }
-                                  required
-                                  value={calendarExceptionReason}
-                                />
-                              </Field>
-                            </fieldset>
-                          </div>
-                          <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => requestCalendarModalClose(false)}
-                            >
-                              Batal
-                            </Button>
-                            <Button
-                              disabled={
-                                busy ||
-                                uncertainCalendar ||
-                                !calendarEditorReady
-                              }
-                              type="submit"
-                            >
-                              Simpan status Outlet
-                            </Button>
-                          </div>
-                        </form>
-                      </DialogContent>
-                    </Dialog>
-                  </fieldset>
-                </TabsContent>
-                {!configuration && activeTab !== "kebijakan" ? (
-                  <section className="flex min-w-0 flex-wrap items-center gap-3 rounded-[16px] bg-brand-50 p-4">
-                    <p className="min-w-0 flex-1 text-body [font-size:13px] text-muted-foreground">
-                      Konfigurasi ada di Pengaturan
-                      <br />
-                      {isOwner
-                        ? "Template shift, kebijakan presensi dan kalender Outlet."
-                        : "Supervisor dapat melihat konfigurasi sesuai izin, tetapi tidak dapat mengubah template shift, kebijakan presensi, atau kalender Outlet."}
-                    </p>
-                    <Button
-                      variant="outline"
-                      className="text-[13px]"
-                      aria-expanded={
-                        configurationOpen || activeTab !== "jadwal"
-                      }
-                      aria-controls="scheduling-configuration-navigation"
-                      onClick={() => setConfigurationOpen((open) => !open)}
-                    >
-                      <Settings2 aria-hidden="true" data-icon="inline-start" />
-                      Lihat konfigurasi
-                    </Button>
-                    {configurationOpen || activeTab !== "jadwal" ? (
                       <TabsList
-                        id="scheduling-configuration-navigation"
-                        aria-label="Konfigurasi dan jadwal"
-                        className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
+                        aria-label="Operasional jadwal"
+                        className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
                       >
-                        <TabsTrigger value="jadwal">
-                          Kembali ke Jadwal
+                        <TabsTrigger disabled={plannerBusy} value="planner">
+                          Planner mingguan
                         </TabsTrigger>
-                        <TabsTrigger value="shift">Template shift</TabsTrigger>
-                        <TabsTrigger value="kebijakan">Kebijakan</TabsTrigger>
-                        <TabsTrigger value="kalender">
-                          Kalender Outlet
+                        <TabsTrigger disabled={plannerBusy} value="mingguan">
+                          Jadwal berlaku
+                        </TabsTrigger>
+                        <TabsTrigger disabled={plannerBusy} value="penugasan">
+                          Penugasan shift
+                        </TabsTrigger>
+                        <TabsTrigger
+                          disabled={plannerBusy}
+                          value="pengecualian"
+                        >
+                          Pengecualian
                         </TabsTrigger>
                       </TabsList>
+                      <TabsContent value="planner" className="min-w-0 pt-4">
+                        {operation === "planner" && outletId ? (
+                          <WeeklyPlanner
+                            key={`${context.tenant.id}:${context.user.id}:${outletId}:${weekStart}`}
+                            outletId={Number(outletId)}
+                            outletName={
+                              context.outlets.find(
+                                (outlet) => outlet.id === Number(outletId)
+                              )?.name ?? "Outlet"
+                            }
+                            weekStart={weekStart}
+                            templates={context.shift_templates}
+                            onBusyChange={setPlannerBusy}
+                            onPublished={() => {
+                              void loadPageData(context, outletId, weekStart)
+                            }}
+                          />
+                        ) : (
+                          <p className="text-body">
+                            Pilih Outlet untuk merencanakan minggu ini.
+                          </p>
+                        )}
+                      </TabsContent>
+                      <TabsContent
+                        value="mingguan"
+                        className="flex min-w-0 flex-col gap-4 pt-4"
+                      >
+                        {loading ? (
+                          <p
+                            role="status"
+                            className="text-body text-muted-foreground"
+                          >
+                            Memuat jadwal…
+                          </p>
+                        ) : error ? (
+                          <Button
+                            variant="outline"
+                            className="self-start"
+                            onClick={() =>
+                              void loadPageData(context, outletId, weekStart)
+                            }
+                          >
+                            Coba lagi
+                          </Button>
+                        ) : !weekRows.length ? (
+                          <Empty>
+                            <EmptyHeader>
+                              <EmptyTitle>
+                                Belum ada jadwal untuk Outlet ini
+                              </EmptyTitle>
+                              <EmptyDescription>
+                                Karyawan dengan penugasan atau jadwal pada
+                                minggu ini akan tampil di sini.
+                              </EmptyDescription>
+                            </EmptyHeader>
+                          </Empty>
+                        ) : (
+                          <ScheduleMatrix
+                            days={displayDays}
+                            employees={weekRows}
+                            onSelect={(employee, day) => {
+                              scheduleTrigger.current =
+                                document.activeElement instanceof HTMLElement
+                                  ? document.activeElement
+                                  : null
+                              setSelectedDay({ employee, day })
+                            }}
+                          />
+                        )}
+                        <p className="text-caption">
+                          Jam lokal Outlet · * pengecualian satu tanggal ·
+                          catatan dan riwayat tidak ditimpa
+                        </p>
+                        {operationalSummaries}
+                      </TabsContent>
+                      <TabsContent value="penugasan" className="pt-4">
+                        {assignmentSummary}
+                      </TabsContent>
+                      <TabsContent value="pengecualian" className="pt-4">
+                        {exceptionSummary}
+                      </TabsContent>
+                    </Tabs>
+                  </TabsContent>
+
+                  <TabsContent value="kebijakan" className="pt-0">
+                    {activeTab === "kebijakan" ? (
+                      <AttendancePolicy
+                        key={`${context.tenant.id}-${isOwner}`}
+                        context={context}
+                        settingsContext={settingsContext}
+                        compact={Boolean(configuration)}
+                      />
                     ) : null}
-                  </section>
-                ) : null}
-              </Tabs>
-            ) : (
-              <PersonalSchedule
-                days={personalDays}
-                organizationName={organizationName}
-                loading={loading}
-                clockLoading={personalClockLoading}
-                clockError={personalClockError}
-                todayError={personalTodayError}
-                today={personalToday}
-                todayTimezone={personalClock?.timezone ?? null}
-                todayDay={
-                  personalTodayDay?.work_date === personalToday
-                    ? personalTodayDay
-                    : null
-                }
-                onWeekChange={changeWeek}
-                weekStart={weekStart}
-              />
-            )}
-            <ContextDrawer
-              open={!!scheduleEditor}
-              onOpenChange={(open) => {
-                if (!open) setScheduleEditor(null)
-              }}
-              finalFocus={scheduleTrigger}
-              busy={busy}
-              title={
-                scheduleEditor === "rule"
-                  ? "Atur pola mingguan"
-                  : "Pengecualian satu tanggal"
-              }
-              description="Perubahan mengikuti Outlet terpilih, tanggal berlaku, dan alasan. Periode sebelumnya tetap tersimpan."
-            >
-              {error ? (
-                <ContextAlert tone="danger" title="Perubahan belum tersimpan">
-                  {error}
-                </ContextAlert>
-              ) : null}
-              {notice ? (
-                <p role="status" className="text-body text-brand-700">
-                  {notice}
-                </p>
-              ) : null}
-              {scheduleEditor === "rule" ? (
-                <form
-                  className="flex flex-col gap-4"
-                  onSubmit={createWeeklyRule}
-                >
-                  <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor="rule-employee">Karyawan</FieldLabel>
-                      <NativeSelect
-                        id="rule-employee"
-                        onChange={(event) =>
-                          setRuleEmployeeId(event.target.value)
-                        }
-                        required
-                        value={ruleEmployeeId}
-                      >
-                        <NativeSelectOption value="">
-                          Pilih karyawan
-                        </NativeSelectOption>
-                        {context.employees.map((employee) => (
-                          <NativeSelectOption
-                            key={employee.id}
-                            value={employee.id}
-                          >
-                            {employee.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="rule-weekday">
-                        Hari berulang
-                      </FieldLabel>
-                      <NativeSelect
-                        id="rule-weekday"
-                        onChange={(event) => setRuleWeekday(event.target.value)}
-                        value={ruleWeekday}
-                      >
-                        {weekdays.map((day) => (
-                          <NativeSelectOption key={day.id} value={day.id}>
-                            {day.label}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="rule-shift">Shift</FieldLabel>
-                      <NativeSelect
-                        id="rule-shift"
-                        onChange={(event) => setRuleShiftId(event.target.value)}
-                        value={ruleShiftId}
-                      >
-                        <NativeSelectOption value="">
-                          Hari istirahat
-                        </NativeSelectOption>
-                        {shiftVersions.map((shift) => (
-                          <NativeSelectOption key={shift.id} value={shift.id}>
-                            {shift.template_name} · v{shift.revision} ·{" "}
-                            {shift.start_time}–{shift.end_time}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="rule-start">
-                        Berlaku mulai
-                      </FieldLabel>
-                      <Input
-                        id="rule-start"
-                        onChange={(event) =>
-                          setRuleEffectiveFrom(event.target.value)
-                        }
-                        required
-                        type="date"
-                        value={ruleEffectiveFrom}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="rule-until">
-                        Berlaku sampai (opsional)
-                      </FieldLabel>
-                      <Input
-                        id="rule-until"
-                        onChange={(event) =>
-                          setRuleEffectiveUntil(event.target.value)
-                        }
-                        type="date"
-                        value={ruleEffectiveUntil}
-                      />
-                    </Field>
-                  </FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="rule-reason">
-                      Alasan perubahan
-                    </FieldLabel>
-                    <Input
-                      id="rule-reason"
-                      maxLength={1000}
-                      minLength={3}
-                      onChange={(event) => setRuleReason(event.target.value)}
-                      required
-                      value={ruleReason}
-                    />
-                  </Field>
-                  <Button
-                    disabled={busy || !ruleEmployeeId || !outletId}
-                    type="submit"
+                  </TabsContent>
+                  <TabsContent
+                    className="b3-calendar-pane flex flex-col gap-3 pt-3"
+                    value="kalender"
                   >
-                    Simpan pola mingguan
-                  </Button>
-                </form>
-              ) : (
-                <form
-                  className="flex flex-col gap-4"
-                  onSubmit={createException}
-                >
-                  <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor="exception-employee">
-                        Karyawan
-                      </FieldLabel>
-                      <NativeSelect
-                        id="exception-employee"
-                        onChange={(event) =>
-                          setExceptionEmployeeId(event.target.value)
+                    {uncertainCalendar && !calendarModal
+                      ? calendarRecoveryAlert
+                      : null}
+                    <fieldset
+                      disabled={busy || uncertainCalendar || !calendarReady}
+                      className="contents"
+                    >
+                      <Card>
+                        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <CardTitle>Kalender operasional</CardTitle>
+                            <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              {calendar?.outlet.name ? (
+                                <span>{calendar.outlet.name}</span>
+                              ) : null}
+                              {calendarTimezones.length === 1 ? (
+                                <Badge variant="outline">
+                                  {calendarTimezones[0]}
+                                </Badge>
+                              ) : calendarTimezones.length > 1 ? (
+                                <span>
+                                  Zona waktu dapat berbeda per tanggal
+                                </span>
+                              ) : null}
+                            </CardDescription>
+                            <p className="text-caption text-muted-foreground">
+                              Referensi libur tidak mengubah status buka/tutup.
+                            </p>
+                          </div>
+                          {context.capabilities.manage_calendars ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={!calendarReady}
+                                onClick={(event) =>
+                                  openCalendarModal(
+                                    "version",
+                                    event.currentTarget
+                                  )
+                                }
+                              >
+                                Jadwalkan perubahan
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={!calendarReady}
+                                onClick={(event) =>
+                                  openCalendarModal(
+                                    "holiday",
+                                    event.currentTarget
+                                  )
+                                }
+                              >
+                                Catat libur
+                              </Button>
+                            </div>
+                          ) : null}
+                        </CardHeader>
+                        <CardContent className="pt-0">
+                          {loading && !calendar ? (
+                            <p
+                              role="status"
+                              className="py-4 text-caption text-muted-foreground"
+                            >
+                              Memuat kalender…
+                            </p>
+                          ) : !outletId ? (
+                            <p
+                              role="status"
+                              className="py-4 text-caption text-muted-foreground"
+                            >
+                              {managerOutlets.length
+                                ? "Pilih Outlet untuk melihat kalender."
+                                : "Belum ada Outlet yang dapat Anda akses."}
+                            </p>
+                          ) : error && !calendar ? null : calendar?.days
+                              .length ? (
+                            <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                              {calendar.days.map((day) => (
+                                <article
+                                  className="flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-border bg-surface p-3"
+                                  key={day.date}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <time
+                                      dateTime={day.date}
+                                      className="text-label [font-size:15px] font-semibold"
+                                    >
+                                      {formatWorkDate(day.date)}
+                                    </time>
+                                    <Badge
+                                      variant={
+                                        day.status === "open"
+                                          ? "secondary"
+                                          : "outline"
+                                      }
+                                    >
+                                      {day.status === "open" ? "Buka" : "Tutup"}
+                                    </Badge>
+                                  </div>
+                                  {calendarTimezones.length > 1 ? (
+                                    <p className="text-caption text-muted-foreground">
+                                      {day.timezone}
+                                    </p>
+                                  ) : null}
+                                  {day.exception ? (
+                                    <Badge className="w-fit" variant="outline">
+                                      Pengecualian · revisi{" "}
+                                      {day.exception.revision}
+                                    </Badge>
+                                  ) : null}
+                                  {day.holiday_references.length ? (
+                                    <div className="flex min-w-0 flex-col gap-1">
+                                      {day.holiday_references.map((holiday) => (
+                                        <p
+                                          className="wrap-anywhere text-caption text-muted-foreground"
+                                          key={holiday.id}
+                                        >
+                                          Libur: {holiday.name}
+                                          {holiday.region
+                                            ? ` · ${holiday.region}`
+                                            : ""}
+                                        </p>
+                                      ))}
+                                    </div>
+                                  ) : null}
+                                  {context.capabilities.manage_calendars ? (
+                                    <Button
+                                      className="mt-auto min-h-10 self-start"
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      aria-label={`Atur status ${formatWorkDate(day.date)}`}
+                                      title={`Atur status ${formatWorkDate(day.date)}`}
+                                      disabled={!calendarReady}
+                                      onClick={(event) =>
+                                        openCalendarModal(
+                                          "exception",
+                                          event.currentTarget,
+                                          day.date
+                                        )
+                                      }
+                                    >
+                                      Atur status
+                                    </Button>
+                                  ) : null}
+                                </article>
+                              ))}
+                            </div>
+                          ) : (
+                            <p
+                              role="status"
+                              className="py-4 text-caption text-muted-foreground"
+                            >
+                              Belum ada hari pada rentang ini.
+                            </p>
+                          )}
+                        </CardContent>
+                      </Card>
+
+                      {context.capabilities.manage_calendars &&
+                      calendar?.versions?.length ? (
+                        <details className="rounded-[16px] border border-border bg-surface px-4 py-2">
+                          <summary className="flex min-h-11 cursor-pointer items-center text-label">
+                            Riwayat perubahan ({calendar.versions.length})
+                          </summary>
+                          <ol className="grid gap-2 pb-3">
+                            {calendar.versions.map((version) => (
+                              <li
+                                className="rounded-xl border border-border p-3"
+                                key={version.id}
+                              >
+                                <p className="text-label">
+                                  Perubahan #{version.id} · berlaku mulai{" "}
+                                  {version.effective_from} UTC
+                                </p>
+                                <p className="text-caption text-muted-foreground">
+                                  {version.timezone} ·{" "}
+                                  {version.operating_weekdays
+                                    .map(
+                                      (id) =>
+                                        weekdays.find((day) => day.id === id)
+                                          ?.label ?? String(id)
+                                    )
+                                    .join(", ")}
+                                </p>
+                                {version.reason ? (
+                                  <p className="mt-1 text-caption">
+                                    Alasan: {version.reason}
+                                  </p>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      ) : null}
+
+                      {!context.capabilities.manage_calendars ? (
+                        <Alert>
+                          <AlertTitle>Kalender Outlet</AlertTitle>
+                          <AlertDescription>
+                            Supervisor hanya dapat melihat Outlet yang
+                            diizinkan.
+                          </AlertDescription>
+                        </Alert>
+                      ) : null}
+
+                      <Dialog
+                        modal
+                        open={
+                          calendarModal === "version" && calendarEditorReady
                         }
-                        required
-                        value={exceptionEmployeeId}
+                        onOpenChange={requestCalendarModalClose}
                       >
-                        <NativeSelectOption value="">
-                          Pilih karyawan
-                        </NativeSelectOption>
-                        {context.employees.map((employee) => (
-                          <NativeSelectOption
-                            key={employee.id}
-                            value={employee.id}
+                        <DialogContent
+                          finalFocus={calendarModalTrigger}
+                          className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
+                        >
+                          <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
+                            <DialogTitle>
+                              Jadwalkan perubahan kalender
+                            </DialogTitle>
+                            <DialogDescription>
+                              Perubahan berlaku mulai tanggal UTC yang dipilih.
+                              Status untuk satu tanggal diatur terpisah.
+                            </DialogDescription>
+                          </DialogHeader>
+                          {uncertainCalendar ? calendarRecoveryAlert : null}
+                          <form
+                            className="flex min-h-0 flex-1 flex-col"
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              if (!canSubmitCalendar()) return
+                              configConfirmTrigger.current =
+                                event.currentTarget.querySelector(
+                                  'button[type="submit"]'
+                                )
+                              setConfigConfirmation({
+                                title: "Jadwalkan perubahan kalender?",
+                                description:
+                                  "Perubahan berlaku mulai tanggal UTC yang dipilih. Riwayat kalender sebelumnya tetap tersimpan.",
+                                actionLabel: "Jadwalkan perubahan",
+                                action: () => createCalendarVersion(event),
+                              })
+                            }}
+                            onChangeCapture={() => calendarDraft.mark()}
                           >
-                            {employee.name}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="exception-date">
-                        Tanggal kerja
-                      </FieldLabel>
-                      <Input
-                        id="exception-date"
-                        min={today()}
-                        onChange={(event) =>
-                          setExceptionDate(event.target.value)
+                            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                              <fieldset
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady
+                                }
+                                className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
+                              >
+                                <Field>
+                                  <FieldLabel htmlFor="calendar-timezone">
+                                    Zona waktu Outlet
+                                  </FieldLabel>
+                                  <Input
+                                    id="calendar-timezone"
+                                    onChange={(event) =>
+                                      setCalendarTimezone(event.target.value)
+                                    }
+                                    required
+                                    value={calendarTimezone}
+                                  />
+                                </Field>
+                                <Field>
+                                  <FieldLabel htmlFor="calendar-effective">
+                                    Mulai berlaku (UTC)
+                                  </FieldLabel>
+                                  <Input
+                                    id="calendar-effective"
+                                    min={new Date().toISOString().slice(0, 10)}
+                                    onChange={(event) =>
+                                      setCalendarEffectiveFrom(
+                                        event.target.value
+                                      )
+                                    }
+                                    required
+                                    type="date"
+                                    value={calendarEffectiveFrom}
+                                  />
+                                </Field>
+                                <FieldSet className="gap-3 sm:col-span-2">
+                                  <FieldLegend variant="label">
+                                    Hari operasional normal
+                                  </FieldLegend>
+                                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                    {weekdays.map((day) => (
+                                      <Field
+                                        orientation="horizontal"
+                                        className="items-center"
+                                        key={day.id}
+                                      >
+                                        <Checkbox
+                                          checked={calendarWeekdays.includes(
+                                            day.id
+                                          )}
+                                          id={`calendar-day-${day.id}`}
+                                          onCheckedChange={(checked) =>
+                                            setCalendarWeekdays((current) =>
+                                              checked
+                                                ? [...current, day.id].sort()
+                                                : current.filter(
+                                                    (value) => value !== day.id
+                                                  )
+                                            )
+                                          }
+                                        />
+                                        <FieldLabel
+                                          htmlFor={`calendar-day-${day.id}`}
+                                        >
+                                          {day.label}
+                                        </FieldLabel>
+                                      </Field>
+                                    ))}
+                                  </div>
+                                </FieldSet>
+                                <Field className="sm:col-span-2">
+                                  <FieldLabel htmlFor="calendar-reason">
+                                    Alasan perubahan
+                                  </FieldLabel>
+                                  <Input
+                                    id="calendar-reason"
+                                    maxLength={1000}
+                                    minLength={3}
+                                    onChange={(event) =>
+                                      setCalendarReason(event.target.value)
+                                    }
+                                    required
+                                    value={calendarReason}
+                                  />
+                                </Field>
+                              </fieldset>
+                            </div>
+                            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => requestCalendarModalClose(false)}
+                              >
+                                Batal
+                              </Button>
+                              <Button
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady ||
+                                  calendarWeekdays.length === 0
+                                }
+                                type="submit"
+                              >
+                                Jadwalkan perubahan
+                              </Button>
+                            </div>
+                          </form>
+                        </DialogContent>
+                      </Dialog>
+
+                      <Dialog
+                        modal
+                        open={
+                          calendarModal === "holiday" && calendarEditorReady
                         }
-                        required
-                        type="date"
-                        value={exceptionDate}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor="exception-status">Status</FieldLabel>
-                      <NativeSelect
-                        id="exception-status"
-                        onChange={(event) =>
-                          setExceptionStatus(
-                            event.target.value as "work" | "rest"
-                          )
-                        }
-                        value={exceptionStatus}
+                        onOpenChange={requestCalendarModalClose}
                       >
-                        <NativeSelectOption value="work">
-                          Bekerja
-                        </NativeSelectOption>
-                        <NativeSelectOption value="rest">
-                          Libur
-                        </NativeSelectOption>
-                      </NativeSelect>
-                    </Field>
-                    {exceptionStatus === "work" ? (
+                        <DialogContent
+                          finalFocus={calendarModalTrigger}
+                          className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
+                        >
+                          <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
+                            <DialogTitle>Catat hari libur</DialogTitle>
+                            <DialogDescription>
+                              Referensi ini hanya catatan; Outlet tidak otomatis
+                              tutup.
+                            </DialogDescription>
+                          </DialogHeader>
+                          {uncertainCalendar ? calendarRecoveryAlert : null}
+                          <form
+                            className="flex min-h-0 flex-1 flex-col"
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              if (!canSubmitCalendar()) return
+                              configConfirmTrigger.current =
+                                event.currentTarget.querySelector(
+                                  'button[type="submit"]'
+                                )
+                              setConfigConfirmation({
+                                title: "Catat hari libur?",
+                                description:
+                                  "Referensi hari libur hanya sebagai catatan. Outlet tidak otomatis tutup.",
+                                actionLabel: "Catat hari libur",
+                                action: () => createHoliday(event),
+                              })
+                            }}
+                            onChangeCapture={() => calendarDraft.mark()}
+                          >
+                            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                              <fieldset
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady
+                                }
+                                className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-3"
+                              >
+                                <Field>
+                                  <FieldLabel htmlFor="holiday-date">
+                                    Tanggal
+                                  </FieldLabel>
+                                  <Input
+                                    id="holiday-date"
+                                    onChange={(event) =>
+                                      setHolidayDate(event.target.value)
+                                    }
+                                    required
+                                    type="date"
+                                    value={holidayDate}
+                                  />
+                                </Field>
+                                <Field>
+                                  <FieldLabel htmlFor="holiday-name">
+                                    Nama hari
+                                  </FieldLabel>
+                                  <Input
+                                    id="holiday-name"
+                                    maxLength={160}
+                                    minLength={2}
+                                    onChange={(event) =>
+                                      setHolidayName(event.target.value)
+                                    }
+                                    required
+                                    value={holidayName}
+                                  />
+                                </Field>
+                                <Field>
+                                  <FieldLabel htmlFor="holiday-region">
+                                    Wilayah (opsional)
+                                  </FieldLabel>
+                                  <Input
+                                    id="holiday-region"
+                                    maxLength={120}
+                                    onChange={(event) =>
+                                      setHolidayRegion(event.target.value)
+                                    }
+                                    value={holidayRegion}
+                                  />
+                                </Field>
+                              </fieldset>
+                            </div>
+                            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => requestCalendarModalClose(false)}
+                              >
+                                Batal
+                              </Button>
+                              <Button
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady
+                                }
+                                type="submit"
+                                variant="outline"
+                              >
+                                Catat hari libur
+                              </Button>
+                            </div>
+                          </form>
+                        </DialogContent>
+                      </Dialog>
+
+                      <Dialog
+                        modal
+                        open={
+                          calendarModal === "exception" && calendarEditorReady
+                        }
+                        onOpenChange={requestCalendarModalClose}
+                      >
+                        <DialogContent
+                          finalFocus={calendarModalTrigger}
+                          className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] max-w-[720px] flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100%-2rem)]"
+                        >
+                          <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
+                            <DialogTitle>Atur status tanggal</DialogTitle>
+                            <DialogDescription>
+                              Tanggal mengikuti waktu lokal Outlet. Referensi
+                              libur tidak mengubah status.
+                            </DialogDescription>
+                          </DialogHeader>
+                          {uncertainCalendar ? calendarRecoveryAlert : null}
+                          <form
+                            className="flex min-h-0 flex-1 flex-col"
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              if (!canSubmitCalendar()) return
+                              configConfirmTrigger.current =
+                                event.currentTarget.querySelector(
+                                  'button[type="submit"]'
+                                )
+                              setConfigConfirmation({
+                                title:
+                                  "Terapkan status Outlet untuk tanggal ini?",
+                                description:
+                                  "Status hanya berlaku pada tanggal yang dipilih. Referensi hari libur tidak otomatis menutup Outlet.",
+                                actionLabel: "Terapkan status",
+                                action: () => createCalendarException(event),
+                              })
+                            }}
+                            onChangeCapture={() => calendarDraft.mark()}
+                          >
+                            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                              <fieldset
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady
+                                }
+                                className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
+                              >
+                                <Field>
+                                  <FieldLabel htmlFor="calendar-exception-date">
+                                    Tanggal
+                                  </FieldLabel>
+                                  <Input
+                                    id="calendar-exception-date"
+                                    min={new Date().toISOString().slice(0, 10)}
+                                    onChange={(event) =>
+                                      setCalendarExceptionDate(
+                                        event.target.value
+                                      )
+                                    }
+                                    required
+                                    type="date"
+                                    value={calendarExceptionDate}
+                                  />
+                                </Field>
+                                <Field>
+                                  <FieldLabel htmlFor="calendar-exception-status">
+                                    Status Outlet
+                                  </FieldLabel>
+                                  <NativeSelect
+                                    id="calendar-exception-status"
+                                    onChange={(event) =>
+                                      setCalendarExceptionStatus(
+                                        event.target.value as "open" | "closed"
+                                      )
+                                    }
+                                    value={calendarExceptionStatus}
+                                  >
+                                    <NativeSelectOption value="closed">
+                                      Tutup
+                                    </NativeSelectOption>
+                                    <NativeSelectOption value="open">
+                                      Buka
+                                    </NativeSelectOption>
+                                  </NativeSelect>
+                                </Field>
+                                <Field className="sm:col-span-2">
+                                  <FieldLabel htmlFor="calendar-holiday">
+                                    Referensi hari libur (opsional)
+                                  </FieldLabel>
+                                  <NativeSelect
+                                    id="calendar-holiday"
+                                    onChange={(event) =>
+                                      setCalendarExceptionHoliday(
+                                        event.target.value
+                                      )
+                                    }
+                                    value={calendarExceptionHoliday}
+                                  >
+                                    <NativeSelectOption value="">
+                                      Tanpa referensi
+                                    </NativeSelectOption>
+                                    {flatHolidayOptions.map((holiday) => (
+                                      <NativeSelectOption
+                                        key={`${holiday.id}-${holiday.name}`}
+                                        value={holiday.id}
+                                      >
+                                        {holiday.name}
+                                      </NativeSelectOption>
+                                    ))}
+                                  </NativeSelect>
+                                </Field>
+                                <Field className="sm:col-span-2">
+                                  <FieldLabel htmlFor="calendar-exception-reason">
+                                    Alasan operasional
+                                  </FieldLabel>
+                                  <Input
+                                    id="calendar-exception-reason"
+                                    maxLength={1000}
+                                    minLength={3}
+                                    onChange={(event) =>
+                                      setCalendarExceptionReason(
+                                        event.target.value
+                                      )
+                                    }
+                                    required
+                                    value={calendarExceptionReason}
+                                  />
+                                </Field>
+                              </fieldset>
+                            </div>
+                            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-popover p-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end sm:px-5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => requestCalendarModalClose(false)}
+                              >
+                                Batal
+                              </Button>
+                              <Button
+                                disabled={
+                                  busy ||
+                                  uncertainCalendar ||
+                                  !calendarEditorReady
+                                }
+                                type="submit"
+                              >
+                                Simpan status Outlet
+                              </Button>
+                            </div>
+                          </form>
+                        </DialogContent>
+                      </Dialog>
+                    </fieldset>
+                  </TabsContent>
+                  {!configuration && activeTab !== "kebijakan" ? (
+                    <section className="flex min-w-0 flex-wrap items-center gap-3 rounded-[16px] bg-brand-50 p-4">
+                      <p className="min-w-0 flex-1 text-body [font-size:13px] text-muted-foreground">
+                        Konfigurasi ada di Pengaturan
+                        <br />
+                        {isOwner
+                          ? "Template shift, kebijakan presensi dan kalender Outlet."
+                          : "Supervisor dapat melihat konfigurasi sesuai izin, tetapi tidak dapat mengubah template shift, kebijakan presensi, atau kalender Outlet."}
+                      </p>
+                      <Button
+                        variant="outline"
+                        className="text-[13px]"
+                        aria-expanded={
+                          configurationOpen || activeTab !== "jadwal"
+                        }
+                        aria-controls="scheduling-configuration-navigation"
+                        onClick={() => setConfigurationOpen((open) => !open)}
+                      >
+                        <Settings2
+                          aria-hidden="true"
+                          data-icon="inline-start"
+                        />
+                        Lihat konfigurasi
+                      </Button>
+                      {configurationOpen || activeTab !== "jadwal" ? (
+                        <TabsList
+                          id="scheduling-configuration-navigation"
+                          aria-label="Konfigurasi dan jadwal"
+                          className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
+                        >
+                          <TabsTrigger value="jadwal">
+                            Kembali ke Jadwal
+                          </TabsTrigger>
+                          <TabsTrigger value="shift">
+                            Template shift
+                          </TabsTrigger>
+                          <TabsTrigger value="kebijakan">Kebijakan</TabsTrigger>
+                          <TabsTrigger value="kalender">
+                            Kalender Outlet
+                          </TabsTrigger>
+                        </TabsList>
+                      ) : null}
+                    </section>
+                  ) : null}
+                </Tabs>
+              ) : (
+                <PersonalSchedule
+                  days={personalDays}
+                  organizationName={organizationName}
+                  loading={loading}
+                  clockLoading={personalClockLoading}
+                  clockError={personalClockError}
+                  todayError={personalTodayError}
+                  today={personalToday}
+                  todayTimezone={personalClock?.timezone ?? null}
+                  todayDay={
+                    personalTodayDay?.work_date === personalToday
+                      ? personalTodayDay
+                      : null
+                  }
+                  onWeekChange={changeWeek}
+                  weekStart={weekStart}
+                />
+              )}
+              <ContextDrawer
+                open={!!scheduleEditor}
+                onOpenChange={(open) => {
+                  if (!open) setScheduleEditor(null)
+                }}
+                finalFocus={scheduleTrigger}
+                busy={busy}
+                title={
+                  scheduleEditor === "rule"
+                    ? "Atur pola mingguan"
+                    : "Pengecualian satu tanggal"
+                }
+                description="Perubahan mengikuti Outlet terpilih, tanggal berlaku, dan alasan. Periode sebelumnya tetap tersimpan."
+              >
+                {error ? (
+                  <ContextAlert tone="danger" title="Perubahan belum tersimpan">
+                    {error}
+                  </ContextAlert>
+                ) : null}
+                {notice ? (
+                  <p role="status" className="text-body text-brand-700">
+                    {notice}
+                  </p>
+                ) : null}
+                {scheduleEditor === "rule" ? (
+                  <form
+                    className="flex flex-col gap-4"
+                    onSubmit={createWeeklyRule}
+                  >
+                    <FieldGroup className="grid gap-4 sm:grid-cols-2">
                       <Field>
-                        <FieldLabel htmlFor="exception-shift">
-                          Shift untuk tanggal ini
+                        <FieldLabel htmlFor="rule-employee">
+                          Karyawan
                         </FieldLabel>
                         <NativeSelect
-                          id="exception-shift"
+                          id="rule-employee"
                           onChange={(event) =>
-                            setExceptionShiftId(event.target.value)
+                            setRuleEmployeeId(event.target.value)
                           }
                           required
-                          value={exceptionShiftId}
+                          value={ruleEmployeeId}
                         >
                           <NativeSelectOption value="">
-                            Pilih shift
+                            Pilih karyawan
+                          </NativeSelectOption>
+                          {context.employees.map((employee) => (
+                            <NativeSelectOption
+                              key={employee.id}
+                              value={employee.id}
+                            >
+                              {employee.name}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="rule-weekday">
+                          Hari berulang
+                        </FieldLabel>
+                        <NativeSelect
+                          id="rule-weekday"
+                          onChange={(event) =>
+                            setRuleWeekday(event.target.value)
+                          }
+                          value={ruleWeekday}
+                        >
+                          {weekdays.map((day) => (
+                            <NativeSelectOption key={day.id} value={day.id}>
+                              {day.label}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="rule-shift">Shift</FieldLabel>
+                        <NativeSelect
+                          id="rule-shift"
+                          onChange={(event) =>
+                            setRuleShiftId(event.target.value)
+                          }
+                          value={ruleShiftId}
+                        >
+                          <NativeSelectOption value="">
+                            Hari istirahat
                           </NativeSelectOption>
                           {shiftVersions.map((shift) => (
                             <NativeSelectOption key={shift.id} value={shift.id}>
@@ -2561,97 +2493,240 @@ export function SchedulingPage({
                           ))}
                         </NativeSelect>
                       </Field>
-                    ) : null}
-                  </FieldGroup>
-                  <Field>
-                    <FieldLabel htmlFor="exception-reason">
-                      Alasan perubahan
-                    </FieldLabel>
-                    <Input
-                      id="exception-reason"
-                      maxLength={1000}
-                      minLength={3}
-                      onChange={(event) =>
-                        setExceptionReason(event.target.value)
-                      }
-                      required
-                      value={exceptionReason}
-                    />
-                  </Field>
-                  <Button
-                    disabled={busy || !exceptionEmployeeId || !outletId}
-                    type="submit"
+                      <Field>
+                        <FieldLabel htmlFor="rule-start">
+                          Berlaku mulai
+                        </FieldLabel>
+                        <Input
+                          id="rule-start"
+                          onChange={(event) =>
+                            setRuleEffectiveFrom(event.target.value)
+                          }
+                          required
+                          type="date"
+                          value={ruleEffectiveFrom}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="rule-until">
+                          Berlaku sampai (opsional)
+                        </FieldLabel>
+                        <Input
+                          id="rule-until"
+                          onChange={(event) =>
+                            setRuleEffectiveUntil(event.target.value)
+                          }
+                          type="date"
+                          value={ruleEffectiveUntil}
+                        />
+                      </Field>
+                    </FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="rule-reason">
+                        Alasan perubahan
+                      </FieldLabel>
+                      <Input
+                        id="rule-reason"
+                        maxLength={1000}
+                        minLength={3}
+                        onChange={(event) => setRuleReason(event.target.value)}
+                        required
+                        value={ruleReason}
+                      />
+                    </Field>
+                    <Button
+                      disabled={busy || !ruleEmployeeId || !outletId}
+                      type="submit"
+                    >
+                      Simpan pola mingguan
+                    </Button>
+                  </form>
+                ) : (
+                  <form
+                    className="flex flex-col gap-4"
+                    onSubmit={createException}
                   >
-                    Simpan pengecualian
-                  </Button>
-                </form>
-              )}
-            </ContextDrawer>
-            <ContextDrawer
-              open={!!selectedDay}
-              onOpenChange={(open) => {
-                if (!open) setSelectedDay(null)
-              }}
-              finalFocus={scheduleTrigger}
-              title="Rincian jadwal"
-              description={
-                selectedDay
-                  ? `${selectedDay.employee.name} · ${formatWorkDate(selectedDay.day.work_date)}`
-                  : "Sumber jadwal efektif"
-              }
-            >
-              {selectedDay ? (
-                <>
-                  <ScheduleDayCard day={selectedDay.day} />
-                  <dl className="grid gap-3 text-body">
-                    <div>
-                      <dt className="text-caption">Outlet dan zona waktu</dt>
-                      <dd>
-                        {selectedDay.day.outlet?.name ?? "Tanpa Outlet"} ·{" "}
-                        {selectedDay.day.timezone}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-caption">Sumber efektif</dt>
-                      <dd>
-                        {selectedDay.day.provenance.source} · Aturan #
-                        {selectedDay.day.provenance.schedule_rule_id ?? "—"} ·
-                        Pengecualian #
-                        {selectedDay.day.provenance.exception_id ?? "—"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-caption">Versi shift</dt>
-                      <dd>
-                        #{selectedDay.day.shift?.version_id ?? "—"} · revisi{" "}
-                        {selectedDay.day.shift?.revision ?? "—"}
-                        {selectedDay.day.shift?.crosses_midnight
-                          ? " · lintas tengah malam"
-                          : ""}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-caption">
-                        Versi kebijakan organisasi dan Outlet
-                      </dt>
-                      <dd>
-                        #{selectedDay.day.policy.tenant_version_id ?? "—"} / #
-                        {selectedDay.day.policy.outlet_version_id ?? "—"}
-                      </dd>
-                    </div>
-                  </dl>
-                </>
-              ) : null}
-              <p className="text-caption">
-                Rincian menampilkan sumber jadwal, revisi shift, zona waktu,
-                kebijakan, dan konflik yang tersedia. Riwayat lengkap aturan
-                belum ditampilkan di sini.
-              </p>
-            </ContextDrawer>
-          </main>
+                    <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                      <Field>
+                        <FieldLabel htmlFor="exception-employee">
+                          Karyawan
+                        </FieldLabel>
+                        <NativeSelect
+                          id="exception-employee"
+                          onChange={(event) =>
+                            setExceptionEmployeeId(event.target.value)
+                          }
+                          required
+                          value={exceptionEmployeeId}
+                        >
+                          <NativeSelectOption value="">
+                            Pilih karyawan
+                          </NativeSelectOption>
+                          {context.employees.map((employee) => (
+                            <NativeSelectOption
+                              key={employee.id}
+                              value={employee.id}
+                            >
+                              {employee.name}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="exception-date">
+                          Tanggal kerja
+                        </FieldLabel>
+                        <Input
+                          id="exception-date"
+                          min={today()}
+                          onChange={(event) =>
+                            setExceptionDate(event.target.value)
+                          }
+                          required
+                          type="date"
+                          value={exceptionDate}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="exception-status">
+                          Status
+                        </FieldLabel>
+                        <NativeSelect
+                          id="exception-status"
+                          onChange={(event) =>
+                            setExceptionStatus(
+                              event.target.value as "work" | "rest"
+                            )
+                          }
+                          value={exceptionStatus}
+                        >
+                          <NativeSelectOption value="work">
+                            Bekerja
+                          </NativeSelectOption>
+                          <NativeSelectOption value="rest">
+                            Libur
+                          </NativeSelectOption>
+                        </NativeSelect>
+                      </Field>
+                      {exceptionStatus === "work" ? (
+                        <Field>
+                          <FieldLabel htmlFor="exception-shift">
+                            Shift untuk tanggal ini
+                          </FieldLabel>
+                          <NativeSelect
+                            id="exception-shift"
+                            onChange={(event) =>
+                              setExceptionShiftId(event.target.value)
+                            }
+                            required
+                            value={exceptionShiftId}
+                          >
+                            <NativeSelectOption value="">
+                              Pilih shift
+                            </NativeSelectOption>
+                            {shiftVersions.map((shift) => (
+                              <NativeSelectOption
+                                key={shift.id}
+                                value={shift.id}
+                              >
+                                {shift.template_name} · v{shift.revision} ·{" "}
+                                {shift.start_time}–{shift.end_time}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </Field>
+                      ) : null}
+                    </FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="exception-reason">
+                        Alasan perubahan
+                      </FieldLabel>
+                      <Input
+                        id="exception-reason"
+                        maxLength={1000}
+                        minLength={3}
+                        onChange={(event) =>
+                          setExceptionReason(event.target.value)
+                        }
+                        required
+                        value={exceptionReason}
+                      />
+                    </Field>
+                    <Button
+                      disabled={busy || !exceptionEmployeeId || !outletId}
+                      type="submit"
+                    >
+                      Simpan pengecualian
+                    </Button>
+                  </form>
+                )}
+              </ContextDrawer>
+              <ContextDrawer
+                open={!!selectedDay}
+                onOpenChange={(open) => {
+                  if (!open) setSelectedDay(null)
+                }}
+                finalFocus={scheduleTrigger}
+                title="Rincian jadwal"
+                description={
+                  selectedDay
+                    ? `${selectedDay.employee.name} · ${formatWorkDate(selectedDay.day.work_date)}`
+                    : "Sumber jadwal efektif"
+                }
+              >
+                {selectedDay ? (
+                  <>
+                    <ScheduleDayCard day={selectedDay.day} />
+                    <dl className="grid gap-3 text-body">
+                      <div>
+                        <dt className="text-caption">Outlet dan zona waktu</dt>
+                        <dd>
+                          {selectedDay.day.outlet?.name ?? "Tanpa Outlet"} ·{" "}
+                          {selectedDay.day.timezone}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-caption">Sumber efektif</dt>
+                        <dd>
+                          {selectedDay.day.provenance.source} · Aturan #
+                          {selectedDay.day.provenance.schedule_rule_id ?? "—"} ·
+                          Pengecualian #
+                          {selectedDay.day.provenance.exception_id ?? "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-caption">Versi shift</dt>
+                        <dd>
+                          #{selectedDay.day.shift?.version_id ?? "—"} · revisi{" "}
+                          {selectedDay.day.shift?.revision ?? "—"}
+                          {selectedDay.day.shift?.crosses_midnight
+                            ? " · lintas tengah malam"
+                            : ""}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-caption">
+                          Versi kebijakan organisasi dan Outlet
+                        </dt>
+                        <dd>
+                          #{selectedDay.day.policy.tenant_version_id ?? "—"} / #
+                          {selectedDay.day.policy.outlet_version_id ?? "—"}
+                        </dd>
+                      </div>
+                    </dl>
+                  </>
+                ) : null}
+                <p className="text-caption">
+                  Rincian menampilkan sumber jadwal, revisi shift, zona waktu,
+                  kebijakan, dan konflik yang tersedia. Riwayat lengkap aturan
+                  belum ditampilkan di sini.
+                </p>
+              </ContextDrawer>
+            </main>
+          </div>
         </div>
-      </div>
-    </SidebarProvider>
+      </SidebarProvider>
+    </>
   )
 }
 
