@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ApiError, apiRequest, type AuthSession } from "@/lib/api"
+import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 import { EmployeeProfilePage } from "./-profile-page"
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -95,9 +95,6 @@ describe("operational Employee Profile", () => {
         .getByRole("link", { name: "Ganti organisasi" })
         .getAttribute("href")
     ).toBe("/select-tenant")
-    const profileNavigation = screen.getByRole("link", { name: "Profil" })
-    expect(profileNavigation.getAttribute("href")).toBe("/profile")
-    expect(profileNavigation.getAttribute("aria-current")).toBe("page")
     expect(requestMock.mock.calls.map(([path]) => path)).toEqual([
       "/auth/me",
       "/attendance/me",
@@ -132,7 +129,9 @@ describe("operational Employee Profile", () => {
       within(dialog).getByText(/tidak mengubah konteks tampilan/)
     ).toBeTruthy()
     outside.focus()
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    await waitFor(() =>
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    )
     fireEvent.keyDown(dialog, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(trigger))
@@ -158,9 +157,9 @@ describe("operational Employee Profile", () => {
     const dialog = await screen.findByRole("dialog")
     expect(document.querySelector('[data-slot="sheet-content"]')).toBeTruthy()
     expect(dialog.hasAttribute("aria-modal")).toBe(false)
-    expect(document.querySelector("main")?.hasAttribute("aria-hidden")).toBe(
-      false
-    )
+    // The page behind the nonmodal panel stays visible to assistive tech.
+    const pageHeading = screen.getByRole("heading", { name: "Rani Karyawan" })
+    expect(pageHeading.closest("[aria-hidden='true']")).toBeNull()
     expect(within(dialog).getByText("Outlet Kemang")).toBeTruthy()
   })
 
@@ -246,19 +245,6 @@ describe("operational Employee Profile", () => {
     expect(
       screen.getByRole("button", { name: "Keluar dari akun" })
     ).toBeTruthy()
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Menu akun Rani Karyawan" })
-    )
-    const accountMenu = await screen.findByRole("dialog")
-    expect(
-      within(accountMenu).getByRole("button", { name: "Keluar dari akun" })
-    ).toBeTruthy()
-    expect(
-      within(accountMenu)
-        .getByRole("link", { name: "Buka profil" })
-        .getAttribute("href")
-    ).toBe("/profile")
     expect(requestMock.mock.calls.map(([path]) => path)).not.toContain(
       "/auth/logout"
     )

@@ -1,4 +1,13 @@
 // @vitest-environment jsdom
+
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router"
 import {
   cleanup,
   fireEvent,
@@ -7,6 +16,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
+import type { ReactElement } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   EmployeeNavigation,
@@ -16,6 +26,25 @@ import {
 import { isDefaultThemeClaimed } from "@/lib/backoffice-theme"
 
 afterEach(cleanup)
+
+// The bottom nav and the account menu render TanStack Router links, which
+// need a router context; route content is the UI under test.
+function renderWithRouter(
+  ui: ReactElement,
+  initialPath = "/attendance"
+): ReturnType<typeof render> {
+  const rootRoute = createRootRoute({ component: Outlet })
+  const homeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/attendance",
+    component: () => ui,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([homeRoute]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+  return render(<RouterProvider router={router} />)
+}
 
 const authorizedOutlets = [
   { id: 4, name: "Outlet Menteng" },
@@ -121,14 +150,14 @@ describe("EmployeeTopbar", () => {
   })
 
   it("exposes the authenticated Profile destination from the account menu", async () => {
-    render(
+    renderWithRouter(
       <EmployeeShell active="today" accountName="Rani Employee">
         <p>Attendance content</p>
       </EmployeeShell>
     )
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Menu akun Rani Employee" })
+      await screen.findByRole("button", { name: "Menu akun Rani Employee" })
     )
     const accountDialog = screen.getByRole("dialog")
     expect(within(accountDialog).getByText("Rani Employee")).toBeTruthy()
@@ -139,10 +168,10 @@ describe("EmployeeTopbar", () => {
     ).toBe("/profile")
   })
 
-  it("keeps the four Employee destinations in the shared navigation", () => {
-    render(<EmployeeNavigation active="schedule" />)
+  it("keeps the four Employee destinations in the shared navigation", async () => {
+    renderWithRouter(<EmployeeNavigation active="schedule" />)
 
-    const navigation = screen.getByRole("navigation", {
+    const navigation = await screen.findByRole("navigation", {
       name: "Navigasi karyawan",
     })
     expect(
@@ -172,12 +201,14 @@ describe("EmployeeTopbar", () => {
     ).toBeNull()
   })
 
-  it("passes logout through the existing account-menu action", () => {
+  it("passes logout through the existing account-menu action", async () => {
     const onLogout = vi.fn()
-    render(<EmployeeTopbar accountName="Rani Employee" onLogout={onLogout} />)
+    renderWithRouter(
+      <EmployeeTopbar accountName="Rani Employee" onLogout={onLogout} />
+    )
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Menu akun Rani Employee" })
+      await screen.findByRole("button", { name: "Menu akun Rani Employee" })
     )
     fireEvent.click(screen.getByRole("button", { name: "Keluar dari akun" }))
 
@@ -186,13 +217,13 @@ describe("EmployeeTopbar", () => {
 })
 
 describe("EmployeeShell theme", () => {
-  it("keeps the employee theme on shared paths such as /scheduling", () => {
-    const { unmount } = render(
+  it("keeps the employee theme on shared paths such as /scheduling", async () => {
+    const { unmount } = renderWithRouter(
       <EmployeeShell active="schedule">
         <p>Isi jadwal</p>
       </EmployeeShell>
     )
-    expect(isDefaultThemeClaimed()).toBe(true)
+    await waitFor(() => expect(isDefaultThemeClaimed()).toBe(true))
     unmount()
     expect(isDefaultThemeClaimed()).toBe(false)
   })

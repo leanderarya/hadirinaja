@@ -1,4 +1,13 @@
 // @vitest-environment jsdom
+
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router"
 import {
   cleanup,
   fireEvent,
@@ -277,15 +286,26 @@ describe("employee attendance presentation", () => {
       })
     ).toMatch(/Presensi keluar dicatat oleh server.*25 Okt.*06.00/)
   })
-  it("shows the approved four-link employee navigation, including Profile", () => {
-    render(
-      <EmployeeShell active="today">
-        <p>Konten hari ini</p>
-      </EmployeeShell>
-    )
-    const links = screen
-      .getByRole("navigation", { name: "Navigasi karyawan" })
-      .querySelectorAll("a")
+  it("shows the approved four-link employee navigation, including Profile", async () => {
+    const rootRoute = createRootRoute({ component: Outlet })
+    const homeRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/attendance",
+      component: () => (
+        <EmployeeShell active="today">
+          <p>Konten hari ini</p>
+        </EmployeeShell>
+      ),
+    })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([homeRoute]),
+      history: createMemoryHistory({ initialEntries: ["/attendance"] }),
+    })
+    render(<RouterProvider router={router} />)
+    const navigation = await screen.findByRole("navigation", {
+      name: "Navigasi karyawan",
+    })
+    const links = navigation.querySelectorAll("a")
     expect(Array.from(links).map((link) => link.getAttribute("href"))).toEqual([
       "/attendance",
       "/scheduling",
