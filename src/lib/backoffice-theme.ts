@@ -101,7 +101,7 @@ export function useDefaultThemeClaimed(): boolean {
 }
 
 /** Keeps the employee (default) theme while the calling shell is mounted. */
-export function useEmployeeThemeScope() {
+export function useEmployeeThemeScope(enabled = true) {
   // Layout effect so the switch happens before paint, without a Nexus flash.
-  useLayoutEffect(() => claimDefaultTheme(), [])
+  useLayoutEffect(() => (enabled ? claimDefaultTheme() : undefined), [enabled])
 }

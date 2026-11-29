@@ -22,29 +22,23 @@ vi.mock("@tanstack/react-router", () => ({
     options,
   }),
 }))
-vi.mock("@/components/employee-shell", () => ({
-  EmployeeShell: ({
-    children,
+vi.mock("@/components/employee/employee-shell-bridge", () => ({
+  // The layout-owned shell renders the published Outlet context in its
+  // topbar; approximate that here so tests can read the outlet header.
+  EmployeeChromePublisher: ({
     outletContext,
   }: {
-    children: React.ReactNode
     outletContext?: {
       outlets: Array<{ id: number; name: string }>
       selectedOutletName?: string | null
     }
   }) => (
-    <main>
-      <p data-testid="outlet-header">
-        {outletContext?.selectedOutletName ??
-          (outletContext?.outlets.length === 1
-            ? outletContext.outlets[0].name
-            : null)}
-      </p>
-      <nav aria-label="Navigasi karyawan">
-        <a href="/scheduling">Jadwal</a>
-      </nav>
-      {children}
-    </main>
+    <p data-testid="outlet-header">
+      {outletContext?.selectedOutletName ??
+        (outletContext?.outlets.length === 1
+          ? outletContext.outlets[0].name
+          : null)}
+    </p>
   ),
 }))
 vi.mock("@/components/employee-attendance-history", () => ({
@@ -172,7 +166,7 @@ vi.mock("@/lib/notifications", () => ({ notifications: toast }))
 
 import { ApiError } from "@/lib/api"
 import { prepareAttendanceIdentityChange } from "@/lib/attendance-photo-recovery"
-import { Route } from "./attendance"
+import { Route } from "./_employee.attendance"
 
 const AttendancePage = Route.options.component as ComponentType
 function focusView(action = "Absen masuk") {
@@ -719,7 +713,9 @@ describe("Employee attendance camera", () => {
       screen.getByRole("button", { name: "Kembali ke halaman presensi" })
     ).toBeTruthy()
     expect(
-      screen.getByRole("region", { name: "Peta batas lokasi Outlet Pusat" })
+      await screen.findByRole("region", {
+        name: "Peta batas lokasi Outlet Pusat",
+      })
     ).toBeTruthy()
     expect(screen.queryByRole("region", { name: "Outlet presensi" })).toBeNull()
     const locationSection = screen.getByRole("region", { name: "Lokasi" })

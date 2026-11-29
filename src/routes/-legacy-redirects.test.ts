@@ -61,12 +61,12 @@ describe("legacy route entry points", () => {
 
   it("does not move the routes the brief keeps", async () => {
     const kept = (await Promise.all([
-      import("./attendance"),
-      import("./requests"),
+      import("./_employee.attendance"),
+      import("./_employee.requests"),
       import("./login"),
       import("./select-tenant"),
       import("./kiosk"),
-      import("./scheduling"),
+      import("./_employee.scheduling"),
       import("./settings_.shift-templates"),
       import("./settings_.outlet-calendar"),
       import("./hari-ini"),

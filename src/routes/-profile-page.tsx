@@ -1,7 +1,12 @@
 import { Building01Icon, Logout03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useRef, useState } from "react"
-import { EmployeeShell, useEmployeeLogout } from "@/components/employee-shell"
+import {
+  revalidateEmployeeSession,
+  useEmployeeSession,
+} from "@/components/employee/employee-session-store"
+import { EmployeeChromePublisher } from "@/components/employee/employee-shell-bridge"
+import { useEmployeeLogout } from "@/components/employee-shell"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -22,6 +27,9 @@ import {
 } from "@/components/ui/sheet"
 import { type AuthSession, apiRequest } from "@/lib/api"
 import { getAuthRecoveryPath } from "@/lib/auth-navigation"
+import { getCachedSnapshot, revalidate } from "@/lib/backoffice/swr-cache"
+
+const PROFILE_OUTLETS_KEY = "employee:profile:outlets"
 
 type AssignedOutlet = { id: number; name: string }
 
@@ -102,7 +110,11 @@ function AuthorizedOutlets({ outlets }: { outlets: AssignedOutlet[] }) {
 }
 
 export function EmployeeProfilePage() {
-  const [session, setSession] = useState<AuthSession | null>(null)
+  const sessionSnapshot = useEmployeeSession()
+  const session =
+    sessionSnapshot.state.status === "ready"
+      ? sessionSnapshot.state.session
+      : null
   const [pageError, setPageError] = useState("")
   const [outletRead, setOutletRead] = useState<OutletReadState>({
     status: "loading",
@@ -125,52 +137,71 @@ export function EmployeeProfilePage() {
 
     async function loadProfile() {
       try {
-        const auth = await apiRequest<AuthSession>("/auth/me")
+        const fresh = await revalidateEmployeeSession()
+        if (fresh.state.status !== "ready" || cancelled) return
+        const auth = fresh.state.session
         if (!auth.active_membership) {
+          // The shared session store redirects for a missing membership;
+          // this guard only covers a late resolving session.
           window.location.assign("/select-tenant")
           return
         }
-        if (cancelled) return
-        setSession(auth)
 
         if (!auth.active_membership.roles.includes("employee")) {
           setOutletRead({ status: "unavailable" })
           return
         }
 
+        // A revisited tab renders its last known outlets at once. A cached
+        // null means the read model reported no Outlet list.
+        const cachedOutlets = getCachedSnapshot<AssignedOutlet[] | null>(
+          PROFILE_OUTLETS_KEY
+        )
+        if (cachedOutlets.data !== undefined && !cancelled) {
+          setOutletRead(
+            cachedOutlets.data === null
+              ? { status: "unavailable" }
+              : { status: "available", outlets: cachedOutlets.data }
+          )
+        }
         try {
-          const attendance =
-            await apiRequest<PersonalAttendanceRead>("/attendance/me")
+          const outlets = await revalidate(
+            PROFILE_OUTLETS_KEY,
+            async () => {
+              const attendance =
+                await apiRequest<PersonalAttendanceRead>("/attendance/me")
+              if (!Array.isArray(attendance.outlets)) return null
+              const uniqueOutlets = new Map<number, AssignedOutlet>()
+              for (const outlet of attendance.outlets) {
+                if (
+                  Number.isInteger(outlet?.id) &&
+                  typeof outlet.name === "string" &&
+                  outlet.name.trim()
+                ) {
+                  uniqueOutlets.set(outlet.id, {
+                    id: outlet.id,
+                    name: outlet.name.trim(),
+                  })
+                }
+              }
+              return [...uniqueOutlets.values()]
+            },
+            { force: cachedOutlets.data === undefined }
+          )
           if (cancelled) return
-          if (!Array.isArray(attendance.outlets)) {
-            setOutletRead({ status: "unavailable" })
-            return
-          }
-
-          const uniqueOutlets = new Map<number, AssignedOutlet>()
-          for (const outlet of attendance.outlets) {
-            if (
-              Number.isInteger(outlet?.id) &&
-              typeof outlet.name === "string" &&
-              outlet.name.trim()
-            ) {
-              uniqueOutlets.set(outlet.id, {
-                id: outlet.id,
-                name: outlet.name.trim(),
-              })
-            }
-          }
-          setOutletRead({
-            status: "available",
-            outlets: [...uniqueOutlets.values()],
-          })
+          setOutletRead(
+            outlets === null
+              ? { status: "unavailable" }
+              : { status: "available", outlets }
+          )
         } catch (caught) {
           const recovery = getAuthRecoveryPath(caught)
           if (recovery) {
             window.location.assign(recovery)
             return
           }
-          if (!cancelled) setOutletRead({ status: "unavailable" })
+          if (!cancelled && cachedOutlets.data === undefined)
+            setOutletRead({ status: "unavailable" })
         }
       } catch (caught) {
         const recovery = getAuthRecoveryPath(caught)
@@ -230,7 +261,8 @@ export function EmployeeProfilePage() {
   }
 
   return (
-    <EmployeeShell active="profile" accountName={name}>
+    <>
+      <EmployeeChromePublisher />
       <div className="mx-auto flex min-w-0 max-w-2xl flex-col gap-4 py-3 sm:py-5">
         {pageError ? (
           <Alert role="alert" variant="destructive">
@@ -406,6 +438,6 @@ export function EmployeeProfilePage() {
           </Drawer>
         )
       ) : null}
-    </EmployeeShell>
+    </>
   )
 }

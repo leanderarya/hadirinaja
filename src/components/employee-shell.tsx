@@ -9,8 +9,10 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { Link } from "@tanstack/react-router"
 import { Calendar, ClipboardList, House, UserRound } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { resetEmployeeCache } from "@/components/employee/employee-session-store"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -109,14 +111,15 @@ export function EmployeeNavigation({
     )
 
     return (
-      <a
+      <Link
         aria-current={selected ? "page" : undefined}
         className={className}
-        href={item.href}
         key={item.id}
+        preload="intent"
+        to={item.href}
       >
         {content}
-      </a>
+      </Link>
     )
   }
 
@@ -352,7 +355,7 @@ export function EmployeeTopbar({
               <Button
                 className="w-full justify-start"
                 nativeButton={false}
-                render={<a href="/profile" />}
+                render={<Link preload="intent" to="/profile" />}
                 variant="ghost"
               >
                 Buka profil
@@ -382,11 +385,16 @@ export function useEmployeeLogout() {
     setError("")
     try {
       await apiRequest("/auth/logout", { method: "POST" })
+      // Drop the cached session and page data so a stale shell never leaks
+      // between accounts before the login page takes over.
+      resetEmployeeCache()
       window.location.assign("/login")
     } catch (caught) {
       const recovery = getAuthRecoveryPath(caught)
-      if (recovery) window.location.assign(recovery)
-      else
+      if (recovery) {
+        resetEmployeeCache()
+        window.location.assign(recovery)
+      } else
         setError(
           "Belum berhasil keluar dari akun. Periksa koneksi, lalu coba lagi."
         )
@@ -403,13 +411,18 @@ export function EmployeeShell({
   children,
   accountName = "Karyawan",
   outletContext,
+  hideChrome = false,
 }: {
   active: Destination
   children: ReactNode
   accountName?: string
   outletContext?: EmployeeOutletContext
+  /** Render children only: pages that own their full-screen layout. */
+  hideChrome?: boolean
 }) {
-  useEmployeeThemeScope()
+  // The default-theme claim must follow the chrome: the management view of
+  // /scheduling runs Nexus while employees get the default tokens.
+  useEmployeeThemeScope(!hideChrome)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const { busy, error, logout } = useEmployeeLogout()
 
@@ -424,6 +437,8 @@ export function EmployeeShell({
       viewport?.removeEventListener("resize", updateKeyboard)
     }
   }, [])
+
+  if (hideChrome) return <>{children}</>
 
   return (
     <div className="employee-shell min-h-svh bg-background">

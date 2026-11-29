@@ -1,10 +1,10 @@
 import { expect, it } from "vitest"
-import { validateApprovalsSearch } from "./approvals"
+import { validateApprovalsSearch } from "./-approvals-search"
 import {
   attendanceFilterDefaults,
   validateAttendanceSearch,
-} from "./reports.attendance"
-import { validateAuditSearch } from "./reports.audit"
+} from "./-reports-attendance-search"
+import { validateAuditSearch } from "./-reports-audit-search"
 
 it("drops invalid report filters and retains valid attendance outcomes", () => {
   expect(

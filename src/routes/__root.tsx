@@ -8,13 +8,22 @@ import {
 } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { Agentation } from "agentation"
+import { lazy, Suspense } from "react"
 
-import { Toaster } from "@/components/ui/sonner"
+// The toast portal renders nothing until a toast fires; keeping it out of
+// the entry chunk removes sonner from the first-paint critical path.
+const Toaster = lazy(() =>
+  import("@/components/ui/sonner").then((module) => ({
+    default: module.Toaster,
+  }))
+)
+
 import {
   themeForLocation,
   useDefaultThemeClaimed,
 } from "@/lib/backoffice-theme"
 import { documentTitle } from "@/lib/document-title"
+import interLatinWoff2 from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRoute({
@@ -59,6 +68,15 @@ export const Route = createRootRoute({
         rel: "stylesheet",
         href: appCss,
       },
+      {
+        // The latin subset carries the app text; warming it avoids a
+        // font-swap round trip after the stylesheet lands.
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+        href: interLatinWoff2,
+      },
     ],
   }),
   notFoundComponent: () => (
@@ -96,7 +114,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <ClientOnly fallback={null}>{children}</ClientOnly>
-        <Toaster />
+        <Suspense fallback={null}>
+          <Toaster />
+        </Suspense>
         {import.meta.env.DEV && (
           <Agentation
             className={`employee-review-feedback ${pathname.startsWith("/dev-backoffice-") ? "dev-backoffice-review-feedback" : ""}`}
