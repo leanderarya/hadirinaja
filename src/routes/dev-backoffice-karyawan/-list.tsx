@@ -109,7 +109,13 @@ export function EmployeeList({
                 className="absolute top-2 left-2.5 size-4 text-muted-foreground"
               />
               <input
+                autoComplete="off"
                 className="h-8 w-full rounded-[8px] border border-border bg-card pr-2 pl-8 text-[12px] focus-visible:border-primary focus-visible:outline-none"
+                data-1p-ignore=""
+                data-bwignore=""
+                data-lpignore="true"
+                name="karyawan-search"
+                type="search"
                 disabled={
                   simulation !== "berisi" && simulation !== "tidak-berwenang"
                 }

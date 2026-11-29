@@ -119,19 +119,39 @@ function OwnerConfirmation({
           />
         </Labeled>
       )}
-      <Labeled
-        hint="Konfirmasi bahwa Anda Owner organisasi ini."
-        htmlFor={`${id}-password`}
-        label="Kata sandi Anda"
+      {/*
+        Own <form> plus a hidden username field: without them the browser's
+        password manager treats the nearest text field on the page (the
+        Karyawan search box) as the username and fills the Owner's email there.
+      */}
+      <form
+        className="contents"
+        onSubmit={(event) => event.preventDefault()}
       >
-        <Input
-          autoComplete="current-password"
-          id={`${id}-password`}
-          onChange={(event) => setPassword(event.target.value)}
-          type="password"
-          value={password}
+        <input
+          aria-hidden="true"
+          autoComplete="username"
+          className="sr-only"
+          name="username"
+          readOnly
+          tabIndex={-1}
+          type="text"
         />
-      </Labeled>
+        <Labeled
+          hint="Konfirmasi bahwa Anda Owner organisasi ini."
+          htmlFor={`${id}-password`}
+          label="Kata sandi Anda"
+        >
+          <Input
+            autoComplete="current-password"
+            id={`${id}-password`}
+            name="password"
+            onChange={(event) => setPassword(event.target.value)}
+            type="password"
+            value={password}
+          />
+        </Labeled>
+      </form>
     </>
   )
 }
