@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { locationEligibility, validCoordinates } from "./geofence"
+import {
+  locationEligibility,
+  MIN_GEOFENCE_METERS,
+  validCoordinates,
+} from "./geofence"
 
 const outlet = { required: true, latitude: 0, longitude: 0, radius_meters: 100 }
 const location = {
@@ -26,13 +30,18 @@ describe("personal location feedback", () => {
       locationEligibility({ ...outlet, latitude: null }, location).eligible
     ).toBe(false)
   })
-  it("accepts a 25 meter radius and rejects a radius below 25 meters", () => {
+  it("shares a 10 meter minimum radius", () => {
+    expect(MIN_GEOFENCE_METERS).toBe(10)
+  })
+  it("accepts a 10 meter radius and rejects anything smaller", () => {
     expect(
-      locationEligibility({ ...outlet, radius_meters: 25 }, location).eligible
+      locationEligibility({ ...outlet, radius_meters: 10 }, location).eligible
     ).toBe(true)
     expect(
-      locationEligibility({ ...outlet, radius_meters: 24.99 }, location)
-        .eligible
+      locationEligibility({ ...outlet, radius_meters: 9 }, location).eligible
+    ).toBe(false)
+    expect(
+      locationEligibility({ ...outlet, radius_meters: 5 }, location).eligible
     ).toBe(false)
   })
   it("uses the existing radius as maximum accuracy without rounding", () => {

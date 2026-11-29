@@ -1,3 +1,5 @@
+import { MIN_GEOFENCE_METERS } from "./geofence"
+
 export type PolicyConfiguration = {
   late_tolerance_minutes: number
   check_in_window: { early_minutes: number; late_minutes: number }
@@ -85,7 +87,7 @@ export const policyFields = [
     key: "personal_location_validation.radius_meters",
     label: "Radius dari titik lokasi (meter)",
     group: "location",
-    min: 25,
+    min: MIN_GEOFENCE_METERS,
     max: 5000,
   },
   {

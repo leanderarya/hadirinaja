@@ -2,6 +2,7 @@
  * Pure rule helpers shared by the Outlet DEV preview and the production page.
  * No fixture data lives here: every function takes the change history in.
  */
+import { distanceMeters, MIN_GEOFENCE_METERS } from "@/lib/geofence"
 import type {
   ChangeStatus,
   Outlet,
@@ -12,7 +13,7 @@ import type {
   Scope,
 } from "./-types"
 
-export const RADIUS_MIN = 25
+export const RADIUS_MIN = MIN_GEOFENCE_METERS
 export const RADIUS_MAX = 500
 export const RADIUS_STEP = 5
 
@@ -137,6 +138,23 @@ export function visibleRuleKeys(usesSchedules: boolean): RuleKey[] {
   )
 }
 
+/** Plain-Indonesian description of a moved outlet point, or null. */
+function pointSummary(values: Overrides, previous: Rules): string | null {
+  const latitude = values.latitude
+  const longitude = values.longitude
+  if (typeof latitude !== "number" || typeof longitude !== "number") return null
+  const previousLat = previous.latitude
+  const previousLng = previous.longitude
+  if (typeof previousLat !== "number" || typeof previousLng !== "number")
+    return "Titik outlet ditetapkan"
+  const moved = distanceMeters(
+    { latitude: previousLat, longitude: previousLng },
+    { latitude, longitude }
+  )
+  if (moved < 1) return null
+  return `Titik outlet dipindah ±${Math.round(moved)} m`
+}
+
 /** Human summary of what a change sets compared with the previous values. */
 export function changeSummary(
   values: Overrides,
@@ -149,6 +167,8 @@ export function changeSummary(
       (key) =>
         `${RULE_LABELS[key]} ${formatRule(key, previous[key])} → ${formatRule(key, values[key] as Rules[RuleKey])}`
     )
+  const point = pointSummary(values, previous)
+  if (point) parts.push(point)
   return parts.length > 0 ? parts.join(" · ") : "Kembali mengikuti organisasi"
 }
 

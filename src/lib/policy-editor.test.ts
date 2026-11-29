@@ -210,12 +210,14 @@ describe("policy version snapshot editing", () => {
     expect(policyToday(afterMidnight)).toBe("2026-11-27")
     expect(policyTomorrow(afterMidnight)).toBe("2026-11-28")
   })
-  it("accepts a 25 meter geofence radius and rejects 24.99 meters", () => {
+  it("accepts a 10 meter geofence radius and rejects smaller values", () => {
     const draft = policyDraft(policyDefaults),
       radius = "personal_location_validation.radius_meters"
-    draft[radius] = "25"
+    draft[radius] = "10"
     expect(validatePolicyDraft(draft)).not.toHaveProperty(radius)
-    draft[radius] = "24.99"
+    draft[radius] = "9"
+    expect(validatePolicyDraft(draft)).toHaveProperty(radius)
+    draft[radius] = "5"
     expect(validatePolicyDraft(draft)).toHaveProperty(radius)
   })
   it("compares snapshot data and version ids without sensitivity to property order", () => {
