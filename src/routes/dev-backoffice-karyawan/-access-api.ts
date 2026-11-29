@@ -881,22 +881,6 @@ export function unlinkMemberEmployee(
   )
 }
 
-/** Human labels for preview blockers (mirrors -member-administration.tsx). */
-export function blockerLabel(reference: string) {
-  if (reference.startsWith("management_change_events"))
-    return "Riwayat perubahan akses"
-  if (reference.startsWith("tenant_access_invitation"))
-    return "Riwayat undangan"
-  if (reference.startsWith("employee_outlet_assignments"))
-    return "Riwayat penempatan"
-  if (reference.startsWith("attendance")) return "Riwayat presensi"
-  if (/schedule|shift|planner/.test(reference))
-    return "Jadwal atau pergantian shift"
-  if (reference === "self") return "Akun Anda sendiri"
-  if (reference === "last_owner") return "Owner aktif terakhir"
-  return "Referensi tersimpan lainnya"
-}
-
 /** Accounts in the fixture organisation that are not linked to a profile. */
 export const INITIAL_LOOSE_MEMBERS: LooseMember[] = [
   {
