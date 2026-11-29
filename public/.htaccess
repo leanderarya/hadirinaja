@@ -4,6 +4,16 @@ DirectoryIndex _shell.html
 
 RewriteEngine On
 
+# Hashed build assets are immutable: cache them for a year.
+<IfModule mod_headers.c>
+  SetEnvIf Request_URI "^/assets/" HADIRINAJA_IMMUTABLE=1
+  Header set Cache-Control "public, max-age=31536000, immutable" env=HADIRINAJA_IMMUTABLE
+  # The HTML shell must always be revalidated so a deploy is picked up.
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
 # These paths must never return the SPA shell.
 RewriteRule ^(?:api|sanctum|_serverFn)(?:/|$) - [R=404,L]
 

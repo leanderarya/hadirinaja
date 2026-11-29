@@ -26,15 +26,15 @@ import {
   type OutletId,
   SUPERVISOR_OUTLET_IDS,
   TODAY,
-} from "./dev-backoffice-hari-ini/-fixture"
+} from "./-fixture"
 import {
   type BoardFilter,
   boardRows,
   formatDay,
   formatTime,
   useFixtureClock,
-} from "./dev-backoffice-hari-ini/-model"
-import { previewDecisionCount } from "./dev-backoffice-perlu-ditindak"
+} from "./-model"
+import { previewDecisionCount } from "../dev-backoffice-perlu-ditindak/-preview"
 
 /** Default set + `sebagian`; `tidak-berwenang` = Supervisor (own outlets, read-only). */
 export const PREVIEW_MODES = [

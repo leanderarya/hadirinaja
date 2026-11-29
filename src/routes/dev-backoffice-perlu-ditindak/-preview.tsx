@@ -1,4 +1,3 @@
-import { createFileRoute, notFound } from "@tanstack/react-router"
 import { Check, FileSearch } from "lucide-react"
 import {
   useCallback,
@@ -36,20 +35,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { stageOf } from "./perlu-ditindak/-adapter"
-import { CaseDetailPane } from "./perlu-ditindak/-components/-detail-pane"
-import { QueuePanel } from "./perlu-ditindak/-components/-queue-panel"
+import { stageOf } from "../perlu-ditindak/-adapter"
+import { CaseDetailPane } from "../perlu-ditindak/-components/-detail-pane"
+import { QueuePanel } from "../perlu-ditindak/-components/-queue-panel"
 import type {
   CaseType,
   QueueItem,
   Stage,
-} from "./perlu-ditindak/-components/-types"
+} from "../perlu-ditindak/-components/-types"
 import {
   readUrlState,
   STAGES,
   type UrlState,
   writeUrlState,
-} from "./perlu-ditindak/-components/-url-state"
+} from "../perlu-ditindak/-components/-url-state"
 
 const INITIAL_ITEMS: QueueItem[] = [
   {
@@ -1052,19 +1051,4 @@ function OfflinePerluDitindakPreview() {
 }
 
 // Nexus spacing and typography anchor the operations workspace; the queue/detail split keeps decisions scannable, while short motion clarifies stage and row changes. Fixture names and counts are illustrative offline data.
-export const Route = createFileRoute("/dev-backoffice-perlu-ditindak")({
-  // URL-driven fixture state is read on the client; skip SSR to avoid hydration mismatches.
-  ssr: false,
-  validateSearch: (search: Record<string, unknown>) => ({
-    stage: typeof search.stage === "string" ? search.stage : "decision",
-    type: typeof search.type === "string" ? search.type : "all",
-    outlet: typeof search.outlet === "string" ? search.outlet : "all",
-    q: typeof search.q === "string" ? search.q : "",
-    case: typeof search.case === "string" ? search.case : "",
-  }),
-  beforeLoad: () => {
-    if (import.meta.env.PROD) throw notFound()
-  },
-  head: () => ({ meta: [{ title: "Pratinjau Perlu ditindak | HadirinAja" }] }),
-  component: OfflinePerluDitindakPreview,
-})
+export { OfflinePerluDitindakPreview as PerluDitindakPreview }
