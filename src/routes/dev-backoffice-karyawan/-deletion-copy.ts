@@ -8,7 +8,10 @@
 export const BLOCKER_LABELS: ReadonlyArray<{ label: string; match: RegExp }> = [
   { match: /^attendance/, label: "catatan presensi" },
   { match: /^management_change_events/, label: "riwayat perubahan" },
+  { match: /^employee_outlet_assignments/, label: "riwayat penempatan" },
   { match: /invitation/, label: "undangan" },
+  // Before "pengajuan": shift_change_requests is a schedule/shift table first.
+  { match: /schedule|shift|planner/, label: "jadwal atau pergantian shift" },
   { match: /request/, label: "pengajuan" },
 ]
 

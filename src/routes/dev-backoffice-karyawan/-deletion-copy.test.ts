@@ -14,7 +14,17 @@ describe("blockerNoun", () => {
       "riwayat perubahan"
     )
     expect(blockerNoun("tenant_access_invitations.recipient")).toBe("undangan")
-    expect(blockerNoun("shift_change_requests.subject_id")).toBe("pengajuan")
+    expect(blockerNoun("employee_outlet_assignments.employee_id")).toBe(
+      "riwayat penempatan"
+    )
+    // Specific wins: shift_change_requests is schedule/shift before a request.
+    expect(blockerNoun("shift_change_requests.subject_id")).toBe(
+      "jadwal atau pergantian shift"
+    )
+    expect(blockerNoun("schedule_entries.target_entry_id")).toBe(
+      "jadwal atau pergantian shift"
+    )
+    expect(blockerNoun("approval_requests.subject_id")).toBe("pengajuan")
   })
 
   it("falls back to a generic noun for unknown tables", () => {
