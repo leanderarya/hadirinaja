@@ -207,14 +207,18 @@ date pill, filters, secondary actions. Controls are 32px outline buttons.
 
 | Control | Height | Radius | Text |
 | --- | --- | --- | --- |
-| Button `default` | 32px | 8px | 12px / 500 |
-| Button `sm`, card header controls | 28px | 7px | 11px / 500 |
-| Button `lg`, `xl` | 36px | 8px | 13px / 500 |
-| Icon button `icon` / `icon-sm` | 32px / 28px | 8px / 7px | 16px / 14px icon |
-| Input, search | 36px | 8px | 13px, canvas fill, primary border on focus |
-| Native select, select | 32px (`sm` 28px) | 8px (`sm` 7px) | 12px / 500 |
+| Button `default`, inputs, selects, date input | 36px | 8px | 12–13px / 500 |
+| Button `sm`, compact filters, card header controls | 32px | 7px | 12px / 500 |
+| Button `lg`, `xl` | 40px | 8px | 13px / 500 |
+| Icon button `icon` / `icon-sm` | 36px / 32px | 8px / 7px | 16px / 14px icon |
+| Input, search | 36px (`sm` 32, `lg` 40) | 8px | 13px, canvas fill, primary border on focus |
+| Native select, select | 36px (`sm` 32, `lg` 40) | 8px (`sm` 7px) | 12px / 500 |
 | Badge, status chip | auto, 2px × 8px padding | 6px | 11px / 600 |
 | Tabs (segmented) | 32px track, 28px items | 8px / 6px | 12px / 500 |
+
+All single-row form controls share one height scale — default 36px, `sm` 32px,
+`lg` 40px — so an input, select, date input and default button align on one
+row. Compact toolbars and filter rows use `sm`.
 
 The Owner chose on 2026-11-24 to follow these reference sizes exactly, below
 the 44px target the earlier backoffice rules required. They meet WCAG 2.2 AA
@@ -270,6 +274,7 @@ widths take 200ms. Respect `prefers-reduced-motion`.
 | 2026-11-24 | Scope the theme to the backoffice; employee and kiosk keep the default tokens. | Owner |
 | 2026-11-24 | Use the reference control sizes (28–36px), replacing the 44px backoffice target. | Owner |
 | 2026-11-24 | Danger text uses `#BE123C` and decorative gray stays off informational text, because the reference pairs measure below AA. | Measured |
+| 2026-11-28 | Unify the Nexus control-height scale (default 36px, `sm` 32px, `lg` 40px) across inputs, selects, date inputs and buttons so same-row controls align. | Owner |
 
 ## 10. Pen foundations map (locked 2026-11-24)
 
