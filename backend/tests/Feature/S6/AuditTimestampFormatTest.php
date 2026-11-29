@@ -34,7 +34,7 @@ class AuditTimestampFormatTest extends TestCase
     public function test_list_and_detail_return_occurred_at_with_an_explicit_utc_offset(): void
     {
         [$ownerUser, $tenant, $owner] = $this->tenantWithOwner('Tenant format waktu');
-        $today = CarbonImmutable::today('UTC');
+        $today = CarbonImmutable::parse('2026-11-28', 'UTC');
         Carbon::setTestNow($today->setTime(1, 0, 0));
         app(OrganizationService::class)->registerEmployee($owner, 'Karyawan format waktu');
 
@@ -74,7 +74,7 @@ class AuditTimestampFormatTest extends TestCase
     public function test_every_source_type_emits_an_offset_timestamp(): void
     {
         [$ownerUser, $tenant, $owner] = $this->tenantWithOwner('Tenant format semua sumber');
-        $today = CarbonImmutable::today('UTC');
+        $today = CarbonImmutable::parse('2026-11-28', 'UTC');
         Carbon::setTestNow($today->setTime(8, 30));
         [, $outlet] = $this->unitWithOutlet($owner, 'Unit format', 'Outlet format');
         $employee = app(OrganizationService::class)->registerEmployee($owner, 'Karyawan semua sumber');
@@ -128,7 +128,7 @@ class AuditTimestampFormatTest extends TestCase
     public function test_list_rows_expose_a_decoded_context_object(): void
     {
         [$ownerUser, $tenant, $owner] = $this->tenantWithOwner('Tenant konteks audit');
-        $today = CarbonImmutable::today('UTC');
+        $today = CarbonImmutable::parse('2026-11-28', 'UTC');
         Carbon::setTestNow($today->setTime(9, 0));
 
         $event = ManagementChangeEvent::query()->create([
