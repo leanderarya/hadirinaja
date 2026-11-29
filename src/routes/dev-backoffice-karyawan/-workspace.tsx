@@ -5,6 +5,7 @@ import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import {
   BackofficeToast,
+  type BackofficeToastAction,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
 import { Button } from "@/components/ui/button"
@@ -94,7 +95,7 @@ export type KaryawanWorkspaceProps = {
   embedded?: boolean
   /** Hide every control and show the inline 403 message. */
   forbidden?: boolean
-  onToast: (message: string) => void
+  onToast: (message: string, action?: BackofficeToastAction) => void
 }
 
 /**
@@ -149,6 +150,42 @@ export function KaryawanWorkspace({
   /** Month totals and the last check-in, from the summary endpoint. */
   const [summaries, setSummaries] = useState<Record<string, MonthSummary>>({})
   const ticket = useRef(0)
+  /**
+   * The API returns a one-time activation token only in the mutation response,
+   * never in GET /access, so every refetch wipes it from the snapshot. Tokens
+   * issued while this page is open live here and are merged back after each
+   * load while the account stays invited; they never touch storage or the URL.
+   */
+  const issuedTokens = useRef(
+    new Map<string, { token: string; issuedAt: number }>()
+  )
+
+  const rememberToken = useCallback((employeeId: string, token: string) => {
+    issuedTokens.current.set(employeeId, { token, issuedAt: Date.now() })
+  }, [])
+
+  /** Re-attach session-issued tokens after a refetch replaces the roster. */
+  const applySnapshot = useCallback(
+    (body: KaryawanSnapshot): KaryawanSnapshot => {
+      if (!issuedTokens.current.size) return body
+      return {
+        ...body,
+        employees: body.employees.map((employee) => {
+          const issued = issuedTokens.current.get(employee.id)
+          if (!issued) return employee
+          if (effectiveStatus(employee) !== "invited") {
+            // Accepted, cancelled, revoked or expired: the token is dead.
+            issuedTokens.current.delete(employee.id)
+            return employee
+          }
+          return employee.activationToken
+            ? employee
+            : { ...employee, activationToken: issued.token }
+        }),
+      }
+    },
+    []
+  )
 
   const load = useCallback(() => {
     const current = ++ticket.current
@@ -156,7 +193,7 @@ export function KaryawanWorkspace({
     const sync = dataSource.bootstrap?.()
     if (sync) {
       if (sync.ok) {
-        setSnapshot(sync.body)
+        setSnapshot(applySnapshot(sync.body))
         setStatus("ready")
         setLoadError("")
       } else {
@@ -179,10 +216,10 @@ export function KaryawanWorkspace({
         setStatus("error")
         return
       }
-      setSnapshot(result.body)
+      setSnapshot(applySnapshot(result.body))
       setStatus("ready")
     })
-  }, [dataSource])
+  }, [applySnapshot, dataSource])
 
   // Keep the silent refresh on a ref so the effect does not re-run when the
   // data source hands back a new callback identity.
@@ -200,7 +237,7 @@ export function KaryawanWorkspace({
     if (bootstrap.current) {
       if (bootstrap.current.ok && backgroundRevalidate.current) {
         backgroundRevalidate.current((result) => {
-          if (result.ok) setSnapshot(result.body)
+          if (result.ok) setSnapshot(applySnapshot(result.body))
         })
       }
       return
@@ -209,7 +246,7 @@ export function KaryawanWorkspace({
     return () => {
       ticket.current += 1
     }
-  }, [forbidden, load])
+  }, [applySnapshot, forbidden, load])
 
   const urlRef = useRef(url)
   urlRef.current = url
@@ -340,9 +377,9 @@ export function KaryawanWorkspace({
   /** Refetch the roster after a successful mutation. */
   const refresh = useCallback(async () => {
     const result = await dataSource.load()
-    if (result.ok) setSnapshot(result.body)
+    if (result.ok) setSnapshot(applySnapshot(result.body))
     return result
-  }, [dataSource])
+  }, [applySnapshot, dataSource])
 
   const patch = useCallback((id: string, changes: Partial<Employee>) => {
     setSnapshot((current) => ({
@@ -417,12 +454,15 @@ export function KaryawanWorkspace({
       email: result.body.email,
       activationToken: result.body.activationToken,
     })
+    rememberToken(employee.id, result.body.activationToken)
     onToast(
       dataSource.capabilities.emailSending
         ? `Undangan dikirim ulang ke ${maskEmail(result.body.email)}`
-        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`
+        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`,
+      copyAction(result.body.activationToken)
     )
     await refresh()
+    setUrl({ tab: tabOf("invited"), id: employee.id })
   }
 
   async function invite(employee: Employee, email: string) {
@@ -443,12 +483,16 @@ export function KaryawanWorkspace({
       email: result.body.email,
       activationToken: result.body.activationToken,
     })
+    rememberToken(employee.id, result.body.activationToken)
     onToast(
       dataSource.capabilities.emailSending
         ? `Undangan terkirim ke ${maskEmail(result.body.email)}`
-        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`
+        : `Tautan undangan dibuat untuk ${maskEmail(result.body.email)}`,
+      copyAction(result.body.activationToken)
     )
     await refresh()
+    // The employee just moved to the pending tab; keep its detail in view.
+    setUrl({ tab: tabOf("invited"), id: employee.id })
   }
 
   /**
@@ -483,6 +527,7 @@ export function KaryawanWorkspace({
           email: result.body.email,
           activationToken: result.body.activationToken,
         })
+        rememberToken(employee.id, result.body.activationToken)
       }
     }
     setBulkPending("")
@@ -495,10 +540,10 @@ export function KaryawanWorkspace({
     )
   }
 
-  const copyLink = useCallback(
-    async (employee: Employee) => {
-      if (!employee.activationToken) return
-      const link = dataSource.activationUrl(employee.activationToken)
+  /** Clipboard write for an invitation link, with the shared toast wording. */
+  const copyInvitationLink = useCallback(
+    async (token: string) => {
+      const link = dataSource.activationUrl(token)
       if (!link) return
       onToast(
         (await copyToClipboard(link))
@@ -507,6 +552,25 @@ export function KaryawanWorkspace({
       )
     },
     [dataSource, onToast]
+  )
+
+  /** The toast "Salin" action for a just-issued token, when a link builds. */
+  const copyAction = useCallback(
+    (token: string): BackofficeToastAction | undefined => {
+      const link = dataSource.activationUrl(token)
+      return link
+        ? { label: "Salin", onClick: () => void copyInvitationLink(token) }
+        : undefined
+    },
+    [copyInvitationLink, dataSource]
+  )
+
+  const copyLink = useCallback(
+    async (employee: Employee) => {
+      if (!employee.activationToken) return
+      await copyInvitationLink(employee.activationToken)
+    },
+    [copyInvitationLink]
   )
 
   const copyResetLink = useCallback(
@@ -622,6 +686,8 @@ export function KaryawanWorkspace({
       return
     }
     const created = result.body
+    if (created.activationToken)
+      rememberToken(created.id, created.activationToken)
     await refresh()
     setUrl({
       tab: tabOf(effectiveStatus(created)),
@@ -635,7 +701,8 @@ export function KaryawanWorkspace({
         ? dataSource.capabilities.emailSending
           ? "Karyawan ditambahkan · undangan terkirim"
           : "Karyawan ditambahkan · tautan undangan dibuat"
-        : "Karyawan ditambahkan"
+        : "Karyawan ditambahkan",
+      created.activationToken ? copyAction(created.activationToken) : undefined
     )
   }
 
