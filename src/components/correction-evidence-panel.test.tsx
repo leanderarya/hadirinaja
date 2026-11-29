@@ -6,8 +6,8 @@ import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { ApiError, apiRequest, downloadApiFile } from "@/lib/api"
 import {
   CorrectionRetentionSettings,
-  HistoricalComparison,
   CorrectionReversalForm,
+  HistoricalComparison,
 } from "@/routes/-approvals-page"
 
 vi.mock("@/lib/api", async (importOriginal) => ({
