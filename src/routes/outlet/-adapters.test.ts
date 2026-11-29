@@ -117,6 +117,8 @@ describe("rule mapping", () => {
       photoRequired: true,
       forgotCheckoutHours: 16,
       lateToleranceMinutes: 5,
+      latitude: -6.9,
+      longitude: 110.4,
     })
   })
 
@@ -368,6 +370,80 @@ describe("submission bodies", () => {
       null
     )
     expect(overrides).toEqual({})
+  })
+
+  it("adds the moved point together with the radius", () => {
+    const overrides = outletSubmissionOverrides(
+      policy({
+        effective: {
+          outlet_overrides: {
+            personal_location_validation: {
+              radius_meters: 40,
+              latitude: -6.9,
+              longitude: 110.4,
+            },
+          },
+        },
+      }),
+      50,
+      { latitude: -6.95, longitude: 110.45 }
+    )
+    expect(overrides).toEqual({
+      personal_location_validation: {
+        radius_meters: 50,
+        latitude: -6.95,
+        longitude: 110.45,
+      },
+    })
+  })
+
+  it("drops the point from the override when it is reverted", () => {
+    const overrides = outletSubmissionOverrides(
+      policy({
+        effective: {
+          outlet_overrides: {
+            personal_location_validation: {
+              radius_meters: 40,
+              latitude: -6.9,
+              longitude: 110.4,
+            },
+          },
+        },
+      }),
+      40,
+      null
+    )
+    expect(overrides).toEqual({
+      personal_location_validation: { radius_meters: 40 },
+    })
+  })
+
+  it("keeps the existing point when no point argument is passed", () => {
+    const overrides = outletSubmissionOverrides(
+      policy({
+        effective: {
+          outlet_overrides: {
+            personal_location_validation: { radius_meters: 40, latitude: -6.9 },
+          },
+        },
+      }),
+      75
+    )
+    expect(overrides).toEqual({
+      personal_location_validation: { radius_meters: 75, latitude: -6.9 },
+    })
+  })
+
+  it("reads a point out of an outlet version", () => {
+    expect(
+      overridesFromVersion({
+        personal_location_validation: {
+          radius_meters: 40,
+          latitude: -6.95,
+          longitude: 110.45,
+        },
+      })
+    ).toEqual({ radiusMeters: 40, latitude: -6.95, longitude: 110.45 })
   })
 
   it("knows when a version already exists on the date", () => {

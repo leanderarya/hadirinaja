@@ -52,11 +52,11 @@ const CHANGES: PolicyChange[] = [
 ]
 
 describe("radius helpers", () => {
-  it("clamps to 25–500 m in steps of 5", () => {
-    expect(clampRadius(10)).toBe(25)
+  it("clamps to 10–500 m in steps of 5", () => {
+    expect(clampRadius(5)).toBe(10)
     expect(clampRadius(73)).toBe(75)
     expect(clampRadius(900)).toBe(500)
-    expect(clampRadius(Number.NaN)).toBe(25)
+    expect(clampRadius(Number.NaN)).toBe(10)
   })
 
   it("counts check-ins beyond a radius", () => {
@@ -157,6 +157,33 @@ describe("rule resolution", () => {
         false
       )
     ).toBe("Kembali mengikuti organisasi")
+  })
+
+  it("describes a moved outlet point in plain Indonesian", () => {
+    const base = {
+      radiusMeters: 50,
+      photoRequired: true,
+      forgotCheckoutHours: 16,
+      lateToleranceMinutes: 5,
+      latitude: -6.9667,
+      longitude: 110.4167,
+    }
+    // ~35 m north: 0.000315 degrees of latitude ≈ 35 m.
+    expect(
+      changeSummary(
+        { latitude: -6.966385, longitude: 110.4167 },
+        base,
+        false
+      )
+    ).toBe("Titik outlet dipindah ±35 m")
+    // A point without a previous one reads as a first placement.
+    expect(
+      changeSummary(
+        { latitude: -6.96, longitude: 110.41 },
+        { ...base, latitude: null, longitude: null },
+        false
+      )
+    ).toBe("Titik outlet ditetapkan")
   })
 
   it("calls tomorrow besok and any other day its date", () => {

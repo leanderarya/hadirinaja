@@ -1,4 +1,6 @@
+import { LocateFixed } from "lucide-react"
 import { useState } from "react"
+import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
+import { currentPosition } from "@/lib/geolocation"
 import { RADIUS_MAX, RADIUS_MIN, RADIUS_STEP } from "./-rules"
 
 export type NewOutletInput = {
@@ -81,6 +84,10 @@ export function AddOutletSheet({
   const [input, setInput] = useState(empty)
   const [errors, setErrors] = useState<Errors>({})
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const [locationError, setLocationError] = useState("")
+  const [accuracy, setAccuracy] = useState<number | null>(null)
+  const point = parseCoordinates(input.coordinates)
   const filled =
     input.name.trim() !== "" ||
     input.address.trim() !== "" ||
@@ -89,6 +96,8 @@ export function AddOutletSheet({
   function reset() {
     setInput(empty)
     setErrors({})
+    setLocationError("")
+    setAccuracy(null)
   }
   function requestClose() {
     if (pending) return
@@ -101,6 +110,26 @@ export function AddOutletSheet({
   function update(key: keyof NewOutletInput, value: string) {
     setInput((current) => ({ ...current, [key]: value }))
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
+  }
+  async function useMyLocation() {
+    setLocating(true)
+    setLocationError("")
+    try {
+      const found = await currentPosition()
+      if (!found) {
+        setLocationError(
+          "Lokasi belum dapat diambil. Periksa izin lokasi dan koneksi, lalu coba lagi."
+        )
+        return
+      }
+      setAccuracy(found.accuracy_meters)
+      update(
+        "coordinates",
+        `${found.latitude.toFixed(7)}, ${found.longitude.toFixed(7)}`
+      )
+    } finally {
+      setLocating(false)
+    }
   }
   function submit() {
     if (pending) return
@@ -197,6 +226,43 @@ export function AddOutletSheet({
               inputMode: "decimal",
               placeholder: "-6.9667, 110.4167",
             })}
+            <div className="flex flex-col gap-2">
+              <Button
+                disabled={locating}
+                onClick={() => void useMyLocation()}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <LocateFixed aria-hidden="true" data-icon="inline-start" />
+                {locating ? "Mengambil lokasi…" : "Pakai lokasi saya"}
+              </Button>
+              {accuracy != null && (
+                <p className="text-caption" data-testid="add-locate-accuracy">
+                  Akurasi lokasi ±{Math.ceil(accuracy)} m.
+                </p>
+              )}
+              {locationError && (
+                <p className="text-caption text-destructive" role="alert">
+                  {locationError}
+                </p>
+              )}
+            </div>
+            {point && (
+              <OutletGeofenceMap
+                description="Klik peta untuk menyesuaikan titik outlet baru."
+                latitude={point.latitude}
+                longitude={point.longitude}
+                onChange={(next) =>
+                  update(
+                    "coordinates",
+                    `${next.latitude}, ${next.longitude}`
+                  )
+                }
+                outletName={input.name.trim() || "outlet baru"}
+                radiusMeters={Number(input.radiusMeters)}
+              />
+            )}
             {field("radiusMeters", "Radius absen (m)", {
               inputMode: "numeric",
               max: RADIUS_MAX,
@@ -205,7 +271,8 @@ export function AddOutletSheet({
               type: "number",
             })}
             <p className="text-caption">
-              Salin titik dari aplikasi peta di ponsel saat berada di outlet.
+              Salin titik dari aplikasi peta di ponsel saat berada di outlet,
+              atau ketuk peta untuk menyesuaikan titik.
             </p>
           </form>
           {error && (

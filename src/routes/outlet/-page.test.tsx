@@ -260,7 +260,9 @@ describe("production Outlet page", () => {
     expect(
       (screen.getByLabelText("Radius absen") as HTMLInputElement).value
     ).toBe("75")
-    expect(screen.getByTestId("radius-circle")).toBeTruthy()
+    expect(
+      screen.getByRole("region", { name: "Peta batas lokasi Outlet Utara" })
+    ).toBeTruthy()
     // No recent check-in series (B1 not merged): the sentence stays hidden.
     expect(screen.getByTestId("radius-consequence").textContent).toContain(
       "belum dapat dihitung"
@@ -272,7 +274,9 @@ describe("production Outlet page", () => {
     await ready()
     fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
     expect(screen.getByText("Titik lokasi belum diisi")).toBeTruthy()
-    expect(screen.queryByTestId("radius-circle")).toBeNull()
+    expect(
+      screen.queryByRole("region", { name: "Peta batas lokasi Outlet Selatan" })
+    ).toBeNull()
   })
 
   it("shows an empty state when the tenant has no outlets", async () => {
@@ -355,6 +359,100 @@ describe("production Outlet page", () => {
         "Radius organisasi jadi 150 m mulai besok"
       )
     )
+  })
+
+  it("moves an outlet point via the paste field and saves it", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 12 } })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
+
+    fireEvent.change(
+      screen.getByLabelText("Tempel koordinat dari Google Maps"),
+      { target: { value: "-6.95, 110.45" } }
+    )
+    const bar = screen.getByRole("region", {
+      name: "Perubahan belum disimpan",
+    })
+    fireEvent.change(within(bar).getByLabelText("Alasan"), {
+      target: { value: "Pintu bergeser ke sisi timur" },
+    })
+    fireEvent.click(
+      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
+    )
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
+    expect(writes[0].body).toMatchObject({
+      effective_from: TOMORROW,
+      reason: "Pintu bergeser ke sisi timur",
+      overrides: {
+        personal_location_validation: {
+          radius_meters: 75,
+          latitude: -6.95,
+          longitude: 110.45,
+        },
+      },
+    })
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Titik Outlet Utara dipindah mulai besok"
+      )
+    )
+  })
+
+  it("cancels a point edit without saving", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 12 } })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
+    fireEvent.change(
+      screen.getByLabelText("Tempel koordinat dari Google Maps"),
+      { target: { value: "-6.95, 110.45" } }
+    )
+    expect(
+      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Batal ubah titik" }))
+    expect(
+      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
+    ).toBeNull()
+    expect(writes).toHaveLength(0)
+  })
+
+  it("rejects a pasted coordinate with the wrong format", async () => {
+    open()
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
+    fireEvent.change(
+      screen.getByLabelText("Tempel koordinat dari Google Maps"),
+      { target: { value: "bukan koordinat" } }
+    )
+    expect(
+      screen.getByText("Tempel koordinat dengan format -6.9667, 110.4167.")
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
+    ).toBeNull()
   })
 
   it("requires a reason before scheduling", async () => {
@@ -652,6 +750,7 @@ describe("production Outlet page", () => {
     expect(screen.queryByLabelText("Radius absen")).toBeNull()
     expect(screen.queryByRole("slider")).toBeNull()
     expect(screen.queryByText("Atur khusus")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Ubah titik" })).toBeNull()
     expect(
       (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement)
         .readOnly

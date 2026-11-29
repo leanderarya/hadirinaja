@@ -1,3 +1,6 @@
+/** Smallest attendance radius the product accepts, in meters (Owner decision). */
+export const MIN_GEOFENCE_METERS = 10
+
 export type Coordinates = { latitude: number; longitude: number }
 export type LocationEvidence = {
   status: "provided" | "unavailable" | "permission_denied"
@@ -47,7 +50,7 @@ export function locationEligibility(
     }) ||
     outlet.radius_meters == null ||
     !Number.isFinite(outlet.radius_meters) ||
-    outlet.radius_meters < 25 ||
+    outlet.radius_meters < MIN_GEOFENCE_METERS ||
     outlet.radius_meters > 5000
   ) {
     return {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import "leaflet/dist/leaflet.css"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { type Coordinates, validCoordinates } from "@/lib/geofence"
+import { type Coordinates, MIN_GEOFENCE_METERS, validCoordinates } from "@/lib/geofence"
 
 type Props = {
   latitude: number | null
@@ -15,6 +15,8 @@ type Props = {
   outletName: string
   description?: string
   compact?: boolean
+  /** Explicit map height in px; overrides the compact/280px defaults. */
+  height?: number
   onChange?: (point: Coordinates) => void
   position?: (Coordinates & { accuracy_meters: number }) | null
   onLocate?: () => void
@@ -28,6 +30,7 @@ export function OutletGeofenceMap({
   outletName,
   description,
   compact = false,
+  height,
   onChange,
   position,
   onLocate,
@@ -152,7 +155,7 @@ export function OutletGeofenceMap({
       if (
         radiusMeters != null &&
         Number.isFinite(radiusMeters) &&
-        radiusMeters >= 50 &&
+        radiusMeters >= MIN_GEOFENCE_METERS &&
         radiusMeters <= 5000
       ) {
         const coverage = L.circle(point, {
@@ -217,7 +220,13 @@ export function OutletGeofenceMap({
         className="outlet-geofence-map"
         role="region"
         aria-label={`Peta batas lokasi ${outletName}`}
-        style={compact ? { height: "152px" } : undefined}
+        style={
+          height != null
+            ? { height: `${height}px` }
+            : compact
+              ? { height: "152px" }
+              : undefined
+        }
       />
       {error ? (
         <Alert variant="destructive">
