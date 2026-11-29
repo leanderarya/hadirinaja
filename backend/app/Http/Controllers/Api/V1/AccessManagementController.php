@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
-use App\Models\Employee;
 use App\Models\EmailChangeLink;
+use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\TenantAccessInvitation;
 use App\Models\TenantMembership;
@@ -13,6 +13,7 @@ use App\Models\TenantRoleAssignment;
 use App\Models\User;
 use App\Services\TenantAccessService;
 use App\Services\TenantAuthorization;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,10 +62,17 @@ final class AccessManagementController extends Controller
             ->whereNull('used_at')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->with('issuerMembership.user')
             ->orderByDesc('id')->get()->unique('membership_id')->keyBy('membership_id');
+        $activePasswordResets = DB::table('owner_password_resets')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('target_membership_id', $memberRecords->modelKeys())
+            ->whereNull('used_at')->whereNull('revoked_at')->where('expires_at', '>', now())
+            ->orderByDesc('id')->get(['id', 'target_membership_id', 'created_at', 'expires_at'])
+            ->unique('target_membership_id')->keyBy('target_membership_id');
         $members = $memberRecords->map(
             fn (TenantMembership $membership): array => $this->memberData(
                 $membership,
                 $emailChangeLinks->get($membership->getKey()),
+                $activePasswordResets->get($membership->getKey()),
             ),
         );
         $invitations = $isOwner ? TenantAccessInvitation::query()->forTenant($tenantId)
@@ -226,15 +234,21 @@ final class AccessManagementController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function memberData(TenantMembership $membership, ?EmailChangeLink $emailChangeLink = null): array
+    private function memberData(TenantMembership $membership, ?EmailChangeLink $emailChangeLink = null, ?object $activePasswordReset = null): array
     {
         $roles = $membership->roles->map(fn (TenantRoleAssignment $assignment): string => $assignment->role->value)->values()->all();
         $status = $membership->revoked_at !== null ? 'revoked' : ($membership->is_active ? 'active' : 'deactivated');
 
         return [
             'id' => (int) $membership->getKey(),
+            'user_id' => (int) $membership->user_id,
             'name' => $membership->user->name,
             'email' => $membership->user->email,
+            'active_password_reset' => $activePasswordReset === null || $status !== 'active' ? null : [
+                'id' => (int) $activePasswordReset->id,
+                'created_at' => self::isoTimestamp($activePasswordReset->created_at),
+                'expires_at' => self::isoTimestamp($activePasswordReset->expires_at),
+            ],
             'email_change_link' => $emailChangeLink === null || $status !== 'active' ? null : [
                 'id' => (int) $emailChangeLink->getKey(),
                 'expires_at' => $emailChangeLink->expires_at->toIso8601String(),
@@ -293,5 +307,10 @@ final class AccessManagementController extends Controller
         }
 
         return $membership;
+    }
+
+    private static function isoTimestamp(mixed $value): string
+    {
+        return CarbonImmutable::parse((string) $value, 'UTC')->utc()->toIso8601String();
     }
 }

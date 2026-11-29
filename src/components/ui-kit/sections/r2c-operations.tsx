@@ -6,6 +6,10 @@ import {
   WorkWeekControl,
 } from "@/components/r2c/operational-blocks"
 import { ContextDrawer } from "@/components/r2c/screen-blocks"
+import {
+  SchedulingActionsMenu,
+  SchedulingToolbar,
+} from "@/components/scheduling-toolbar"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 import { WeeklyPlannerBoard } from "@/components/weekly-planner-board"
 
@@ -38,6 +42,8 @@ const days: ScheduleDaySummary[] = [
 }))
 export function R2cOperationsSection() {
   const [week, setWeek] = useState("2026-10-26"),
+    [outletId, setOutletId] = useState("1"),
+    [businessUnitId, setBusinessUnitId] = useState("1"),
     [open, setOpen] = useState(false)
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -65,6 +71,33 @@ export function R2cOperationsSection() {
         />
       </UiKitSection>
       <UiKitSection
+        id="scheduling-toolbar"
+        title="Scheduling toolbar and actions"
+        importPath="@/components/scheduling-toolbar"
+        description="Compact week, outlet and navigation controls with the shared action menu."
+      >
+        <div className="flex flex-col gap-3">
+          <SchedulingToolbar
+            weekStart={week}
+            outletId={outletId}
+            outlets={[{ id: 1, name: "Outlet contoh" }]}
+            units={[{ id: 1, name: "Operasional" }]}
+            businessUnitId={businessUnitId}
+            onBusinessUnitChange={setBusinessUnitId}
+            onWeekChange={setWeek}
+            onOutletChange={setOutletId}
+            actions={
+              <SchedulingActionsMenu
+                isOwner
+                onManageAssignments={() => setOpen(true)}
+                onViewExceptions={() => setOpen(true)}
+                onAddShift={() => setOpen(true)}
+              />
+            }
+          />
+        </div>
+      </UiKitSection>
+      <UiKitSection
         id="r2c-work-week"
         className="min-h-[320px]"
         title="R2C · Work-week control"
@@ -77,24 +110,28 @@ export function R2cOperationsSection() {
         title="R2C · Weekly schedule matrix"
         importPath="@/components/r2c/operational-blocks"
       >
-        <ScheduleMatrix
-          days={days.map((day) => day.work_date)}
-          employees={[{ id: 3, name: "Arif Rahman", days }]}
-          onSelect={() => setOpen(true)}
-        />
+        <div data-r2c-screen="kit-demo">
+          <ScheduleMatrix
+            days={days.map((day) => day.work_date)}
+            employees={[{ id: 3, name: "Arif Rahman", days }]}
+            onSelect={() => setOpen(true)}
+          />
+        </div>
       </UiKitSection>
       <UiKitSection
         id="r2c-operation-summary"
         title="R2C · Read-first operational summary"
         importPath="@/components/r2c/operational-blocks"
       >
-        <OperationalSummary
-          title="Penugasan shift"
-          action="Kelola penugasan"
-          onAction={() => setOpen(true)}
-        >
-          Pola mingguan mengikuti tanggal berlaku dan alasan perubahan.
-        </OperationalSummary>
+        <div data-r2c-screen="kit-demo">
+          <OperationalSummary
+            title="Penugasan shift"
+            action="Kelola penugasan"
+            onAction={() => setOpen(true)}
+          >
+            Pola mingguan mengikuti tanggal berlaku dan alasan perubahan.
+          </OperationalSummary>
+        </div>
       </UiKitSection>
       <ContextDrawer
         open={open}

@@ -1,20 +1,22 @@
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { Link } from "@tanstack/react-router"
 import {
   ArrowUpRight,
   Check,
   ChevronRight,
   Info,
+  type LucideIcon,
   RefreshCw,
   UserRound,
   X,
 } from "lucide-react"
 import {
   cloneElement,
-  useId,
   type FormEventHandler,
   type ReactElement,
   type ReactNode,
+  useId,
 } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -156,16 +158,78 @@ export function OperationalMetric({
   label,
   value,
   context,
+  progress = null,
+  action,
+  icon: Icon,
 }: {
+  icon?: LucideIcon
   label: string
   value: ReactNode
   context: string
+  /** Real 0–100 share shown as a ring. Pass null when the metric has no honest ratio. */
+  progress?: number | null
+  action?: ReactNode
 }) {
+  const share =
+    progress === null || !Number.isFinite(progress)
+      ? null
+      : Math.round(Math.min(100, Math.max(0, progress)))
+  const radius = 14
+  const circumference = 2 * Math.PI * radius
   return (
-    <Card data-pen-origin="lTQMf" className="gap-2 p-5">
-      <p className="text-body text-muted-foreground">{label}</p>
-      <p className="text-display">{value}</p>
-      <p className="text-caption">{context}</p>
+    <Card data-pen-origin="lTQMf">
+      <CardContent className="flex min-w-0 items-center gap-4">
+        {share === null ? null : (
+          <div
+            className="relative order-last size-14 shrink-0"
+            role="img"
+            aria-label={`${label} ${share} persen`}
+          >
+            <svg
+              aria-hidden="true"
+              className="size-full -rotate-90"
+              viewBox="0 0 36 36"
+            >
+              <circle
+                className="stroke-muted"
+                cx="18"
+                cy="18"
+                fill="none"
+                r={radius}
+                strokeWidth="3.5"
+              />
+              <circle
+                className="stroke-primary"
+                cx="18"
+                cy="18"
+                fill="none"
+                r={radius}
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - share / 100)}
+                strokeLinecap="round"
+                strokeWidth="3.5"
+              />
+            </svg>
+            <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-foreground tabular-nums">
+              {share}%
+            </span>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-muted-foreground">
+            {Icon ? (
+              <Icon
+                aria-hidden="true"
+                className="size-4 shrink-0 text-text-tertiary"
+              />
+            ) : null}
+            <span className="truncate">{label}</span>
+          </p>
+          <p className="text-display tabular-nums">{value}</p>
+          <p className="text-caption">{context}</p>
+          {action ? <div className="pt-2">{action}</div> : null}
+        </div>
+      </CardContent>
     </Card>
   )
 }
@@ -201,35 +265,28 @@ export function RecordCard({
 }
 
 export function ContextFilterBar({
-  context = "work-date",
   children,
   actions,
   className,
 }: {
-  context?: "work-date" | "audit-utc"
   children: ReactNode
   actions?: ReactNode
   className?: string
 }) {
   return (
-    <Card data-pen-origin="fDh72" className={cn("gap-3", className)}>
-      <CardHeader className="sr-only">
-        <CardTitle>Filter laporan</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup className="grid gap-3 md:grid-cols-3">
-          {children}
-        </FieldGroup>
-      </CardContent>
-      <CardFooter className="flex-wrap justify-between gap-3">
-        <p className="text-caption text-[13px] text-brand-700">
-          {context === "audit-utc"
-            ? "Waktu audit ditampilkan dalam UTC · aktivitas yang telah tercatat"
-            : "Tanggal kerja diproses sesuai zona Outlet · nilai efektif saat ini"}
-        </p>
-        {actions}
-      </CardFooter>
-    </Card>
+    // Nexus toolbar row: pills with visually hidden labels (DESIGN.md §5).
+    <div
+      aria-label="Filter laporan"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-2 [&_[data-slot=field-label]]:sr-only [&_[data-slot=field]]:w-auto [&_[data-slot=field]]:gap-0 [&_[data-slot=native-select-wrapper]]:w-auto [&_[data-slot=native-select]]:min-w-36",
+        className
+      )}
+      data-pen-origin="fDh72"
+      role="group"
+    >
+      {children}
+      {actions}
+    </div>
   )
 }
 
@@ -281,8 +338,8 @@ export function MembershipContext({
       <CardContent className="flex flex-col gap-3">
         <p className="text-label text-brand-700">{roles.join(" · ")}</p>
         <p className="text-body text-muted-foreground">
-        Menu dan tindakan mengikuti hak akses dan Outlet yang ditetapkan. Peran
-        yang ditampilkan bukan kontrol untuk mengubah hak akses.
+          Menu dan tindakan mengikuti hak akses dan Outlet yang ditetapkan.
+          Peran yang ditampilkan bukan kontrol untuk mengubah hak akses.
         </p>
         {children}
       </CardContent>
@@ -316,15 +373,25 @@ export function EmployeeRosterRow({
 }) {
   const cells = [
     <div key="identity" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-label text-[15px]">{record.name}</p>
-      <p className="text-caption">{record.employeeId}</p>
+      <p className="break-words text-base font-semibold leading-6 nexus:text-[13px] nexus:leading-snug">
+        {record.name}
+      </p>
+      <p className="text-sm leading-5 text-muted-foreground nexus:text-xs tabular-nums">
+        {record.employeeId}
+      </p>
     </div>,
     <div key="placement" className="flex min-w-0 flex-col gap-1">
-      <p className="break-words text-body">{record.placement}</p>
+      <p className="break-words text-sm leading-5 nexus:text-[13px]">
+        {record.placement}
+      </p>
       {record.effectiveFrom ? (
-        <p className="text-caption">Berlaku {record.effectiveFrom}</p>
+        <p className="text-sm leading-5 text-muted-foreground nexus:text-xs">
+          Berlaku {record.effectiveFrom}
+        </p>
       ) : record.placementContext ? (
-        <p className="text-caption">{record.placementContext}</p>
+        <p className="text-sm leading-5 text-muted-foreground nexus:text-xs">
+          {record.placementContext}
+        </p>
       ) : null}
     </div>,
     <div key="account" className="flex min-w-0 flex-col items-start gap-1">
@@ -341,8 +408,9 @@ export function EmployeeRosterRow({
     return (
       <div
         role="row"
+        data-dashboard3-list-row
         data-pen-origin="QLaDT"
-        className="flex min-h-32 items-center gap-4 border-b border-border bg-surface p-4 last:border-b-0"
+        className="flex min-h-32 items-center gap-4 border-b border-border bg-surface p-4 last:border-b-0 nexus:min-h-0 nexus:px-4 nexus:py-3 nexus:transition-colors nexus:duration-150 nexus:hover:bg-surface-wash"
       >
         {cells.map((cell, index) => (
           <div
@@ -362,9 +430,12 @@ export function EmployeeRosterRow({
       </div>
     )
   return (
-    <TableRow data-pen-origin="QLaDT">
+    <TableRow data-dashboard3-list-row data-pen-origin="QLaDT">
       {cells.map((cell) => (
-        <TableCell key={cell.key} className="h-32 whitespace-normal p-4">
+        <TableCell
+          key={cell.key}
+          className="whitespace-normal p-4 nexus:px-3 nexus:py-3"
+        >
           {cell}
         </TableCell>
       ))}
@@ -429,13 +500,19 @@ export function ApprovalQueueItem({
       onClick={onSelect}
       disabled={disabled}
       className={cn(
-        "flex w-full flex-col items-start gap-[7px] rounded-[16px] border bg-surface p-4 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        "flex w-full flex-col items-start gap-2 rounded-[var(--radius-card)] border bg-surface p-4 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         selected ? "border-primary" : "border-border"
       )}
     >
-      <span className="max-w-full text-label text-base wrap-anywhere">{subject}</span>
-      <span className="max-w-full text-body wrap-anywhere">{requestType}</span>
-      <span className="max-w-full text-caption wrap-anywhere">{context}</span>
+      <span className="max-w-full text-base font-semibold leading-6 wrap-anywhere">
+        {subject}
+      </span>
+      <span className="max-w-full text-sm leading-5 wrap-anywhere">
+        {requestType}
+      </span>
+      <span className="max-w-full text-sm leading-5 text-muted-foreground wrap-anywhere">
+        {context}
+      </span>
       <StatusBadge tone={tone}>{status}</StatusBadge>
     </button>
   )
@@ -523,16 +600,23 @@ export function SettingsSection({
   icon?: ReactNode
   readOnly?: boolean
 }) {
+  const target = new URL(href, "https://hadirinaja.invalid")
   return (
-    <a
+    <Link
       data-pen-origin="WnmUr"
-      href={href}
-      className="flex min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
+      to={target.pathname as never}
+      search={Object.fromEntries(target.searchParams) as never}
+      hash={target.hash.slice(1) || undefined}
+      className="flex min-h-[76px] min-w-0 items-center gap-3 border-b border-border bg-surface p-4 last:border-b-0 focus-visible:outline-2 focus-visible:outline-primary"
     >
-      {icon ? <span className="shrink-0 text-primary" aria-hidden="true">{icon}</span> : null}
+      {icon ? (
+        <span className="shrink-0 text-primary" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <p className="text-label text-[15px]">{title}</p>
-        <p className="text-body text-[13px] text-muted-foreground">{summary}</p>
+        <p className="text-base font-semibold leading-6">{title}</p>
+        <p className="text-sm leading-5 text-muted-foreground">{summary}</p>
       </div>
       {readOnly ? <StatusBadge tone="neutral">Hanya lihat</StatusBadge> : null}
       <ChevronRight
@@ -540,7 +624,7 @@ export function SettingsSection({
         aria-hidden="true"
         className="shrink-0 text-muted-foreground"
       />
-    </a>
+    </Link>
   )
 }
 

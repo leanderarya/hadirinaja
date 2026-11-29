@@ -1,22 +1,25 @@
 import {
-  Building2,
-  Calendar,
-  CalendarDays,
-  ClipboardCheck,
-  FileChartColumn,
-  FileText,
-  History,
-  Layers,
-  LayoutDashboard,
-  Monitor,
-  Settings2,
-  Shield,
-  ShieldCheck,
-  Users,
+  AlertTriangle,
+  CalendarRange,
+  Clock3,
+  LayoutGrid,
   type LucideIcon,
+  MapPin,
+  Users,
 } from "lucide-react"
 
+/**
+ * Legacy page ids still passed by the pre-V1 screens that are being retired.
+ * They map onto the final backoffice destinations in
+ * `getActiveManagementDestination`.
+ */
 export type ManagementPage =
+  | "hari-ini"
+  | "perlu-ditindak"
+  | "rekap"
+  | "karyawan"
+  | "outlet"
+  | "lainnya"
   | "workspace"
   | "access"
   | "scheduling"
@@ -25,13 +28,14 @@ export type ManagementPage =
   | "attendance-report"
   | "audit"
   | "settings"
+
 export type ManagementDestination =
-  | "overview"
-  | "team"
-  | "schedule"
-  | "requests"
-  | "reporting"
-  | "settings"
+  | "hari-ini"
+  | "perlu-ditindak"
+  | "rekap"
+  | "karyawan"
+  | "outlet"
+  | "lainnya"
 
 export interface ManagementNavigationContext {
   tenantName: string
@@ -49,104 +53,77 @@ export interface ManagementNavigationItem {
   children?: readonly ManagementNavigationItem[]
 }
 
-const destinations: readonly ManagementNavigationItem[] = [
-  {
-    id: "overview",
-    label: "Ringkasan",
-    href: "/reports",
-    icon: LayoutDashboard,
-  },
-  { id: "team", label: "Tim", href: "/workspace#people-devices", icon: Users },
-  { id: "schedule", label: "Jadwal", href: "/scheduling", icon: Calendar },
-  {
-    id: "requests",
-    label: "Persetujuan",
-    href: "/approvals",
-    icon: ClipboardCheck,
-  },
-  {
-    id: "reporting",
-    label: "Laporan",
-    icon: FileChartColumn,
-    children: [
-      {
-        id: "attendance-report",
-        label: "Kehadiran",
-        href: "/reports/attendance",
-        icon: FileText,
-      },
-      { id: "audit", label: "Audit", href: "/reports/audit", icon: History },
-    ],
-  },
-  {
-    id: "settings",
-    href: "/settings",
-    label: "Pengaturan",
-    icon: Settings2,
-    children: [
-      {
-        id: "organization",
-        label: "Unit bisnis dan Outlet",
-        href: "/settings/organization",
-        icon: Building2,
-        ownerOnly: true,
-      },
-      {
-        id: "access",
-        label: "Akses pengguna",
-        href: "/access",
-        icon: ShieldCheck,
-        ownerOnly: true,
-      },
-      {
-        id: "shift",
-        label: "Template shift",
-        href: "/scheduling#shift",
-        icon: Layers,
-      },
-      {
-        id: "kebijakan",
-        label: "Kebijakan presensi",
-        href: "/scheduling#kebijakan",
-        icon: Shield,
-      },
-      {
-        id: "kalender",
-        label: "Kalender Outlet",
-        href: "/scheduling#kalender",
-        icon: CalendarDays,
-      },
-      {
-        id: "kiosk-devices",
-        label: "Kiosk dan perangkat",
-        href: "/workspace#kiosk-devices",
-        icon: Monitor,
-        ownerOnly: true,
-      },
-    ],
-  },
-]
+export interface ManagementNavigationGroup {
+  label: string
+  items: readonly ManagementNavigationItem[]
+}
+
+/**
+ * The final V1 menu (Owner decision): Presensi · Organisasi · Lainnya. There
+ * is no Ringkasan; Hari ini is the landing page. Kiosk is a Lainnya entry and
+ * only appears when the feature flag is on.
+ */
+export function getManagementNavigationGroups(
+  roles: readonly string[],
+  kioskEnabled = false
+): ManagementNavigationGroup[] {
+  const owner = roles.includes("owner")
+  if (!owner && !roles.includes("supervisor")) return []
+
+  const lainnya: ManagementNavigationItem[] = [
+    { id: "lainnya", label: "Lainnya", href: "/lainnya", icon: LayoutGrid },
+  ]
+  if (kioskEnabled) {
+    // Kiosk devices moved under Lainnya when the settings hub was retired.
+    lainnya.push({
+      id: "kiosk",
+      label: "Kiosk dan perangkat",
+      href: "/lainnya",
+      icon: LayoutGrid,
+      ownerOnly: true,
+    })
+  }
+
+  return [
+    {
+      label: "Presensi",
+      items: [
+        { id: "hari-ini", label: "Hari ini", href: "/hari-ini", icon: Clock3 },
+        {
+          id: "perlu-ditindak",
+          label: "Perlu ditindak",
+          href: "/perlu-ditindak",
+          icon: AlertTriangle,
+        },
+        {
+          id: "rekap",
+          label: "Rekap",
+          href: "/rekap",
+          icon: CalendarRange,
+        },
+      ],
+    },
+    {
+      label: "Organisasi",
+      items: [
+        { id: "karyawan", label: "Karyawan", href: "/karyawan", icon: Users },
+        { id: "outlet", label: "Outlet", href: "/outlet", icon: MapPin },
+      ],
+    },
+    {
+      label: "Lainnya",
+      items: lainnya.filter((item) => !item.ownerOnly || owner),
+    },
+  ]
+}
 
 export function getManagementNavigation(
   roles: readonly string[],
   kioskEnabled = false
-) {
-  const owner = roles.includes("owner")
-  if (!owner && !roles.includes("supervisor")) return []
-  return destinations.map((item) => ({
-    ...item,
-    children: item.children
-      ?.filter(
-        (child) =>
-          (!child.ownerOnly || owner) &&
-          (child.id !== "kiosk-devices" || kioskEnabled)
-      )
-      .map((child) =>
-        child.id === "shift" && owner
-          ? { ...child, href: "/settings/shift-templates" }
-          : child
-      ),
-  }))
+): ManagementNavigationItem[] {
+  return getManagementNavigationGroups(roles, kioskEnabled).flatMap(
+    (group) => group.items
+  )
 }
 
 export function getSchedulingSection(hash: string) {
@@ -156,18 +133,38 @@ export function getSchedulingSection(hash: string) {
     : "jadwal"
 }
 
+/**
+ * Maps a page id (including retired ones) to the destination that should be
+ * highlighted. Every returned id exists in `getManagementNavigation`.
+ */
 export function getActiveManagementDestination(
   page: ManagementPage,
-  hash = ""
+  hash = "",
+  _roles: readonly string[] = []
 ): ManagementDestination {
-  if (page === "settings" || page === "access") return "settings"
-  if (page === "workspace")
-    return ["#organization", "#kiosk-devices"].includes(hash)
-      ? "settings"
-      : "team"
-  if (page === "scheduling")
-    return getSchedulingSection(hash) === "jadwal" ? "schedule" : "settings"
-  if (page === "approvals") return "requests"
-  if (page === "reports") return "overview"
-  return "reporting"
+  switch (page) {
+    case "hari-ini":
+    case "reports":
+      return "hari-ini"
+    case "perlu-ditindak":
+    case "approvals":
+      return "perlu-ditindak"
+    case "rekap":
+    case "attendance-report":
+      return "rekap"
+    case "karyawan":
+    case "access":
+      return "karyawan"
+    case "outlet":
+      return "outlet"
+    case "workspace":
+      return hash === "#organization" ? "outlet" : "karyawan"
+    case "lainnya":
+    case "audit":
+    case "settings":
+    case "scheduling":
+      return "lainnya"
+    default:
+      return "hari-ini"
+  }
 }

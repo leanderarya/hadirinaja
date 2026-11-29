@@ -1,7 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { ManagementSidebar, ManagementTopbar } from "@/components/management-sidebar"
+import {
+  ManagementSidebar,
+  ManagementTopbar,
+} from "@/components/management-sidebar"
 import {
   PageHeading,
   ReportSectionNavigation,
@@ -38,7 +41,29 @@ import {
   reportDateValue,
 } from "@/lib/report-date-presets"
 
+function validDate(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+  )
+}
+export function validateAuditSearch(search: Record<string, unknown>): {
+  from?: string
+  to?: string
+} {
+  return {
+    from: validDate(search.from) ? search.from : undefined,
+    to: validDate(search.to) ? search.to : undefined,
+  }
+}
 export const Route = createFileRoute("/reports/audit")({
+  validateSearch: validateAuditSearch,
+  // Retired: the audit trail merged into Lainnya → Riwayat aktivitas.
+  beforeLoad: () => {
+    throw redirect({ to: "/lainnya", replace: true })
+  },
   component: AuditTrailPage,
 })
 
@@ -124,7 +149,9 @@ function resourceLabel(value: string | null) {
   return labels[value] ?? value.replaceAll("_", " ")
 }
 
-async function ensureManagementAccess(onSession?: (session: AuthSession) => void) {
+async function ensureManagementAccess(
+  onSession?: (session: AuthSession) => void
+) {
   const session = await apiRequest<AuthSession>("/auth/me")
   if (!session.active_membership) {
     window.location.assign("/select-tenant")
@@ -166,12 +193,14 @@ function auditQuery(filters: {
 }
 
 function AuditTrailPage() {
-  const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
+  const search = Route.useSearch()
+  const [navigationSession, setNavigationSession] =
+    useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<AuditPage | null>(null)
   const [selected, setSelected] = useState<AuditDetail | null>(null)
-  const [from, setFrom] = useState(daysAgo(30))
-  const [to, setTo] = useState(today())
+  const [from, setFrom] = useState(search.from ?? daysAgo(30))
+  const [to, setTo] = useState(search.to ?? today())
   const [source, setSource] = useState("")
   const [businessUnitId, setBusinessUnitId] = useState("")
   const [outletId, setOutletId] = useState("")
@@ -257,10 +286,7 @@ function AuditTrailPage() {
     // Load once; filter changes are applied only after submit.
   }, [load])
 
-  async function showDetail(
-    entry: AuditEntry,
-    trigger?: HTMLButtonElement
-  ) {
+  async function showDetail(entry: AuditEntry, trigger?: HTMLButtonElement) {
     setDetailLoading(true)
     setError("")
     mobileDetailTrigger.current = trigger ?? null
@@ -313,7 +339,14 @@ function AuditTrailPage() {
     requestAnimationFrame(() => mobileDetailTrigger.current?.focus())
   }
 
-  const navigationContext = navigationSession?.active_membership ? { tenantName: navigationSession.active_membership.tenant.name, roles: navigationSession.active_membership.roles, userName: navigationSession.user.name, kioskEnabled: navigationSession.features.kiosk_enabled } : null
+  const navigationContext = navigationSession?.active_membership
+    ? {
+        tenantName: navigationSession.active_membership.tenant.name,
+        roles: navigationSession.active_membership.roles,
+        userName: navigationSession.user.name,
+        kioskEnabled: navigationSession.features.kiosk_enabled,
+      }
+    : null
   const membershipRoles = navigationSession?.active_membership?.roles ?? []
   const isSupervisor =
     membershipRoles.includes("supervisor") && !membershipRoles.includes("owner")
@@ -345,7 +378,9 @@ function AuditTrailPage() {
                 title={`Waktu audit UTC · ${formatAuditRange(from, to)}`}
               >
                 Waktu audit memakai UTC, bukan tanggal kerja Outlet.
-                {isSupervisor ? " Data dan pilihan Outlet mengikuti izin akses Anda." : ""}
+                {isSupervisor
+                  ? " Data dan pilihan Outlet mengikuti izin akses Anda."
+                  : ""}
               </ScopeBanner>
             </div>
           ) : null}
@@ -649,7 +684,7 @@ function AuditTrailPage() {
               <div className="mt-4 flex items-center justify-between border-t pt-4">
                 <span className="text-caption text-muted-foreground">
                   {result
-                    ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
+                    ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
                     : ""}
                 </span>
                 <div className="flex gap-2">
@@ -727,7 +762,7 @@ function AuditTrailPage() {
             <div className="owner-audit-mobile-pagination">
               <span className="text-caption text-muted-foreground">
                 {result
-                  ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
+                  ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${result.pagination.total} aktivitas. ${result.provenance.historical_coverage}`
                   : ""}
               </span>
               <div className="flex gap-2">

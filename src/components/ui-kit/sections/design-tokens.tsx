@@ -1,14 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Logo } from "@/components/logo"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 import { cn } from "@/lib/utils"
 
 const colorTokens = [
   { name: "background", className: "bg-background" },
+  { name: "canvas", className: "bg-canvas" },
+  { name: "surface-wash", className: "bg-surface-wash" },
   { name: "foreground", className: "bg-foreground" },
   { name: "primary", className: "bg-primary" },
+  { name: "primary-hover", className: "bg-primary-hover" },
   { name: "secondary", className: "bg-secondary" },
   { name: "muted", className: "bg-muted" },
   { name: "accent", className: "bg-accent" },
@@ -17,6 +20,16 @@ const colorTokens = [
   { name: "popover", className: "bg-popover" },
   { name: "input", className: "bg-input" },
   { name: "border", className: "bg-border" },
+  { name: "border-strong", className: "bg-border-strong" },
+  { name: "border-hover", className: "bg-border-hover" },
+  { name: "text-tertiary", className: "bg-text-tertiary" },
+  { name: "success", className: "bg-success" },
+  { name: "success-soft", className: "bg-success-soft" },
+  { name: "success-strong", className: "bg-success-strong" },
+  { name: "danger-soft", className: "bg-danger-soft" },
+  { name: "danger-strong", className: "bg-danger-strong" },
+  { name: "warning-soft", className: "bg-warning-soft" },
+  { name: "warning-strong", className: "bg-warning-strong" },
   { name: "ring", className: "bg-ring" },
   { name: "sidebar", className: "bg-sidebar" },
   { name: "sidebar-primary", className: "bg-sidebar-primary" },
@@ -25,6 +38,24 @@ const colorTokens = [
   { name: "chart-3", className: "bg-chart-3" },
   { name: "chart-4", className: "bg-chart-4" },
   { name: "chart-5", className: "bg-chart-5" },
+  { name: "chart-track", className: "bg-chart-track" },
+  { name: "chart-neutral", className: "bg-chart-neutral" },
+] as const
+
+/* Measured with the WCAG 2.x relative-luminance formula for the Nexus values. */
+const nexusContrast = [
+  { pair: "foreground on card", ratio: "17.74", passes: true },
+  { pair: "muted-foreground on card", ratio: "4.83", passes: true },
+  { pair: "muted-foreground on canvas", ratio: "4.43", passes: false },
+  { pair: "primary-foreground on primary", ratio: "6.64", passes: true },
+  { pair: "secondary-foreground on secondary", ratio: "7.07", passes: true },
+  { pair: "success-strong on success-soft", ratio: "4.97", passes: true },
+  { pair: "danger-strong on danger-soft", ratio: "5.52", passes: true },
+  {
+    pair: "text-tertiary on card (decorative only)",
+    ratio: "2.54",
+    passes: false,
+  },
 ] as const
 
 const radiusTokens = [
@@ -68,6 +99,16 @@ const semanticSpacing = [
 ] as const
 
 const shadowTokens = [
+  {
+    name: "shadow-(--shadow-surface)",
+    label: "surface",
+    usage: "Bento cards (Nexus)",
+  },
+  {
+    name: "shadow-(--shadow-overlay)",
+    label: "overlay",
+    usage: "Menus, popovers (Nexus)",
+  },
   { name: "shadow-xs", label: "xs", usage: "Hero badge" },
   { name: "shadow-sm", label: "sm", usage: "Header, surfaces" },
   { name: "shadow-md", label: "md", usage: "Cards" },
@@ -102,7 +143,7 @@ const typographyScale = [
   {
     label: "Lead",
     className: "text-lead text-muted-foreground",
-    token: "text-lead · --type-lead-* (+ color utility)",
+    token: "text-lead · --type-lead-* · pen h3, card titles",
   },
   {
     label: "Body",
@@ -120,11 +161,37 @@ const typographyScale = [
     token: "text-caption · --type-caption-* (includes muted color)",
   },
   {
+    label: "Overline",
+    className: "text-overline",
+    token: "text-overline · --type-overline-* (nav groups, table heads)",
+  },
+  {
     label: "Mono",
     className: "text-mono",
     token: "text-mono · --type-mono-*",
   },
 ] as const
+
+/** Shows the token value resolved for the active theme. */
+function ResolvedColor({ name }: { name: string }) {
+  const [value, setValue] = useState("")
+
+  useEffect(() => {
+    const root = document.documentElement
+    const read = () =>
+      setValue(getComputedStyle(root).getPropertyValue(`--${name}`).trim())
+    read()
+    // Re-read when the UI kit theme switch changes <html data-theme>.
+    const observer = new MutationObserver(read)
+    observer.observe(root, {
+      attributeFilter: ["data-theme"],
+      attributes: true,
+    })
+    return () => observer.disconnect()
+  }, [name])
+
+  return <p className="font-mono text-text-tertiary text-xs">{value || "—"}</p>
+}
 
 function MotionDemo({
   durationClass,
@@ -177,8 +244,30 @@ export function DesignTokensSection() {
               <p className="font-mono text-muted-foreground text-xs">
                 {token.name}
               </p>
+              <ResolvedColor name={token.name} />
             </div>
           ))}
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="text-label">Nexus contrast (measured)</p>
+          <ul className="grid gap-1.5 sm:grid-cols-2">
+            {nexusContrast.map((item) => (
+              <li
+                className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+                key={item.pair}
+              >
+                <span className="text-caption">{item.pair}</span>
+                <span
+                  className={cn(
+                    "font-mono text-xs tabular-nums",
+                    item.passes ? "text-success-strong" : "text-danger-strong"
+                  )}
+                >
+                  {item.ratio}:1 {item.passes ? "AA" : "below AA"}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       </UiKitSection>
 
@@ -195,7 +284,7 @@ export function DesignTokensSection() {
           </p>
           {typographyScale.map((item) => (
             <div className="flex flex-col gap-1" key={item.label}>
-            <p className={item.className}>{item.label} — Inter Variable</p>
+              <p className={item.className}>{item.label} — Inter Variable</p>
               <p className="font-mono text-muted-foreground text-xs">
                 {item.token}
               </p>

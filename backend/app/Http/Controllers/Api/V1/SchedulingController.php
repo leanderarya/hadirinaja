@@ -216,23 +216,56 @@ final class SchedulingController extends Controller
 
         $date = $validated['effective_date'] ?? CarbonImmutable::today('UTC')->toDateString();
         $result = $this->policies->effective($tenantId, $outletId, $date);
-        $history = $owner ? [
-            'tenant_versions' => TenantAttendancePolicyVersion::query()->forTenant($tenantId)->orderBy('effective_from')->get()
-                ->map(fn (TenantAttendancePolicyVersion $version): array => [
-                    'id' => (int) $version->getKey(), 'effective_from' => $version->effective_from->toDateString(),
-                    'configuration' => $version->configuration, 'actor_user_id' => $version->actor_user_id,
-                    'reason' => $version->reason,
-                ])->values(),
-            'outlet_versions' => $outletId === null ? collect() : OutletAttendancePolicyVersion::query()->forTenant($tenantId)
-                ->where('outlet_id', $outletId)->orderBy('effective_from')->get()
-                ->map(fn (OutletAttendancePolicyVersion $version): array => [
-                    'id' => (int) $version->getKey(), 'effective_from' => $version->effective_from->toDateString(),
-                    'overrides' => $version->overrides, 'actor_user_id' => $version->actor_user_id,
-                    'reason' => $version->reason,
-                ])->values(),
-        ] : null;
+        $history = null;
+        if ($owner) {
+            $tenantVersions = TenantAttendancePolicyVersion::query()->forTenant($tenantId)->orderBy('effective_from')->get();
+            $outletVersions = $outletId === null ? collect() : OutletAttendancePolicyVersion::query()->forTenant($tenantId)
+                ->where('outlet_id', $outletId)->orderBy('effective_from')->get();
+            $actorNames = $this->policyActorNames(
+                $tenantVersions->pluck('actor_user_id')
+                    ->merge($outletVersions->pluck('actor_user_id'))
+                    ->filter()
+                    ->map(fn ($id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all(),
+            );
+            $history = [
+                'tenant_versions' => $tenantVersions
+                    ->map(fn (TenantAttendancePolicyVersion $version): array => [
+                        'id' => (int) $version->getKey(), 'effective_from' => $version->effective_from->toDateString(),
+                        'configuration' => $version->configuration, 'actor_user_id' => $version->actor_user_id,
+                        'actor_name' => $actorNames[(int) $version->actor_user_id] ?? null,
+                        'reason' => $version->reason,
+                    ])->values(),
+                'outlet_versions' => $outletVersions
+                    ->map(fn (OutletAttendancePolicyVersion $version): array => [
+                        'id' => (int) $version->getKey(), 'effective_from' => $version->effective_from->toDateString(),
+                        'overrides' => $version->overrides, 'actor_user_id' => $version->actor_user_id,
+                        'actor_name' => $actorNames[(int) $version->actor_user_id] ?? null,
+                        'reason' => $version->reason,
+                    ])->values(),
+            ];
+        }
 
         return response()->json(['effective_date' => $date, 'effective' => $result, 'history' => $history]);
+    }
+
+    /**
+     * Names for the policy-history actors, batched into one query.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, string>
+     */
+    private function policyActorNames(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return User::query()->whereIn('id', $userIds)->pluck('name', 'id')
+            ->mapWithKeys(fn (string $name, int|string $id): array => [(int) $id => $name])
+            ->all();
     }
 
     public function createTenantPolicy(Request $request): JsonResponse

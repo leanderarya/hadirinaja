@@ -5,6 +5,9 @@ import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import { defineConfig } from "vite"
 
+const apiProxyTarget =
+  process.env.VITE_DEV_API_PROXY_TARGET ?? "http://127.0.0.1:8001"
+
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
   server: {
@@ -19,11 +22,11 @@ const config = defineConfig({
     nitro({
       devProxy: {
         "/api/**": {
-          target: "http://127.0.0.1:8001",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
         "/sanctum/**": {
-          target: "http://127.0.0.1:8001",
+          target: apiProxyTarget,
           changeOrigin: true,
         },
       },

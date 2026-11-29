@@ -42,6 +42,7 @@ beforeEach(() => {
   apiRequest.mockResolvedValue({
     email_masked: "m***@example.test",
     expires_at: "2026-11-27T12:00:00Z",
+    name: "Karyawan Contoh 04",
   })
 })
 
@@ -50,6 +51,8 @@ afterEach(cleanup)
 it("removes the fragment before inspection and submits the user's new email and current password", async () => {
   render(<Page />)
   await screen.findByText("Akun: m***@example.test")
+  // The greeting uses the name returned by inspect.
+  expect(screen.getByText("Halo, Karyawan Contoh 04.")).toBeTruthy()
   expect(window.location.hash).toBe("")
   expect(apiRequest).toHaveBeenCalledWith("/email-change-links/inspect", {
     method: "POST",
@@ -62,7 +65,7 @@ it("removes the fragment before inspection and submits the user's new email and 
   fireEvent.change(screen.getByLabelText("Konfirmasi email baru"), {
     target: { value: "new.member@example.test" },
   })
-  fireEvent.change(screen.getByLabelText("Password saat ini"), {
+  fireEvent.change(screen.getByLabelText("Kata sandi saat ini"), {
     target: { value: "CurrentPassword123!" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Simpan email baru" }))
@@ -77,7 +80,7 @@ it("removes the fragment before inspection and submits the user's new email and 
       password: "CurrentPassword123!",
     },
   })
-  expect(screen.queryByLabelText("Password saat ini")).toBeNull()
+  expect(screen.queryByLabelText("Kata sandi saat ini")).toBeNull()
 })
 
 it("rejects a malformed fragment without making a request", async () => {
@@ -87,11 +90,31 @@ it("rejects a malformed fragment without making a request", async () => {
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
-it("shows expired or used link guidance without showing the form", async () => {
+it("shows one honest terminal state for every expired, used or revoked link", async () => {
   apiRequest.mockRejectedValue(new ApiError("Gone", 410))
   render(<Page />)
-  await screen.findByText(/Tautan sudah kedaluwarsa, digunakan, atau dicabut/)
+  await screen.findByText(
+    "Tautan ini sudah tidak berlaku. Minta tautan baru ke Owner atau Supervisor."
+  )
   expect(screen.queryByLabelText("Email baru")).toBeNull()
+})
+
+it("shows the expiry in the app's Indonesian date style and says 'kata sandi'", async () => {
+  render(<Page />)
+  await screen.findByText("Akun: m***@example.test")
+  // 2026-11-27T12:00:00Z is 19.00 WIB on Friday, 27 Nov.
+  expect(
+    screen.getByText("Tautan berlaku sampai Jumat, 27 Nov · 19.00 WIB.")
+  ).toBeTruthy()
+  expect(screen.getByLabelText("Kata sandi saat ini")).toBeTruthy()
+  // The English word must not survive anywhere in the copy.
+  expect(document.body.textContent).not.toMatch(/password/i)
+})
+
+it("shows the HadirinAja brand only once on the page", async () => {
+  render(<Page />)
+  await screen.findByText("Akun: m***@example.test")
+  expect(screen.getAllByText(/HadirinAja/)).toHaveLength(1)
 })
 
 it("rejects mismatched confirmation and keeps the form open", async () => {
@@ -103,7 +126,7 @@ it("rejects mismatched confirmation and keeps the form open", async () => {
   fireEvent.change(screen.getByLabelText("Konfirmasi email baru"), {
     target: { value: "second@example.test" },
   })
-  fireEvent.change(screen.getByLabelText("Password saat ini"), {
+  fireEvent.change(screen.getByLabelText("Kata sandi saat ini"), {
     target: { value: "CurrentPassword123!" },
   })
   fireEvent.click(screen.getByRole("button", { name: "Simpan email baru" }))

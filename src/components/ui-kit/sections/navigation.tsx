@@ -54,10 +54,10 @@ export function NavigationSection() {
       <UiKitSection
         id="owner-mobile-navigation"
         importPath="@/components/management-sidebar"
-        title="Owner Mobile Navigation"
+        title="Owner Mobile Navigation · Six destinations"
       >
         <div className="owner-mobile-navigation-demo w-full max-w-sm overflow-hidden rounded-xl border bg-background">
-          <OwnerMobileNavigation active="team" preview />
+          <OwnerMobileNavigation active="karyawan" preview />
         </div>
       </UiKitSection>
 
@@ -201,7 +201,12 @@ export function NavigationSection() {
         </div>
       </UiKitSection>
 
-      <UiKitSection id="tabs" importPath="@/components/ui/tabs" title="Tabs" description="Tab reaches the active panel with a visible outline. Arrow keys switch tabs. The outline remains visible in forced colors.">
+      <UiKitSection
+        id="tabs"
+        importPath="@/components/ui/tabs"
+        title="Tabs"
+        description="Tab reaches the active panel with a visible outline. Arrow keys switch tabs. The outline remains visible in forced colors."
+      >
         <Tabs className="max-w-md" defaultValue="account">
           <TabsList>
             <TabsTrigger value="account">Account</TabsTrigger>

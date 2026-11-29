@@ -1,22 +1,28 @@
 import { Dialog } from "@base-ui/react/dialog"
-import { ArrowUpRight, ChevronDown, X } from "lucide-react"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  TriangleAlert,
+  X,
+} from "lucide-react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
-import { REPORT_DATE_PRESETS, reportDateRange } from "@/lib/report-date-presets"
 import {
   formatWorkDateRange,
   validateWorkDateRange,
 } from "@/lib/owner-screen-presentation"
+import { REPORT_DATE_PRESETS, reportDateRange } from "@/lib/report-date-presets"
+import { cn } from "@/lib/utils"
 
 export interface PageHeadingProps {
   title: string
   mobileTitle?: string
-  description: string
+  description?: string
   role?: string
   actions?: ReactNode
   compact?: boolean
@@ -24,33 +30,28 @@ export interface PageHeadingProps {
   className?: string
 }
 
+/**
+ * Nexus page header (DESIGN.md §5): title on the left, compact controls on the
+ * right in one row. `role` and `compact` are kept for callers; the role eyebrow
+ * is no longer shown.
+ */
 export function PageHeading({
   title,
   mobileTitle,
   description,
-  role = "Owner",
   actions,
-  compact = false,
   minimal = false,
   className,
 }: PageHeadingProps) {
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-start justify-between gap-4 md:flex-nowrap md:gap-6",
+        "flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between",
         className
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {!minimal ? <p
-          className={cn(
-            "hidden text-caption text-primary md:block",
-            compact && "[--type-caption-size:11px]"
-          )}
-        >
-          {role.toUpperCase()} / {title.toUpperCase()}
-        </p> : null}
-        <h1 className="text-title md:[--type-title-leading:1.2]">
+        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[24px]">
           {mobileTitle ? (
             <>
               <span className="hidden md:inline">{title}</span>
@@ -60,12 +61,14 @@ export function PageHeading({
             title
           )}
         </h1>
-        {!minimal ? <p className="hidden text-body text-muted-foreground md:block">
-          {description}
-        </p> : null}
+        {!minimal && description ? (
+          <p className="hidden text-[13px] leading-normal text-muted-foreground md:block">
+            {description}
+          </p>
+        ) : null}
       </div>
       {actions ? (
-        <div className="hidden shrink-0 items-center gap-2 md:flex">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
           {actions}
         </div>
       ) : null}
@@ -240,8 +243,10 @@ export function WorkDateRangeControl({
     summary.current?.focus()
   }
   return (
-    <Field>
-      <FieldLabel id={`${id}-label`}>Tanggal kerja Outlet</FieldLabel>
+    <Field className="w-auto">
+      <FieldLabel id={`${id}-label`} className="sr-only">
+        Tanggal kerja Outlet
+      </FieldLabel>
       <details
         ref={details}
         className="relative"
@@ -256,21 +261,28 @@ export function WorkDateRangeControl({
           role="button"
           ref={summary}
           aria-labelledby={`${id}-label ${id}-value`}
-          className="flex h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[9px] border border-border bg-canvas px-3 text-body focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+          className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-[0_1px_1px_rgb(17_24_39/0.02)] transition-colors duration-150 ease-out hover:bg-surface-wash focus-visible:outline-2 focus-visible:outline-primary aria-disabled:opacity-60 [&::-webkit-details-marker]:hidden"
           onClick={(event) => {
             if (disabled) event.preventDefault()
           }}
           aria-disabled={disabled}
         >
-          <span id={`${id}-value`}>{formatWorkDateRange(from, to)}</span>
-          <ChevronDown
+          <CalendarDays
             size={14}
+            aria-hidden="true"
+            className="shrink-0 text-muted-foreground"
+          />
+          <span id={`${id}-value`} className="tabular-nums">
+            {formatWorkDateRange(from, to)}
+          </span>
+          <ChevronDown
+            size={12}
             aria-hidden="true"
             className="shrink-0 text-muted-foreground"
           />
         </summary>
         <form
-          className="absolute start-0 top-[calc(100%+8px)] z-40 flex w-full flex-col gap-4 rounded-[16px] border border-border bg-surface p-4 shadow-[var(--shadow-overlay)] md:w-[360px]"
+          className="absolute start-0 top-[calc(100%+8px)] z-40 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-overlay)] lg:start-auto lg:end-0"
           onSubmit={(event) => {
             event.preventDefault()
             const message = validateWorkDateRange(
@@ -294,6 +306,7 @@ export function WorkDateRangeControl({
             {REPORT_DATE_PRESETS.map((preset) => (
               <Button
                 key={preset.value}
+                size="sm"
                 variant="outline"
                 onClick={() => {
                   const range = reportDateRange(preset.value)
@@ -352,7 +365,6 @@ export function WorkDateRangeControl({
           </div>
         </form>
       </details>
-      <p className="text-caption">Rentang maksimal {maximumDays} hari.</p>
     </Field>
   )
 }
@@ -364,41 +376,48 @@ export interface FollowupItem {
   action: string
 }
 
-export function FollowupCard({ items }: { items: FollowupItem[] }) {
+export function FollowupCard({
+  items,
+  className,
+}: {
+  items: FollowupItem[]
+  className?: string
+}) {
   return (
-    <Card className="gap-4 p-6">
-      <CardHeader className="p-0">
+    <Card className={cn("min-w-0", className)}>
+      <CardHeader>
         <CardTitle
           role="heading"
           aria-level={2}
-          className="text-subtitle [font-size:20px]"
+          className="flex items-center gap-2"
         >
+          <TriangleAlert
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
           Perlu perhatian
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 p-0">
+      <CardContent className="flex flex-col gap-0">
         {items.map((item) => (
           <div
             key={item.title}
-            className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border py-3 md:flex-nowrap"
+            data-dashboard3-list-row
+            className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-border py-3 last:border-0 md:flex-nowrap"
           >
-            <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-              <p className="text-label [font-size:15px]">{item.title}</p>
-              <p className="text-body text-[13px] text-muted-foreground">
-                {item.description}
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="text-[13px] font-semibold leading-snug">
+                {item.title}
               </p>
+              <p className="text-caption">{item.description}</p>
             </div>
-            <Button
-              variant="outline"
-              className="text-[13px]"
-              render={<a href={item.href} />}
-            >
+            <Button size="sm" variant="outline" render={<a href={item.href} />}>
+              {item.action}
               <ArrowUpRight
                 aria-hidden="true"
-                data-icon="inline-start"
-                className="text-brand-700"
+                data-icon="inline-end"
+                className="text-muted-foreground"
               />
-              {item.action}
             </Button>
           </div>
         ))}

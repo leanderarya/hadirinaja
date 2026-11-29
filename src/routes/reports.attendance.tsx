@@ -1,14 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { ManagementSidebar, ManagementTopbar } from "@/components/management-sidebar"
+import {
+  ManagementSidebar,
+  ManagementTopbar,
+} from "@/components/management-sidebar"
+import { StatusBadge, type StatusTone } from "@/components/r2c/components"
 import {
   PageHeading,
   ReportSectionNavigation,
   ScopeBanner,
   WorkDateRangeControl,
 } from "@/components/r2c/screen-blocks"
-import { StatusBadge, type StatusTone } from "@/components/r2c/components"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,9 +39,73 @@ import {
   apiRequest,
   downloadApiFile,
 } from "@/lib/api"
+import { rekapSearchFromLegacy } from "@/lib/legacy-redirects"
 import { canExportAttendanceCsv } from "@/lib/reporting-access"
 
+const attendanceOutcomes = [
+  "present",
+  "leave",
+  "sick",
+  "permission",
+  "potential_absence",
+  "confirmed_absence_pending_finalization",
+  "exceptional_attendance",
+  "no_recorded_outcome",
+]
+function validDate(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) &&
+    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+  )
+}
+export function validateAttendanceSearch(search: Record<string, unknown>): {
+  from?: string
+  to?: string
+  status?: string
+  business_unit_id?: string
+  outlet_ids?: string[]
+} {
+  return {
+    from: validDate(search.from) ? search.from : undefined,
+    to: validDate(search.to) ? search.to : undefined,
+    status:
+      typeof search.status === "string" &&
+      attendanceOutcomes.includes(search.status)
+        ? search.status
+        : undefined,
+    business_unit_id:
+      typeof search.business_unit_id === "string"
+        ? search.business_unit_id
+        : undefined,
+    outlet_ids: Array.isArray(search.outlet_ids)
+      ? search.outlet_ids.filter((id): id is string => typeof id === "string")
+      : undefined,
+  }
+}
+export function attendanceFilterDefaults(
+  search: ReturnType<typeof validateAttendanceSearch>,
+  defaults: { from: string; to: string }
+) {
+  return {
+    from: search.from ?? defaults.from,
+    to: search.to ?? defaults.to,
+    status: search.status ?? "",
+  }
+}
+
 export const Route = createFileRoute("/reports/attendance")({
+  validateSearch: validateAttendanceSearch,
+  // Retired: the attendance report moved to Rekap. `from`/`to`/`status` carry
+  // over. The component stays in the tree until the page tasks land.
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      to: "/rekap",
+      search: rekapSearchFromLegacy(search),
+      replace: true,
+    })
+  },
   component: AttendanceReportPage,
 })
 
@@ -93,7 +160,12 @@ type ReportRow = {
   reconstructions?: Array<{
     source_id: number
     decision_id: number
-    effective: { check_in_at: string; check_out_at: string; timezone: string; outlet_id: number }
+    effective: {
+      check_in_at: string
+      check_out_at: string
+      timezone: string
+      outlet_id: number
+    }
   }>
   actual_duration_seconds: number | null
   effective_duration_seconds: number | null
@@ -237,7 +309,9 @@ function hasEffectiveCorrection(row: ReportRow) {
   return row.sessions.some((session) => session.correction !== null)
 }
 
-async function ensureManagementAccess(onSession?: (session: AuthSession) => void) {
+async function ensureManagementAccess(
+  onSession?: (session: AuthSession) => void
+) {
   const session = await apiRequest<AuthSession>("/auth/me")
   if (!session.active_membership) {
     window.location.assign("/select-tenant")
@@ -279,16 +353,24 @@ function reportQuery(filters: {
 }
 
 function AttendanceReportPage() {
-  const [navigationSession, setNavigationSession] = useState<AuthSession | null>(null)
+  const search = Route.useSearch()
+  const [navigationSession, setNavigationSession] =
+    useState<AuthSession | null>(null)
   const [options, setOptions] = useState<Options | null>(null)
   const [result, setResult] = useState<ReportResult | null>(null)
   const [selected, setSelected] = useState<ReportRow | null>(null)
-  const [from, setFrom] = useState(daysAgo(13))
-  const [to, setTo] = useState(today())
-  const [businessUnitId, setBusinessUnitId] = useState("")
-  const [outletId, setOutletId] = useState("")
+  const initialFilters = attendanceFilterDefaults(search, {
+    from: daysAgo(13),
+    to: today(),
+  })
+  const [from, setFrom] = useState(initialFilters.from)
+  const [to, setTo] = useState(initialFilters.to)
+  const [businessUnitId, setBusinessUnitId] = useState(
+    search.business_unit_id ?? ""
+  )
+  const [outletId, setOutletId] = useState(search.outlet_ids?.[0] ?? "")
   const [employeeId, setEmployeeId] = useState("")
-  const [status, setStatus] = useState("")
+  const [status, setStatus] = useState(initialFilters.status)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const [page, setPage] = useState(1)
@@ -444,7 +526,14 @@ function AttendanceReportPage() {
     requestAnimationFrame(() => mobileDetailTrigger.current?.focus())
   }
 
-  const navigationContext = navigationSession?.active_membership ? { tenantName: navigationSession.active_membership.tenant.name, roles: navigationSession.active_membership.roles, userName: navigationSession.user.name, kioskEnabled: navigationSession.features.kiosk_enabled } : null
+  const navigationContext = navigationSession?.active_membership
+    ? {
+        tenantName: navigationSession.active_membership.tenant.name,
+        roles: navigationSession.active_membership.roles,
+        userName: navigationSession.user.name,
+        kioskEnabled: navigationSession.features.kiosk_enabled,
+      }
+    : null
   const isSupervisor =
     membershipRoles.includes("supervisor") && !membershipRoles.includes("owner")
   const scopeTitle = isSupervisor
@@ -453,7 +542,10 @@ function AttendanceReportPage() {
 
   return (
     <SidebarProvider className="pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
-      <ManagementSidebar activePage="attendance-report" context={navigationContext} />
+      <ManagementSidebar
+        activePage="attendance-report"
+        context={navigationContext}
+      />
       <main className="min-w-0 flex-1 bg-canvas">
         <ManagementTopbar context={navigationContext} />
         <div
@@ -471,8 +563,11 @@ function AttendanceReportPage() {
           <ReportSectionNavigation active="attendance" />
           {navigationSession?.active_membership ? (
             <div className="owner-attendance-workdate-banner">
-              <ScopeBanner title={`Tanggal kerja Outlet · ${formatReportRange(from, to)}`}>
-                Waktu sesi mengikuti zona waktu lokal Outlet; laporan menampilkan nilai efektif saat ini.
+              <ScopeBanner
+                title={`Tanggal kerja Outlet · ${formatReportRange(from, to)}`}
+              >
+                Waktu sesi mengikuti zona waktu lokal Outlet; laporan
+                menampilkan nilai efektif saat ini.
               </ScopeBanner>
             </div>
           ) : null}
@@ -653,7 +748,10 @@ function AttendanceReportPage() {
                           <h3 className="text-subtitle">{row.employee.name}</h3>
                           <p className="text-body text-muted-foreground">
                             {row.outlets
-                              .map((outlet) => `${outlet.business_unit_name} · ${outlet.name}`)
+                              .map(
+                                (outlet) =>
+                                  `${outlet.business_unit_name} · ${outlet.name}`
+                              )
                               .join(", ") || "Tanpa Outlet"}
                             {` · ${formatReportDate(row.work_date)}`}
                           </p>
@@ -670,28 +768,29 @@ function AttendanceReportPage() {
                             : statusLabel(row.outcome)}
                         </StatusBadge>
                         {hasEffectiveCorrection(row) ? (
-                          <StatusBadge tone="info">
-                            Koreksi efektif
-                          </StatusBadge>
+                          <StatusBadge tone="info">Koreksi efektif</StatusBadge>
                         ) : null}
                       </div>
                       <div className="owner-attendance-mobile-card-times">
                         <p className="text-body">
-                          Asli: {timeRange(
+                          Asli:{" "}
+                          {timeRange(
                             session?.original.check_in_at ?? null,
                             session?.original.check_out_at ?? null,
                             timezone
                           )}
                         </p>
                         <p className="text-body">
-                          Efektif: {timeRange(
+                          Efektif:{" "}
+                          {timeRange(
                             session?.effective.check_in_at ?? null,
                             session?.effective.check_out_at ?? null,
                             timezone
                           )}
                         </p>
                         <p className="text-caption text-muted-foreground">
-                          Durasi asli {duration(row.actual_duration_seconds)} · efektif {duration(row.effective_duration_seconds)}
+                          Durasi asli {duration(row.actual_duration_seconds)} ·
+                          efektif {duration(row.effective_duration_seconds)}
                           {timezone ? ` · ${timezone}` : ""}
                           {row.is_finalized ? " · Hasil ditetapkan" : ""}
                         </p>
@@ -721,7 +820,8 @@ function AttendanceReportPage() {
             {result ? (
               <div className="owner-attendance-mobile-pagination">
                 <p className="text-caption text-muted-foreground">
-                  {pageRows.length} baris di halaman ini · {count(result.pagination.total)} hasil
+                  {pageRows.length} baris di halaman ini ·{" "}
+                  {count(result.pagination.total)} hasil
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -747,7 +847,11 @@ function AttendanceReportPage() {
             ) : null}
             {result ? (
               <p className="owner-attendance-report-aggregate text-caption text-muted-foreground">
-                {count(result.totals.unique_employees)} karyawan unik · {count(result.totals.attendance_sessions)} sesi · durasi asli {duration(result.totals.known_actual_duration_seconds)} · durasi efektif {duration(result.totals.known_effective_duration_seconds)}
+                {count(result.totals.unique_employees)} karyawan unik ·{" "}
+                {count(result.totals.attendance_sessions)} sesi · durasi asli{" "}
+                {duration(result.totals.known_actual_duration_seconds)} · durasi
+                efektif{" "}
+                {duration(result.totals.known_effective_duration_seconds)}
               </p>
             ) : null}
           </section>
@@ -819,16 +923,19 @@ function AttendanceReportPage() {
                         </TableCell>
                         <TableCell>
                           <div className="font-medium">
-                            {new Date(`${row.work_date}T12:00:00`).toLocaleDateString(
-                              "id-ID",
-                              { dateStyle: "medium" }
-                            )}
+                            {new Date(
+                              `${row.work_date}T12:00:00`
+                            ).toLocaleDateString("id-ID", {
+                              dateStyle: "medium",
+                            })}
                           </div>
                           {row.outlets
                             .map((outlet) => outlet.name)
                             .join(", ") || "—"}
                           <div className="text-caption text-muted-foreground">
-                            {row.sessions[0]?.timezone ?? row.schedule.timezone ?? "Zona waktu Outlet"}
+                            {row.sessions[0]?.timezone ??
+                              row.schedule.timezone ??
+                              "Zona waktu Outlet"}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -836,7 +943,9 @@ function AttendanceReportPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span>{duration(row.effective_duration_seconds)}</span>
+                            <span>
+                              {duration(row.effective_duration_seconds)}
+                            </span>
                             <StatusBadge
                               tone={
                                 row.review.status === "pending"
@@ -872,7 +981,7 @@ function AttendanceReportPage() {
               <div className="owner-attendance-report-pagination mt-4 flex items-center justify-between border-t pt-4">
                 <p className="text-caption text-muted-foreground">
                   {result
-                    ? `Menampilkan ${((result.pagination.current_page - 1) * result.pagination.per_page) + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${count(result.pagination.total)} hasil`
+                    ? `Menampilkan ${(result.pagination.current_page - 1) * result.pagination.per_page + 1}–${Math.min(result.pagination.current_page * result.pagination.per_page, result.pagination.total)} dari ${count(result.pagination.total)} hasil`
                     : ""}
                 </p>
                 <div className="flex gap-2">
@@ -937,23 +1046,48 @@ function AttendanceReportPage() {
                 <section className="owner-attendance-detail-section">
                   <h2 className="text-label">Jadwal dan waktu</h2>
                   {selected.sessions.map((session) => (
-                    <div className="owner-attendance-detail-session-values" key={session.id}>
+                    <div
+                      className="owner-attendance-detail-session-values"
+                      key={session.id}
+                    >
                       <p className="text-caption text-muted-foreground">
-                        Catatan asli: {instant(session.original.check_in_at, session.timezone)}{" – "}
-                        {instant(session.original.check_out_at, session.timezone)}
+                        Catatan asli:{" "}
+                        {instant(
+                          session.original.check_in_at,
+                          session.timezone
+                        )}
+                        {" – "}
+                        {instant(
+                          session.original.check_out_at,
+                          session.timezone
+                        )}
                       </p>
                       <p className="text-caption text-muted-foreground">
-                        Efektif saat ini: {instant(session.effective.check_in_at, session.timezone)}{" – "}
-                        {instant(session.effective.check_out_at, session.timezone)}
+                        Efektif saat ini:{" "}
+                        {instant(
+                          session.effective.check_in_at,
+                          session.timezone
+                        )}
+                        {" – "}
+                        {instant(
+                          session.effective.check_out_at,
+                          session.timezone
+                        )}
                       </p>
                     </div>
                   ))}
                   {selected.reconstructions?.map(({ source_id, effective }) => (
                     <div key={source_id}>
-                      <p className="text-label">Rekonstruksi presensi #{source_id}</p>
+                      <p className="text-label">
+                        Rekonstruksi presensi #{source_id}
+                      </p>
                       <p className="text-caption text-muted-foreground">
-                        {selected.outlets.find((outlet) => outlet.id === effective.outlet_id)?.name} ·{" "}
-                        {instant(effective.check_in_at, effective.timezone)} –{" "}
+                        {
+                          selected.outlets.find(
+                            (outlet) => outlet.id === effective.outlet_id
+                          )?.name
+                        }{" "}
+                        · {instant(effective.check_in_at, effective.timezone)} –{" "}
                         {instant(effective.check_out_at, effective.timezone)}
                       </p>
                     </div>
@@ -1089,7 +1223,9 @@ function AttendanceReportPage() {
             </Card>
           ) : null}
           <div className="owner-attendance-report-footer">
-            <ScopeBanner title={canExport ? "Batas laporan dan ekspor" : "Batas laporan"}>
+            <ScopeBanner
+              title={canExport ? "Batas laporan dan ekspor" : "Batas laporan"}
+            >
               {`Rentang maksimal ${options?.maximum_days ?? 31} hari · detail maksimal 5.000 hari kerja karyawan${canExport ? " · CSV maksimal 500 baris. Ekspor di atas batas ditolak tanpa pemotongan." : "."}`}
             </ScopeBanner>
             <div className="owner-attendance-mobile-export-row">
@@ -1106,7 +1242,8 @@ function AttendanceReportPage() {
             </div>
             {canExport ? (
               <p className="owner-attendance-export-note text-caption text-muted-foreground">
-                Ekspor tercatat di audit. Waktu audit memakai UTC; tanggal kerja mengikuti zona waktu lokal Outlet.
+                Ekspor tercatat di audit. Waktu audit memakai UTC; tanggal kerja
+                mengikuti zona waktu lokal Outlet.
               </p>
             ) : null}
           </div>

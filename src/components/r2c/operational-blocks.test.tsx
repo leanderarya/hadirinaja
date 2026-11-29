@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import {
-  ScheduleMatrix,
-  WorkWeekControl,
-  scheduleTimeLabel,
-  type ScheduleDaySummary,
-} from "./operational-blocks"
 import { ApprovalQueueItem, EvidenceAccess } from "./components"
+import {
+  type ScheduleDaySummary,
+  ScheduleMatrix,
+  scheduleTimeLabel,
+  WorkWeekControl,
+} from "./operational-blocks"
 
 afterEach(cleanup)
 const day: ScheduleDaySummary = {
@@ -68,15 +68,18 @@ describe("R2C operational screen blocks", () => {
   it("keeps week selection explicit, closes on Escape and labels its native date input", () => {
     const change = vi.fn()
     render(<WorkWeekControl weekStart="2026-10-26" onChange={change} />)
-    const button = screen.getByRole("button", { name: /Minggu kerja/ })
+    const button = screen.getByRole("button", {
+      name: "Pilih tanggal minggu kerja",
+    })
     const details = button.closest("details")
     if (!details) throw new Error("Week control requires a disclosure")
     details.open = true
     expect(change).not.toHaveBeenCalled()
     fireEvent.keyDown(button, { key: "Escape" })
     expect(details.open).toBe(false)
+    expect(document.activeElement).toBe(button)
     details.open = true
-    fireEvent.change(screen.getByLabelText("Pilih tanggal dalam minggu"), {
+    fireEvent.change(screen.getByLabelText("Tanggal awal minggu"), {
       target: { value: "2026-11-02" },
     })
     expect(change).toHaveBeenCalledWith("2026-11-02")

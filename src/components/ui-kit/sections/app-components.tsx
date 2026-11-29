@@ -1,6 +1,14 @@
 "use client"
 
+import {
+  CalendarCheck,
+  ClipboardList,
+  ListFilter,
+  MoreHorizontal,
+  Users,
+} from "lucide-react"
 import { useState } from "react"
+import { PanelCard, RateBar, StatCard } from "@/components/backoffice-blocks"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { CtaSection } from "@/components/cta-section"
 import { EmployeeAttendanceClock } from "@/components/employee-attendance-clock"
@@ -30,8 +38,17 @@ import { Portal, PortalBackdrop } from "@/components/portal"
 import { PricingSection } from "@/components/pricing-section"
 import { SupportSection } from "@/components/support-section"
 import { TeamSection } from "@/components/team-section"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SidebarProvider } from "@/components/ui/sidebar"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 import { XIcon } from "@/components/x-icon"
 import { YoutubeIcon } from "@/components/youtube-icon"
@@ -46,6 +63,123 @@ export function AppComponentsSection() {
 
   return (
     <div className="flex flex-col gap-6">
+      <UiKitSection
+        description="Nexus KPI card. Sample data, not tenant figures."
+        id="backoffice-stat-card"
+        importPath="@/components/backoffice-blocks"
+        title="Stat card"
+      >
+        <div className="grid gap-4 md:grid-cols-3">
+          <StatCard
+            badge={<Badge variant="success">Sesuai target</Badge>}
+            hint="96 dari 120 hari kerja tercatat"
+            icon={CalendarCheck}
+            info="Hari kerja dengan presensi sah dibagi hari kerja terjadwal."
+            label="Tingkat kehadiran"
+            value="80%"
+          />
+          <StatCard
+            badge={<Badge variant="warning">Perlu ditinjau</Badge>}
+            icon={ClipboardList}
+            label="Tinjauan tertunda"
+            value={3}
+          />
+          <StatCard
+            badge={<Badge variant="destructive">6 hari kerja</Badge>}
+            icon={Users}
+            label="Potensi tidak hadir"
+            value="5%"
+          />
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        description="Bento panel with icon title and compact header actions. Sample data."
+        id="backoffice-panel-card"
+        importPath="@/components/backoffice-blocks"
+        title="Panel card"
+      >
+        <PanelCard
+          actions={
+            <>
+              <Button size="sm" variant="outline">
+                <ListFilter data-icon="inline-start" />
+                Filter
+              </Button>
+              <Button aria-label="Aksi lain" size="icon-sm" variant="outline">
+                <MoreHorizontal />
+              </Button>
+            </>
+          }
+          description="Keterisian shift minggu ini, data contoh."
+          icon={CalendarCheck}
+          title="Keterisian shift"
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Shift</TableHead>
+                <TableHead>Outlet</TableHead>
+                <TableHead>Terisi</TableHead>
+                <TableHead className="text-right">Kurang</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[
+                {
+                  shift: "Pagi contoh",
+                  outlet: "Outlet Contoh",
+                  filled: 2,
+                  target: 2,
+                },
+                {
+                  shift: "Sore contoh",
+                  outlet: "Outlet Contoh",
+                  filled: 0,
+                  target: 1,
+                },
+                {
+                  shift: "Weekend contoh",
+                  outlet: "Outlet Contoh",
+                  filled: 1,
+                  target: 3,
+                },
+              ].map((row) => (
+                <TableRow key={row.shift}>
+                  <TableCell className="font-medium">{row.shift}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {row.outlet}
+                  </TableCell>
+                  <TableCell>
+                    <RateBar
+                      label={`Keterisian ${row.shift}`}
+                      value={(row.filled / row.target) * 100}
+                      valueText={`${row.filled} dari ${row.target}`}
+                    />
+                  </TableCell>
+                  <TableCell className="text-right font-medium">
+                    {Math.max(0, row.target - row.filled)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </PanelCard>
+      </UiKitSection>
+
+      <UiKitSection
+        description="Ratio bar used inside tables and summaries."
+        id="backoffice-rate-bar"
+        importPath="@/components/backoffice-blocks"
+        title="Rate bar"
+      >
+        <div className="flex flex-col gap-3">
+          <RateBar label="Contoh 20 persen" value={20} />
+          <RateBar label="Contoh 60 persen" value={60} />
+          <RateBar label="Contoh penuh" value={100} valueText="2 dari 2" />
+        </div>
+      </UiKitSection>
+
       <UiKitSection
         id="outlet-geofence-map"
         importPath="@/components/outlet-geofence-map"
@@ -367,13 +501,18 @@ export function AppComponentsSection() {
         id="management-sidebar"
         importPath="@/components/management-sidebar"
         title="Management Sidebar"
+        description="Logo dan akun tetap terlihat saat daftar menu digulir."
       >
         <SidebarProvider>
           <div className="flex min-h-[320px] w-full overflow-hidden rounded-xl border">
             <ManagementSidebar
-              activePage="scheduling"
+              activePage="reports"
               preview
-              context={{ tenantName: "Uji HadirinAja", roles: ["owner"] }}
+              context={{
+                tenantName: "Uji HadirinAja",
+                userName: "Akun contoh",
+                roles: ["owner"],
+              }}
             />
             <div className="flex flex-1 items-center justify-center p-4 text-body text-muted-foreground">
               Area konten portal

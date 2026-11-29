@@ -3,7 +3,7 @@ import { useConfigurationDraft } from "@/lib/use-configuration-draft"
 import { fromSettings } from "@/lib/settings-navigation"
 import { organizationSearch } from "@/lib/organization-explorer"
 import { OrganizationExperience } from "./-organization-experience"
-import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, redirect, useLocation, useNavigate } from "@tanstack/react-router"
 import {
   ArrowUpRight,
   Check,
@@ -61,7 +61,15 @@ import {
   type OrganizationSummary,
 } from "@/lib/api"
 
-export const Route = createFileRoute("/workspace")({ validateSearch: organizationSearch, component: WorkspaceEntry })
+export const Route = createFileRoute("/workspace")({
+  validateSearch: organizationSearch,
+  // Retired: the workspace split into Karyawan and Outlet. The component stays
+  // in the tree until T4/T5 replace it.
+  beforeLoad: () => {
+    throw redirect({ to: "/karyawan", replace: true })
+  },
+  component: WorkspaceEntry,
+})
 
 function WorkspaceEntry() {
   const hash = useLocation({ select: (location) => location.hash.replace(/^#/, "") })

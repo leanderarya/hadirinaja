@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
+
 import { configurationSearch } from "@/lib/configuration-navigation"
-import { SchedulingPage } from "./-scheduling-page"
+
+/** Retired: the attendance policy merged into `/outlet`. */
 export const Route = createFileRoute("/settings_/attendance-policy")({
   validateSearch: configurationSearch,
-  component: () => <SchedulingPage configuration="kebijakan" />,
+  beforeLoad: () => {
+    throw redirect({ to: "/outlet", replace: true })
+  },
 })

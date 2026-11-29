@@ -5,6 +5,7 @@ import {
   type AuthenticatedEntryPath,
   getAuthenticatedEntryPath,
   getAuthRecoveryPath,
+  getEmployeeEntryPath,
 } from "@/lib/auth-navigation"
 
 function membership(roles: TenantMembership["roles"]): TenantMembership {
@@ -22,11 +23,13 @@ describe("getAuthenticatedEntryPath", () => {
     expect(path).toBe("/select-tenant")
   })
 
-  it.each([
-    "owner",
-    "supervisor",
-  ] as const)("sends %s memberships to the management workspace", (role) => {
-    expect(getAuthenticatedEntryPath(membership([role]))).toBe("/workspace")
+  it("sends Owner memberships to the Hari ini landing page", () => {
+    expect(getAuthenticatedEntryPath(membership(["owner"]))).toBe("/hari-ini")
+  })
+
+  it("sends Supervisor memberships to the Hari ini landing page", () => {
+    const role = "supervisor" as const
+    expect(getAuthenticatedEntryPath(membership([role]))).toBe("/hari-ini")
   })
 
   it("sends employee-only memberships to personal attendance", () => {
@@ -38,7 +41,24 @@ describe("getAuthenticatedEntryPath", () => {
   it("prioritizes management access for memberships with multiple roles", () => {
     expect(
       getAuthenticatedEntryPath(membership(["employee", "supervisor"]))
-    ).toBe("/workspace")
+    ).toBe("/hari-ini")
+  })
+
+  it("prioritizes Owner landing for memberships with multiple roles", () => {
+    expect(getAuthenticatedEntryPath(membership(["employee", "owner"]))).toBe(
+      "/hari-ini"
+    )
+  })
+})
+
+describe("getEmployeeEntryPath", () => {
+  it("keeps the employee entry unchanged", () => {
+    expect(getEmployeeEntryPath(membership(["employee"]))).toBe("/attendance")
+  })
+
+  it("falls back to organization selection when there is no employee role", () => {
+    expect(getEmployeeEntryPath(membership(["owner"]))).toBe("/select-tenant")
+    expect(getEmployeeEntryPath(null)).toBe("/select-tenant")
   })
 })
 

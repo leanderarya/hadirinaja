@@ -13,6 +13,7 @@ import {
   EmployeeShell,
   EmployeeTopbar,
 } from "@/components/employee-shell"
+import { isDefaultThemeClaimed } from "@/lib/backoffice-theme"
 
 afterEach(cleanup)
 
@@ -181,5 +182,18 @@ describe("EmployeeTopbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keluar dari akun" }))
 
     expect(onLogout).toHaveBeenCalledOnce()
+  })
+})
+
+describe("EmployeeShell theme", () => {
+  it("keeps the employee theme on shared paths such as /scheduling", () => {
+    const { unmount } = render(
+      <EmployeeShell active="schedule">
+        <p>Isi jadwal</p>
+      </EmployeeShell>
+    )
+    expect(isDefaultThemeClaimed()).toBe(true)
+    unmount()
+    expect(isDefaultThemeClaimed()).toBe(false)
   })
 })

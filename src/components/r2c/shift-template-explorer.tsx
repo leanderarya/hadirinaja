@@ -1,31 +1,25 @@
 import { ChevronRight, Clock3, Plus } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { toast } from "sonner"
 import { ConsequenceDialog } from "@/components/r2c/components"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogCancel,
-  AlertDialogAction,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -43,14 +37,14 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
+  type ShiftCommand,
+  type ShiftDraft,
   ShiftSaveError,
+  type ShiftSelection,
+  type ShiftTemplate,
   selectedShift,
   utcDate,
   validateShift,
-  type ShiftCommand,
-  type ShiftDraft,
-  type ShiftSelection,
-  type ShiftTemplate,
 } from "@/lib/shift-templates"
 import { cn } from "@/lib/utils"
 
@@ -94,7 +88,6 @@ export function ShiftTemplateExplorer({
   } | null>(null)
   const [draft, setDraft] = useState<ShiftDraft>(blank)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [error, setError] = useState("")
   const [uncertain, setUncertain] = useState(false)
   const [busy, setBusy] = useState(false)
   const [discard, setDiscard] = useState(false)
@@ -140,7 +133,6 @@ export function ShiftTemplateExplorer({
     )
     setDraft(next)
     setErrors({})
-    setError("")
   }
   function open(button: HTMLElement, revision: boolean) {
     if (!canManage || (revision && !template)) return
@@ -167,7 +159,6 @@ export function ShiftTemplateExplorer({
     })
     setDraft(initial)
     setErrors({})
-    setError("")
     setUncertain(false)
   }
   function close() {
@@ -209,7 +200,6 @@ export function ShiftTemplateExplorer({
     posting.current = true
     setBusy(true)
     setConfirm(false)
-    setError("")
     try {
       const payload = {
         ...draft,
@@ -231,7 +221,15 @@ export function ShiftTemplateExplorer({
           ? caught
           : new ShiftSaveError("Perubahan belum dapat disimpan.")
       setUncertain(failure.uncertain)
-      setError(failure.message)
+      toast.error(failure.message, {
+        action: {
+          label: "Coba lagi",
+          onClick: () => {
+            if (failure.uncertain) onInspect()
+            else void save()
+          },
+        },
+      })
       const fields = Object.fromEntries(
         Object.entries(failure.fields).map(([key, value]) => [key, value[0]])
       )
@@ -280,7 +278,10 @@ export function ShiftTemplateExplorer({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-muted-foreground">
-          {templates.length} template · {compact ? "seluruh organisasi" : "berlaku untuk organisasi, tanpa filter Outlet"}
+          {templates.length} template ·{" "}
+          {compact
+            ? "seluruh organisasi"
+            : "berlaku untuk organisasi, tanpa filter Outlet"}
         </p>
         {canManage ? (
           <Button onClick={(event) => open(event.currentTarget, false)}>
@@ -294,10 +295,9 @@ export function ShiftTemplateExplorer({
       <div className="grid min-w-0 items-start gap-5 md:grid-cols-[240px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle>{compact ? "Daftar template" : "Template shift"}</CardTitle>
-            {!compact ? <CardDescription>
-              Pilih template untuk membaca definisi dan revisinya.
-            </CardDescription> : null}
+            <CardTitle>
+              {compact ? "Daftar template" : "Template shift"}
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <Field>
@@ -374,8 +374,8 @@ export function ShiftTemplateExplorer({
               <Alert variant="destructive">
                 <AlertTitle>Pilihan tidak tersedia</AlertTitle>
                 <AlertDescription>
-                  Template atau revisi tidak tersedia pada organisasi aktif. Pilih
-                  kembali dari daftar.
+                  Template atau revisi tidak tersedia pada organisasi aktif.
+                  Pilih kembali dari daftar.
                 </AlertDescription>
               </Alert>
             ) : template ? (
@@ -437,8 +437,8 @@ export function ShiftTemplateExplorer({
                                 : " · hari yang sama"}
                             </span>
                             <span className="text-caption text-muted-foreground">
-                              Tersedia mulai {item.effective_from} · batas tanggal
-                              UTC
+                              Tersedia mulai {item.effective_from} · batas
+                              tanggal UTC
                             </span>
                             <span className="text-caption text-muted-foreground">
                               ID versi {item.id}
@@ -450,14 +450,13 @@ export function ShiftTemplateExplorer({
                 </Card>
               </>
             ) : compact ? (
-              <p className="text-body text-muted-foreground py-3">Pilih template untuk melihat revisi.</p>
+              <p className="text-body text-muted-foreground py-3">
+                Pilih template untuk melihat revisi.
+              </p>
             ) : (
               <Card>
                 <CardHeader>
                   <CardTitle>Pilih template shift</CardTitle>
-                  <CardDescription>
-                    Gunakan daftar untuk membaca revisi sebelum membuat perubahan.
-                  </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Clock3
@@ -489,11 +488,6 @@ export function ShiftTemplateExplorer({
                 ? "Buat revisi template"
                 : "Buat template shift"}
             </DialogTitle>
-            <DialogDescription>
-              Durasi definisi 15 menit–18 jam. Tanggal tersedia tidak boleh
-              sebelum hari ini menurut UTC. Revisi historis dan penugasan tidak
-              diubah.
-            </DialogDescription>
           </DialogHeader>
           <form
             ref={form}
@@ -511,16 +505,6 @@ export function ShiftTemplateExplorer({
             className="flex min-w-0 flex-col gap-4"
             aria-busy={busy}
           >
-            {error ? (
-              <Alert variant="destructive">
-                <AlertTitle>
-                  {uncertain
-                    ? "Hasil belum dapat dipastikan"
-                    : "Perubahan belum tersimpan"}
-                </AlertTitle>
-                <AlertDescription role="alert">{error}</AlertDescription>
-              </Alert>
-            ) : null}
             {editor?.templateId ? (
               <p className="text-label">
                 {editor.seed.name} · nama template tetap

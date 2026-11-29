@@ -14,9 +14,90 @@ export type CatalogCategory = {
 
 export const catalogCategories: CatalogCategory[] = [
   {
+    id: "backoffice-nexus",
+    label: "Backoffice · Nexus",
+    items: [
+      {
+        id: "backoffice-preview-shell",
+        label: "DEV preview shell",
+        importPath: "@/components/backoffice/backoffice-preview-shell",
+      },
+      {
+        id: "backoffice-dev-state-popover",
+        label: "DEV state popover",
+        importPath: "@/components/backoffice/dev-state-popover",
+      },
+      {
+        id: "backoffice-reduced-motion",
+        label: "Reduced motion",
+        importPath: "@/components/backoffice/reduced-motion",
+      },
+      {
+        id: "backoffice-status-badge",
+        label: "Status badge",
+        importPath: "@/components/backoffice/status-badge",
+      },
+      {
+        id: "backoffice-dirty-save-bar",
+        label: "Dirty save bar",
+        importPath: "@/components/backoffice/dirty-save-bar",
+      },
+      {
+        id: "backoffice-kpi-tabs",
+        label: "KPI tabs",
+        importPath: "@/components/backoffice/kpi-tabs",
+      },
+      {
+        id: "backoffice-selectable-row",
+        label: "Selectable row",
+        importPath: "@/components/backoffice/selectable-row",
+      },
+      {
+        id: "backoffice-detail-section",
+        label: "Detail section",
+        importPath: "@/components/backoffice/detail-section",
+      },
+      {
+        id: "backoffice-toast",
+        label: "Toast",
+        importPath: "@/components/backoffice/toast",
+      },
+      {
+        id: "backoffice-page-header",
+        label: "Page header",
+        importPath: "@/components/backoffice/page-header",
+      },
+      {
+        id: "backoffice-filter-bar",
+        label: "Filter bar · search and chips",
+        importPath: "@/components/backoffice/filter-bar",
+      },
+      {
+        id: "backoffice-data-table",
+        label: "Data table · selection and pagination",
+        importPath: "@/components/backoffice/data-table",
+      },
+      {
+        id: "backoffice-empty-state",
+        label: "Empty, error and no-access state",
+        importPath: "@/components/backoffice/empty-state",
+      },
+      {
+        id: "backoffice-hari-ini-board",
+        label: "Hari ini board, detail sheet and side panels",
+        importPath: "@/components/backoffice/hari-ini/panel",
+      },
+    ],
+  },
+  {
     id: "r2c-operations",
     label: "R2C · Slice 02B",
     items: [
+      {
+        id: "scheduling-toolbar",
+        label: "Scheduling toolbar and actions",
+        importPath: "@/components/scheduling-toolbar",
+      },
       {
         id: "weekly-planner-board",
         label: "Weekly planner board",
@@ -148,6 +229,21 @@ export const catalogCategories: CatalogCategory[] = [
     label: "App Components",
     items: [
       {
+        id: "backoffice-stat-card",
+        label: "Stat card · Nexus KPI",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
+        id: "backoffice-panel-card",
+        label: "Panel card · Nexus bento header",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
+        id: "backoffice-rate-bar",
+        label: "Rate bar · Nexus table ratio",
+        importPath: "@/components/backoffice-blocks",
+      },
+      {
         id: "outlet-geofence-map",
         label: "Outlet Geofence Map · 44px zoom controls",
         importPath: "@/components/outlet-geofence-map",
@@ -223,12 +319,12 @@ export const catalogCategories: CatalogCategory[] = [
       },
       {
         id: "management-sidebar",
-        label: "Management Sidebar",
+        label: "Management Sidebar · navigasi dan akun",
         importPath: "@/components/management-sidebar",
       },
       {
         id: "owner-mobile-navigation",
-        label: "Owner Mobile Navigation",
+        label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
       },
       {

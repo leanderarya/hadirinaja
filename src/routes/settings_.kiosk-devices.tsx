@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
+
 import { configurationSearch } from "@/lib/configuration-navigation"
-import { WorkspacePage } from "./workspace"
+
+/** Retired: kiosk devices moved under `/lainnya` and stay flag-gated. */
 export const Route = createFileRoute("/settings_/kiosk-devices")({
   validateSearch: configurationSearch,
-  component: () => <WorkspacePage kioskSettings />,
+  beforeLoad: () => {
+    throw redirect({ to: "/lainnya", replace: true })
+  },
 })

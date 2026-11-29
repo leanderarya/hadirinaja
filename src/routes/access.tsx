@@ -7,7 +7,7 @@ import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbS
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
 import { PageHeading, ScopeBanner } from "@/components/r2c/screen-blocks"
 import { settingsOrigin } from "@/lib/settings-navigation"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { ManagementSidebar, ManagementTopbar } from "@/components/management-sidebar"
@@ -116,6 +116,11 @@ export const Route = createFileRoute("/access")({
           ? employeeId
           : undefined,
     }
+  },
+  // Retired: access administration lives in Karyawan → Akun & akses. The
+  // component stays in the tree until T4 replaces it.
+  beforeLoad: () => {
+    throw redirect({ to: "/karyawan", replace: true })
   },
   component: AccessManagementPage,
 })

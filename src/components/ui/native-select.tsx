@@ -23,11 +23,11 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-size={size}
-        className="h-11 w-full min-w-0 appearance-none rounded-[var(--radius-input)] border border-border bg-canvas py-1 pr-9 pl-3 text-sm outline-none select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-danger-strong aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-[size=sm]:h-8"
+        className="h-11 w-full min-w-0 appearance-none rounded-[var(--radius-input)] border border-border bg-canvas py-1 pr-9 pl-3 text-sm outline-none select-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:pointer-events-none disabled:cursor-not-allowed aria-invalid:border-danger-strong aria-invalid:ring-2 aria-invalid:ring-destructive/15 data-[size=sm]:h-8 nexus:h-8 nexus:bg-surface nexus:pr-8 nexus:pl-2.5 nexus:text-xs nexus:font-medium nexus:focus-visible:ring-0 nexus:data-[size=sm]:h-7 nexus:data-[size=sm]:rounded-[7px] nexus:data-[size=sm]:text-[11px]"
         {...props}
       />
       <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground select-none"
+        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 nexus:size-3.5 text-muted-foreground select-none"
         aria-hidden="true"
         data-slot="native-select-icon"
       />

@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Data\ReportingScope;
 use App\Models\ApprovalRequest;
 use App\Models\AttendanceCorrection;
+use App\Models\AttendanceEvent;
 use App\Models\AttendanceFinalization;
 use App\Models\AttendanceSession;
 use App\Models\ScheduleException;
 use App\Models\WeeklyScheduleRule;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class AttendanceReportingService
@@ -21,6 +23,8 @@ final class AttendanceReportingService
     public function __construct(
         private readonly EffectiveAttendanceReader $projection,
         private readonly ReportingAccessService $access,
+        private readonly AttendanceGeofenceResolver $geofences,
+        private readonly AttendanceEventPresenter $events,
     ) {}
 
     /** @return array<string, mixed> */
@@ -206,6 +210,9 @@ final class AttendanceReportingService
             count($filters['outlet_ids']) === 1 ? $filters['outlet_ids'][0] : null,
         );
         $outletsById = collect($scope->outlets)->keyBy('id');
+        $geofences = $this->resolveGeofences($scope->tenantId, $projectionByKey);
+        $eventFacts = $this->eventGeoFacts($scope->tenantId, $projectionByKey);
+        $actors = $this->actors($scope->tenantId, $this->actorUserIds($projectionByKey));
         $rows = [];
 
         foreach ($pairs as $pair) {
@@ -256,6 +263,12 @@ final class AttendanceReportingService
                 'attendance_modes' => collect($session['original']['events'])->pluck('origin')->unique()->values()->all(),
                 'original' => $session['original'],
                 'effective' => $session['effective'],
+                'events' => $this->eventMetadata(
+                    $session['original']['events'] ?? [],
+                    $session['evidence'] ?? [],
+                    $eventFacts,
+                    $geofences[$session['original']['outlet_id'].'|'.$session['effective']['work_date']] ?? null,
+                ),
                 'actual_duration_seconds' => $session['actual_duration_seconds'],
                 'effective_duration_seconds' => $session['effective']['duration_seconds'],
                 'review_indicators' => $session['review_indicators'],
@@ -263,6 +276,7 @@ final class AttendanceReportingService
                     'request_id' => $session['correction']['request_id'],
                     'decision_id' => $session['correction']['decision_id'],
                     'actor_user_id' => $session['correction']['actor_user_id'],
+                    'actor' => $actors[(int) $session['correction']['actor_user_id']] ?? null,
                     'decided_at' => $session['correction']['decided_at'],
                     'classification' => $session['correction']['classification'],
                     'reason' => $session['correction']['reason'],
@@ -296,6 +310,7 @@ final class AttendanceReportingService
                 'outcome' => $projection['finalization']['outcome'],
                 'reason' => $projection['finalization']['reason'],
                 'actor_user_id' => $projection['finalization']['actor_user_id'],
+                'actor' => $actors[(int) $projection['finalization']['actor_user_id']] ?? null,
                 'finalized_at' => $projection['finalization']['finalized_at'],
             ] : null;
             $pendingReviewIds = collect($reviewCases)->where('status', 'pending')->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -344,6 +359,148 @@ final class AttendanceReportingService
         }
 
         return $rows;
+    }
+
+    /**
+     * Every actor user id carried by the shaped sessions and finalizations, so
+     * names and roles can be resolved in one query instead of per row.
+     *
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return list<int>
+     */
+    private function actorUserIds(array $projectionByKey): array
+    {
+        $ids = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                $actorUserId = $session['correction']['actor_user_id'] ?? null;
+                if ($actorUserId !== null) {
+                    $ids[] = (int) $actorUserId;
+                }
+            }
+            $finalizerId = $projection['finalization']['actor_user_id'] ?? null;
+            if ($finalizerId !== null) {
+                $ids[] = (int) $finalizerId;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Resolves actor names and their tenant role in one bounded query.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{name: string, role: string|null}>
+     */
+    private function actors(int $tenantId, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $records = DB::table('tenant_memberships as memberships')
+            ->join('users', 'users.id', '=', 'memberships.user_id')
+            ->leftJoin('tenant_role_assignments as assignments', function ($join): void {
+                $join->on('assignments.tenant_membership_id', '=', 'memberships.id')
+                    ->on('assignments.tenant_id', '=', 'memberships.tenant_id');
+            })
+            ->where('memberships.tenant_id', $tenantId)
+            ->whereIn('memberships.user_id', $userIds)
+            ->where('memberships.is_active', true)
+            ->whereNull('memberships.revoked_at')
+            ->orderBy('memberships.id')
+            ->get(['memberships.user_id', 'users.name', 'assignments.role']);
+
+        $actors = [];
+        foreach ($records as $record) {
+            $userId = (int) $record->user_id;
+            if (! isset($actors[$userId])) {
+                $actors[$userId] = ['name' => (string) $record->name, 'role' => null];
+            }
+            if ($record->role === 'owner') {
+                $actors[$userId]['role'] = 'owner';
+            } elseif ($record->role === 'supervisor' && $actors[$userId]['role'] !== 'owner') {
+                $actors[$userId]['role'] = 'supervisor';
+            }
+        }
+
+        return $actors;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return array<string, array{latitude: float|null, longitude: float|null, radius_meters: int|null}>
+     */
+    private function resolveGeofences(int $tenantId, array $projectionByKey): array
+    {
+        $pairs = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                $outletId = (int) ($session['original']['outlet_id'] ?? 0);
+                $workDate = (string) ($session['effective']['work_date'] ?? '');
+                if ($outletId > 0 && $workDate !== '') {
+                    $pairs[$outletId.'|'.$workDate] = ['outlet_id' => $outletId, 'date' => $workDate];
+                }
+            }
+        }
+
+        return $this->geofences->resolveMany($tenantId, array_values($pairs));
+    }
+
+    /**
+     * Load captured location facts for the report's events in a single bounded query.
+     * The projection deliberately keeps raw positions out of its snapshot/payload, so
+     * report rows read them here only to derive distance and accuracy for the shape.
+     *
+     * @param  array<string, array<string, mixed>>  $projectionByKey
+     * @return array<int, array{latitude: float|null, longitude: float|null, accuracy_meters: float|null}>
+     */
+    private function eventGeoFacts(int $tenantId, array $projectionByKey): array
+    {
+        $eventIds = [];
+        foreach ($projectionByKey as $projection) {
+            foreach ($projection['sessions'] ?? [] as $session) {
+                foreach ($session['original']['events'] ?? [] as $event) {
+                    $eventIds[(int) $event['id']] = true;
+                }
+            }
+        }
+
+        if ($eventIds === []) {
+            return [];
+        }
+
+        return AttendanceEvent::query()->forTenant($tenantId)
+            ->whereIn('id', array_keys($eventIds))
+            ->get(['id', 'location_latitude', 'location_longitude', 'location_accuracy_meters'])
+            ->mapWithKeys(fn (AttendanceEvent $event): array => [(int) $event->getKey() => [
+                'latitude' => $event->location_latitude === null ? null : (float) $event->location_latitude,
+                'longitude' => $event->location_longitude === null ? null : (float) $event->location_longitude,
+                'accuracy_meters' => $event->location_accuracy_meters === null ? null : (float) $event->location_accuracy_meters,
+            ]])->all();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $events  Physical event facts (id/type/origin/recorded_at/has_evidence).
+     * @param  list<array<string, mixed>>  $evidence  Projection evidence rows (event_id/available/expires_at).
+     * @param  array<int, array{latitude: float|null, longitude: float|null, accuracy_meters: float|null}>  $eventFacts  Captured location facts keyed by event id.
+     * @param  array{latitude: float|null, longitude: float|null, radius_meters: int|null}|null  $geofence
+     * @return list<array<string, mixed>>
+     */
+    private function eventMetadata(array $events, array $evidence, array $eventFacts, ?array $geofence): array
+    {
+        $availabilityByEvent = collect($evidence)->keyBy(fn (array $row): int => (int) $row['event_id']);
+
+        return collect($events)->map(function (array $event) use ($availabilityByEvent, $eventFacts, $geofence): array {
+            $eventId = (int) $event['id'];
+            $availability = $event['has_evidence']
+                ? $availabilityByEvent->get($eventId)
+                : null;
+            $facts = [...$event, ...($eventFacts[$eventId] ?? [])];
+
+            return $this->events->shapeFromFacts($facts, $availability, $geofence);
+        })->values()->all();
     }
 
     /** @param array<string, mixed> $filters @return list<array{employee_id:int,work_date:string}> */

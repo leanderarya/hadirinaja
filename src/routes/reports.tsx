@@ -1,7 +1,8 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 
-export const Route = createFileRoute("/reports")({ component: ReportsLayout })
-
-function ReportsLayout() {
-  return <Outlet />
-}
+/**
+ * Retired /reports layout. Each child route redirects on its own:
+ * /reports → /hari-ini, /reports/attendance → /rekap, /reports/audit → /lainnya.
+ * A redirect here would run first and send every child to /hari-ini.
+ */
+export const Route = createFileRoute("/reports")({})

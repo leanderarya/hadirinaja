@@ -1,6 +1,6 @@
 "use client"
 
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -11,10 +11,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Toaster } from "@/components/ui/sonner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { catalogCategories } from "@/components/ui-kit/catalog"
 import { ActionsSection } from "@/components/ui-kit/sections/actions"
 import { AppComponentsSection } from "@/components/ui-kit/sections/app-components"
+import { BackofficeSection } from "@/components/ui-kit/sections/backoffice"
 import { DataDisplaySection } from "@/components/ui-kit/sections/data-display"
 import { DesignTokensSection } from "@/components/ui-kit/sections/design-tokens"
 import { FeedbackSection } from "@/components/ui-kit/sections/feedback"
@@ -22,10 +24,13 @@ import { FormsSection } from "@/components/ui-kit/sections/forms"
 import { LayoutSection } from "@/components/ui-kit/sections/layout"
 import { NavigationSection } from "@/components/ui-kit/sections/navigation"
 import { OverlaysSection } from "@/components/ui-kit/sections/overlays"
+import { R2cSection } from "@/components/ui-kit/sections/r2c"
 import { R2cOperationsSection } from "@/components/ui-kit/sections/r2c-operations"
 import { R2cScreensSection } from "@/components/ui-kit/sections/r2c-screens"
-import { R2cSection } from "@/components/ui-kit/sections/r2c"
 import { UiKitSidebar } from "@/components/ui-kit/ui-kit-sidebar"
+import { UI_KIT_DEFAULT_THEME } from "@/lib/backoffice-theme"
+
+const THEME_NEXUS = "nexus"
 
 export function UiKitPage() {
   return (
@@ -56,6 +61,7 @@ function UiKitPageContent() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <UiKitThemeSwitch />
             <Button
               nativeButton={false}
               render={<Link to="/dashboard-1" />}
@@ -120,8 +126,18 @@ function UiKitPageContent() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col gap-16">
-          <section className="flex flex-col gap-6"><h2 className="text-subtitle">R2C · Jadwal & Persetujuan</h2><R2cOperationsSection /></section>
-          <section className="flex flex-col gap-6"><h2 className="text-subtitle">R2C · Blok layar Ringkasan & Tim</h2><R2cScreensSection /></section>
+          <section className="flex flex-col gap-6">
+            <h2 className="text-subtitle">Backoffice · Nexus</h2>
+            <BackofficeSection />
+          </section>
+          <section className="flex flex-col gap-6">
+            <h2 className="text-subtitle">R2C · Jadwal & Persetujuan</h2>
+            <R2cOperationsSection />
+          </section>
+          <section className="flex flex-col gap-6">
+            <h2 className="text-subtitle">R2C · Blok layar Ringkasan & Tim</h2>
+            <R2cScreensSection />
+          </section>
           <section className="flex flex-col gap-6" id="r2c-foundations">
             <h2 className="text-subtitle">R2C · Fondasi & komponen native</h2>
             <R2cSection />
@@ -173,5 +189,40 @@ function UiKitPageContent() {
         </main>
       </div>
     </div>
+  )
+}
+
+/** Previews components in the backoffice (Nexus) or default employee theme. */
+function UiKitThemeSwitch() {
+  const search = useSearch({ from: "/ui-kit" })
+  const navigate = useNavigate({ from: "/ui-kit" })
+  const current =
+    search.theme === UI_KIT_DEFAULT_THEME ? UI_KIT_DEFAULT_THEME : THEME_NEXUS
+
+  return (
+    <ToggleGroup
+      aria-label="Tema pratinjau"
+      onValueChange={(value: string[]) => {
+        const next = value[0]
+        if (!next || next === current) {
+          return
+        }
+        void navigate({
+          search:
+            next === UI_KIT_DEFAULT_THEME
+              ? { theme: UI_KIT_DEFAULT_THEME }
+              : {},
+          replace: true,
+        })
+      }}
+      spacing={1}
+      value={[current]}
+      variant="outline"
+    >
+      <ToggleGroupItem value={THEME_NEXUS}>Backoffice · Nexus</ToggleGroupItem>
+      <ToggleGroupItem value={UI_KIT_DEFAULT_THEME}>
+        Karyawan · default
+      </ToggleGroupItem>
+    </ToggleGroup>
   )
 }

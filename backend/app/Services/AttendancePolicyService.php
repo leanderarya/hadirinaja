@@ -188,6 +188,37 @@ final class AttendancePolicyService
         $outletVersion = $outletId === null ? null : OutletAttendancePolicyVersion::query()->forTenant($tenantId)
             ->where('outlet_id', $outletId)->where('effective_from', '<=', $date)->orderByDesc('effective_from')
             ->when($currentRead, fn ($query) => $query->sharedLock())->first();
+
+        return $this->compose($tenantVersion, $outletVersion);
+    }
+
+    /**
+     * Resolve the effective policy for many outlets at one date using two queries,
+     * so listing outlets does not add one policy read per outlet.
+     *
+     * @param  list<int>  $outletIds
+     * @return array<int, array<string, mixed>> keyed by outlet id
+     */
+    public function effectiveForOutlets(int $tenantId, array $outletIds, string $date): array
+    {
+        $tenantVersion = TenantAttendancePolicyVersion::query()->forTenant($tenantId)
+            ->where('effective_from', '<=', $date)->orderByDesc('effective_from')->first();
+        $outletVersions = OutletAttendancePolicyVersion::query()->forTenant($tenantId)
+            ->whereIn('outlet_id', $outletIds)->where('effective_from', '<=', $date)
+            ->orderBy('outlet_id')->orderByDesc('effective_from')->orderByDesc('id')->get()
+            ->unique('outlet_id')->keyBy(fn (OutletAttendancePolicyVersion $version): int => (int) $version->outlet_id);
+
+        $resolved = [];
+        foreach ($outletIds as $outletId) {
+            $resolved[(int) $outletId] = $this->compose($tenantVersion, $outletVersions->get((int) $outletId));
+        }
+
+        return $resolved;
+    }
+
+    /** @return array<string, mixed> */
+    private function compose(?TenantAttendancePolicyVersion $tenantVersion, ?OutletAttendancePolicyVersion $outletVersion): array
+    {
         $policy = $tenantVersion?->configuration;
 
         if ($policy !== null && $outletVersion !== null) {

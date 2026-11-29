@@ -1,9 +1,19 @@
 import { TanStackDevtools } from "@tanstack/react-devtools"
-import { ClientOnly, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
+import {
+  ClientOnly,
+  createRootRoute,
+  HeadContent,
+  Scripts,
+  useRouterState,
+} from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { Agentation } from "agentation"
 
 import { Toaster } from "@/components/ui/sonner"
+import {
+  themeForLocation,
+  useDefaultThemeClaimed,
+} from "@/lib/backoffice-theme"
 import { documentTitle } from "@/lib/document-title"
 import appCss from "../styles.css?url"
 
@@ -61,15 +71,37 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  // Theme lives on <html> so portalled dialogs, popovers and toasts inherit it.
+  const employeeShellMounted = useDefaultThemeClaimed()
+  const pathTheme = useRouterState({
+    select: (state) =>
+      themeForLocation(
+        state.location.pathname,
+        (state.location.search as { theme?: unknown }).theme
+      ),
+  })
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const theme = employeeShellMounted ? undefined : pathTheme
   return (
-    <html className="light" lang="id" style={{ colorScheme: "light" }}>
+    <html
+      className="light"
+      data-theme={theme}
+      lang="id"
+      style={{ colorScheme: "light" }}
+    >
       <head>
         <HeadContent />
       </head>
       <body>
         <ClientOnly fallback={null}>{children}</ClientOnly>
         <Toaster />
-        {import.meta.env.DEV && <Agentation className="employee-review-feedback" />}
+        {import.meta.env.DEV && (
+          <Agentation
+            className={`employee-review-feedback ${pathname.startsWith("/dev-backoffice-") ? "dev-backoffice-review-feedback" : ""}`}
+          />
+        )}
         <TanStackDevtools
           config={{
             position: "bottom-left",
