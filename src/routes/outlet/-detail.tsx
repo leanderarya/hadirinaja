@@ -1,5 +1,5 @@
 import { Building2, Info, MapPin } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import {
@@ -109,12 +109,18 @@ export function OutletDetail({
   const custom = Object.keys(currentOverrides).length > 0
   const addressDirty = Boolean(outlet && addressDraft !== outlet.address)
   const [editingPoint, setEditingPoint] = useState(false)
+  // Leave point edit once the draft is scheduled or discarded (dirty → clean),
+  // so a stale "Titik bergeser" note never outlives the save.
+  const wasDirty = useRef(dirty)
+  useEffect(() => {
+    if (wasDirty.current && !dirty) setEditingPoint(false)
+    wasDirty.current = dirty
+  }, [dirty])
 
   const currentRules = effectiveRules(changes, scope, today)
   /** In-force point: the API already resolves an outlet's point from policy. */
   const currentPoint =
-    coordinatesOf(outlet) ??
-    (isOrg ? coordinatesOf(currentRules) : null)
+    coordinatesOf(outlet) ?? (isOrg ? coordinatesOf(currentRules) : null)
   /** Draft point wins; otherwise the outlet keeps its resolved point. */
   const draftPoint =
     coordinatesOf(draft) ?? (isOrg ? null : coordinatesOf(outlet))
@@ -299,25 +305,41 @@ export function OutletDetail({
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-label" htmlFor="outlet-address">
-                Alamat (opsional)
-              </label>
-              <Textarea
-                aria-describedby={
-                  addressError ? "outlet-address-error" : undefined
-                }
-                aria-invalid={addressError ? true : undefined}
-                disabled={addressPending}
-                id="outlet-address"
-                maxLength={500}
-                onChange={(event) =>
-                  actions.onAddressChange(event.target.value)
-                }
-                readOnly={readOnly}
-                rows={3}
-                value={addressDraft}
-              />
-              <p className="text-caption">{addressDraft.length}/500 karakter</p>
+              {readOnly ? (
+                <p className="text-label">Alamat</p>
+              ) : (
+                <label className="text-label" htmlFor="outlet-address">
+                  Alamat (opsional)
+                </label>
+              )}
+              {readOnly ? (
+                <p
+                  className="text-body whitespace-pre-line"
+                  id="outlet-address"
+                >
+                  {addressDraft.trim() || "Belum diisi"}
+                </p>
+              ) : (
+                <>
+                  <Textarea
+                    aria-describedby={
+                      addressError ? "outlet-address-error" : undefined
+                    }
+                    aria-invalid={addressError ? true : undefined}
+                    disabled={addressPending}
+                    id="outlet-address"
+                    maxLength={500}
+                    onChange={(event) =>
+                      actions.onAddressChange(event.target.value)
+                    }
+                    rows={3}
+                    value={addressDraft}
+                  />
+                  <p className="text-caption">
+                    {addressDraft.length}/500 karakter
+                  </p>
+                </>
+              )}
               {addressError && (
                 <p
                   className="text-caption text-destructive"
@@ -493,10 +515,9 @@ export function baseValues(
 }
 
 function sameValues(a: Overrides, b: Overrides) {
-  const keys = new Set([
-    ...Object.keys(a),
-    ...Object.keys(b),
-  ]) as Set<keyof Overrides>
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof Overrides
+  >
   for (const key of keys) if (a[key] !== b[key]) return false
   return true
 }

@@ -6,7 +6,11 @@ import { useEffect, useRef, useState } from "react"
 import "leaflet/dist/leaflet.css"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { type Coordinates, MIN_GEOFENCE_METERS, validCoordinates } from "@/lib/geofence"
+import {
+  type Coordinates,
+  MIN_GEOFENCE_METERS,
+  validCoordinates,
+} from "@/lib/geofence"
 
 type Props = {
   latitude: number | null

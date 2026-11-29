@@ -39,7 +39,7 @@ export function PointEditor({
   )
   const [pasteError, setPasteError] = useState("")
 
-  async function useMyLocation() {
+  async function locateMe() {
     setLocating(true)
     setLocationError("")
     try {
@@ -74,8 +74,7 @@ export function PointEditor({
     }
   }
 
-  const moved =
-    current && point ? distanceMeters(current, point) : 0
+  const moved = current && point ? distanceMeters(current, point) : 0
   const accuracyWeak =
     position !== null && position.accuracy_meters > radiusMeters
 
@@ -86,9 +85,7 @@ export function PointEditor({
           description="Klik peta atau geser marker untuk memindahkan titik Outlet. Lingkaran menunjukkan radius presensi."
           latitude={point?.latitude ?? null}
           longitude={point?.longitude ?? null}
-          locating={locating}
           onChange={onChange}
-          onLocate={() => void useMyLocation()}
           outletName={name}
           position={position}
           radiusMeters={radiusMeters}
@@ -149,7 +146,7 @@ export function PointEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           disabled={locating}
-          onClick={() => void useMyLocation()}
+          onClick={() => void locateMe()}
           size="sm"
           type="button"
           variant="outline"

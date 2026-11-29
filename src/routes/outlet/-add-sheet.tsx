@@ -111,7 +111,7 @@ export function AddOutletSheet({
     setInput((current) => ({ ...current, [key]: value }))
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
-  async function useMyLocation() {
+  async function locateMe() {
     setLocating(true)
     setLocationError("")
     try {
@@ -229,7 +229,7 @@ export function AddOutletSheet({
             <div className="flex flex-col gap-2">
               <Button
                 disabled={locating}
-                onClick={() => void useMyLocation()}
+                onClick={() => void locateMe()}
                 size="sm"
                 type="button"
                 variant="outline"
@@ -254,10 +254,7 @@ export function AddOutletSheet({
                 latitude={point.latitude}
                 longitude={point.longitude}
                 onChange={(next) =>
-                  update(
-                    "coordinates",
-                    `${next.latitude}, ${next.longitude}`
-                  )
+                  update("coordinates", `${next.latitude}, ${next.longitude}`)
                 }
                 outletName={input.name.trim() || "outlet baru"}
                 radiusMeters={Number(input.radiusMeters)}

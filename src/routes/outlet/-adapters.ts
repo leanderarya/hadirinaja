@@ -96,7 +96,9 @@ export function overridesFromVersion(
       (location as Record<string, unknown>).radius_meters
     )
     if (radius !== null) value.radiusMeters = radius
-    const latitude = numberOrNull((location as Record<string, unknown>).latitude)
+    const latitude = numberOrNull(
+      (location as Record<string, unknown>).latitude
+    )
     const longitude = numberOrNull(
       (location as Record<string, unknown>).longitude
     )

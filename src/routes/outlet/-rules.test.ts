@@ -170,11 +170,7 @@ describe("rule resolution", () => {
     }
     // ~35 m north: 0.000315 degrees of latitude ≈ 35 m.
     expect(
-      changeSummary(
-        { latitude: -6.966385, longitude: 110.4167 },
-        base,
-        false
-      )
+      changeSummary({ latitude: -6.966385, longitude: 110.4167 }, base, false)
     ).toBe("Titik outlet dipindah ±35 m")
     // A point without a previous one reads as a first placement.
     expect(

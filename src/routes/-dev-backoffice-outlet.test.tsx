@@ -333,10 +333,8 @@ describe("development Outlet workspace", () => {
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("50 m")
     expect(screen.queryByRole("slider")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
-    expect(
-      (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement)
-        .readOnly
-    ).toBe(true)
+    expect(screen.queryByLabelText("Alamat (opsional)")).toBeNull()
+    expect(screen.queryByText(/\/500 karakter/)).toBeNull()
     expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.queryByText("Ikuti organisasi")).toBeNull()
   })

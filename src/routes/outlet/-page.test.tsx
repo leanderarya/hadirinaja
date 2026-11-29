@@ -375,6 +375,9 @@ describe("production Outlet page", () => {
     await ready()
     fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
     fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
+    expect(screen.getAllByRole("button", { name: /lokasi saya/ })).toHaveLength(
+      1
+    )
 
     fireEvent.change(
       screen.getByLabelText("Tempel koordinat dari Google Maps"),
@@ -408,6 +411,16 @@ describe("production Outlet page", () => {
         "Titik Outlet Utara dipindah mulai besok"
       )
     )
+    // One locate action only, and the editor closes once the change is saved.
+    await waitFor(() =>
+      expect(
+        screen.queryByLabelText("Tempel koordinat dari Google Maps")
+      ).toBeNull()
+    )
+    expect(screen.queryByText(/Titik bergeser/)).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Perbarui lokasi saya" })
+    ).toBeNull()
   })
 
   it("cancels a point edit without saving", async () => {
@@ -751,10 +764,8 @@ describe("production Outlet page", () => {
     expect(screen.queryByRole("slider")).toBeNull()
     expect(screen.queryByText("Atur khusus")).toBeNull()
     expect(screen.queryByRole("button", { name: "Ubah titik" })).toBeNull()
-    expect(
-      (screen.getByLabelText("Alamat (opsional)") as HTMLTextAreaElement)
-        .readOnly
-    ).toBe(true)
+    expect(screen.queryByLabelText("Alamat (opsional)")).toBeNull()
+    expect(screen.queryByText(/\/500 karakter/)).toBeNull()
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("75 m")
   })
 

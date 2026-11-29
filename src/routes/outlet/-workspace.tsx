@@ -388,7 +388,8 @@ export function OutletWorkspace({
         typeof values.longitude === "number"
           ? { latitude: values.latitude, longitude: values.longitude }
           : null
-      const pointMoved = nextPoint !== null && !samePoint(beforePoint, nextPoint)
+      const pointMoved =
+        nextPoint !== null && !samePoint(beforePoint, nextPoint)
       const radiusChanged = after !== before.radiusMeters
       show(
         radiusChanged
