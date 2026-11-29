@@ -128,6 +128,7 @@ export function EmployeeList({
               onChange={(event) =>
                 onFiltersChange({ outlet: event.target.value })
               }
+              size="sm"
               value={filters.outlet}
             >
               <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
@@ -143,6 +144,7 @@ export function EmployeeList({
               onChange={(event) =>
                 onFiltersChange({ role: event.target.value as Role | "all" })
               }
+              size="sm"
               value={filters.role}
             >
               <NativeSelectOption value="all">Semua peran</NativeSelectOption>

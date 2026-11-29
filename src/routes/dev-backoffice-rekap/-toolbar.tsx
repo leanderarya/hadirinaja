@@ -276,6 +276,7 @@ export function RekapFilters({
         className="w-40 max-w-full"
         disabled={disabled}
         onChange={(event) => onOutletChange(event.target.value)}
+        size="sm"
         value={outlet}
       >
         <NativeSelectOption value="all">Semua outlet</NativeSelectOption>
