@@ -26,7 +26,13 @@ const state = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
 }))
-vi.mock("@/lib/notifications", () => ({ notifications: { success: state.success, error: state.error, confirm: vi.fn(async () => false) } }))
+vi.mock("@/lib/notifications", () => ({
+  notifications: {
+    success: state.success,
+    error: state.error,
+    confirm: vi.fn(async () => false),
+  },
+}))
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
@@ -43,7 +49,9 @@ vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   apiRequest: state.request,
 }))
-import { Route } from "./requests"
+
+import { Route } from "./_employee.requests"
+
 const RequestsPage = Route.options.component as ComponentType
 
 let options: PersonalCorrectionOptions
@@ -174,15 +182,20 @@ describe("Requests correction context", () => {
     await screen.findByRole("heading", { name: "Formulir permintaan" })
     expect(screen.getByText("Work Date asal")).toBeTruthy()
     expect(
-      screen.getAllByText("Outlet asal", { exact: true }).find((element) => element.tagName === "DD"),
+      screen
+        .getAllByText("Outlet asal", { exact: true })
+        .find((element) => element.tagName === "DD")
     ).toBeTruthy()
     expect(screen.getByText("Work Date pada opsi")).toBeTruthy()
     expect(screen.getByText("Sesi presensi")).toBeTruthy()
     expect(screen.getByText("Jenis koreksi")).toBeTruthy()
     expect(screen.getByText("Batas pengajuan")).toBeTruthy()
-    const deadlineSummary = screen.getByText("Batas pengajuan").parentElement?.textContent ?? ""
+    const deadlineSummary =
+      screen.getByText("Batas pengajuan").parentElement?.textContent ?? ""
     expect(deadlineSummary.match(/Asia\/Jakarta/g)).toHaveLength(1)
-    expect(screen.getByText("Presensi keluar terlewat", { exact: true })).toBeTruthy()
+    expect(
+      screen.getByText("Presensi keluar terlewat", { exact: true })
+    ).toBeTruthy()
     const checkout = screen.getByLabelText<HTMLInputElement>(
       "Waktu keluar efektif"
     )
@@ -236,7 +249,9 @@ describe("Requests correction context", () => {
     expect(
       await screen.findByText(/Konteks koreksi tidak tersedia/)
     ).toBeTruthy()
-    expect(screen.queryByRole("heading", { name: "Formulir permintaan" })).toBeNull()
+    expect(
+      screen.queryByRole("heading", { name: "Formulir permintaan" })
+    ).toBeNull()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
@@ -262,10 +277,12 @@ describe("Requests correction context", () => {
     expect(
       within(screen.getByText("Outlet").parentElement as HTMLElement).getByText(
         "Outlet asal",
-        { exact: true },
-      ),
+        { exact: true }
+      )
     ).toBeTruthy()
-    expect(screen.getByText("Tidak ada sesi tercatat · rekonstruksi")).toBeTruthy()
+    expect(
+      screen.getByText("Tidak ada sesi tercatat · rekonstruksi")
+    ).toBeTruthy()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
@@ -285,8 +302,16 @@ describe("Requests correction context", () => {
         details: { attendance_session_id: 55 },
         classification: "sensitive",
         correction: {
-          original_values: { recorded: { check_in_at: "2026-11-05T01:00:00Z", check_out_at: null } },
-          proposed_values: { check_in_at: "2026-11-05T01:00:00Z", check_out_at: "2026-11-05T10:00:00Z" },
+          original_values: {
+            recorded: {
+              check_in_at: "2026-11-05T01:00:00Z",
+              check_out_at: null,
+            },
+          },
+          proposed_values: {
+            check_in_at: "2026-11-05T01:00:00Z",
+            check_out_at: "2026-11-05T10:00:00Z",
+          },
         },
         decision_history: [],
       },
@@ -335,7 +360,9 @@ describe("Requests correction context", () => {
 
     const list = screen.getByRole("list", { name: "Daftar permintaan" })
     expect(within(list).getAllByRole("button")).toHaveLength(4)
-    const leaveRow = within(list).getByRole("button", { name: /Menunggu persetujuan\. Permintaan cuti/ })
+    const leaveRow = within(list).getByRole("button", {
+      name: /Menunggu persetujuan\. Permintaan cuti/,
+    })
     const leaveTitle = within(leaveRow).getByText("Permintaan cuti")
     const leaveStatus = within(leaveRow).getByText("Menunggu persetujuan")
     expect(leaveTitle.parentElement?.className).toContain("flex-wrap")
@@ -343,18 +370,35 @@ describe("Requests correction context", () => {
     expect(leaveTitle.className).toContain("break-words")
     expect(leaveTitle.className).toContain("flex-[1_1_8rem]")
     expect(leaveTitle.className).not.toContain("truncate")
-    expect(leaveStatus.compareDocumentPosition(leaveTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      leaveStatus.compareDocumentPosition(leaveTitle) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
     const allFilter = screen.getByRole("button", { name: "Semua" })
     allFilter.focus()
     fireEvent.keyDown(allFilter, { key: "ArrowRight", code: "ArrowRight" })
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Diproses" })))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Diproses" })
+      )
+    )
     fireEvent.click(screen.getByRole("button", { name: "Diproses" }))
-    expect(within(screen.getByRole("list", { name: "Daftar permintaan" })).getAllByRole("button")).toHaveLength(2)
+    expect(
+      within(
+        screen.getByRole("list", { name: "Daftar permintaan" })
+      ).getAllByRole("button")
+    ).toHaveLength(2)
     fireEvent.click(screen.getByRole("button", { name: "Selesai" }))
-    expect(within(screen.getByRole("list", { name: "Daftar permintaan" })).getAllByRole("button")).toHaveLength(2)
+    expect(
+      within(
+        screen.getByRole("list", { name: "Daftar permintaan" })
+      ).getAllByRole("button")
+    ).toHaveLength(2)
     fireEvent.click(screen.getByRole("button", { name: "Semua" }))
 
-    const row = screen.getByRole("button", { name: /Menunggu persetujuan\. Koreksi presensi/ })
+    const row = screen.getByRole("button", {
+      name: /Menunggu persetujuan\. Koreksi presensi/,
+    })
     const outside = screen.getByRole("button", { name: "Ajukan permintaan" })
     fireEvent.click(row)
     const detail = await screen.findByRole("dialog")
@@ -362,12 +406,20 @@ describe("Requests correction context", () => {
     expect(detail.contains(document.activeElement)).toBe(true)
     expect(within(detail).getByText("Outlet asal")).toBeTruthy()
     expect(within(detail).getByText("#55")).toBeTruthy()
-    expect(within(detail).getByRole("table", { name: "Nilai asli dan usulan" })).toBeTruthy()
-    expect(detail.querySelector("[data-request-detail-scroll='true']")).toBeTruthy()
-    expect(state.request.mock.calls.some(([, request]) => request?.method === "POST")).toBe(false)
+    expect(
+      within(detail).getByRole("table", { name: "Nilai asli dan usulan" })
+    ).toBeTruthy()
+    expect(
+      detail.querySelector("[data-request-detail-scroll='true']")
+    ).toBeTruthy()
+    expect(
+      state.request.mock.calls.some(([, request]) => request?.method === "POST")
+    ).toBe(false)
 
     outside.focus()
-    await waitFor(() => expect(detail.contains(document.activeElement)).toBe(true))
+    await waitFor(() =>
+      expect(detail.contains(document.activeElement)).toBe(true)
+    )
     fireEvent.keyDown(detail, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(row))
@@ -392,15 +444,17 @@ describe("Requests correction context", () => {
     ]
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
-    const row = screen.getByRole("button", { name: /Menunggu persetujuan\. Permintaan izin/ })
+    const row = screen.getByRole("button", {
+      name: /Menunggu persetujuan\. Permintaan izin/,
+    })
     fireEvent.click(row)
     const detail = await screen.findByRole("dialog")
     const panel = document.querySelector('[data-slot="sheet-content"]')
     expect(panel?.getAttribute("data-side")).toBe("right")
     expect(detail.hasAttribute("aria-modal")).toBe(false)
-    expect(document.querySelector("main")?.hasAttribute("aria-hidden")).toBe(
-      false
-    )
+    // The page behind the nonmodal panel stays visible to assistive tech.
+    const pageHeading = screen.getByRole("heading", { name: "Permintaan saya" })
+    expect(pageHeading.closest("[aria-hidden='true']")).toBeNull()
     fireEvent.keyDown(detail, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(row))
@@ -410,8 +464,12 @@ describe("Requests correction context", () => {
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
     fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(screen.getByRole("button", { name: "Koreksi sesi presensi" }))
-    expect(await screen.findByRole("heading", { name: "Pilih sesi koreksi" })).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Koreksi sesi presensi" })
+    )
+    expect(
+      await screen.findByRole("heading", { name: "Pilih sesi koreksi" })
+    ).toBeTruthy()
     const option = screen.getByRole("button", {
       name: /2026-11-05, Outlet asal, sesi 55, Presensi keluar terlewat, dapat dipilih/,
     })
@@ -421,10 +479,14 @@ describe("Requests correction context", () => {
     expect(screen.getByText(/Jenis koreksi yang tersedia:/)).toBeTruthy()
     expect(screen.getByText(/Batas pengajuan/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Lanjutkan" }))
-    expect(await screen.findByRole("heading", { name: "Formulir permintaan" })).toBeTruthy()
+    expect(
+      await screen.findByRole("heading", { name: "Formulir permintaan" })
+    ).toBeTruthy()
     expect(screen.getByText("Work Date asal")).toBeTruthy()
     expect(screen.getByText("Sesi presensi")).toBeTruthy()
-    expect(state.request.mock.calls.some(([, request]) => request?.method === "POST")).toBe(false)
+    expect(
+      state.request.mock.calls.some(([, request]) => request?.method === "POST")
+    ).toBe(false)
   })
 
   it("shows an expired option as unavailable and blocks proceeding", async () => {
@@ -434,11 +496,17 @@ describe("Requests correction context", () => {
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
     fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(screen.getByRole("button", { name: "Koreksi sesi presensi" }))
-    const unavailable = await screen.findByRole("button", { name: /Batas waktu terlewati/ })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Koreksi sesi presensi" })
+    )
+    const unavailable = await screen.findByRole("button", {
+      name: /Batas waktu terlewati/,
+    })
     expect((unavailable as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole("button", { name: "Lanjutkan" })).toBeNull()
-    expect(state.request.mock.calls.some(([, request]) => request?.method === "POST")).toBe(false)
+    expect(
+      state.request.mock.calls.some(([, request]) => request?.method === "POST")
+    ).toBe(false)
   })
 
   it("replays an uncertain attempt with the same idempotency key and payload", async () => {
@@ -460,23 +528,45 @@ describe("Requests correction context", () => {
     state.postResponse = { request: existingRequest }
     openContext()
     await screen.findByRole("heading", { name: "Formulir permintaan" })
-    fireEvent.change(screen.getByLabelText("Waktu keluar efektif"), { target: { value: "2026-11-05T17:00" } })
-    fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Presensi keluar terlewat." } })
+    fireEvent.change(screen.getByLabelText("Waktu keluar efektif"), {
+      target: { value: "2026-11-05T17:00" },
+    })
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Presensi keluar terlewat." },
+    })
     const form = document.getElementById("employee-request-form")
     if (!form) throw new Error("Correction form is missing")
     fireEvent.submit(form)
-    const recoveryTitle = await screen.findByText("Status pengajuan belum pasti")
+    const recoveryTitle = await screen.findByText(
+      "Status pengajuan belum pasti"
+    )
     const recovery = recoveryTitle.closest('[role="alert"]') as HTMLElement
-    expect(within(recovery).getByText("Status pengajuan belum pasti")).toBeTruthy()
-    expect(within(recovery).getByText(/tidak mengirim ulang otomatis/i)).toBeTruthy()
-    expect(state.request.mock.calls.filter(([, request]) => request?.method === "POST")).toHaveLength(1)
+    expect(
+      within(recovery).getByText("Status pengajuan belum pasti")
+    ).toBeTruthy()
+    expect(
+      within(recovery).getByText(/tidak mengirim ulang otomatis/i)
+    ).toBeTruthy()
+    expect(
+      state.request.mock.calls.filter(
+        ([, request]) => request?.method === "POST"
+      )
+    ).toHaveLength(1)
 
     state.postError = null
-    fireEvent.click(within(recovery).getByRole("button", { name: "Coba lagi dengan kunci yang sama" }))
+    fireEvent.click(
+      within(recovery).getByRole("button", {
+        name: "Coba lagi dengan kunci yang sama",
+      })
+    )
     await waitFor(() => expect(state.success).toHaveBeenCalledOnce())
-    const posts = state.request.mock.calls.filter(([, request]) => request?.method === "POST")
+    const posts = state.request.mock.calls.filter(
+      ([, request]) => request?.method === "POST"
+    )
     expect(posts).toHaveLength(2)
-    expect(posts[0][1].headers["Idempotency-Key"]).toBe(posts[1][1].headers["Idempotency-Key"])
+    expect(posts[0][1].headers["Idempotency-Key"]).toBe(
+      posts[1][1].headers["Idempotency-Key"]
+    )
     expect(posts[0][1].body).toEqual(posts[1][1].body)
   })
 })

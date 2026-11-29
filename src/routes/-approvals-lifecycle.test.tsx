@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", () => ({
     options,
     useSearch: () => ({}),
   }),
+  getRouteApi: () => ({ useSearch: () => ({}) }),
 }))
 vi.mock("@/components/management-sidebar", () => ({
   ManagementSidebar: () => null,

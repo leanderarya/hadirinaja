@@ -537,9 +537,9 @@ it("uses a nonmodal side panel for date details at wider viewports", async () =>
   const dialog = await screen.findByRole("dialog")
   expect(document.querySelector('[data-slot="sheet-content"]')).toBeTruthy()
   expect(dialog.hasAttribute("aria-modal")).toBe(false)
-  expect(document.querySelector("main")?.hasAttribute("aria-hidden")).toBe(
-    false
-  )
+  // The page behind the nonmodal panel stays visible to assistive tech.
+  const pageHeading = screen.getByRole("heading", { name: "Jadwal" })
+  expect(pageHeading.closest("[aria-hidden='true']")).toBeNull()
 
   const outside = screen.getByRole("button", {
     name: /Pilih tanggal untuk minggu/,

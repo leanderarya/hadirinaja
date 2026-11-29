@@ -19,6 +19,8 @@ import {
   formatMinutes,
   initials,
   lastAttendanceLabel,
+  NAME_MAX_LENGTH,
+  nameValidationError,
   ROLE_LABELS,
 } from "./-fixture"
 import { StatusPill } from "./-status"
@@ -82,6 +84,7 @@ export function EmployeeDetail({
   saveError: string
   showPhone: boolean
 }) {
+  const nameError = nameValidationError(draft.name)
   return (
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 motion-reduce:transition-none nexus:motion-reduce:transition-none">
       <div
@@ -135,6 +138,25 @@ export function EmployeeDetail({
         />
 
         <DetailSection id="profil" title="Profil kerja">
+          <div className="flex flex-col gap-2">
+            <FieldRow htmlFor="karyawan-name" label="Nama">
+              <Input
+                autoComplete="off"
+                disabled={readOnly}
+                id="karyawan-name"
+                maxLength={NAME_MAX_LENGTH}
+                onChange={(event) =>
+                  actions.onDraftChange({ name: event.target.value })
+                }
+                value={draft.name}
+              />
+            </FieldRow>
+            {nameError && (
+              <p className="text-caption text-danger-strong" role="alert">
+                {nameError}
+              </p>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <FieldRow htmlFor="karyawan-outlet" label="Outlet utama">
               <NativeSelect
@@ -209,6 +231,7 @@ export function EmployeeDetail({
 
       {dirty && !readOnly && (
         <DirtySaveBar
+          disabled={Boolean(nameError)}
           error={saveError || undefined}
           onDiscard={actions.onDiscard}
           onPrimary={actions.onSave}

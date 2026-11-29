@@ -1,12 +1,12 @@
 import { Camera01Icon, Location01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { createFileRoute } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { revalidateEmployeeSession } from "@/components/employee/employee-session-store"
+import { EmployeeChromePublisher } from "@/components/employee/employee-shell-bridge"
 import { EmployeeAttendanceHistory } from "@/components/employee-attendance-history"
 import { EmployeeAttendanceHomeCard } from "@/components/employee-attendance-home-card"
 import { EmployeeAttendanceVerificationHeader } from "@/components/employee-attendance-verification-header"
-import { EmployeeShell } from "@/components/employee-shell"
-import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -59,6 +59,11 @@ import {
 } from "@/lib/attendance-presentation"
 import { getAuthRecoveryPath } from "@/lib/auth-navigation"
 import {
+  getCachedSnapshot,
+  invalidate,
+  revalidate,
+} from "@/lib/backoffice/swr-cache"
+import {
   distanceMeters,
   locationEligibility,
   validCoordinates,
@@ -69,7 +74,28 @@ import {
   attendanceEligibilityCopy,
 } from "@/lib/personal-eligibility"
 
-export const Route = createFileRoute("/attendance")({
+const OutletGeofenceMap = lazy(() =>
+  import("@/components/outlet-geofence-map").then((module) => ({
+    default: module.OutletGeofenceMap,
+  }))
+)
+
+/** Page-data cache keys; cleared on logout, expiry and tenant switch. */
+const ATTENDANCE_HOME_KEY = "employee:attendance:home"
+const ATTENDANCE_REQUESTS_KEY = "employee:attendance:requests"
+
+/** Map placeholder with the same box as `.outlet-geofence-map`. */
+function OutletGeofenceMapFallback() {
+  return <div aria-hidden="true" className="outlet-geofence-map" />
+}
+
+async function loadDefaultAttendanceHome(): Promise<AttendanceHome> {
+  return revalidate(ATTENDANCE_HOME_KEY, () => loadAttendanceHome(), {
+    force: true,
+  })
+}
+
+export const Route = createFileRoute("/_employee/attendance")({
   component: AttendancePage,
 })
 
@@ -288,7 +314,11 @@ function AttendancePage() {
     const timeout = window.setTimeout(
       () => {
         refresh()
-        const interval = window.setInterval(refresh, 60_000)
+        const interval = window.setInterval(() => {
+          // A hidden tab does not need header clock updates; visibilitychange
+          // refreshes on return.
+          if (document.visibilityState === "visible") refresh()
+        }, 60_000)
         intervalRef.current = interval
       },
       60_000 - (Date.now() % 60_000)
@@ -333,7 +363,10 @@ function AttendancePage() {
       checkout = false,
       expectedCheckout?: CheckoutSelection
     ) => {
-      const home = await loadAttendanceHome(outletId, checkout)
+      const home =
+        outletId === undefined && !checkout
+          ? await loadDefaultAttendanceHome()
+          : await loadAttendanceHome(outletId, checkout)
       const result = home.attendance
       if (identityChangeInProgress.current) return result
       setAttendance(result)
@@ -364,8 +397,12 @@ function AttendancePage() {
     async function bootstrap() {
       let storageReady = true
       try {
-        const session = await apiRequest<AuthSession>("/auth/me")
+        const sessionSnapshot = await revalidateEmployeeSession()
+        if (sessionSnapshot.state.status !== "ready") return
+        const session = sessionSnapshot.state.session
         if (!session.active_membership) {
+          // The shared session store redirects for a missing membership;
+          // this guard only covers a late resolving session.
           captureLegacyPendingMetadata()
           await removePhotosOutsideIdentity(null)
           window.location.assign("/select-tenant")
@@ -373,16 +410,34 @@ function AttendancePage() {
         }
         setAccountName(session.user.name)
         setIsOwner(session.active_membership.roles.includes("owner"))
-        const home = await loadAttendanceHome()
+        // A revisited tab renders its last known home state at once; the
+        // fetch below then refreshes it in the background.
+        const cachedHome =
+          getCachedSnapshot<AttendanceHome>(ATTENDANCE_HOME_KEY)
+        if (cachedHome.data) {
+          setAttendance(cachedHome.data.attendance)
+          setCheckoutDestinations(cachedHome.data.checkoutDestinations)
+          if (cachedHome.data.attendance.employee) {
+            setSelectedOutletId(cachedHome.data.selectedOutletId)
+            setSelectableOutlets(cachedHome.data.selectableOutlets)
+          }
+          setLoading(false)
+        }
+        const home = await loadDefaultAttendanceHome()
         const result = home.attendance
         if (cancelled || identityChangeInProgress.current) return
         setAttendance(result)
         setCheckoutDestinations(home.checkoutDestinations)
         if (result.employee) {
-          void apiRequest<{ requests: AttendanceRequestSummary[] }>(
-            "/attendance/me/requests"
+          void revalidate(
+            ATTENDANCE_REQUESTS_KEY,
+            () =>
+              apiRequest<{ requests: AttendanceRequestSummary[] }>(
+                "/attendance/me/requests"
+              ).then(({ requests }) => requests),
+            {}
           )
-            .then(({ requests }) => {
+            .then((requests) => {
               if (!cancelled && !identityChangeInProgress.current)
                 setRequestSummary(requests)
             })
@@ -660,6 +715,9 @@ function AttendancePage() {
     async (checkout?: CheckoutSelection, rejection = "") => {
       setStateFresh(false)
       setError(rejection)
+      // A mutation is about to be reflected; never serve the pre-mutation
+      // payload from cache afterwards.
+      invalidate(ATTENDANCE_HOME_KEY)
       try {
         if (checkout?.outletId != null) {
           try {
@@ -1791,11 +1849,8 @@ function AttendancePage() {
   }, [cameraOpen, closeCamera])
 
   const homePage = (
-    <EmployeeShell
-      active="today"
-      accountName={accountName}
-      outletContext={attendanceOutletContext}
-    >
+    <>
+      <EmployeeChromePublisher outletContext={attendanceOutletContext} />
       <div className="employee-attendance-home flex min-w-0 flex-col gap-5 [&_[data-slot=alert-title]]:text-body [&_[data-slot=alert-title]]:font-semibold [&_[data-slot=alert-description]]:text-body [&_button]:font-semibold">
         <header className="flex min-w-0 justify-end">
           {today && (
@@ -2039,30 +2094,32 @@ function AttendancePage() {
                     Radius yang diizinkan ·{" "}
                     {locationPolicy.radius_meters ?? "Belum tersedia"} m
                   </p>
-                  <OutletGeofenceMap
-                    outletName={
-                      checkoutDestination?.name ?? selectedOutlet ?? "Outlet"
-                    }
-                    latitude={locationPolicy.latitude ?? null}
-                    longitude={locationPolicy.longitude ?? null}
-                    radiusMeters={locationPolicy.radius_meters}
-                    position={
-                      currentLocation?.status === "provided" &&
-                      currentLocation.latitude != null &&
-                      currentLocation.longitude != null &&
-                      currentLocation.accuracy_meters != null
-                        ? {
-                            latitude: currentLocation.latitude,
-                            longitude: currentLocation.longitude,
-                            accuracy_meters: currentLocation.accuracy_meters,
-                          }
-                        : null
-                    }
-                    onLocate={() => {
-                      void captureLocation()
-                    }}
-                    locating={locating || busy || Boolean(pending)}
-                  />
+                  <Suspense fallback={<OutletGeofenceMapFallback />}>
+                    <OutletGeofenceMap
+                      outletName={
+                        checkoutDestination?.name ?? selectedOutlet ?? "Outlet"
+                      }
+                      latitude={locationPolicy.latitude ?? null}
+                      longitude={locationPolicy.longitude ?? null}
+                      radiusMeters={locationPolicy.radius_meters}
+                      position={
+                        currentLocation?.status === "provided" &&
+                        currentLocation.latitude != null &&
+                        currentLocation.longitude != null &&
+                        currentLocation.accuracy_meters != null
+                          ? {
+                              latitude: currentLocation.latitude,
+                              longitude: currentLocation.longitude,
+                              accuracy_meters: currentLocation.accuracy_meters,
+                            }
+                          : null
+                      }
+                      onLocate={() => {
+                        void captureLocation()
+                      }}
+                      locating={locating || busy || Boolean(pending)}
+                    />
+                  </Suspense>
                   <p className="text-caption" role="status">
                     {
                       locationEligibility(locationPolicy, currentLocation)
@@ -2075,7 +2132,7 @@ function AttendancePage() {
           </>
         )}
       </div>
-    </EmployeeShell>
+    </>
   )
 
   const verificationPage = (
@@ -2284,27 +2341,29 @@ function AttendancePage() {
                     : `±${verificationAccuracyMeters} m`}
                 </p>
               </div>
-              <OutletGeofenceMap
-                outletName={verificationOutletName ?? "Outlet"}
-                latitude={locationPolicy?.latitude ?? null}
-                longitude={locationPolicy?.longitude ?? null}
-                radiusMeters={locationPolicy?.radius_meters ?? null}
-                description="Lingkaran ungu: area absen · titik biru: lokasi Anda."
-                compact
-                position={
-                  verificationLocation?.status === "provided" &&
-                  verificationLocation.latitude != null &&
-                  verificationLocation.longitude != null &&
-                  verificationLocation.accuracy_meters != null
-                    ? {
-                        latitude: verificationLocation.latitude,
-                        longitude: verificationLocation.longitude,
-                        accuracy_meters: verificationLocation.accuracy_meters,
-                      }
-                    : null
-                }
-                locating={locating || busy || Boolean(pending)}
-              />
+              <Suspense fallback={<OutletGeofenceMapFallback />}>
+                <OutletGeofenceMap
+                  outletName={verificationOutletName ?? "Outlet"}
+                  latitude={locationPolicy?.latitude ?? null}
+                  longitude={locationPolicy?.longitude ?? null}
+                  radiusMeters={locationPolicy?.radius_meters ?? null}
+                  description="Lingkaran ungu: area absen · titik biru: lokasi Anda."
+                  compact
+                  position={
+                    verificationLocation?.status === "provided" &&
+                    verificationLocation.latitude != null &&
+                    verificationLocation.longitude != null &&
+                    verificationLocation.accuracy_meters != null
+                      ? {
+                          latitude: verificationLocation.latitude,
+                          longitude: verificationLocation.longitude,
+                          accuracy_meters: verificationLocation.accuracy_meters,
+                        }
+                      : null
+                  }
+                  locating={locating || busy || Boolean(pending)}
+                />
+              </Suspense>
             </CardContent>
           </Card>
         </div>
@@ -2358,11 +2417,8 @@ function AttendancePage() {
   )
 
   const successPage = attendanceReceipt ? (
-    <EmployeeShell
-      active="today"
-      accountName={accountName}
-      outletContext={attendanceOutletContext}
-    >
+    <>
+      <EmployeeChromePublisher outletContext={attendanceOutletContext} />
       <section
         aria-labelledby="attendance-receipt-title"
         className="flex min-h-[65svh] flex-col items-center justify-center gap-5 text-center"
@@ -2396,7 +2452,7 @@ function AttendancePage() {
           Kembali ke beranda
         </Button>
       </section>
-    </EmployeeShell>
+    </>
   ) : null
 
   return attendanceReceipt ? (

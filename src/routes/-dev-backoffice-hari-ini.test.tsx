@@ -19,7 +19,8 @@ import {
   removePreviewCorrection,
   upsertPreviewCorrection,
 } from "@/components/backoffice/preview-store"
-import { PERLU_DITINDAK_HREF, Route } from "./dev-backoffice-hari-ini"
+import { PERLU_DITINDAK_HREF } from "./dev-backoffice-hari-ini/-preview"
+import { Route } from "./dev-backoffice-hari-ini"
 import {
   EMPLOYEES,
   OUTLETS,

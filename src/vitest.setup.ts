@@ -1,6 +1,7 @@
 import { beforeEach } from "vitest"
 
 import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
+import { resetEmployeeCache } from "@/components/employee/employee-session-state"
 
 type JsdomTestGlobal = typeof globalThis & {
   jsdom?: { window: Window }
@@ -19,4 +20,5 @@ if (typeof window !== "undefined" && testGlobal.jsdom) {
 // navigations; reset them so one test's data never leaks into the next.
 beforeEach(() => {
   resetBackofficeCache()
+  resetEmployeeCache()
 })

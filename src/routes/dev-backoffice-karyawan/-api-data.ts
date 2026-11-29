@@ -149,9 +149,11 @@ export function profilePutBody(
     outlets.find(({ id }) => id === draft.outletId) ??
     outlets.find(({ id }) => id === employee.outletId)
   return {
-    name: employee.name,
+    name: draft.name.trim(),
     business_unit_id: outlet?.businessUnitId ?? 0,
     outlet_id: outlet?.apiId ?? 0,
+    // An unchanged outlet with today's date hits the server's
+    // alreadyAssigned check, so a name-only save never moves the placement.
     effective_from: draft.effectiveFrom || isoDateWib(new Date()),
   }
 }

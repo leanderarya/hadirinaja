@@ -584,8 +584,10 @@ export function AccessSection({
           />
           {member && (
             <DeleteDialog
+              canDeactivate={status === "active"}
               employee={employee}
               onDelete={client.deletePermanently}
+              onDeactivate={actions.onDeactivate}
               onOpenChange={close}
               onPreview={client.previewDeletion}
               open={dialog === "delete"}
