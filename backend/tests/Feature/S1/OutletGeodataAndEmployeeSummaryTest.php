@@ -173,7 +173,7 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $this->unitWithOutlet($owner);
         $this->loginAs($ownerUser);
 
-        foreach ([24, 501] as $invalidRadius) {
+        foreach ([9, 501] as $invalidRadius) {
             $this->browserRequest()->postJson('/api/v1/management/outlets', [
                 'name' => 'Radius '.$invalidRadius,
                 'latitude' => -6.2,

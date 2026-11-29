@@ -8,6 +8,7 @@ use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
+use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -309,6 +310,25 @@ class SchedulingPolicyTest extends TestCase
             0.0,
             (float) $effectivePolicy->json('effective.configuration.personal_location_validation.longitude'),
         );
+    }
+
+    public function test_outlet_radius_accepts_ten_meters_and_rejects_smaller(): void
+    {
+        [$user, , $owner] = $this->tenantWithOwner('Small radius tenant');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($user);
+        $startDate = CarbonImmutable::today('UTC')->addDay();
+        $submit = fn (int $dayOffset, int $radius) => $this->browserRequest()->postJson('/api/v1/management/scheduling/outlets/'.$outlet->getKey().'/policy', [
+            'effective_from' => $startDate->addDays($dayOffset)->toDateString(),
+            'reason' => 'Radius kecil untuk toko kecil.',
+            'overrides' => ['personal_location_validation' => ['radius_meters' => $radius, 'latitude' => -6.2, 'longitude' => 106.8]],
+        ]);
+
+        $submit(0, 9)->assertUnprocessable()->assertJsonValidationErrors('overrides.personal_location_validation.radius_meters');
+        $this->assertDatabaseCount('outlet_attendance_policy_versions', 0);
+        $submit(0, 10)->assertCreated();
+        $this->assertDatabaseCount('outlet_attendance_policy_versions', 1);
+        $this->assertSame(10, SchedulingDefaults::MIN_GEOFENCE_METERS);
     }
 
     public function test_tenant_isolation_supervisor_outlet_scopes_and_employee_read_only_access_are_enforced(): void
