@@ -558,6 +558,7 @@ export function KaryawanWorkspace({
       return
     }
     patch(employee.id, {
+      name: result.body.name || draft.name.trim(),
       outletId: result.body.outletId || draft.outletId,
       effectiveFrom: result.body.effectiveFrom || draft.effectiveFrom,
       phone: dataSource.capabilities.phone

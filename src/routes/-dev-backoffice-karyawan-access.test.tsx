@@ -289,9 +289,10 @@ describe("Karyawan · Akun & akses (fixture API)", () => {
       WAIT
     )
     expect(
-      within(blocked).getByText("Tidak bisa dihapus permanen")
+      within(blocked).getByText(/tidak bisa dihapus permanen/)
     ).toBeTruthy()
-    expect(within(blocked).getByText(/Riwayat presensi/)).toBeTruthy()
+    expect(within(blocked).getByText(/catatan presensi/)).toBeTruthy()
+    expect(within(dialog).queryByText("Kata sandi Anda")).toBeNull()
     expect(
       within(dialog).queryByRole("button", { name: "Hapus permanen" })
     ).toBeNull()

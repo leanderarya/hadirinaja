@@ -74,6 +74,7 @@ export type Employee = {
 
 /** Profile fields drafted on screen and saved once (access changes save directly). */
 export type EmployeeDraft = {
+  name: string
   outletId: string
   effectiveFrom: string
   phone: string

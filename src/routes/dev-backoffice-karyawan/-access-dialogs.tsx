@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { blockerLabel } from "./-access-api"
 import {
   type DeletionPreview,
   failureText,
@@ -32,6 +31,7 @@ import {
   type MutationResult,
   type RolePayload,
 } from "./-data"
+import { blockerSentence } from "./-deletion-copy"
 import {
   EMAIL_PATTERN,
   emailChangeExpiry,
@@ -584,12 +584,16 @@ export function ConfirmAlert({
 
 /** GET permanent-deletion preview → DELETE with typed email, reason, password. */
 export function DeleteDialog({
+  canDeactivate,
   employee,
   onDelete,
+  onDeactivate,
   onOpenChange,
   onPreview,
   open,
 }: {
+  /** The member can be deactivated (active account, not self-managed). */
+  canDeactivate: boolean
   employee: Employee
   onDelete: (payload: {
     confirmation_email: string
@@ -597,6 +601,7 @@ export function DeleteDialog({
     reason: string
     password: string
   }) => Promise<MutationResult>
+  onDeactivate: () => void
   onOpenChange: (open: boolean) => void
   onPreview: () => Promise<MutationResult<DeletionPreview>>
   open: boolean
@@ -616,7 +621,17 @@ export function DeleteDialog({
     setReason("")
     setPassword("")
     remove.reset()
-    void load.run(onPreview()).then(setPreview)
+  }, [open])
+
+  function check() {
+    void load.run(onPreview()).then((body) => {
+      if (body) setPreview(body)
+    })
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: load on open only
+  useEffect(() => {
+    if (open) check()
   }, [open])
 
   const email = employee.email ?? ""
@@ -626,17 +641,6 @@ export function DeleteDialog({
     matches &&
     reason.trim().length >= 3 &&
     password.length > 0
-
-  const blockers = preview
-    ? Object.entries(preview.blockers).reduce<Record<string, number>>(
-        (labels, [reference, count]) => {
-          const label = blockerLabel(reference)
-          labels[label] = (labels[label] ?? 0) + count
-          return labels
-        },
-        {}
-      )
-    : {}
 
   return (
     <AlertDialog onOpenChange={onOpenChange} open={open}>
@@ -653,24 +657,22 @@ export function DeleteDialog({
             <Spinner /> Memeriksa data tersimpan…
           </p>
         ) : !preview ? (
-          <ErrorText error={load.error} />
+          <div className="flex flex-col gap-2">
+            <ErrorText error={load.error} />
+            <div>
+              <Button onClick={check} size="sm" type="button" variant="outline">
+                Coba lagi
+              </Button>
+            </div>
+          </div>
         ) : !preview.can_delete ? (
           <div
             aria-label="Hasil pemeriksaan"
             className="flex flex-col gap-2"
             role="region"
           >
-            <p className="text-label">Tidak bisa dihapus permanen</p>
-            <ul className="flex list-disc flex-col gap-1 ps-5 text-caption">
-              {Object.entries(blockers).map(([label, count]) => (
-                <li key={label}>
-                  {label} · {count}
-                </li>
-              ))}
-            </ul>
             <p className="text-caption">
-              Riwayat tidak pernah ikut dihapus. Gunakan Nonaktifkan akses atau
-              Cabut akses.
+              {blockerSentence(employee.name, preview.blockers)}
             </p>
           </div>
         ) : (
@@ -738,6 +740,17 @@ export function DeleteDialog({
               variant="destructive"
             >
               Hapus permanen
+            </Submit>
+          )}
+          {!preview?.can_delete && canDeactivate && (
+            <Submit
+              onClick={() => {
+                onOpenChange(false)
+                onDeactivate()
+              }}
+              pending={false}
+            >
+              Nonaktifkan akses
             </Submit>
           )}
         </AlertDialogFooter>

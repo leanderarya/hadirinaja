@@ -7,6 +7,7 @@ import {
 import {
   getCachedSnapshot,
   invalidate,
+  invalidatePrefix,
   revalidate,
 } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
@@ -64,10 +65,15 @@ export function createCachedKaryawanSource(
     }
   }
 
-  /** Keep the cache honest: drop it after a successful mutation. */
+  /** Keep the cache honest: drop it after a successful mutation. A rename
+   * also invalidates the Hari ini / Rekap boards, which cache employee names. */
   function invalidating<T>(call: () => Promise<T>): Promise<T> {
     return call().then((result) => {
-      if (!isFailure(result)) invalidate(key)
+      if (!isFailure(result)) {
+        invalidate(key)
+        invalidatePrefix("hari-ini:board:")
+        invalidatePrefix("rekap:report:")
+      }
       return result
     })
   }
