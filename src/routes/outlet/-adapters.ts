@@ -27,6 +27,7 @@ export function toOutletView(outlet: OutletApiModel): Outlet {
   return {
     id: String(outlet.id),
     name: outlet.name,
+    archivedAt: outlet.archived_at,
     address: outlet.address ?? "",
     latitude: outlet.latitude,
     longitude: outlet.longitude,

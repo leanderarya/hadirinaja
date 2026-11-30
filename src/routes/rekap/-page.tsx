@@ -494,10 +494,12 @@ export function RekapWorkspace({
             unavailable={status === "error"}
           />
         )}
-        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-5">
+        <div
+          className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-5 ${selected ? "md:grid-cols-12" : "md:grid-cols-12"}`}
+        >
           <Card
             aria-label="Kehadiran karyawan"
-            className={`flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 ${selected ? "col-span-6" : "col-span-12"}`}
+            className={`flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden py-0 nexus:gap-0 ${selected ? "hidden md:col-span-6 md:flex" : "col-span-1 md:col-span-12"}`}
             role="region"
           >
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
@@ -594,7 +596,7 @@ export function RekapWorkspace({
             )}
           </Card>
           {selected && (
-            <div className="col-span-6 min-h-0 min-w-0">
+            <div className="fixed inset-0 z-40 min-h-0 min-w-0 bg-background md:sticky md:top-4 md:z-auto md:col-span-6 md:h-[calc(100dvh-23rem)] md:max-h-[calc(100dvh-23rem)] md:bg-transparent">
               <RekapDetail
                 correctionActor={actor}
                 days={days}

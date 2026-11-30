@@ -100,7 +100,7 @@ final class ReportingAccessService
             'employee_id' => isset($validated['employee_id']) ? (int) $validated['employee_id'] : null,
             'status' => $validated['status'] ?? null,
             'page' => max(1, (int) ($validated['page'] ?? 1)),
-            'per_page' => min(100, max(1, (int) ($validated['per_page'] ?? 25))),
+            'per_page' => min(500, max(1, (int) ($validated['per_page'] ?? 25))),
         ];
     }
 

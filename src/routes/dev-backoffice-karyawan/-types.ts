@@ -37,6 +37,7 @@ export type Employee = {
   /** Numeric `employees.id` the API needs for writes. */
   apiId: number
   name: string
+  archivedAt?: string | null
   email: string | null
   phone: string | null
   outletId: string

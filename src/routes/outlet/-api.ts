@@ -20,6 +20,7 @@ export type OutletApiModel = {
   longitude: number | null
   radius_meters: number | null
   employee_count: number
+  archived_at?: string | null
   /** Only present on the single-outlet read. */
   policy_source?: "organization" | "outlet"
 }
@@ -77,8 +78,28 @@ export type UpdateOutletAddressSubmission = {
  * Everything the Outlet UI reads and writes. `readPolicy` takes the outlet id,
  * or `null` for the organization scope.
  */
+export type OutletDeletionPreview = {
+  mode: "delete" | "archive"
+  history: Record<string, number>
+  active_employees: Array<{ id: number; name: string }>
+  active_sessions: number
+  can_proceed: boolean
+  blocked_reason: string | null
+  is_last_active_outlet: boolean
+  outlet: { id: number; name: string }
+}
+
 export type OutletSource = {
   readOrganization: () => Promise<OrganizationApiResponse>
+  listOutlets: (status: "active" | "archived") => Promise<OutletApiModel[]>
+  previewOutlet: (outletId: number) => Promise<OutletDeletionPreview>
+  deleteOutlet: (outletId: number) => Promise<void>
+  archiveOutlet: (outletId: number) => Promise<void>
+  moveEmployees: (
+    outletId: number,
+    targetOutletId: number
+  ) => Promise<{ moved: number; target_outlet: { id: number; name: string } }>
+  restoreOutlet: (outletId: number) => Promise<void>
   readPolicy: (outletId: number | null) => Promise<PolicyResponse>
   readMembers: () => Promise<MemberDirectoryResponse>
   saveOrganizationPolicy: (input: OrganizationPolicySubmission) => Promise<void>
@@ -97,6 +118,34 @@ export function createApiOutletSource(): OutletSource {
   return {
     readOrganization: () =>
       apiRequest<OrganizationApiResponse>("/management/organization"),
+    listOutlets: async (status) =>
+      (
+        await apiRequest<{ outlets: OutletApiModel[] }>(
+          `/management/outlets?status=${status}`
+        )
+      ).outlets,
+    previewOutlet: (outletId) =>
+      apiRequest<OutletDeletionPreview>(
+        `/management/outlets/${outletId}/deletion-preview`
+      ),
+    deleteOutlet: async (outletId) => {
+      await apiRequest(`/management/outlets/${outletId}`, { method: "DELETE" })
+    },
+    archiveOutlet: async (outletId) => {
+      await apiRequest(`/management/outlets/${outletId}/archive`, {
+        method: "POST",
+      })
+    },
+    moveEmployees: (outletId, targetOutletId) =>
+      apiRequest(`/management/outlets/${outletId}/move-employees`, {
+        method: "POST",
+        body: { target_outlet_id: targetOutletId },
+      }),
+    restoreOutlet: async (outletId) => {
+      await apiRequest(`/management/outlets/${outletId}/restore`, {
+        method: "POST",
+      })
+    },
     readPolicy: (outletId) =>
       apiRequest<PolicyResponse>(
         outletId === null

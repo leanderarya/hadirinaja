@@ -788,6 +788,158 @@ describe("Employee attendance camera", () => {
     expect(track.stop).toHaveBeenCalled()
   })
 
+  it("retries preparation GETs without POSTing and preserves the photo and idempotency key", async () => {
+    installCamera()
+    const normal = apiRequest.getMockImplementation()
+    let authFailures = 0
+    let failPreparation = false
+    apiRequest.mockImplementation(async (path: string, options?: unknown) => {
+      if (failPreparation && path === "/auth/me" && authFailures < 3) {
+        authFailures += 1
+        throw new TypeError("offline")
+      }
+      return normal?.(path, options)
+    })
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Absen masuk"))
+    fireEvent.click(await captureButton())
+    failPreparation = true
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+    )
+
+    await waitFor(
+      () =>
+        expect(
+          document
+            .querySelector(".employee-operation-pending")
+            ?.getAttribute("data-failure-class")
+        ).toBe("network"),
+      { timeout: 10000 }
+    )
+    const status = document.querySelector(
+      ".employee-operation-pending"
+    ) as HTMLElement
+    expect(
+      within(status).getByText(
+        "Koneksi ke server terputus. Presensi belum dikirim."
+      )
+    ).toBeTruthy()
+    expect(
+      screen.getAllByText("Koneksi ke server terputus. Presensi belum dikirim.")
+    ).toHaveLength(1)
+    expect(screen.queryByRole("heading", { name: "Absen masuk" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Absen masuk" })).toBeTruthy()
+    expect(authFailures).toBe(3)
+    expect(
+      apiRequest.mock.calls.filter(
+        ([path]) => path === "/attendance/me/check-in"
+      )
+    ).toHaveLength(0)
+    expect(storedPhotos.size).toBe(1)
+    const key = [...storedPhotos.keys()][0]
+    const photo = storedPhotos.get(key) as { photo: Blob }
+    expect(await photo.photo.text()).toBe("synthetic-camera-frame")
+
+    fireEvent.click(within(status).getByRole("button", { name: "Coba lagi" }))
+    await screen.findByText(/Presensi masuk dikonfirmasi oleh server/)
+    const mutation = apiRequest.mock.calls.find(
+      ([path]) => path === "/attendance/me/check-in"
+    )
+    expect(mutation?.[1].headers["Idempotency-Key"]).toBe(key)
+    expect(
+      apiRequest.mock.calls.filter(
+        ([path]) => path === "/attendance/me/check-in"
+      )
+    ).toHaveLength(1)
+    expect(storedPhotos.size).toBe(0)
+  })
+
+  it("classifies a preparation 403 as unknown after storage succeeds", async () => {
+    installCamera()
+    const normal = apiRequest.getMockImplementation()
+    let denyPreparation = false
+    apiRequest.mockImplementation(async (path: string, options?: unknown) => {
+      if (denyPreparation && path === "/auth/me")
+        throw new ApiError("Forbidden", 403)
+      return normal?.(path, options)
+    })
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Absen masuk"))
+    fireEvent.click(await captureButton())
+    denyPreparation = true
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+    )
+
+    await waitFor(() =>
+      expect(
+        document
+          .querySelector(".employee-operation-pending")
+          ?.getAttribute("data-failure-class")
+      ).toBe("unknown")
+    )
+    const status = document.querySelector(
+      ".employee-operation-pending"
+    ) as HTMLElement
+    expect(
+      within(status).getByText(
+        "Presensi belum dikirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
+      )
+    ).toBeTruthy()
+    expect(
+      within(status).queryByText(/Buka aplikasi di Safari\/Chrome biasa/)
+    ).toBeNull()
+    expect(storedPhotos.size).toBe(1)
+    expect(
+      apiRequest.mock.calls.some(([path]) => path === "/attendance/me/check-in")
+    ).toBe(false)
+    expect(
+      within(status).getByRole("button", { name: "Coba lagi" })
+    ).toBeTruthy()
+  })
+
+  it("closes verification and shows a single status-card message when photo storage fails", async () => {
+    installCamera()
+    const { savePendingAttendancePhoto } = await import(
+      "@/lib/attendance-photo-recovery"
+    )
+    vi.mocked(savePendingAttendancePhoto).mockRejectedValueOnce(
+      new DOMException("Storage unavailable", "QuotaExceededError")
+    )
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Absen masuk"))
+    fireEvent.click(await captureButton())
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+    )
+
+    const status = await waitFor(() => {
+      const card = document.querySelector(
+        ".employee-operation-pending"
+      ) as HTMLElement | null
+      expect(card?.getAttribute("data-failure-class")).toBe("storage")
+      return card as HTMLElement
+    })
+    expect(
+      within(status).getByText(
+        "HP tidak dapat menyimpan foto absen sementara. Buka aplikasi di Safari/Chrome biasa (bukan mode Private atau dari WhatsApp) dan pastikan memori HP cukup."
+      )
+    ).toBeTruthy()
+    expect(
+      screen.getAllByText(
+        "HP tidak dapat menyimpan foto absen sementara. Buka aplikasi di Safari/Chrome biasa (bukan mode Private atau dari WhatsApp) dan pastikan memori HP cukup."
+      )
+    ).toHaveLength(1)
+    expect(status.getAttribute("data-failure-class")).toBe("storage")
+    expect(screen.queryByRole("heading", { name: "Absen masuk" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Absen masuk" })).toBeTruthy()
+    expect(storedPhotos.size).toBe(0)
+    expect(
+      apiRequest.mock.calls.some(([path]) => path === "/attendance/me/check-in")
+    ).toBe(false)
+  })
+
   it("keeps confirmed success when Home refresh fails and reload never resubmits", async () => {
     installCamera()
     const normal = apiRequest.getMockImplementation()

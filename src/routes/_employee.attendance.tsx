@@ -91,6 +91,50 @@ const PENDING_DISCARD_NOTICE =
   "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
 const PENDING_NOT_FOUND_COPY =
   "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+const PREPARATION_NETWORK_COPY =
+  "Koneksi ke server terputus. Presensi belum dikirim."
+const PREPARATION_STORAGE_COPY =
+  "HP tidak dapat menyimpan foto absen sementara. Buka aplikasi di Safari/Chrome biasa (bukan mode Private atau dari WhatsApp) dan pastikan memori HP cukup."
+
+function isPreparationNetworkError(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof ApiError && error.status >= 500)
+  )
+}
+
+async function requestPreparation<T>(path: string): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await apiRequest<T>(path)
+    } catch (error) {
+      if (!isPreparationNetworkError(error) || attempt >= 2) throw error
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, attempt === 0 ? 1000 : 3000)
+      )
+    }
+  }
+}
+
+function preparationFailureClass(error: unknown, storageFailed: boolean) {
+  if (storageFailed) return "storage"
+  if (
+    error instanceof ApiError &&
+    (error.status === 401 || error.status === 419)
+  )
+    return "session"
+  if (isPreparationNetworkError(error)) return "network"
+  return "unknown"
+}
+
+function preparationFailureCopy(failureClass: string) {
+  if (failureClass === "network") return PREPARATION_NETWORK_COPY
+  if (failureClass === "storage") return PREPARATION_STORAGE_COPY
+  if (failureClass === "unknown")
+    return "Presensi belum dikirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
+  return "Sesi berakhir. Silakan masuk kembali untuk melanjutkan presensi."
+}
 
 /** Map placeholder with the same box as `.outlet-geofence-map`. */
 function OutletGeofenceMapFallback() {
@@ -285,8 +329,17 @@ function AttendancePage() {
     }
   }, [locationIdentity])
   const [pending, setPending] = useState<PendingOperation | null>(null)
+  const [preparationFailure, setPreparationFailure] = useState<string | null>(
+    null
+  )
   const [operationState, setOperationState] = useState<
-    "idle" | "sending" | "checking" | "pending" | "not_found" | "cleanup_failed"
+    | "idle"
+    | "sending"
+    | "checking"
+    | "pending"
+    | "not_found"
+    | "cleanup_failed"
+    | "preparation_failed"
   >("idle")
   const [loading, setLoading] = useState(true)
   const [photoStorageReady, setPhotoStorageReady] = useState(false)
@@ -969,10 +1022,12 @@ function AttendancePage() {
     }
     submissionInFlight.current = true
     let requestStarted = false
+    let storageFailed = false
     const savedAt = Date.now()
     setBusy(true)
     setError("")
     setNotice("")
+    setPreparationFailure(null)
     setOperationState("sending")
 
     try {
@@ -981,6 +1036,7 @@ function AttendancePage() {
         tenantId: next.tenantId,
         employeeId: next.employeeId,
       }
+      storageFailed = true
       await savePendingAttendancePhoto({
         key: next.key,
         operation: next.operation,
@@ -1002,6 +1058,7 @@ function AttendancePage() {
         checkoutSessionId: next.checkoutSessionId,
         savedAt,
       })
+      storageFailed = false
       setPending({ ...next, savedAt })
       setCameraOpen(false)
       setPhotoBlob(null)
@@ -1029,9 +1086,9 @@ function AttendancePage() {
       if (next.photo)
         body.set("photo", next.photo, `attendance-${next.operation}.jpg`)
 
-      const currentSession = await apiRequest<AuthSession>("/auth/me")
+      const currentSession = await requestPreparation<AuthSession>("/auth/me")
       const currentAttendance =
-        await apiRequest<AttendanceState>("/attendance/me")
+        await requestPreparation<AttendanceState>("/attendance/me")
       if (
         currentSession.user.id !== identity.userId ||
         currentSession.active_membership?.tenant.id !== identity.tenantId ||
@@ -1082,15 +1139,31 @@ function AttendancePage() {
       }
     } catch (caught) {
       if (!requestStarted) {
-        if (await clearPendingOperation(next)) {
-          setPending(null)
-          setOperationState("idle")
+        const recoveryPath = getAuthRecoveryPath(caught)
+        if (recoveryPath) {
+          window.location.assign(recoveryPath)
+          return
         }
-        const message =
+        const identityChanged =
           caught instanceof Error &&
           caught.message.includes("Identitas akun berubah")
-            ? "Identitas akun berubah. Presensi belum dikirim; muat ulang halaman dan periksa kembali status."
-            : "Data sementara tidak dapat disiapkan dengan aman. Presensi belum dikirim."
+        const failureClass = identityChanged
+          ? "identity_changed"
+          : preparationFailureClass(caught, storageFailed)
+        const message = identityChanged
+          ? "Identitas akun berubah. Presensi belum dikirim; muat ulang halaman dan periksa kembali status."
+          : preparationFailureCopy(failureClass)
+        console.warn("Attendance preparation failed", {
+          failureClass,
+          errorName: caught instanceof Error ? caught.name : typeof caught,
+        })
+        setPending({ ...next, savedAt, needsRecovery: false })
+        stopCamera()
+        setCameraOpen(false)
+        setVerificationStage("location")
+        setCameraReady(false)
+        setPreparationFailure(failureClass)
+        setOperationState("preparation_failed")
         setError(message)
         notifications.error(message, {
           id: `attendance:${next.tenantId}:${next.employeeId}:${next.key}:preparation`,
@@ -2004,7 +2077,7 @@ function AttendancePage() {
           </Alert>
         )}
 
-        {error && !cameraOpen && (
+        {error && !cameraOpen && operationState !== "preparation_failed" && (
           <Alert variant={pending ? "default" : "destructive"}>
             <AlertTitle>
               {pending
@@ -2086,8 +2159,16 @@ function AttendancePage() {
         {readyAttendance && (
           <>
             {pending ? (
-              <Alert className="employee-operation-pending" role="status">
-                <AlertTitle>Hasil presensi belum dapat dipastikan</AlertTitle>
+              <Alert
+                className="employee-operation-pending"
+                data-failure-class={preparationFailure ?? undefined}
+                role="status"
+              >
+                <AlertTitle>
+                  {operationState === "preparation_failed"
+                    ? "Presensi belum dikirim"
+                    : "Hasil presensi belum dapat dipastikan"}
+                </AlertTitle>
                 <AlertDescription>
                   {pending.checkoutSessionId !== undefined ? (
                     <>
@@ -2098,26 +2179,43 @@ function AttendancePage() {
                       .{" "}
                     </>
                   ) : null}
-                  {operationState === "cleanup_failed"
-                    ? "Status server diketahui; pembersihan foto lokal gagal. Operasi baru diblokir."
-                    : operationState === "checking"
-                      ? "Memeriksa status operasi ke server…"
-                      : operationState === "pending"
-                        ? "Server belum mengonfirmasi hasil. Jangan mulai operasi baru."
-                        : operationState === "not_found"
-                          ? pending.photo || pending.photoSkipped
-                            ? "Belum ada catatan untuk permintaan ini. Foto dan kunci operasi tetap disimpan sementara."
-                            : PENDING_NOT_FOUND_COPY
-                          : "Memeriksa status permintaan…"}
+                  {operationState === "preparation_failed"
+                    ? error
+                    : operationState === "cleanup_failed"
+                      ? "Status server diketahui; pembersihan foto lokal gagal. Operasi baru diblokir."
+                      : operationState === "checking"
+                        ? "Memeriksa status operasi ke server…"
+                        : operationState === "pending"
+                          ? "Server belum mengonfirmasi hasil. Jangan mulai operasi baru."
+                          : operationState === "not_found"
+                            ? pending.photo || pending.photoSkipped
+                              ? "Belum ada catatan untuk permintaan ini. Foto dan kunci operasi tetap disimpan sementara."
+                              : PENDING_NOT_FOUND_COPY
+                            : "Memeriksa status permintaan…"}
                 </AlertDescription>
                 <div className="employee-pending-actions">
-                  <Button
-                    disabled={busy}
-                    onClick={() => void checkPendingAgain()}
-                    variant="outline"
-                  >
-                    Periksa status lagi
-                  </Button>
+                  {operationState === "preparation_failed" ? (
+                    <Button
+                      className="w-full"
+                      disabled={busy}
+                      onClick={() => {
+                        const operation = pending
+                        setPending(null)
+                        if (operation) void submitOperation(operation)
+                      }}
+                    >
+                      Coba lagi
+                    </Button>
+                  ) : null}
+                  {operationState !== "preparation_failed" ? (
+                    <Button
+                      disabled={busy}
+                      onClick={() => void checkPendingAgain()}
+                      variant="outline"
+                    >
+                      Periksa status lagi
+                    </Button>
+                  ) : null}
                   {operationState === "not_found" &&
                   pending.location &&
                   (pending.photo || pending.photoSkipped) ? (

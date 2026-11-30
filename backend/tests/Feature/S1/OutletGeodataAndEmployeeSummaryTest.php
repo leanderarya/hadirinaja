@@ -247,6 +247,13 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $report = $this->browserRequest()->getJson('/api/v1/management/reports/attendance?'.http_build_query([
             'from' => '2026-11-01', 'to' => '2026-11-30', 'employee_id' => (int) $employee->getKey(), 'per_page' => 100,
         ]))->assertOk();
+        // Rekap loads a month in pages of 500; 501 stays rejected.
+        $this->browserRequest()->getJson('/api/v1/management/reports/attendance?'.http_build_query([
+            'from' => '2026-11-01', 'to' => '2026-11-30', 'per_page' => 500,
+        ]))->assertOk()->assertJsonPath('pagination.per_page', 500);
+        $this->browserRequest()->getJson('/api/v1/management/reports/attendance?'.http_build_query([
+            'from' => '2026-11-01', 'to' => '2026-11-30', 'per_page' => 501,
+        ]))->assertUnprocessable();
 
         $reportSessions = collect($report->json('data'))->flatMap(fn (array $row): array => $row['sessions']);
         $this->assertSame(2, $summary->json('days_present'));

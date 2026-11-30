@@ -81,7 +81,7 @@ final class AccessManagementController extends Controller
             ->map(fn (TenantAccessInvitation $invitation): array => $this->invitationData($invitation))
             : collect();
         $employees = $isOwner
-            ? Employee::query()->forTenant($tenantId)->orderBy('name')->get()
+            ? Employee::query()->forTenant($tenantId)->whereNull('archived_at')->orderBy('name')->get()
             : $scopedEmployees;
         $outlets = $this->authorization->outletsFor($actor->user, $tenantId);
 

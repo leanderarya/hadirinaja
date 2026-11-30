@@ -229,7 +229,7 @@ final class AttendanceService
     public function kioskNextOperation(KioskDevice $device, int $employeeId): array
     {
         $tenantId = (int) $device->tenant_id;
-        $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->first();
+        $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->first();
 
         if (! $employee) {
             return ['eligible' => false, 'next_operation' => null, 'reason' => 'employee_unavailable'];
@@ -308,7 +308,7 @@ final class AttendanceService
         $enrolledIds = EmployeePinCredential::query()->forTenant($tenantId)
             ->whereIn('employee_id', $employeeIds)->pluck('employee_id');
 
-        return Employee::query()->forTenant($tenantId)->whereIn('id', $enrolledIds)
+        return Employee::query()->forTenant($tenantId)->whereIn('id', $enrolledIds)->whereNull('archived_at')
             ->orderBy('name')->get()->map(fn (Employee $employee): array => [
                 'id' => (int) $employee->getKey(),
                 'name' => $employee->name,
@@ -448,11 +448,14 @@ final class AttendanceService
         $now = CarbonImmutable::now('UTC');
         $outletId = $actor->origin === 'kiosk' ? (int) $device?->outlet_id : (int) $requestedOutlet?->getKey();
         $outlet = $outletId > 0
-            ? Outlet::query()->forTenant($actor->tenantId)->whereKey($outletId)->first()
+            ? Outlet::query()->forTenant($actor->tenantId)->whereKey($outletId)->lockForUpdate()->first()
             : null;
 
-        if (! $outlet || ($requestedOutlet && (int) $requestedOutlet->tenant_id !== $actor->tenantId)) {
+        if (! $outlet || $outlet->archived_at !== null || ($requestedOutlet && (int) $requestedOutlet->tenant_id !== $actor->tenantId)) {
             return $this->reject($record, 403, 'outlet_unavailable', 'Outlet tidak tersedia untuk operasi ini.');
+        }
+        if ($employee->archived_at !== null) {
+            return $this->reject($record, 403, 'employee_archived', 'Profil karyawan sudah diarsipkan.');
         }
 
         $active = $this->activeSession($actor->tenantId, (int) $employee->getKey());

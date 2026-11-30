@@ -1,18 +1,21 @@
-import { Lock, Pencil, Plus, X } from "lucide-react"
-import { useEffect, useRef } from "react"
+import { ChevronDown, Lock, Pencil, Plus, X } from "lucide-react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { StatusBadge } from "@/components/backoffice/status-badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardHeader } from "@/components/ui/card"
+import { Switch } from "@/components/ui/switch"
 import {
   CorrectionForm,
   type CorrectionInput,
   type CorrectionKind,
 } from "./-correction-form"
 import {
+  addDays,
   type CorrectionActor,
   dayStatus,
   type Employee,
   employeeTotals,
+  evidenceDistance,
   formatDay,
   formatDuration,
   formatRange,
@@ -23,6 +26,7 @@ import {
   type Session,
   sessionMinutes,
   TODAY,
+  weekdayOf,
 } from "./-data"
 import {
   type EvidenceType,
@@ -116,9 +120,54 @@ export function RekapDetail({
   const totals = employeeTotals(employee, from, to, today)
   const outlet = outletForEmployee(employee)
   // The day list stops at today: future days hold nothing to review or record.
-  const listed = days.filter((date) => date <= today)
+  const [showEmptyDays, setShowEmptyDays] = useState(false)
+  const [expandedDate, setExpandedDate] = useState<string | null>(null)
+  const emptyDays = useMemo(
+    () =>
+      days.filter(
+        (date) =>
+          date <= today &&
+          !employee.sessions.some((session) => session.date === date)
+      ),
+    [days, employee.sessions, today]
+  )
+  const listed = days.filter(
+    (date) =>
+      date <= today &&
+      (showEmptyDays ||
+        employee.sessions.some((session) => session.date === date) ||
+        employee.pendingRecords?.some((record) => record.date === date))
+  )
+  const weekGroups = useMemo(() => {
+    const groups = new Map<string, string[]>()
+    for (const date of listed) {
+      const monday = addDays(date, -((weekdayOf(date) + 6) % 7))
+      groups.set(monday, [...(groups.get(monday) ?? []), date])
+    }
+    return [...groups.entries()]
+  }, [listed])
   const listRef = useRef<HTMLOListElement>(null)
   const targetDate = scrollToDate.split("#")[0]
+  const outletPhotoRequired = outlet.photoRequired === true
+
+  function toggleDay(date: string) {
+    setExpandedDate((current) => (current === date ? null : date))
+  }
+
+  function weekSummary(dates: string[]) {
+    const sessions = employee.sessions.filter((session) =>
+      dates.includes(session.date)
+    )
+    const first = dates[0]
+    const monday = addDays(first, -((weekdayOf(first) + 6) % 7))
+    const last = addDays(monday, 6)
+    const firstLabel =
+      monday.slice(5, 7) === last.slice(5, 7)
+        ? String(Number(monday.slice(8, 10)))
+        : `${Number(monday.slice(8, 10))} ${formatDay(monday).split(" ")[2]}`
+    const weekLabel = `Minggu ${firstLabel}–${Number(last.slice(8, 10))} ${formatDay(last).split(" ")[2]}`
+    return `${weekLabel} · ${sessions.length} hari · ${formatDuration(sessions.reduce((sum, session) => sum + sessionMinutes(session, outlet.timezone), 0))}`
+  }
 
   useEffect(() => {
     if (!scrollToDate) return
@@ -136,7 +185,7 @@ export function RekapDetail({
       key={employee.id}
       role="region"
     >
-      <CardHeader className="shrink-0 gap-1 border-b border-border px-5 py-4">
+      <CardHeader className="sticky top-0 z-10 shrink-0 gap-1 border-b border-border bg-card px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-overline">Rincian harian</p>
@@ -147,15 +196,26 @@ export function RekapDetail({
               {outlet.name} · {formatRange(from, to)}
             </p>
           </div>
-          <Button
-            aria-label="Tutup rincian"
-            onClick={onClose}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              className="md:hidden"
+              onClick={onClose}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Kembali
+            </Button>
+            <Button
+              aria-label="Tutup rincian"
+              onClick={onClose}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
         </div>
         <dl className="mt-2 grid grid-cols-3 gap-2">
           {[
@@ -179,83 +239,87 @@ export function RekapDetail({
           </p>
         )}
       </CardHeader>
+      <div className="flex shrink-0 items-center justify-end gap-2 border-b border-border px-5 py-2">
+        <label className="text-caption" htmlFor="show-empty-days">
+          Tampilkan hari tanpa absen ({emptyDays.length})
+        </label>
+        <Switch
+          checked={showEmptyDays}
+          id="show-empty-days"
+          onCheckedChange={setShowEmptyDays}
+          size="sm"
+        />
+      </div>
       <ol
         aria-label={`Hari dalam periode, ${employee.name}`}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
         ref={listRef}
       >
-        {listed.map((date) => {
-          const session = employee.sessions.find((item) => item.date === date)
-          const status = dayStatus(session, date, today)
-          const active = editing?.date === date
-          const flaggedOrMissing = session ? needsCheck(session, today) : false
-          const pendingRecord = employee.pendingRecords?.find(
-            (item) => item.date === date
-          )
-          const pending = session?.pendingCorrection ?? pendingRecord
-          const proposal = session
-            ? pendingLabel(session)
-            : pendingRecord
-              ? `Usulan ${pendingRecord.checkIn}–${pendingRecord.checkOut}${pendingRecord.checkOutNextDay ? " keesokan hari" : ""}`
-              : ""
-          // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
-          const highlighted = date === targetDate && !active
-          const noPhoto = hasMissingPhoto(session, now)
-          const canEdit = !readOnly && !active && !pending
-          const day = formatDay(date)
-          return (
-            <li
-              className={`group/day border-b border-border px-5 py-2 transition-colors duration-150 ease-out motion-reduce:transition-none ${flaggedOrMissing && !active ? "bg-warning-soft/40" : ""} ${highlighted ? (flaggedOrMissing ? "bg-warning-soft/70 shadow-[inset_3px_0_0_var(--color-warning)]" : "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]") : ""}`}
-              data-backoffice-motion=""
-              data-date={date}
-              data-highlighted={highlighted || undefined}
-              key={date}
-            >
-              <div className="grid min-h-10 grid-cols-[80px_minmax(0,1fr)_auto] items-start gap-2 xl:grid-cols-[96px_minmax(0,1fr)_auto]">
-                <span className="flex h-6 items-center gap-1.5 text-label tabular-nums">
-                  {flaggedOrMissing && (
-                    // Same amber hatch as the strip cell for this day.
-                    <span
-                      aria-hidden="true"
-                      className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
-                    />
-                  )}
-                  {day}
-                </span>
-                <div className="flex min-w-0 flex-col gap-1">
+        {weekGroups.map(([weekStart, weekDates]) => (
+          <Fragment key={weekStart}>
+            <li className="sticky top-0 z-[1] border-b border-border bg-muted/95 px-5 py-1 text-caption backdrop-blur-sm">
+              {weekSummary(weekDates)}
+            </li>
+            {weekDates.map((date) => {
+              const session = employee.sessions.find(
+                (item) => item.date === date
+              )
+              const status = dayStatus(session, date, today)
+              const active = editing?.date === date
+              const flaggedOrMissing = session
+                ? needsCheck(session, today)
+                : false
+              const pendingRecord = employee.pendingRecords?.find(
+                (item) => item.date === date
+              )
+              const pending = session?.pendingCorrection ?? pendingRecord
+              const proposal = session
+                ? pendingLabel(session)
+                : pendingRecord
+                  ? `Usulan ${pendingRecord.checkIn}–${pendingRecord.checkOut}${pendingRecord.checkOutNextDay ? " keesokan hari" : ""}`
+                  : ""
+              // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
+              const highlighted = date === targetDate && !active
+              const noPhoto = hasMissingPhoto(session, now)
+              const canEdit = !readOnly && !active && !pending
+              const day = formatDay(date)
+              return (
+                <li
+                  className={`group/day border-b border-border px-5 py-0 transition-colors duration-150 ease-out motion-reduce:transition-none ${flaggedOrMissing && !active ? "bg-warning-soft/40" : ""} ${highlighted ? (flaggedOrMissing ? "bg-warning-soft/70 shadow-[inset_3px_0_0_var(--color-warning)]" : "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]") : ""}`}
+                  data-backoffice-motion=""
+                  data-date={date}
+                  data-highlighted={highlighted || undefined}
+                  key={date}
+                >
                   {session ? (
-                    <>
-                      <span className="flex h-6 items-center gap-1 xl:gap-2">
-                        <span className="shrink-0 text-[12px] whitespace-nowrap tabular-nums">
-                          {session.checkIn}–{session.checkOut ?? ""}
-                        </span>
-                        {status === "complete" && (
-                          <span className="shrink-0 text-caption whitespace-nowrap tabular-nums">
-                            {formatDuration(
-                              sessionMinutes(session, outlet.timezone)
-                            )}
-                          </span>
+                    <button
+                      aria-controls={`evidence-${date}`}
+                      aria-expanded={expandedDate === date}
+                      aria-label={`${expandedDate === date ? "Tutup" : "Buka"} bukti ${day}`}
+                      className="grid min-h-11 w-full grid-cols-[88px_minmax(0,1fr)_48px_64px_28px] items-center gap-2 text-left md:grid-cols-[88px_minmax(0,1fr)_64px_104px_28px]"
+                      onClick={() => toggleDay(date)}
+                      type="button"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 truncate text-label tabular-nums">
+                        {flaggedOrMissing && (
+                          <span
+                            aria-hidden="true"
+                            className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
+                          />
                         )}
-                        {canEdit && status === "complete" && (
-                          <Button
-                            aria-label={`Ubah jam, ${day}`}
-                            className={`ml-auto shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${highlighted ? "" : REVEAL}`}
-                            data-backoffice-motion=""
-                            data-reveal={highlighted ? "always" : "hover-focus"}
-                            onClick={() => onEdit(date, "adjust")}
-                            size="xs"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Pencil
-                              aria-hidden="true"
-                              data-icon="inline-start"
-                            />
-                            Ubah jam
-                          </Button>
-                        )}
+                        {day}
                       </span>
-                      <span className="flex flex-wrap items-center gap-1 empty:hidden">
+                      <span className="truncate text-[12px] tabular-nums">
+                        {session.checkIn}–{session.checkOut ?? "—"}
+                      </span>
+                      <span className="text-caption tabular-nums">
+                        {status === "complete"
+                          ? formatDuration(
+                              sessionMinutes(session, outlet.timezone)
+                            )
+                          : "—"}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1 overflow-hidden">
                         {status === "missing-checkout" && (
                           <StatusBadge tone="warning">
                             Belum absen keluar
@@ -270,11 +334,9 @@ export function RekapDetail({
                           </StatusBadge>
                         )}
                         {session.checkOutNextDay && (
-                          <StatusBadge tone="info">
-                            Keluar keesokan hari
-                          </StatusBadge>
+                          <StatusBadge tone="info">Besok</StatusBadge>
                         )}
-                        {noPhoto && (
+                        {noPhoto && outletPhotoRequired && (
                           <StatusBadge tone="warning">Tanpa foto</StatusBadge>
                         )}
                         {session.pendingRequest && (
@@ -293,119 +355,157 @@ export function RekapDetail({
                           </StatusBadge>
                         )}
                       </span>
-                    </>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`size-4 transition-transform ${expandedDate === date ? "rotate-180" : ""}`}
+                      />
+                    </button>
                   ) : (
-                    <span className="flex h-6 items-center gap-2">
-                      <span className="shrink-0 text-caption whitespace-nowrap">
-                        Tidak ada sesi
-                      </span>
+                    <div className="grid min-h-11 grid-cols-[88px_minmax(0,1fr)_48px_64px_28px] items-center gap-2 md:grid-cols-[88px_minmax(0,1fr)_64px_104px_28px]">
+                      <span className="text-label tabular-nums">{day}</span>
+                      <span className="text-caption">Tidak ada sesi</span>
+                      <span />
+                      <span />
                       {canEdit && status === "empty" && (
                         <Button
-                          className={`ml-auto shrink-0 transition-opacity duration-150 motion-reduce:transition-none ${highlighted ? "" : REVEAL}`}
-                          data-backoffice-motion=""
-                          data-reveal={highlighted ? "always" : "hover-focus"}
+                          aria-label="Catat presensi"
                           onClick={() => onEdit(date, "record")}
+                          size="icon-xs"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <Plus aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {session && expandedDate === date && (
+                    <div
+                      className="flex flex-wrap items-center gap-2 border-t border-border py-2"
+                      id={`evidence-${date}`}
+                    >
+                      {outlet.photoRequired === false && (
+                        <span className="text-caption">
+                          Foto tidak diwajibkan di outlet ini.
+                        </span>
+                      )}
+                      {(["check_in", "check_out"] as const).map((type) => {
+                        const evidence = evidenceOf(session, type)
+                        const distance = evidence
+                          ? evidenceDistance(evidence, outlet)
+                          : null
+                        const location =
+                          distance === null
+                            ? "Lokasi tidak tersedia"
+                            : `Jarak ke outlet ${distance} m`
+                        const accuracy = evidence?.accuracy_meters
+                        return (
+                          <div className="flex items-center gap-2" key={type}>
+                            <PhotoThumb
+                              date={date}
+                              dayLabel={day}
+                              employee={employee}
+                              evidence={evidence}
+                              now={now}
+                              onOpen={() => onOpenEvidence(date, type)}
+                              type={type}
+                            />
+                            <span className="text-caption">
+                              {location}
+                              {accuracy !== null && accuracy !== undefined
+                                ? ` · Akurasi GPS ±${accuracy} m`
+                                : ""}
+                            </span>
+                          </div>
+                        )
+                      })}
+                      {canEdit && status === "complete" && (
+                        <Button
+                          aria-label={`Ubah jam, ${day}`}
+                          onClick={() => onEdit(date, "adjust")}
                           size="xs"
                           type="button"
                           variant="ghost"
                         >
-                          <Plus aria-hidden="true" data-icon="inline-start" />
-                          Catat presensi
+                          <Pencil aria-hidden="true" data-icon="inline-start" />
+                          Ubah jam
                         </Button>
                       )}
-                    </span>
+                    </div>
                   )}
-                </div>
-                {session ? (
-                  <span className="flex gap-1">
-                    {(["check_in", "check_out"] as const).map((type) => (
-                      <PhotoThumb
-                        date={date}
-                        dayLabel={day}
-                        employee={employee}
-                        evidence={evidenceOf(session, type)}
-                        key={type}
-                        now={now}
-                        onOpen={() => onOpenEvidence(date, type)}
-                        type={type}
-                      />
-                    ))}
-                  </span>
-                ) : (
-                  <span aria-hidden="true" className="w-[84px]" />
-                )}
-              </div>
-              {pending && (
-                <div
-                  className={`${indent} mt-1 flex flex-col items-start gap-1`}
-                  data-testid="pending-correction"
-                >
-                  <p className="text-caption text-brand-700 tabular-nums">
-                    {proposal || "Koreksi presensi menunggu ditetapkan"}
-                    {" · menunggu ditetapkan"}
-                  </p>
-                  <span className="-ml-2 flex flex-wrap items-center gap-1">
-                    {/* A link (it navigates) styled like its sibling xs ghost button. */}
-                    <a
-                      className={buttonVariants({
-                        size: "xs",
-                        variant: "ghost",
-                      })}
-                      href={queueHref}
-                      onClick={(event) => {
-                        // Client-side navigation; the href keeps open-in-new-tab working.
-                        event.preventDefault()
-                        onOpenQueue()
-                      }}
+                  {pending && (
+                    <div
+                      className={`${indent} mt-1 flex flex-col items-start gap-1`}
+                      data-testid="pending-correction"
                     >
-                      Tetapkan di Perlu ditindak
-                    </a>
-                    {onUndoPending && !readOnly && (
+                      <p className="text-caption text-brand-700 tabular-nums">
+                        {proposal || "Koreksi presensi menunggu ditetapkan"}
+                        {" · menunggu ditetapkan"}
+                      </p>
+                      <span className="-ml-2 flex flex-wrap items-center gap-1">
+                        {/* A link (it navigates) styled like its sibling xs ghost button. */}
+                        <a
+                          className={buttonVariants({
+                            size: "xs",
+                            variant: "ghost",
+                          })}
+                          href={queueHref}
+                          onClick={(event) => {
+                            // Client-side navigation; the href keeps open-in-new-tab working.
+                            event.preventDefault()
+                            onOpenQueue()
+                          }}
+                        >
+                          Tetapkan di Perlu ditindak
+                        </a>
+                        {onUndoPending && !readOnly && (
+                          <Button
+                            onClick={() => onUndoPending(date)}
+                            size="xs"
+                            type="button"
+                            variant="ghost"
+                          >
+                            Batalkan usulan
+                          </Button>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {canEdit && status === "missing-checkout" && (
+                    <div className={`${indent} pt-1`}>
                       <Button
-                        onClick={() => onUndoPending(date)}
-                        size="xs"
+                        onClick={() => onEdit(date, "close")}
+                        size="sm"
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                       >
-                        Batalkan usulan
+                        Tutup absen keluar
                       </Button>
-                    )}
-                  </span>
-                </div>
-              )}
-              {canEdit && status === "missing-checkout" && (
-                <div className={`${indent} pt-1`}>
-                  <Button
-                    onClick={() => onEdit(date, "close")}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Tutup absen keluar
-                  </Button>
-                </div>
-              )}
-              {session?.administrativeCorrection && (
-                <p className={`${indent} mt-1 text-caption`}>
-                  Alasan: {session.administrativeCorrection.reason}
-                </p>
-              )}
-              {active && editing && (
-                <CorrectionForm
-                  actor={correctionActor}
-                  date={date}
-                  employee={employee}
-                  kind={editing.kind}
-                  onCancel={onCancelEdit}
-                  onSave={(input) => onSave(date, editing.kind, input)}
-                  reviewExpected={reviewExpected}
-                  session={session}
-                  today={today}
-                />
-              )}
-            </li>
-          )
-        })}
+                    </div>
+                  )}
+                  {session?.administrativeCorrection && (
+                    <p className={`${indent} mt-1 text-caption`}>
+                      Alasan: {session.administrativeCorrection.reason}
+                    </p>
+                  )}
+                  {active && editing && (
+                    <CorrectionForm
+                      actor={correctionActor}
+                      date={date}
+                      employee={employee}
+                      kind={editing.kind}
+                      onCancel={onCancelEdit}
+                      onSave={(input) => onSave(date, editing.kind, input)}
+                      reviewExpected={reviewExpected}
+                      session={session}
+                      today={today}
+                    />
+                  )}
+                </li>
+              )
+            })}
+          </Fragment>
+        ))}
       </ol>
     </Card>
   )

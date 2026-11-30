@@ -8,10 +8,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['tenant_id', 'business_unit_id', 'name', 'address'])]
+#[Fillable(['tenant_id', 'business_unit_id', 'name', 'address', 'archived_at'])]
 class Outlet extends Model
 {
     use BelongsToTenant;
+
+    protected function casts(): array
+    {
+        return ['archived_at' => 'immutable_datetime'];
+    }
 
     public function businessUnit(): BelongsTo
     {

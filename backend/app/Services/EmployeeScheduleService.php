@@ -47,8 +47,8 @@ final class EmployeeScheduleService
 
         return DB::transaction(function () use ($actor, $tenantId, $employeeId, $outletId, $weekday, $shiftVersionId, $effectiveFrom, $effectiveUntil, $reason): WeeklyScheduleRule {
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
-            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->lockForUpdate()->first();
-            $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->first();
+            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->lockForUpdate()->first();
+            $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->whereNull('archived_at')->first();
 
             if (! $employee || ! $outlet) {
                 throw ValidationException::withMessages(['employee_id' => 'Karyawan atau outlet tidak tersedia pada organisasi aktif.']);
@@ -134,8 +134,8 @@ final class EmployeeScheduleService
 
         return DB::transaction(function () use ($actor, $tenantId, $employeeId, $outletId, $workDate, $status, $shiftVersionId, $reason): ScheduleException {
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
-            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->lockForUpdate()->first();
-            $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->first();
+            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->lockForUpdate()->first();
+            $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->whereNull('archived_at')->first();
 
             if (! $employee || ! $outlet) {
                 throw ValidationException::withMessages(['employee_id' => 'Karyawan atau outlet tidak tersedia pada organisasi aktif.']);

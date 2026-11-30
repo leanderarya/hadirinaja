@@ -500,7 +500,7 @@ final class AttendanceController extends Controller
             return ['status' => 'employee_link_required', 'employee' => null];
         }
 
-        $employee = Employee::query()->forTenant((int) $membership->tenant_id)->whereKey($employeeId)->first();
+        $employee = Employee::query()->forTenant((int) $membership->tenant_id)->whereKey($employeeId)->whereNull('archived_at')->first();
         if (! $employee) {
             return ['status' => 'employee_unavailable', 'employee' => null];
         }

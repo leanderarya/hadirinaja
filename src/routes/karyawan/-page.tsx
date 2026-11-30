@@ -51,13 +51,19 @@ export function createCachedKaryawanSource(
     return cached.data ? { ok: true, body: cached.data } : null
   }
 
-  async function load(): Promise<MutationResult<KaryawanSnapshot>> {
+  async function load(
+    options: { force?: boolean } = {}
+  ): Promise<MutationResult<KaryawanSnapshot>> {
     try {
-      const snapshot = await revalidate(key, async () => {
-        const result = await base.load()
-        if (!result.ok) throw result
-        return result.body
-      })
+      const snapshot = await revalidate(
+        key,
+        async () => {
+          const result = await base.load()
+          if (!result.ok) throw result
+          return result.body
+        },
+        { force: options.force }
+      )
       return { ok: true, body: snapshot }
     } catch (caught) {
       if (isFailure(caught)) return caught
@@ -100,6 +106,12 @@ export function createCachedKaryawanSource(
       invalidating(() => base.updateProfile(employee, draft)),
     reissueInvitation: (employee, email) =>
       invalidating(() => base.reissueInvitation(employee, email)),
+    deleteProfile: (employee) =>
+      invalidating(() => base.deleteProfile(employee)),
+    archiveProfile: (employee) =>
+      invalidating(() => base.archiveProfile(employee)),
+    restoreProfile: (employee) =>
+      invalidating(() => base.restoreProfile(employee)),
     accessClient: (employee) => wrapClient(base.accessClient(employee)),
   }
 }

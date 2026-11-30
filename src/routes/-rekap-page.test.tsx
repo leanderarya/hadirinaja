@@ -24,8 +24,8 @@ vi.mock("@/components/management-sidebar", () => ({
   useLogout: () => ({ busy: false, error: "", logout }),
 }))
 
-import { ApiError } from "@/lib/api"
 import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
+import { ApiError } from "@/lib/api"
 import {
   CORRECTION_PENDING,
   CSV_DOWNLOADED,
@@ -187,13 +187,11 @@ describe("production Rekap page", () => {
         pagination: { current_page: 2, last_page: 2, has_more: false },
       },
     ]
-    let page = 0
     apiRequest.mockImplementation(async (path: string) => {
       if (path === "/auth/me") return OWNER
       if (path.startsWith("/management/reports/attendance")) {
-        const index = Math.min(page, pages.length - 1)
-        page += 1
-        return pages[index]
+        const page = Number(new URLSearchParams(path.split("?")[1]).get("page"))
+        return pages[Math.min(page, pages.length) - 1]
       }
       throw new Error(`unexpected request ${path}`)
     })
@@ -204,16 +202,73 @@ describe("production Rekap page", () => {
         name: "Karyawan Satu, lihat rincian harian",
       })
     ).toBeTruthy()
-    // per_page 100, sequential pages.
+    // per_page 500; page 1 reveals the page count, the rest follow in parallel.
     const reportCalls = apiRequest.mock.calls.filter(([path]) =>
       String(path).startsWith("/management/reports/attendance")
     )
     expect(reportCalls).toHaveLength(2)
-    expect(String(reportCalls[0][0])).toContain("per_page=100")
+    expect(String(reportCalls[0][0])).toContain("per_page=500")
+    expect(String(reportCalls[1][0])).toContain("page=2")
     // Two days for one employee: the KPI counts both, one needs a look.
     const kpis = screen.getByRole("region", { name: "Ringkasan periode" })
     expect(kpis.textContent).toContain("Hari masuk2")
     expect(kpis.textContent).toContain("Perlu dicek1")
+  })
+
+  it("groups weeks, toggles empty days and expands only one evidence row", async () => {
+    routeApi(
+      [
+        row(),
+        row({
+          work_date: "2026-11-25",
+          sessions: [
+            {
+              ...row().sessions[0],
+              id: 251,
+              effective: {
+                check_in_at: "2026-11-25T01:00:00+00:00",
+                check_out_at: "2026-11-25T10:00:00+00:00",
+                duration_seconds: 32_400,
+              },
+              events: [],
+            },
+          ],
+        }),
+      ],
+      OWNER
+    )
+    render(<RekapPage />)
+    const detail = await openRow()
+    expect(detail.querySelector('[data-date="2026-11-24"]')).not.toBeNull()
+    expect(detail.querySelector('[data-date="2026-11-01"]')).toBeNull()
+    expect(
+      within(detail).getByText(/Minggu 23–29 Nov · 2 hari · 18j 00m/)
+    ).toBeTruthy()
+    const toggle = within(detail).getByRole("switch", {
+      name: /Tampilkan hari tanpa absen/,
+    })
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+    fireEvent.click(toggle)
+    expect(detail.querySelector('[data-date="2026-11-01"]')).not.toBeNull()
+    const first = within(detail).getByRole("button", {
+      name: /Buka bukti Sel 24 Nov/,
+    })
+    fireEvent.click(first)
+    expect(first.getAttribute("aria-expanded")).toBe("true")
+    expect(within(detail).getByText(/Jarak ke outlet 56 m/)).toBeTruthy()
+    expect(within(detail).getByText(/Akurasi GPS ±10 m/)).toBeTruthy()
+    const second = within(detail).getByRole("button", {
+      name: /Buka bukti Rab 25 Nov/,
+    })
+    fireEvent.click(second)
+    expect(second.getAttribute("aria-expanded")).toBe("true")
+    expect(first.getAttribute("aria-expanded")).toBe("false")
+    expect(detail.querySelectorAll('[id^="evidence-"]')).toHaveLength(1)
+    expect(
+      within(detail).getByRole("button", { name: "Tutup rincian" })
+    ).toBeTruthy()
+    expect(within(detail).getByRole("button", { name: "Kembali" })).toBeTruthy()
+    expect(detail.parentElement?.className).toContain("fixed inset-0")
   })
 
   it("shows the empty state when the range has no rows", async () => {
@@ -482,6 +537,9 @@ describe("production Rekap page", () => {
     render(<RekapPage />)
     const detail = await openRow()
     fireEvent.click(
+      within(detail).getByRole("button", { name: "Buka bukti Sel 24 Nov" })
+    )
+    fireEvent.click(
       within(detail).getByRole("button", { name: "Ubah jam, Sel 24 Nov" })
     )
     const form = within(detail).getByRole("form", { name: /Ubah jam/ })
@@ -524,6 +582,9 @@ describe("production Rekap page", () => {
 
     render(<RekapPage />)
     const detail = await openRow()
+    fireEvent.click(
+      within(detail).getByRole("button", { name: "Buka bukti Sel 24 Nov" })
+    )
     fireEvent.click(
       within(detail).getByRole("button", { name: "Ubah jam, Sel 24 Nov" })
     )

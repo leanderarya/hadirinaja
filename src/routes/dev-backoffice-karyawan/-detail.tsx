@@ -1,8 +1,8 @@
-import { UserRound } from "lucide-react"
+import { Archive, Trash2, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -12,10 +12,10 @@ import type {
   AccessClient,
   EmailLinkView,
   LooseMember,
+  ProfileDeletionPreview,
   ResetView,
 } from "./-data"
 import {
-  formatDate,
   formatMinutes,
   initials,
   lastAttendanceLabel,
@@ -30,6 +30,14 @@ export type DetailActions = AccountActions & {
   onDraftChange: (next: Partial<EmployeeDraft>) => void
   onSave: () => void
   onDiscard: () => void
+  onArchive: () => void
+  onRetryArchivePreview?: () => void
+  onRestore: () => void
+  archivePreview?: ProfileDeletionPreview | null
+  previewLoading?: boolean
+  previewError?: boolean
+  archived: boolean
+  archivePending: boolean
 }
 
 export function EmployeeDetailSkeleton() {
@@ -110,7 +118,13 @@ export function EmployeeDetail({
                 )?.name ?? "—"}{" "}
                 ·
               </span>
-              <StatusPill employee={employee} />
+              {actions.archived ? (
+                <span className="rounded-md bg-muted px-2 py-0.5 text-label text-muted-foreground">
+                  Diarsipkan
+                </span>
+              ) : (
+                <StatusPill employee={employee} />
+              )}
             </p>
             <p className="truncate text-caption">
               {lastAttendanceLabel(employee.lastAttendanceAt)}
@@ -118,24 +132,26 @@ export function EmployeeDetail({
           </div>
         </header>
 
-        <AccessSection
-          actions={actions}
-          canIssueEmailChangeLink={access.canIssueEmailChangeLink}
-          client={access.client}
-          emailSending={access.emailSending}
-          emailChangeUrl={access.emailChangeUrl}
-          emailLink={access.emailLink}
-          employee={employee}
-          employees={access.employees}
-          key={employee.id}
-          looseMembers={access.looseMembers}
-          outlets={access.outlets}
-          pending={pending}
-          reset={access.reset}
-          roleGuard={access.roleGuard}
-          selfId={access.selfId}
-          viewerRole={access.viewerRole}
-        />
+        {!actions.archived && (
+          <AccessSection
+            actions={actions}
+            canIssueEmailChangeLink={access.canIssueEmailChangeLink}
+            client={access.client}
+            emailSending={access.emailSending}
+            emailChangeUrl={access.emailChangeUrl}
+            emailLink={access.emailLink}
+            employee={employee}
+            employees={access.employees}
+            key={employee.id}
+            looseMembers={access.looseMembers}
+            outlets={access.outlets}
+            pending={pending}
+            reset={access.reset}
+            roleGuard={access.roleGuard}
+            selfId={access.selfId}
+            viewerRole={access.viewerRole}
+          />
+        )}
 
         <DetailSection id="profil" title="Profil kerja">
           <div className="flex flex-col gap-2">
@@ -189,17 +205,6 @@ export function EmployeeDetail({
                 />
               </FieldRow>
             )}
-            <FieldRow htmlFor="karyawan-effective" label="Berlaku mulai">
-              <Input
-                disabled={readOnly}
-                id="karyawan-effective"
-                onChange={(event) =>
-                  actions.onDraftChange({ effectiveFrom: event.target.value })
-                }
-                type="date"
-                value={draft.effectiveFrom}
-              />
-            </FieldRow>
           </div>
         </DetailSection>
 
@@ -228,6 +233,64 @@ export function EmployeeDetail({
           </div>
         </DetailSection>
       </div>
+
+      {actions.archived ? (
+        <div className="border-t border-border p-4">
+          <Button
+            className="w-full md:w-auto"
+            disabled={actions.archivePending}
+            onClick={actions.onRestore}
+            type="button"
+            variant="outline"
+          >
+            <Archive aria-hidden="true" data-icon="inline-start" />
+            Pulihkan karyawan
+          </Button>
+        </div>
+      ) : access.viewerRole === "owner" ? (
+        <div className="border-t border-border p-4">
+          {actions.previewError ? (
+            <Button
+              onClick={() => actions.onRetryArchivePreview?.()}
+              type="button"
+              variant="link"
+            >
+              Coba lagi
+            </Button>
+          ) : (
+            <Button
+              className="w-full text-destructive md:w-auto"
+              disabled={
+                actions.previewLoading ||
+                actions.archivePending ||
+                actions.archivePreview?.can_proceed === false
+              }
+              onClick={actions.onArchive}
+              type="button"
+              variant="outline"
+            >
+              {actions.previewLoading ? (
+                "Memeriksa riwayat…"
+              ) : actions.archivePreview?.mode === "delete" ? (
+                <>
+                  <Trash2 aria-hidden="true" data-icon="inline-start" />
+                  Hapus karyawan
+                </>
+              ) : (
+                <>
+                  <Archive aria-hidden="true" data-icon="inline-start" />
+                  Arsipkan karyawan
+                </>
+              )}
+            </Button>
+          )}
+          {actions.archivePreview?.can_proceed === false && (
+            <p className="mt-2 text-caption">
+              {actions.archivePreview.blocked_reason}
+            </p>
+          )}
+        </div>
+      ) : null}
 
       {dirty && !readOnly && (
         <DirtySaveBar
@@ -269,9 +332,4 @@ function Metric({ label, value }: { label: string; value: string }) {
       <span className="text-[17px] font-bold tabular-nums">{value}</span>
     </div>
   )
-}
-
-/** Format a WIB date for the "berlaku mulai" caption. */
-export function effectiveCaption(date: string) {
-  return date ? `Berlaku mulai ${formatDate(date)}` : "Berlaku mulai hari ini"
 }

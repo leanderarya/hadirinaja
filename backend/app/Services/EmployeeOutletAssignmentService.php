@@ -169,7 +169,7 @@ final class EmployeeOutletAssignmentService
     private function lockEmployee(Employee $employee): Employee
     {
         $lockedEmployee = Employee::query()->forTenant((int) $employee->tenant_id)
-            ->whereKey($employee->getKey())->lockForUpdate()->first();
+            ->whereKey($employee->getKey())->whereNull('archived_at')->lockForUpdate()->first();
 
         if (! $lockedEmployee) {
             throw ValidationException::withMessages(['employee' => 'The Employee no longer exists in this tenant.']);
@@ -181,7 +181,7 @@ final class EmployeeOutletAssignmentService
     private function tenantOutlet(Employee $employee, Outlet $outlet): Outlet
     {
         $tenantOutlet = Outlet::query()->forTenant((int) $employee->tenant_id)
-            ->whereKey($outlet->getKey())->first();
+            ->whereKey($outlet->getKey())->whereNull('archived_at')->sharedLock()->first();
 
         if (! $tenantOutlet) {
             throw ValidationException::withMessages(['outlet' => 'The outlet must belong to the Employee tenant.']);

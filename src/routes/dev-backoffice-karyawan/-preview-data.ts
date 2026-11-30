@@ -306,6 +306,71 @@ export function createPreviewDataSource(options: {
   }
 
   return {
+    previewProfile: async (employee) => {
+      const history = {
+        attendance_days: employee.monthDays,
+        linked_accounts: employee.membershipId ? 1 : 0,
+      }
+      const used = Object.fromEntries(
+        Object.entries(history).filter(([, count]) => count > 0)
+      )
+      return delay(
+        {
+          ok: true as const,
+          body: {
+            mode: Object.values(used).some((count) => count > 0)
+              ? ("archive" as const)
+              : ("delete" as const),
+            history: used,
+            active_sessions: 0,
+            can_proceed: true,
+            blocked_reason: null,
+            employee: { id: employee.apiId, name: employee.name },
+          },
+        },
+        ms
+      )
+    },
+    deleteProfile: async (employee) => {
+      store = {
+        ...store,
+        employees: store.employees.filter((row) => row.id !== employee.id),
+      }
+      return delay({ ok: true as const, body: { deleted: true } }, ms)
+    },
+    archiveProfile: async (employee) => {
+      store = {
+        ...store,
+        employees: store.employees.map((row) =>
+          row.id === employee.id
+            ? {
+                ...row,
+                archivedAt: new Date().toISOString(),
+                account: "deactivated",
+                outletId: "",
+              }
+            : row
+        ),
+      }
+      return delay({ ok: true as const, body: { archived: true } }, ms)
+    },
+    restoreProfile: async (employee) => {
+      store = {
+        ...store,
+        employees: store.employees.map((row) =>
+          row.id === employee.id ? { ...row, archivedAt: null } : row
+        ),
+      }
+      return delay({ ok: true as const, body: { restored: true } }, ms)
+    },
+    loadArchived: async () =>
+      delay(
+        {
+          ok: true as const,
+          body: store.employees.filter((row) => row.archivedAt),
+        },
+        ms
+      ),
     capabilities: {
       phone: true,
       bulk: true,

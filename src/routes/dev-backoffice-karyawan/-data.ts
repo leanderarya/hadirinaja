@@ -85,6 +85,25 @@ export type DeletionPreview = {
   global_login_preserved: true
 }
 
+export type ProfileDeletionPreview = {
+  mode: "delete" | "archive"
+  history: Record<string, number>
+  active_sessions: number
+  can_proceed: boolean
+  blocked_reason: string | null
+  employee: { id: number; name: string }
+}
+
+export type KaryawanArchiveSource = {
+  previewProfile: (
+    employee: Employee
+  ) => Promise<MutationResult<ProfileDeletionPreview>>
+  deleteProfile: (employee: Employee) => Promise<MutationResult>
+  archiveProfile: (employee: Employee) => Promise<MutationResult>
+  restoreProfile: (employee: Employee) => Promise<MutationResult>
+  loadArchived: () => Promise<MutationResult<Employee[]>>
+}
+
 /** The token is returned exactly once, right after creating or reissuing. */
 export type IssuedInvitation = {
   email: string
@@ -192,7 +211,7 @@ export type KaryawanCapabilities = {
   ) => boolean
 }
 
-export type KaryawanDataSource = {
+export type KaryawanDataSource = KaryawanArchiveSource & {
   capabilities: KaryawanCapabilities
   /** Fixed clock in the preview; the real time in production. */
   now: () => Date
@@ -224,7 +243,8 @@ export type KaryawanDataSource = {
    * another tab; production refetches on its own actions only.
    */
   subscribe?: (listener: () => void) => () => void
-  load: () => Promise<MutationResult<KaryawanSnapshot>>
+  /** `force` skips any cache and always asks the server (Muat ulang). */
+  load: (options?: { force?: boolean }) => Promise<MutationResult<KaryawanSnapshot>>
   /** Per-employee attendance for the displayed month. */
   monthSummary: (employee: Employee) => Promise<MutationResult<MonthSummary>>
   createEmployee: (input: NewEmployeeInput) => Promise<MutationResult<Employee>>

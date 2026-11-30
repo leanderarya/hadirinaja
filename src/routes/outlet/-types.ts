@@ -25,6 +25,7 @@ export type Overrides = Partial<Rules>
 export type Outlet = {
   id: string
   name: string
+  archivedAt?: string | null
   address: string
   /** Outlet point; null when the API has no coordinate for it. */
   latitude: number | null

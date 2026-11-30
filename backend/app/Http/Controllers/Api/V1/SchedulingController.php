@@ -61,12 +61,12 @@ final class SchedulingController extends Controller
         $employeeId = $this->linkedEmployeeId($membership);
 
         if ($owner) {
-            $employees = Employee::query()->forTenant($tenantId)->orderBy('name')->get();
+            $employees = Employee::query()->forTenant($tenantId)->whereNull('archived_at')->orderBy('name')->get();
         } elseif ($supervisor) {
             $outletIds = $membership->supervisorScopes()->where('tenant_id', $tenantId)->pluck('outlet_id');
             $employeeIds = EmployeeOutletAssignment::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
             $ruleEmployeeIds = WeeklyScheduleRule::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
-            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->merge($ruleEmployeeIds)->unique())->orderBy('name')->get();
+            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->merge($ruleEmployeeIds)->unique())->whereNull('archived_at')->orderBy('name')->get();
         } else {
             $employees = $employeeId === null ? collect() : Employee::query()->forTenant($tenantId)->whereKey($employeeId)->get();
         }
