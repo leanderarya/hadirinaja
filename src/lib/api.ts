@@ -85,7 +85,9 @@ export async function apiRequest<T>(
 
   if (
     method === "POST" &&
-    ["/auth/login", "/auth/logout", "/auth/tenant"].includes(path.split("?")[0])
+    ["/auth/login", "/auth/logout", "/auth/tenant", "/auth/tenants"].includes(
+      path.split("?")[0]
+    )
   ) {
     await prepareAttendanceIdentityChange()
   }
@@ -256,7 +258,9 @@ export async function downloadApiFile(
       payload !== null &&
       typeof (payload as { message?: unknown }).message === "string"
         ? (payload as { message: string }).message
-        : accept === "text/csv" ? "Ekspor laporan belum dapat dibuat." : "Berkas belum dapat diunduh."
+        : accept === "text/csv"
+          ? "Ekspor laporan belum dapat dibuat."
+          : "Berkas belum dapat diunduh."
     throw new ApiError(message, response.status)
   }
 

@@ -183,6 +183,7 @@ export function BackofficeShell({
   hrefFor = (route) => BACKOFFICE_ROUTE_HREF[route],
   onNavigate,
   onPrefetch,
+  onOrganizationSwitch,
 }: {
   activeRoute: BackofficeRoute
   children: ReactNode
@@ -208,6 +209,7 @@ export function BackofficeShell({
   onNavigate?: (route: BackofficeRoute) => boolean | Promise<boolean> | void
   /** Warm the target route's data on hover/focus. */
   onPrefetch?: (route: BackofficeRoute) => void
+  onOrganizationSwitch?: () => void
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const navSections = backofficeNavSections(hrefFor)
@@ -401,6 +403,14 @@ export function BackofficeShell({
             busy={logoutBusy}
             error={logoutError}
             onLogout={onLogout}
+            onOrganizationSwitch={
+              onOrganizationSwitch
+                ? () => {
+                    closeDrawer()
+                    onOrganizationSwitch()
+                  }
+                : undefined
+            }
             session={session}
           />
         ) : (
@@ -443,11 +453,13 @@ function AccountFooter({
   busy,
   error,
   onLogout,
+  onOrganizationSwitch,
   session,
 }: {
   busy: boolean
   error?: string
   onLogout?: () => void
+  onOrganizationSwitch?: () => void
   session: BackofficeShellSession
 }) {
   const roles = session.roles
@@ -456,7 +468,20 @@ function AccountFooter({
       <a
         aria-label={`Organisasi aktif: ${session.tenantName}. Ganti organisasi`}
         className={`flex min-w-0 items-center justify-between gap-2 rounded-[8px] bg-canvas px-2.5 py-2 text-[13px] ${focusRing}`}
-        href="/select-tenant"
+        href="/hari-ini?organisasi=pilih"
+        onClick={(event) => {
+          if (
+            !onOrganizationSwitch ||
+            event.metaKey ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.button !== 0
+          )
+            return
+          event.preventDefault()
+          onOrganizationSwitch()
+        }}
       >
         <span className="flex min-w-0 flex-col">
           <span className="text-[10px] font-medium leading-tight text-muted-foreground">

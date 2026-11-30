@@ -97,6 +97,16 @@ export function BackofficePage({
         logoutError={logoutError}
         onLogout={() => void logout()}
         onNavigate={navigate}
+        onOrganizationSwitch={
+          router
+            ? () => {
+                void router.navigate({
+                  to: "/hari-ini",
+                  search: { organisasi: "pilih" },
+                })
+              }
+            : undefined
+        }
         onPrefetch={prefetch}
         session={shellSession}
       >

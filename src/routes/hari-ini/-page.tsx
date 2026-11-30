@@ -1,18 +1,22 @@
+import { useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-
 import {
   BackofficePage,
   useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import { isManagerMembership } from "@/components/backoffice/backoffice-session-state"
+import { getSessionSnapshot } from "@/components/backoffice/backoffice-session-store"
 import {
   type HariIniLinks,
   HariIniPanel,
   type HariIniStatus,
 } from "@/components/backoffice/hari-ini/panel"
+import { BackofficeReducedMotion } from "@/components/backoffice/reduced-motion"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { ApiError } from "@/lib/api"
+import { Spinner } from "@/components/ui/spinner"
+import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 import {
   type BoardFilter,
   formatDay,
@@ -27,6 +31,7 @@ import {
 import { PERLU_DITINDAK_HREF, rekapHref } from "@/lib/backoffice/rekap-links"
 import { useSwr } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
+import { OrganizationPickerDialog } from "./-organization-picker-dialog"
 
 /** Refresh cadence while the tab is visible; matches the preview's copy. */
 export const BOARD_REFRESH_MS = 60_000
@@ -69,14 +74,12 @@ export function HariIniPageBody() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [now, setNow] = useState(() => new Date())
 
-  // Today is recomputed on every tick, so a tab open past WIB midnight moves on.
   const date = todayInWib(now)
   const { data, error, isLoading, refresh } = useSwr(
     swrKeys.hariIniBoard(date),
     (signal) => fetchAttendanceBoard(date, signal)
   )
 
-  // Keep durations and "x mnt lalu" live, and refetch once a minute while visible.
   useEffect(() => {
     const tick = window.setInterval(() => {
       setNow(new Date())
@@ -111,7 +114,6 @@ export function HariIniPageBody() {
 
   return (
     <>
-      {/* The shell already renders the page header, so this is its toolbar row. */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           {state.status === "ready" && <LiveIndicator now={now} />}
@@ -193,13 +195,226 @@ function LiveIndicator({ now }: { now: Date }) {
   )
 }
 
-/**
- * Hari ini (landing). The production route shell; the body above does the work.
- */
 export function HariIniPage() {
+  const router = useRouter({ warn: false })
+  const cachedState = getSessionSnapshot().state
+  const cachedAuth =
+    cachedState.status === "ready" ? cachedState.session.auth : null
+  const pickerRequested =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("organisasi") === "pilih"
+  const [auth, setAuth] = useState<AuthSession | null>(cachedAuth)
+  const [checking, setChecking] = useState(cachedAuth === null)
+  const [error, setError] = useState("")
+  const [pickerOpen, setPickerOpen] = useState(
+    pickerRequested && cachedAuth !== null
+  )
+  const [required, setRequired] = useState(
+    Boolean(cachedAuth && !cachedAuth.active_membership)
+  )
+
+  useEffect(() => {
+    if (!router) return
+    return router.subscribe("onResolved", () => {
+      const isOpen =
+        new URLSearchParams(window.location.search).get("organisasi") ===
+        "pilih"
+      setPickerOpen(isOpen)
+    })
+  }, [router])
+
+  useEffect(() => {
+    let alive = true
+    const pickerRequested =
+      new URLSearchParams(window.location.search).get("organisasi") === "pilih"
+    apiRequest<AuthSession>("/auth/me")
+      .then((session) => {
+        if (!alive) return
+        const hasManagementMembership = session.memberships.some((membership) =>
+          membership.roles.some(
+            (role) => role === "owner" || role === "supervisor"
+          )
+        )
+        if (session.active_membership) {
+          if (!isManagerMembership(session.active_membership)) {
+            if (pickerRequested && hasManagementMembership) {
+              setAuth(session)
+              setPickerOpen(true)
+              return
+            }
+            window.location.assign("/attendance")
+            return
+          }
+          setAuth(session)
+          setPickerOpen(pickerRequested)
+          return
+        }
+        if (!hasManagementMembership) {
+          window.location.assign("/select-tenant")
+          return
+        }
+        setAuth(session)
+        setRequired(true)
+        setPickerOpen(true)
+      })
+      .catch((caught: unknown) => {
+        if (!alive) return
+        if (caught instanceof ApiError && [401, 419].includes(caught.status)) {
+          window.location.assign("/login?expired=1")
+          return
+        }
+        setError("Sesi belum dapat dimuat. Periksa koneksi, lalu coba lagi.")
+      })
+      .finally(() => {
+        if (alive) setChecking(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (required || !pickerOpen) return
+    const currentUrl = new URL(window.location.href)
+    if (currentUrl.searchParams.get("organisasi") !== "pilih") return
+
+    const baseUrl = new URL(currentUrl)
+    baseUrl.searchParams.delete("organisasi")
+    window.history.replaceState(window.history.state, "", baseUrl)
+    window.history.pushState(window.history.state, "", currentUrl)
+
+    const handlePopState = () => {
+      const isOpen =
+        new URLSearchParams(window.location.search).get("organisasi") ===
+        "pilih"
+      setPickerOpen(isOpen)
+      if (!isOpen && !isManagerMembership(auth?.active_membership ?? null)) {
+        window.location.assign("/attendance")
+      }
+    }
+    window.addEventListener("popstate", handlePopState)
+    return () => window.removeEventListener("popstate", handlePopState)
+  }, [auth, pickerOpen, required])
+
+  if (checking) {
+    return (
+      <main className="flex min-h-svh items-center justify-center gap-3 bg-canvas text-body text-muted-foreground">
+        <Spinner />
+        Memuat Hari ini…
+      </main>
+    )
+  }
+  if (!auth) {
+    return (
+      <main className="flex min-h-svh items-center justify-center bg-canvas px-4 py-10">
+        <div className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-border bg-card p-6">
+          <p className="text-body text-muted-foreground" role="alert">
+            {error}
+          </p>
+          <Button onClick={() => window.location.reload()} type="button">
+            Coba lagi
+          </Button>
+        </div>
+      </main>
+    )
+  }
+
+  if (required || !isManagerMembership(auth.active_membership)) {
+    return (
+      <RequiredOrganizationShell
+        auth={auth}
+        onOpenChange={(open) => {
+          setPickerOpen(open)
+          if (!open && !required) window.location.assign("/attendance")
+        }}
+        open={pickerOpen}
+        required={required}
+      />
+    )
+  }
+
   return (
-    <BackofficePage activeRoute="hari-ini" title="Hari ini">
-      <HariIniPageBody />
-    </BackofficePage>
+    <>
+      <BackofficePage activeRoute="hari-ini" title="Hari ini">
+        <HariIniPageBody />
+      </BackofficePage>
+      <OrganizationPickerDialog
+        authSession={auth}
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          setPickerOpen(open)
+          if (!open) {
+            const url = new URL(window.location.href)
+            url.searchParams.delete("organisasi")
+            window.history.replaceState(window.history.state, "", url)
+          }
+        }}
+        required={false}
+      />
+    </>
+  )
+}
+
+function RequiredOrganizationShell({
+  auth,
+  open,
+  onOpenChange,
+  required,
+}: {
+  auth: AuthSession
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  required: boolean
+}) {
+  return (
+    <>
+      <BackofficeReducedMotion />
+      <div className="flex min-h-svh overflow-hidden bg-canvas text-foreground">
+        <aside
+          aria-label="Navigasi utama"
+          className="hidden w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 lg:flex"
+        >
+          <p className="px-2 pt-1 pb-6 text-[19px] font-bold tracking-tight">
+            HadirinAja
+          </p>
+          <nav aria-label="Navigasi Backoffice" className="flex flex-col gap-2">
+            {[
+              "Hari ini",
+              "Perlu ditindak",
+              "Rekap",
+              "Karyawan",
+              "Outlet",
+              "Lainnya",
+            ].map((label) => (
+              <span
+                aria-disabled="true"
+                className="rounded-lg px-2.5 py-2 text-body text-muted-foreground/60"
+                key={label}
+              >
+                {label}
+              </span>
+            ))}
+          </nav>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-16 shrink-0 items-center border-b border-border bg-card px-5 text-body text-muted-foreground">
+            HadirinAja
+          </header>
+          <main className="flex flex-1 items-center justify-center p-5">
+            <section
+              aria-label="Pilih organisasi untuk memuat data"
+              aria-busy="true"
+              className="h-40 w-full max-w-4xl rounded-xl border border-border bg-card"
+            />
+          </main>
+        </div>
+      </div>
+      <OrganizationPickerDialog
+        authSession={auth}
+        open={open}
+        onOpenChange={onOpenChange}
+        required={required}
+      />
+    </>
   )
 }

@@ -71,12 +71,12 @@ describe("getAuthRecoveryPath", () => {
     )
   })
 
-  it("returns organization selection for an inactive membership", () => {
+  it("opens the picker modal for an inactive membership", () => {
     expect(
       getAuthRecoveryPath(
         new ApiError("Membership required", 409, "active_membership_required")
       )
-    ).toBe("/select-tenant")
+    ).toBe("/hari-ini?organisasi=pilih")
   })
 
   it("leaves other authorization failures for their own handling", () => {
