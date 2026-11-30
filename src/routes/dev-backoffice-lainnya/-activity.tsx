@@ -65,6 +65,17 @@ function groupByDay(entries: AuditEntry[]) {
   return groups
 }
 
+function activityDescription(entry: AuditEntry) {
+  if (entry.context?.subject_type !== "tenant")
+    return entry.outlet_name ?? "Semua outlet"
+
+  const nameChange = entry.changes.find((change) => change.field === "name")
+  if (nameChange && nameChange.before !== "—" && nameChange.after !== "—") {
+    return `"${nameChange.before}" → "${nameChange.after}"`
+  }
+  return "Organisasi"
+}
+
 export function ActivityPanel({
   entries,
   scopeCaption,
@@ -203,12 +214,14 @@ export function ActivityPanel({
                           {`${entry.summary} · ${formatTime(entry.occurred_at)}`}
                         </span>
                         <span className="truncate text-caption">
-                          {entry.outlet_name ?? "Semua outlet"}
+                          {activityDescription(entry)}
                           {entry.reason ? ` · “${entry.reason}”` : ""}
                         </span>
                       </span>
                       <StatusBadge className="shrink-0" tone="neutral">
-                        {KIND_LABEL[entry.kind]}
+                        {entry.context?.subject_type === "tenant"
+                          ? "Organisasi"
+                          : KIND_LABEL[entry.kind]}
                       </StatusBadge>
                     </SelectableRow>
                   </li>

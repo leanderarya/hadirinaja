@@ -28,6 +28,16 @@ function SelectTenantPage() {
     apiRequest<AuthSession>("/auth/me")
       .then((session) => {
         if (!active) return
+        if (
+          session.memberships.some((membership) =>
+            membership.roles.some(
+              (role) => role === "owner" || role === "supervisor"
+            )
+          )
+        ) {
+          window.location.assign("/hari-ini?organisasi=pilih")
+          return
+        }
         setMemberships(session.memberships)
       })
       .catch(() => {

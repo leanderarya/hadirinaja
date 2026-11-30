@@ -6,12 +6,15 @@ use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
 use App\Models\TenantMembership;
 use App\Models\User;
+use App\Services\ManagementChangeRecorder;
+use App\Services\OrganizationService;
 use App\Services\TenantAccessService;
 use App\Support\IdentityNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use InvalidArgumentException;
 
@@ -119,6 +122,41 @@ final class AuthSessionController extends Controller
         return response()->json([
             'active_membership' => $this->membershipData($membership),
         ]);
+    }
+
+    public function createTenant(Request $request, OrganizationService $organization): JsonResponse
+    {
+        $validated = $request->validate(['name' => ['required', 'string', 'max:255']]);
+        /** @var User $user */
+        $user = $request->user();
+        $eligible = TenantMembership::query()->where('user_id', $user->getKey())
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($query) => $query->where('role', TenantRole::Owner->value))
+            ->exists();
+
+        abort_unless($eligible, 403, 'Organisasi baru hanya dapat dibuat oleh akun dengan membership Owner aktif.');
+
+        $membership = DB::transaction(function () use ($organization, $user, $validated): TenantMembership {
+            $tenant = $organization->createTenant($user, $validated['name']);
+            $membership = TenantMembership::query()->with('roles')
+                ->where('tenant_id', $tenant->getKey())
+                ->where('user_id', $user->getKey())
+                ->firstOrFail();
+            app(ManagementChangeRecorder::class)->record(
+                $membership,
+                'tenant',
+                (int) $tenant->getKey(),
+                'created',
+                ['name'],
+            );
+
+            return $membership;
+        });
+
+        $request->session()->regenerate();
+        $request->session()->put('active_membership_id', $membership->getKey());
+
+        return response()->json(['active_membership' => $this->membershipData($membership)], 201);
     }
 
     public function logout(Request $request): JsonResponse

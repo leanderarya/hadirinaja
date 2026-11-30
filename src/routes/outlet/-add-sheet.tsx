@@ -1,5 +1,5 @@
 import { LocateFixed } from "lucide-react"
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
 import {
   AlertDialog,
@@ -87,18 +87,28 @@ export function AddOutletSheet({
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState("")
   const [accuracy, setAccuracy] = useState<number | null>(null)
+  const wasOpen = useRef(false)
   const point = parseCoordinates(input.coordinates)
   const filled =
     input.name.trim() !== "" ||
     input.address.trim() !== "" ||
     input.coordinates.trim() !== ""
 
-  function reset() {
-    setInput(empty)
+  const reset = useCallback(() => {
+    setInput({
+      name: "",
+      address: "",
+      coordinates: "",
+      radiusMeters: String(defaultRadius),
+    })
     setErrors({})
     setLocationError("")
     setAccuracy(null)
-  }
+  }, [defaultRadius])
+  useEffect(() => {
+    if (open !== wasOpen.current) reset()
+    wasOpen.current = open
+  }, [open, reset])
   function requestClose() {
     if (pending) return
     if (filled) setConfirmDiscard(true)

@@ -110,6 +110,13 @@ describe("BackofficeShell", () => {
     expect(screen.getByText("Owner")).toBeTruthy()
   })
 
+  it("uses the client organization-switch callback", () => {
+    const onOrganizationSwitch = vi.fn()
+    renderShell({ onOrganizationSwitch })
+    fireEvent.click(screen.getByRole("link", { name: /Ganti organisasi/ }))
+    expect(onOrganizationSwitch).toHaveBeenCalledOnce()
+  })
+
   it("renders the tenant switcher and a working logout", () => {
     const onLogout = vi.fn()
     renderShell({ onLogout })
@@ -117,7 +124,7 @@ describe("BackofficeShell", () => {
       screen
         .getByRole("link", { name: /Ganti organisasi/ })
         .getAttribute("href")
-    ).toBe("/select-tenant")
+    ).toBe("/hari-ini?organisasi=pilih")
     fireEvent.click(screen.getByRole("button", { name: "Keluar dari akun" }))
     expect(onLogout).toHaveBeenCalledOnce()
   })

@@ -10,6 +10,7 @@ use App\Models\Employee;
 use App\Models\EmployeeOutletAssignment;
 use App\Models\KioskDevice;
 use App\Models\Outlet;
+use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Models\User;
 use App\Services\AttendancePolicyService;
@@ -102,6 +103,24 @@ final class ManagementController extends Controller
             'employee_count' => $geodata['employee_count'],
             'policy_source' => $geodata['policy_source'],
         ]]);
+    }
+
+    public function renameOrganization(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['name' => ['required', 'string', 'max:255']]);
+        $actor = $this->authorization->requireOwner($this->activeMembership($request));
+        $tenant = Tenant::query()->whereKey($actor->tenant_id)->firstOrFail();
+        $name = trim($validated['name']);
+
+        DB::transaction(function () use ($actor, $tenant, $name): void {
+            if ($tenant->name !== $name) {
+                $tenant->name = $name;
+                $tenant->save();
+                $this->recordManagementChange($actor, 'tenant', (int) $tenant->getKey(), 'updated', ['name']);
+            }
+        });
+
+        return response()->json(['tenant' => ['id' => (int) $tenant->getKey(), 'name' => $tenant->name]]);
     }
 
     public function employees(Request $request): JsonResponse
@@ -440,9 +459,17 @@ final class ManagementController extends Controller
             'radius_meters' => ['nullable', 'integer', 'min:'.SchedulingDefaults::MIN_GEOFENCE_METERS, 'max:500'],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $businessUnit = $this->resolveBusinessUnit($actor, $validated['business_unit_id'] ?? null);
         $geofence = $this->outletGeofence($validated);
-        $outlet = DB::transaction(function () use ($actor, $businessUnit, $validated, $geofence): Outlet {
+        $outlet = DB::transaction(function () use ($actor, $validated, $geofence): Outlet {
+            Tenant::query()->whereKey($actor->tenant_id)->lockForUpdate()->firstOrFail();
+
+            $businessUnitId = $validated['business_unit_id'] ?? null;
+            if ($businessUnitId === null && ! BusinessUnit::query()->forTenant((int) $actor->tenant_id)->exists()) {
+                $unit = $this->organization->createBusinessUnit($actor, 'Umum');
+                $this->recordManagementChange($actor, 'business_unit', (int) $unit->getKey(), 'created', ['name']);
+                $businessUnitId = (int) $unit->getKey();
+            }
+            $businessUnit = $this->resolveBusinessUnit($actor, $businessUnitId);
             $outlet = $this->organization->createOutlet($actor, $businessUnit, $validated['name'], $validated['address'] ?? null);
             if ($geofence !== null) {
                 $this->policies->createOutletVersion(

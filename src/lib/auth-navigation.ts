@@ -5,7 +5,10 @@ export type AuthenticatedEntryPath =
   | "/hari-ini"
   | "/attendance"
 
-export type AuthRecoveryPath = "/login?expired=1" | "/select-tenant"
+export type AuthRecoveryPath =
+  | "/login?expired=1"
+  | "/select-tenant"
+  | "/hari-ini?organisasi=pilih"
 
 /**
  * Where a signed-in membership lands. Owner and Supervisor share the new
@@ -39,7 +42,8 @@ export function getEmployeeEntryPath(
 export function getAuthRecoveryPath(error: unknown): AuthRecoveryPath | null {
   if (!(error instanceof ApiError)) return null
   if (error.status === 401 || error.status === 419) return "/login?expired=1"
-  if (error.code === "active_membership_required") return "/select-tenant"
+  if (error.code === "active_membership_required")
+    return "/hari-ini?organisasi=pilih"
 
   return null
 }

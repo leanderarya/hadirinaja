@@ -5,12 +5,17 @@ import {
   BackofficePage,
   useBackofficePageSession,
 } from "@/components/backoffice/backoffice-page"
+import {
+  getSessionSnapshot,
+  revalidateBackofficeSession,
+  updateActiveOrganizationName,
+} from "@/components/backoffice/backoffice-session-store"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
-import { ApiError } from "@/lib/api"
+import { ApiError, apiRequest } from "@/lib/api"
 import { createLainnyaApiSource } from "@/lib/backoffice/lainnya-api"
 import {
   getCachedSnapshot,
@@ -27,6 +32,7 @@ import type {
 } from "@/routes/dev-backoffice-lainnya/-types"
 import { LainnyaWorkspace } from "@/routes/dev-backoffice-lainnya/-workspace"
 import { KioskSheet } from "./-kiosk"
+import { RenameOrganizationDialog } from "./-rename-organization-dialog"
 
 const EMPTY_ROLES: RoleSummary = { owner: 0, supervisor: 0, employee: 0 }
 
@@ -59,6 +65,7 @@ export function LainnyaPageBody() {
   )
   const [error, setError] = useState("")
 
+  const [renameOpen, setRenameOpen] = useState(false)
   const [kioskOpen, setKioskOpen] = useState(false)
   const [kioskLoading, setKioskLoading] = useState(false)
   const [kioskError, setKioskError] = useState("")
@@ -150,6 +157,36 @@ export function LainnyaPageBody() {
     show("Akses perangkat kiosk dicabut.")
   }
 
+  async function renameOrganization(name: string) {
+    try {
+      await apiRequest<{ tenant: { id: number; name: string } }>(
+        "/management/organization",
+        { method: "PUT", body: { name } }
+      )
+      updateActiveOrganizationName(name)
+      show("Nama organisasi diperbarui.")
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status < 500) throw caught
+
+      const latest = await revalidateBackofficeSession({ force: true })
+      const latestSnapshot = getSessionSnapshot()
+      const latestName =
+        latest.state.status === "ready"
+          ? latest.state.session.tenantName
+          : latestSnapshot.state.status === "ready"
+            ? latestSnapshot.state.session.tenantName
+            : ""
+      if (latestName === name) {
+        updateActiveOrganizationName(name)
+        show("Nama organisasi diperbarui.")
+        return
+      }
+      throw new Error(
+        `Hasil perubahan belum pasti. Nama organisasi saat ini: ${latestName || "belum dapat dimuat"}. Muat ulang sesi sebelum mencoba lagi.`
+      )
+    }
+  }
+
   const simulation: Simulation =
     status === "loading"
       ? "memuat"
@@ -195,6 +232,11 @@ export function LainnyaPageBody() {
           onCloseDetail={() => undefined}
           onOpenDetail={openDetail}
           onRetry={() => void load({ force: true })}
+          onRenameOrganization={
+            session.roles.includes("owner")
+              ? () => setRenameOpen(true)
+              : undefined
+          }
           organizationName={session.tenantName}
           readOnly={readOnly}
           roleSummary={roleSummary}
@@ -209,6 +251,13 @@ export function LainnyaPageBody() {
           {error}
         </p>
       ) : null}
+
+      <RenameOrganizationDialog
+        name={session.tenantName}
+        onOpenChange={setRenameOpen}
+        onSave={renameOrganization}
+        open={renameOpen}
+      />
 
       <KioskSheet
         devices={data?.kiosks ?? []}

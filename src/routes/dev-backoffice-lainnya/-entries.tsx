@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  Building2,
   CalendarOff,
   History,
   Info,
@@ -7,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
   Popover,
@@ -68,6 +70,7 @@ export function EntryCards({
   accessHref = "/dev-backoffice-karyawan?tab=pending",
   scheduleMode = "explain",
   organizationName = "Organisasi Contoh",
+  onRenameOrganization,
   kiosk,
 }: {
   activityCount: number | null
@@ -79,6 +82,7 @@ export function EntryCards({
   /** Preview explains the unused schedule feature; production shows it plainly. */
   scheduleMode?: "explain" | "text"
   organizationName?: string
+  onRenameOrganization?: () => void
   kiosk?: KioskCardModel | null
 }) {
   if (loading) {
@@ -106,6 +110,29 @@ export function EntryCards({
       aria-label="Fitur lainnya"
       className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
     >
+      <li className="min-w-0">
+        <Card className={CARD}>
+          <CardContent className="flex min-h-[92px] flex-col gap-2 px-5 py-4">
+            <span className="flex items-center gap-2 text-label text-muted-foreground">
+              <Building2 aria-hidden="true" className="size-4" />
+              <span>Organisasi</span>
+            </span>
+            <p className="break-words text-subtitle">{organizationName}</p>
+            <p className="text-caption">Nama tampil di seluruh aplikasi</p>
+            {!readOnly && onRenameOrganization ? (
+              <Button
+                className="min-h-11 self-start nexus:min-h-9"
+                onClick={onRenameOrganization}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Ubah nama
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
+      </li>
       <li className="min-w-0">
         <Card className={CARD}>
           <EntryBody

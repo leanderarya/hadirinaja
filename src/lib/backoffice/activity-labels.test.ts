@@ -36,6 +36,23 @@ describe("activityLabel", () => {
     ).toBe("Undangan dibuat")
   })
 
+  it("labels organization creation and rename events", () => {
+    expect(
+      activityLabel({
+        source_type: "management_change",
+        action: "management.tenant.created",
+        context: { subject_type: "tenant", subject_action: "created" },
+      })
+    ).toBe("Organisasi dibuat")
+    expect(
+      activityLabel({
+        source_type: "management_change",
+        action: "management.tenant.updated",
+        context: { subject_type: "tenant", subject_action: "updated" },
+      })
+    ).toBe("Nama organisasi diubah")
+  })
+
   it("labels a CSV export with its Indonesian report name", () => {
     expect(
       activityLabel({

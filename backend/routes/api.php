@@ -51,6 +51,8 @@ Route::prefix('/v1/auth')->middleware('no-store')->name('api.v1.auth.')->group(f
         Route::post('/logout', [AuthSessionController::class, 'logout'])->name('logout');
         Route::get('/me', [AuthSessionController::class, 'current'])->name('current');
         Route::get('/tenants', [AuthSessionController::class, 'tenants'])->name('tenants');
+        Route::post('/tenants', [AuthSessionController::class, 'createTenant'])
+            ->middleware('throttle:6,1')->name('tenants.store');
         Route::post('/tenant', [AuthSessionController::class, 'selectTenant'])->name('tenant.select');
     });
 });
@@ -60,6 +62,7 @@ Route::prefix('/v1/management')
     ->name('api.v1.management.')
     ->group(function (): void {
         Route::get('/organization', [ManagementController::class, 'organization'])->name('organization');
+        Route::put('/organization', [ManagementController::class, 'renameOrganization'])->name('organization.update');
         Route::get('/employees', [ManagementController::class, 'employees'])->name('employees.index');
         Route::get('/employees/{employee}/summary', [ManagementController::class, 'employeeSummary'])->whereNumber('employee')->name('employees.summary');
         Route::get('/employees/{employee}', [ManagementController::class, 'employee'])->whereNumber('employee')->name('employees.show');

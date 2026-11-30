@@ -714,6 +714,31 @@ describe("production Outlet page", () => {
         "Outlet Pelabuhan ditambahkan"
       )
     )
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Tambah outlet" })[0])
+    const reopenedSheet = await screen.findByRole("dialog")
+    expect(
+      (within(reopenedSheet).getByLabelText("Nama outlet") as HTMLInputElement)
+        .value
+    ).toBe("")
+    expect(
+      (
+        within(reopenedSheet).getByLabelText(
+          "Alamat (opsional)"
+        ) as HTMLTextAreaElement
+      ).value
+    ).toBe("")
+    expect(
+      (within(reopenedSheet).getByLabelText("Titik lokasi") as HTMLInputElement)
+        .value
+    ).toBe("")
+    expect(
+      (
+        within(reopenedSheet).getByLabelText(
+          "Radius absen (m)"
+        ) as HTMLInputElement
+      ).value
+    ).toBe("100")
   })
 
   it("shows a create 422 inside the sheet", async () => {

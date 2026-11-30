@@ -30,6 +30,9 @@ describe("Lainnya API adapter", () => {
     expect(activityKindFor("management_change", "user.role_changed")).toBe(
       "karyawan"
     )
+    expect(
+      activityKindFor("management_change", "management.tenant.updated")
+    ).toBe("karyawan")
     expect(activityKindFor("attendance_event", "attendance.check_in")).toBe(
       "presensi"
     )

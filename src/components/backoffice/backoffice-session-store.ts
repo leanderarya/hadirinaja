@@ -48,6 +48,36 @@ function messageFor(caught: unknown) {
  * in-flight read is shared. A transient background failure keeps a cached
  * shell; only a cold failure surfaces the error state.
  */
+export function updateActiveOrganizationName(name: string) {
+  const current = getSessionSnapshot().state
+  if (current.status !== "ready") return
+
+  const tenantId = current.session.auth.active_membership?.tenant.id
+  if (!tenantId) return
+
+  const auth = {
+    ...current.session.auth,
+    memberships: current.session.auth.memberships.map((membership) =>
+      membership.tenant.id === tenantId
+        ? { ...membership, tenant: { ...membership.tenant, name } }
+        : membership
+    ),
+    active_membership: current.session.auth.active_membership
+      ? {
+          ...current.session.auth.active_membership,
+          tenant: { ...current.session.auth.active_membership.tenant, name },
+        }
+      : null,
+  }
+  meta.sessionLoadedAt = Date.now()
+  publish({
+    state: {
+      ...current,
+      session: { ...current.session, tenantName: name, auth },
+    },
+  })
+}
+
 export function revalidateBackofficeSession(
   options: { force?: boolean } = {}
 ): Promise<SessionStoreSnapshot> {
