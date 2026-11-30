@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { Archive, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { DetailDrawer } from "@/components/backoffice/detail-drawer"
 import { PageHeader } from "@/components/backoffice/page-header"
@@ -6,14 +6,36 @@ import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { ApiError } from "@/lib/api"
 import {
   getCachedSnapshot,
   invalidate,
+  invalidatePrefix,
   isError,
   isForbidden as isForbiddenError,
   revalidate,
@@ -29,6 +51,7 @@ import {
   organizationSubmission,
   outletSubmissionOverrides,
   scopeChanges,
+  toOutletView,
   toOutletViews,
   versionExistsOn,
 } from "./-adapters"
@@ -37,7 +60,7 @@ import {
   type NewOutletInput,
   parseCoordinates,
 } from "./-add-sheet"
-import type { OutletSource } from "./-api"
+import type { OutletDeletionPreview, OutletSource } from "./-api"
 import { baseValues, coordinatesOf, OutletDetail } from "./-detail"
 import { OutletList } from "./-list"
 import { samePoint } from "./-point-editor"
@@ -53,6 +76,7 @@ const FORBIDDEN = "Anda tidak punya akses ke bagian ini."
 
 type Loaded = {
   outlets: Outlet[]
+  archivedOutlets: Outlet[]
   /** actor_user_id → name, from the member directory when available. */
   directory: Map<number, string>
   /** Per scope ("org" or an outlet id): the policy read for that scope. */
@@ -90,6 +114,7 @@ export async function loadOutletData(
   })
   return {
     outlets: toOutletViews(organization).outlets,
+    archivedOutlets: [],
     directory: memberDirectory(members?.members ?? []),
     policies,
     /** First outlet read supplies the organization rules to a Supervisor. */
@@ -133,6 +158,21 @@ function messageFor(caught: unknown, fallback: string) {
   return caught instanceof Error && caught.message ? caught.message : fallback
 }
 
+function outletHistorySummary(history: Record<string, number>) {
+  const labels: Record<string, string> = {
+    attendance_days: "absensi",
+    scheduled_shifts: "jadwal mingguan",
+    assignments: "penempatan karyawan",
+    other_records: "catatan lain",
+  }
+  return (
+    Object.entries(history)
+      .filter(([, count]) => count > 0)
+      .map(([key, count]) => `${count} ${labels[key] ?? key}`)
+      .join(" · ") || "Tidak ada riwayat"
+  )
+}
+
 export function OutletWorkspace({
   readOnly,
   source,
@@ -162,6 +202,21 @@ export function OutletWorkspace({
   const [addOpen, setAddOpen] = useState(false)
   const [addPending, setAddPending] = useState(false)
   const [addError, setAddError] = useState("")
+  const [archivedMode, setArchivedMode] = useState(false)
+  const [archiveTarget, setArchiveTarget] = useState<Outlet | null>(null)
+  const [archivePreview, setArchivePreview] =
+    useState<OutletDeletionPreview | null>(null)
+  const [outletPreviews, setOutletPreviews] = useState<
+    Record<string, OutletDeletionPreview>
+  >({})
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState(false)
+  const [archivePending, setArchivePending] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
+  const [moveTargetId, setMoveTargetId] = useState("")
+  const [archiveAfterMove, setArchiveAfterMove] = useState(true)
+  const [movePending, setMovePending] = useState(false)
+  const [moveError, setMoveError] = useState("")
   /** Below `md` the detail opens as a full-height sheet instead of a column. */
   const isMobile = useIsMobile()
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
@@ -213,7 +268,9 @@ export function OutletWorkspace({
   }, [load, outletKey])
 
   const data = state.status === "ready" ? state.data : null
-  const outlets = data?.outlets ?? []
+  const outlets = archivedMode
+    ? (data?.archivedOutlets ?? [])
+    : (data?.outlets ?? [])
   const directory = data?.directory ?? new Map<number, string>()
   /** Absent for a Supervisor; the outlet read's tenant default stands in. */
   const organizationPolicy = data?.policies.org ?? null
@@ -227,6 +284,38 @@ export function OutletWorkspace({
       ? null
       : (outlets.find((outlet) => outlet.id === selectedId) ?? null)
 
+  useEffect(() => {
+    if (
+      readOnly ||
+      archivedMode ||
+      !selectedOutlet ||
+      outletPreviews[selectedOutlet.id]
+    )
+      return
+    let current = true
+    setPreviewLoading(true)
+    setPreviewError(false)
+    void source
+      .previewOutlet(Number(selectedOutlet.id))
+      .then((preview) => {
+        if (!current) return
+        setPreviewLoading(false)
+        setOutletPreviews((cache) => ({
+          ...cache,
+          [selectedOutlet.id]: preview,
+        }))
+      })
+      .catch(() => {
+        if (current) {
+          setPreviewLoading(false)
+          setPreviewError(true)
+        }
+      })
+    return () => {
+      current = false
+    }
+  }, [archivedMode, outletPreviews, readOnly, selectedOutlet, source])
+
   /** Change rows for both scopes: organization versions and each outlet's. */
   const changes = useMemo(() => {
     if (!data) return [] as PolicyChange[]
@@ -238,12 +327,12 @@ export function OutletWorkspace({
       directory,
       today
     )
-    for (const outlet of data.outlets)
+    for (const outlet of outlets)
       rows.push(
         ...scopeChanges(data.policies[outlet.id], outlet.id, directory, today)
       )
     return rows
-  }, [data, directory, today, organizationPolicy])
+  }, [data, directory, outlets, today, organizationPolicy])
 
   const draft =
     drafts[selectedId] ??
@@ -264,6 +353,160 @@ export function OutletWorkspace({
     },
     [isMobile]
   )
+
+  async function showArchived() {
+    if (!data) return
+    setArchivePending(true)
+    setScheduleError("")
+    try {
+      const archived = await source.listOutlets("archived")
+      const archivedPolicies = await Promise.all(
+        archived.map((outlet) => source.readPolicy(outlet.id))
+      )
+      const policies = { ...data.policies }
+      archived.forEach((outlet, index) => {
+        policies[String(outlet.id)] = archivedPolicies[index]
+      })
+      const nextData = {
+        ...data,
+        archivedOutlets: archived.map(toOutletView),
+        policies,
+      }
+      setState({ status: "ready", data: nextData })
+      setArchivedMode(true)
+      const first = nextData.archivedOutlets[0]
+      select(first?.id ?? "org")
+    } catch (caught) {
+      show(messageFor(caught, "Arsip outlet belum dapat dimuat."))
+    } finally {
+      setArchivePending(false)
+    }
+  }
+
+  function showActive() {
+    setArchivedMode(false)
+    setScheduleError("")
+    select("org")
+  }
+
+  async function inspectOutlet(outlet: Outlet) {
+    try {
+      const preview =
+        outletPreviews[outlet.id] ??
+        (await source.previewOutlet(Number(outlet.id)))
+      setOutletPreviews((cache) => ({ ...cache, [outlet.id]: preview }))
+      setArchivePreview(preview)
+      setArchiveTarget(outlet)
+    } catch (caught) {
+      setPreviewError(true)
+      show(messageFor(caught, "Pemeriksaan riwayat outlet belum dapat dimuat."))
+    }
+  }
+
+  async function retryOutletPreview(outlet: Outlet) {
+    setPreviewLoading(true)
+    setPreviewError(false)
+    try {
+      const preview = await source.previewOutlet(Number(outlet.id))
+      setOutletPreviews((cache) => ({ ...cache, [outlet.id]: preview }))
+    } catch {
+      setPreviewError(true)
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  async function commitOutletAction() {
+    if (!archiveTarget || !archivePreview) return
+    setArchivePending(true)
+    try {
+      if (archivePreview.mode === "delete")
+        await source.deleteOutlet(Number(archiveTarget.id))
+      else await source.archiveOutlet(Number(archiveTarget.id))
+      invalidatePrefix(swrKeys.karyawan())
+      setArchiveTarget(null)
+      setArchivePreview(null)
+      setArchivedMode(false)
+      await refresh()
+      show(
+        archivePreview.mode === "delete"
+          ? "Outlet dihapus permanen"
+          : "Outlet diarsipkan"
+      )
+    } catch (caught) {
+      show(messageFor(caught, "Outlet belum dapat diarsipkan."))
+    } finally {
+      setArchivePending(false)
+    }
+  }
+
+  async function restoreOutlet(outlet: Outlet) {
+    setArchivePending(true)
+    try {
+      await source.restoreOutlet(Number(outlet.id))
+      invalidatePrefix(swrKeys.karyawan())
+      setArchivedMode(false)
+      await refresh()
+      show("Outlet dipulihkan")
+    } catch (caught) {
+      show(messageFor(caught, "Outlet belum dapat dipulihkan."))
+    } finally {
+      setArchivePending(false)
+    }
+  }
+
+  function openMoveDialog() {
+    if (!selectedOutlet) return
+    const targets = outlets.filter((outlet) => outlet.id !== selectedOutlet.id)
+    setMoveTargetId(targets[0]?.id ?? "")
+    setMoveError("")
+    setArchiveAfterMove(true)
+    setMoveOpen(true)
+  }
+
+  async function moveEmployees() {
+    if (!selectedOutlet || !moveTargetId) return
+    const sourceOutlet = selectedOutlet
+    const target = outlets.find((outlet) => outlet.id === moveTargetId)
+    if (!target) return
+    setMovePending(true)
+    setMoveError("")
+    try {
+      const result = await source.moveEmployees(
+        Number(sourceOutlet.id),
+        Number(target.id)
+      )
+      invalidatePrefix(swrKeys.karyawan())
+      setOutletPreviews((current) => {
+        const { [sourceOutlet.id]: _removed, ...rest } = current
+        return rest
+      })
+      await refresh()
+      if (archiveAfterMove) {
+        await source.archiveOutlet(Number(sourceOutlet.id))
+        await refresh()
+      }
+      setMoveOpen(false)
+      show(
+        `${result.moved} karyawan dipindah ke ${result.target_outlet.name}${archiveAfterMove ? " · outlet diarsipkan" : ""}`
+      )
+    } catch (caught) {
+      setMoveError(messageFor(caught, "Karyawan belum dapat dipindahkan."))
+      if (caught instanceof ApiError && caught.status === 409) {
+        try {
+          const preview = await source.previewOutlet(Number(sourceOutlet.id))
+          setOutletPreviews((current) => ({
+            ...current,
+            [sourceOutlet.id]: preview,
+          }))
+        } catch {
+          setPreviewError(true)
+        }
+      }
+    } finally {
+      setMovePending(false)
+    }
+  }
 
   function changeDraft(next: Overrides) {
     setScheduleError("")
@@ -436,7 +679,17 @@ export function OutletWorkspace({
   const loading = state.status === "loading"
   const failed = state.status === "error"
   const forbidden = state.status === "forbidden"
-  const canAdd = !readOnly && !loading && !failed && !forbidden
+  const canAdd = !readOnly && !archivedMode && !loading && !failed && !forbidden
+  const archiveToggle = !readOnly ? (
+    <Button
+      onClick={() => (archivedMode ? showActive() : showArchived())}
+      type="button"
+      variant="outline"
+    >
+      <Archive aria-hidden="true" data-icon="inline-start" />
+      {archivedMode ? "Kembali ke aktif" : "Arsip"}
+    </Button>
+  ) : undefined
   const supervisorNote = readOnly
     ? `Tampilan Supervisor, hanya baca${
         outlets.length
@@ -491,6 +744,18 @@ export function OutletWorkspace({
         onDraftChange: changeDraft,
         onSaveAddress: () => void saveAddress(),
         onSchedule: (input) => void schedule(input),
+        onArchive: () => selectedOutlet && void inspectOutlet(selectedOutlet),
+        onRetryArchivePreview: () =>
+          selectedOutlet && void retryOutletPreview(selectedOutlet),
+        onMoveEmployees: openMoveDialog,
+        archivePreview: selectedOutlet
+          ? (outletPreviews[selectedOutlet.id] ?? null)
+          : null,
+        previewLoading,
+        previewError,
+        onRestore: () => selectedOutlet && void restoreOutlet(selectedOutlet),
+        archivePending,
+        archived: archivedMode,
       }}
       addressDraft={addressDraft}
       addressError={addressError || undefined}
@@ -500,7 +765,7 @@ export function OutletWorkspace({
       outlet={selectedOutlet}
       outlets={outlets}
       pending={pending}
-      readOnly={readOnly}
+      readOnly={readOnly || archivedMode}
       scheduleError={scheduleError || undefined}
       scope={selectedId}
       today={today}
@@ -544,7 +809,14 @@ export function OutletWorkspace({
     <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden">
       {title ? (
         <PageHeader
-          actions={addButton}
+          actions={
+            archiveToggle || addButton ? (
+              <div className="flex items-center gap-2">
+                {archiveToggle}
+                {addButton}
+              </div>
+            ) : undefined
+          }
           className="shrink-0 md:min-h-8 md:items-center"
           description={supervisorNote}
           title="Outlet"
@@ -556,8 +828,16 @@ export function OutletWorkspace({
           ) : (
             <span />
           )}
-          {addButton}
+          <div className="flex items-center gap-2">
+            {archiveToggle}
+            {addButton}
+          </div>
         </div>
+      )}
+      {archivedMode && (
+        <p className="text-body text-muted-foreground">
+          Arsip outlet · {outlets.length}
+        </p>
       )}
       {content}
 
@@ -592,6 +872,164 @@ export function OutletWorkspace({
         />
       )}
 
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setArchiveTarget(null)
+            setArchivePreview(null)
+          }
+        }}
+        open={Boolean(archiveTarget && archivePreview)}
+      >
+        <AlertDialogContent className="w-[calc(100vw-32px)] max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {archivePreview?.mode === "archive"
+                ? `Arsipkan ${archiveTarget?.name}?`
+                : `Hapus ${archiveTarget?.name}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {archivePreview?.mode === "archive"
+                ? `${outletHistorySummary(archivePreview.history)}.`
+                : "Outlet ini belum pernah dipakai untuk absensi atau jadwal. Akan dihapus permanen."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {archivePreview?.mode === "archive" && (
+            <ul className="list-disc pl-5 text-body">
+              <li>Karyawan tidak bisa absen di outlet ini</li>
+              <li>Outlet hilang dari pilihan</li>
+              <li>Rekap lama tetap ada</li>
+            </ul>
+          )}
+          {archivePreview?.is_last_active_outlet && (
+            <Alert>
+              <AlertDescription>
+                Organisasi tidak akan punya outlet aktif.
+              </AlertDescription>
+            </Alert>
+          )}
+          {archivePreview?.blocked_reason && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {archivePreview.blocked_reason}
+              </AlertDescription>
+            </Alert>
+          )}
+          {archivePreview?.active_employees.length ? (
+            <ul className="max-h-40 overflow-y-auto text-body">
+              {archivePreview.active_employees.map((employee) => (
+                <li key={employee.id}>
+                  <a
+                    className="text-primary underline"
+                    href={`/karyawan?id=${employee.id}`}
+                  >
+                    {employee.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <AlertDialogFooter className="flex-col-reverse sm:flex-row">
+            <AlertDialogCancel disabled={archivePending}>
+              Batal
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={archivePending || !archivePreview?.can_proceed}
+              onClick={() => void commitOutletAction()}
+            >
+              {archivePreview?.mode === "archive"
+                ? "Arsipkan"
+                : "Hapus permanen"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open && !movePending) {
+            setMoveOpen(false)
+            setMoveError("")
+          }
+        }}
+        open={moveOpen}
+      >
+        <DialogContent className="w-[calc(100vw-32px)] max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Pindahkan{" "}
+              {outletPreviews[selectedOutlet?.id ?? ""]?.active_employees
+                .length ?? 0}{" "}
+              karyawan dari {selectedOutlet?.name}
+            </DialogTitle>
+            <DialogDescription>
+              Berlaku mulai hari ini. Riwayat absen lama tetap tercatat di{" "}
+              {selectedOutlet?.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <label
+              className="flex flex-col gap-2 text-label"
+              htmlFor="move-outlet-target"
+            >
+              Outlet tujuan
+              <NativeSelect
+                disabled={
+                  movePending ||
+                  outlets.filter((outlet) => outlet.id !== selectedOutlet?.id)
+                    .length === 0
+                }
+                id="move-outlet-target"
+                onChange={(event) => setMoveTargetId(event.target.value)}
+                value={moveTargetId}
+              >
+                {outlets
+                  .filter((outlet) => outlet.id !== selectedOutlet?.id)
+                  .map((outlet) => (
+                    <NativeSelectOption key={outlet.id} value={outlet.id}>
+                      {outlet.name}
+                    </NativeSelectOption>
+                  ))}
+              </NativeSelect>
+            </label>
+            {outlets.filter((outlet) => outlet.id !== selectedOutlet?.id)
+              .length === 0 && (
+              <p className="text-caption">Tambah outlet lain dulu</p>
+            )}
+            <label className="flex min-h-11 items-center gap-3 text-body">
+              <Checkbox
+                checked={archiveAfterMove}
+                disabled={movePending}
+                onCheckedChange={(checked) =>
+                  setArchiveAfterMove(checked === true)
+                }
+              />
+              Arsipkan {selectedOutlet?.name} setelah dipindah
+            </label>
+            {moveError && (
+              <p className="text-caption text-destructive" role="alert">
+                {moveError}
+              </p>
+            )}
+          </div>
+          <DialogFooter className="flex-col-reverse sm:flex-row">
+            <Button
+              disabled={movePending}
+              onClick={() => setMoveOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              Batal
+            </Button>
+            <Button
+              disabled={movePending || !moveTargetId}
+              onClick={() => void moveEmployees()}
+              type="button"
+            >
+              {movePending ? "Memindahkan…" : "Pindahkan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
     </main>
   )

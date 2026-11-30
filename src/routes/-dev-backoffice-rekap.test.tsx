@@ -134,10 +134,14 @@ function openAdjust(withForm = true) {
     })
   )
   const day = detail().querySelector(`[data-date="${date}"]`) as HTMLElement
-  if (withForm)
+  if (withForm) {
+    fireEvent.click(
+      within(day).getByRole("button", { name: `Buka bukti ${formatDay(date)}` })
+    )
     fireEvent.click(
       within(day).getByRole("button", { name: `Ubah jam, ${formatDay(date)}` })
     )
+  }
   return { employee, session, day, date }
 }
 
@@ -538,6 +542,11 @@ describe("offline Rekap preview", () => {
         name: "Karyawan Contoh 04, lihat rincian harian",
       })
     )
+    fireEvent.click(
+      within(detail()).getByRole("switch", {
+        name: /Tampilkan hari tanpa absen/,
+      })
+    )
     const day = detail().querySelector(
       '[data-date="2026-10-01"]'
     ) as HTMLElement
@@ -815,6 +824,11 @@ describe("offline Rekap preview", () => {
     const day = detail().querySelector(`[data-date="${date}"]`) as HTMLElement
     fireEvent.click(
       within(day).getByRole("button", {
+        name: `Buka bukti ${formatDay(date)}`,
+      })
+    )
+    fireEvent.click(
+      within(day).getByRole("button", {
         name: `Ubah jam, ${formatDay(date)}`,
       })
     )
@@ -950,6 +964,9 @@ describe("offline Rekap preview", () => {
     render(<Page />)
     const { day, date } = openAdjust(false)
     fireEvent.click(
+      within(day).getByRole("button", { name: `Buka bukti ${formatDay(date)}` })
+    )
+    fireEvent.click(
       within(day).getByRole("button", {
         name: `Foto masuk ${formatDay(date)}, lihat bukti`,
       })
@@ -995,12 +1012,19 @@ describe("offline Rekap preview", () => {
     render(<Page />)
     const before = expectTotals("month")
     const { day, date } = openAdjust(false)
-    const openPhoto = () =>
+    const openPhoto = () => {
+      if (!within(day).queryByRole("button", { name: /Tutup bukti/ }))
+        fireEvent.click(
+          within(day).getByRole("button", {
+            name: `Buka bukti ${formatDay(date)}`,
+          })
+        )
       fireEvent.click(
         within(day).getByRole("button", {
           name: `Foto keluar ${formatDay(date)}, lihat bukti`,
         })
       )
+    }
     const closeDialog = () =>
       fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
     openPhoto()
@@ -1027,10 +1051,18 @@ describe("offline Rekap preview", () => {
     render(<Page />)
     const day = (date: string) =>
       detail().querySelector(`[data-date="${date}"]`) as HTMLElement
-    const button = (date: string) =>
-      within(day(date)).getByRole("button", {
+    const button = (date: string) => {
+      const row = day(date)
+      if (!within(row).queryByRole("button", { name: /Ubah jam/ }))
+        fireEvent.click(
+          within(row).getByRole("button", {
+            name: `Buka bukti ${formatDay(date)}`,
+          })
+        )
+      return within(row).getByRole("button", {
         name: `Ubah jam, ${formatDay(date)}`,
       })
+    }
     const highlighted = button("2026-11-24")
     fireEvent.click(highlighted)
     expect(
@@ -1064,8 +1096,8 @@ describe("offline Rekap preview", () => {
       (item) => (item as HTMLElement).dataset?.date === "2026-11-20"
     ) as HTMLElement
     expect(target.getAttribute("data-highlighted")).toBe("true")
-    // 20 Nov: the check-in photo never arrived.
-    expect(within(target).getByText("Tanpa foto")).toBeTruthy()
+    // Missing photos do not add badge noise when the outlet does not require them.
+    expect(within(target).queryByText("Tanpa foto")).toBeNull()
     cleanup()
     window.history.replaceState(
       {},

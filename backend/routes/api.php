@@ -64,6 +64,16 @@ Route::prefix('/v1/management')
         Route::get('/organization', [ManagementController::class, 'organization'])->name('organization');
         Route::put('/organization', [ManagementController::class, 'renameOrganization'])->name('organization.update');
         Route::get('/employees', [ManagementController::class, 'employees'])->name('employees.index');
+        Route::get('/employees/{employee}/deletion-preview', [ManagementController::class, 'employeeDeletionPreview'])->whereNumber('employee');
+        Route::delete('/employees/{employee}', [ManagementController::class, 'deleteEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
+        Route::post('/employees/{employee}/archive', [ManagementController::class, 'archiveEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
+        Route::post('/employees/{employee}/restore', [ManagementController::class, 'restoreEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
+        Route::get('/outlets', [ManagementController::class, 'outlets'])->name('outlets.index');
+        Route::get('/outlets/{outlet}/deletion-preview', [ManagementController::class, 'outletDeletionPreview'])->whereNumber('outlet');
+        Route::delete('/outlets/{outlet}', [ManagementController::class, 'deleteOutlet'])->whereNumber('outlet')->middleware('throttle:6,1');
+        Route::post('/outlets/{outlet}/archive', [ManagementController::class, 'archiveOutlet'])->whereNumber('outlet')->middleware('throttle:6,1');
+        Route::post('/outlets/{outlet}/move-employees', [ManagementController::class, 'moveOutletEmployees'])->whereNumber('outlet')->middleware('throttle:6,1');
+        Route::post('/outlets/{outlet}/restore', [ManagementController::class, 'restoreOutlet'])->whereNumber('outlet')->middleware('throttle:6,1');
         Route::get('/employees/{employee}/summary', [ManagementController::class, 'employeeSummary'])->whereNumber('employee')->name('employees.summary');
         Route::get('/employees/{employee}', [ManagementController::class, 'employee'])->whereNumber('employee')->name('employees.show');
         Route::put('/access/members/{membership}/role', [MemberAdministrationController::class, 'changeRole'])->whereNumber('membership')->middleware('throttle:6,1');

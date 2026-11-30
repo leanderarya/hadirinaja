@@ -24,6 +24,12 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import { ApiError } from "@/lib/api"
+import {
+  hasCached,
+  resetSwrCache,
+  revalidate,
+} from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 import { OutletPage } from "./-page"
 
 const TODAY = "2026-11-28"
@@ -173,6 +179,33 @@ function routeApi(
       return Promise.resolve({ ...ORGANIZATION, outlets })
     }
     if (path === "/management/access") return Promise.resolve(MEMBERS)
+    const preview = /^\/management\/outlets\/(\d+)\/deletion-preview$/.exec(
+      path
+    )
+    if (preview) {
+      const activeEmployees = Array.from({ length: 12 }, (_, index) => ({
+        id: index + 1,
+        name: [
+          "Arya",
+          "Budi",
+          "Citra",
+          ...Array.from({ length: 9 }, (_, n) => `Karyawan ${n + 4}`),
+        ][index],
+      }))
+      return Promise.resolve({
+        mode: "archive",
+        history: {},
+        active_employees: activeEmployees,
+        active_sessions: 0,
+        can_proceed: false,
+        blocked_reason: "Pindahkan karyawan aktif dulu",
+        is_last_active_outlet: false,
+        outlet: {
+          id: Number(preview[1]),
+          name: preview[1] === "7" ? "Outlet Utara" : "Outlet Selatan",
+        },
+      })
+    }
     if (path === "/management/scheduling/policies") {
       if (options.policyFail) return Promise.reject(options.policyFail)
       return Promise.resolve(orgPolicy())
@@ -204,6 +237,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date(`${TODAY}T03:00:00Z`))
   apiRequest.mockReset()
+  resetSwrCache()
   window.history.replaceState({}, "", "/outlet")
 })
 
@@ -213,6 +247,169 @@ afterEach(() => {
 })
 
 describe("production Outlet page", () => {
+  it("summarizes blocked employees and links to the filtered roster", async () => {
+    open()
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    expect(await screen.findByText("Belum bisa diarsipkan")).toBeTruthy()
+    expect(screen.getByTestId("blocked-employee-summary").textContent).toBe(
+      "Arya, Budi, Citra, dan 9 lainnya."
+    )
+    expect(screen.queryByRole("button", { name: "Arsipkan outlet" })).toBeNull()
+    expect(
+      screen
+        .getByRole("link", { name: "Lihat karyawan →" })
+        .getAttribute("href")
+    ).toBe("/karyawan?outlet=7")
+  })
+
+  it("moves employees without archiving and invalidates the employee roster cache", async () => {
+    const writes: string[] = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path) => {
+          writes.push(path)
+          return Promise.resolve({
+            moved: 12,
+            target_outlet: { id: 8, name: "Outlet Selatan" },
+          })
+        },
+      })
+    )
+    await revalidate(swrKeys.karyawan(), async () => ({ stale: true }))
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    await screen.findByText("Belum bisa diarsipkan")
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan semua karyawan…" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Pindahkan 12 karyawan dari Outlet Utara",
+      })
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("checkbox"))
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pindahkan" }))
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "12 karyawan dipindah ke Outlet Selatan"
+      )
+    )
+    expect(writes).toEqual(["/management/outlets/7/move-employees"])
+    expect(hasCached(swrKeys.karyawan())).toBe(false)
+  })
+
+  it("archives the source outlet after a successful move when checked", async () => {
+    const writes: string[] = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path) => {
+          writes.push(path)
+          if (path.endsWith("move-employees"))
+            return Promise.resolve({
+              moved: 12,
+              target_outlet: { id: 8, name: "Outlet Selatan" },
+            })
+          return Promise.resolve({ archived: true })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    await screen.findByText("Belum bisa diarsipkan")
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan semua karyawan…" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      (within(dialog).getByRole("checkbox") as HTMLButtonElement).getAttribute(
+        "aria-checked"
+      )
+    ).toBe("true")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pindahkan" }))
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "· outlet diarsipkan"
+      )
+    )
+    expect(writes).toEqual([
+      "/management/outlets/7/move-employees",
+      "/management/outlets/7/archive",
+    ])
+  })
+
+  it("keeps the move dialog open on a 409 and refreshes the blocked preview", async () => {
+    const previewReads: string[] = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path) =>
+          path.endsWith("move-employees")
+            ? Promise.reject(
+                new ApiError(
+                  "Ada karyawan yang sedang bekerja di outlet ini.",
+                  409
+                )
+              )
+            : undefined,
+      })
+    )
+    const originalImplementation = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(
+      (path: string, init?: { method?: string; body?: unknown }) => {
+        if (path.includes("deletion-preview")) previewReads.push(path)
+        return originalImplementation?.(path, init)
+      }
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    await screen.findByText("Belum bisa diarsipkan")
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan semua karyawan…" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pindahkan" }))
+    expect(await within(dialog).findByRole("alert")).toBeTruthy()
+    await waitFor(() => expect(previewReads.length).toBeGreaterThan(1))
+  })
+
+  it("disables moving when no other active outlet is available", async () => {
+    apiRequest.mockImplementation(
+      routeApi({ outlets: [ORGANIZATION.outlets[0]] })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    await screen.findByText("Belum bisa diarsipkan")
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pindahkan semua karyawan…" })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText("Tambah outlet lain dulu")).toBeTruthy()
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Pindahkan" })
+        .hasAttribute("disabled")
+    ).toBe(true)
+  })
+
+  it("does not show archive or move actions to a Supervisor", async () => {
+    open(["supervisor"])
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    expect(
+      await screen.findByRole("heading", { name: "Outlet Utara" })
+    ).toBeTruthy()
+    expect(screen.queryByText("Belum bisa diarsipkan")).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Pindahkan semua karyawan…" })
+    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Arsipkan outlet" })).toBeNull()
+  })
+
   it("loads the organization and lists outlets with their rules", async () => {
     open()
     await ready()

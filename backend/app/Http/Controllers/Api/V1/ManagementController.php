@@ -20,6 +20,7 @@ use App\Services\EmployeePinService;
 use App\Services\KioskPairingService;
 use App\Services\ManagementChangeRecorder;
 use App\Services\OrganizationService;
+use App\Services\ProfileArchiveService;
 use App\Services\ReportingAccessService;
 use App\Services\TenantAuthorization;
 use App\Support\SchedulingDefaults;
@@ -41,6 +42,7 @@ final class ManagementController extends Controller
         private readonly AttendancePolicyService $policies,
         private readonly ReportingAccessService $reportingAccess,
         private readonly AttendanceReportingService $reports,
+        private readonly ProfileArchiveService $profiles,
     ) {}
 
     public function organization(Request $request): JsonResponse
@@ -128,11 +130,104 @@ final class ManagementController extends Controller
         $membership = $this->activeMembership($request);
         /** @var User $user */
         $user = $request->user();
-        $employees = $this->authorization->employeesFor($user, (int) $membership->tenant_id);
+        $status = $request->query('status', 'active');
+        abort_unless(in_array($status, ['active', 'archived'], true), 422, 'Status karyawan tidak valid.');
+        if ($status === 'archived') {
+            $this->authorization->requireOwner($membership);
+            $employees = Employee::query()->forTenant((int) $membership->tenant_id)->whereNotNull('archived_at')->orderBy('id')->get();
+        } else {
+            $employees = $this->authorization->employeesFor($user, (int) $membership->tenant_id);
+        }
 
         return response()->json([
-            'employees' => $employees->map(fn (Employee $employee): array => $this->employeePayload($employee))->values(),
+            'employees' => $employees->map(fn (Employee $employee): array => $this->employeePayload($employee) + ['archived_at' => $employee->archived_at?->toIso8601String()])->values(),
         ]);
+    }
+
+    public function outlets(Request $request): JsonResponse
+    {
+        $membership = $this->activeMembership($request);
+        $status = $request->query('status', 'active');
+        abort_unless(in_array($status, ['active', 'archived'], true), 422, 'Status outlet tidak valid.');
+        if ($status === 'archived') {
+            $this->authorization->requireOwner($membership);
+            $outlets = Outlet::query()->forTenant((int) $membership->tenant_id)->whereNotNull('archived_at')->orderBy('id')->get();
+        } else {
+            $outlets = $this->authorization->outletsFor($request->user(), (int) $membership->tenant_id);
+        }
+
+        $geodata = $this->outletGeodata((int) $membership->tenant_id, $outlets->modelKeys());
+
+        return response()->json(['outlets' => $outlets->map(function (Outlet $outlet) use ($geodata): array {
+            $point = $geodata[(int) $outlet->getKey()];
+
+            return [
+                'id' => (int) $outlet->getKey(), 'name' => $outlet->name, 'business_unit_id' => (int) $outlet->business_unit_id,
+                'archived_at' => $outlet->archived_at?->toIso8601String(), 'address' => $outlet->address,
+                'latitude' => $point['latitude'], 'longitude' => $point['longitude'], 'radius_meters' => $point['radius_meters'],
+                'employee_count' => $point['employee_count'], 'policy_source' => $point['policy_source'],
+            ];
+        })->values()]);
+    }
+
+    public function employeeDeletionPreview(Request $request, int $employee): JsonResponse
+    {
+        return response()->json($this->profiles->employeePreview($this->activeMembership($request), $employee));
+    }
+
+    public function deleteEmployee(Request $request, int $employee): JsonResponse
+    {
+        $this->profiles->deleteEmployee($this->activeMembership($request), $employee);
+
+        return response()->json(['deleted' => true]);
+    }
+
+    public function archiveEmployee(Request $request, int $employee): JsonResponse
+    {
+        $this->profiles->archiveEmployee($this->activeMembership($request), $employee);
+
+        return response()->json(['archived' => true]);
+    }
+
+    public function restoreEmployee(Request $request, int $employee): JsonResponse
+    {
+        $this->profiles->restoreEmployee($this->activeMembership($request), $employee);
+
+        return response()->json(['restored' => true]);
+    }
+
+    public function outletDeletionPreview(Request $request, int $outlet): JsonResponse
+    {
+        return response()->json($this->profiles->outletPreview($this->activeMembership($request), $outlet));
+    }
+
+    public function deleteOutlet(Request $request, int $outlet): JsonResponse
+    {
+        $this->profiles->deleteOutlet($this->activeMembership($request), $outlet);
+
+        return response()->json(['deleted' => true]);
+    }
+
+    public function archiveOutlet(Request $request, int $outlet): JsonResponse
+    {
+        $this->profiles->archiveOutlet($this->activeMembership($request), $outlet);
+
+        return response()->json(['archived' => true]);
+    }
+
+    public function moveOutletEmployees(Request $request, int $outlet): JsonResponse
+    {
+        $validated = $request->validate(['target_outlet_id' => ['required', 'integer', 'min:1']]);
+        $result = $this->profiles->moveOutletEmployees($this->activeMembership($request), $outlet, (int) $validated['target_outlet_id']);
+
+        return response()->json($result);
+    }
+
+    public function restoreOutlet(Request $request, int $outlet): JsonResponse
+    {
+        $this->profiles->restoreOutlet($this->activeMembership($request), $outlet);
+
+        return response()->json(['restored' => true]);
     }
 
     public function employee(Request $request, int $employee): JsonResponse
@@ -234,7 +329,7 @@ final class ManagementController extends Controller
             'effective_from' => ['required', 'date_format:Y-m-d'],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $record = Employee::query()->forTenant((int) $actor->tenant_id)->whereKey($employee)->first();
+        $record = Employee::query()->forTenant((int) $actor->tenant_id)->whereKey($employee)->whereNull('archived_at')->first();
         abort_if(! $record, 404);
         $unit = BusinessUnit::query()->forTenant((int) $actor->tenant_id)->whereKey($validated['business_unit_id'])->first();
         abort_if(! $unit, 404);
@@ -245,15 +340,26 @@ final class ManagementController extends Controller
         DB::transaction(function () use ($actor, $record, $validated, $outlet): void {
             $locked = Employee::query()->forTenant((int) $actor->tenant_id)->whereKey($record->getKey())->lockForUpdate()->firstOrFail();
             $effectiveFrom = Carbon::createFromFormat('!Y-m-d', $validated['effective_from'], 'UTC');
+            // A placement closed earlier in the same period (e.g. by an archive)
+            // must not be rewritten: the new placement starts when it ended.
+            $closedAt = $locked->assignments()->where('assignment_type', 'primary')
+                ->where('effective_until', '>', $effectiveFrom)->where('effective_until', '<=', now())
+                ->max('effective_until');
+            if ($closedAt !== null) {
+                $effectiveFrom = Carbon::parse($closedAt, 'UTC');
+            }
             $changed = [];
             if ($locked->name !== trim($validated['name'])) {
                 $locked->name = trim($validated['name']);
                 $changed[] = 'name';
             }
             $locked->save();
+            // Only a placement that is still open counts: an archive closes the
+            // placement mid-day, so a restore to the same outlet must reopen it.
             $alreadyAssigned = $locked->assignments()->where('assignment_type', 'primary')
                 ->where('outlet_id', $outlet->getKey())->where('effective_from', '<=', $effectiveFrom)
-                ->where('effective_until', '>', $effectiveFrom)->exists();
+                ->where('effective_until', '>', $effectiveFrom)
+                ->where('effective_until', '>', now())->exists();
             if (! $alreadyAssigned) {
                 $this->assignments->assignPrimaryOutlet($actor, $locked, $outlet, $effectiveFrom);
             }
@@ -292,7 +398,7 @@ final class ManagementController extends Controller
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $record = Outlet::query()->forTenant((int) $actor->tenant_id)->whereKey($outlet)->first();
+        $record = Outlet::query()->forTenant((int) $actor->tenant_id)->whereKey($outlet)->whereNull('archived_at')->first();
         abort_if(! $record, 404);
         $name = trim($validated['name']);
         $address = array_key_exists('address', $validated)

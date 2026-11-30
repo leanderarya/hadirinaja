@@ -113,6 +113,10 @@ function renderDetail({
         onDraftChange,
         onSave,
         onDiscard: () => {},
+        onArchive: () => {},
+        onRestore: () => {},
+        archived: false,
+        archivePending: false,
       }}
       dirty={dirty}
       draft={draftValue}

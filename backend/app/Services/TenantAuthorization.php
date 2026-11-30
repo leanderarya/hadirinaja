@@ -87,7 +87,7 @@ final class TenantAuthorization
     {
         $current = $this->currentMembership($membership);
         $tenantEmployee = $current
-            ? Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employee->getKey())->first()
+            ? Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employee->getKey())->whereNull('archived_at')->first()
             : null;
 
         if (! $current || ! $tenantEmployee) {
@@ -118,7 +118,7 @@ final class TenantAuthorization
         $membership = $this->resolveMembership($user, $tenantId);
 
         if ($this->hasTenantRole($membership, TenantRole::Owner)) {
-            return Outlet::query()->forTenant($tenantId)->orderBy('id')->get();
+            return Outlet::query()->forTenant($tenantId)->whereNull('archived_at')->orderBy('id')->get();
         }
 
         if ($this->hasTenantRole($membership, TenantRole::Supervisor)) {
@@ -126,7 +126,7 @@ final class TenantAuthorization
                 ->where('tenant_id', $tenantId)->pluck('outlet_id');
 
             return Outlet::query()->forTenant($tenantId)
-                ->whereIn('id', $outletIds)
+                ->whereIn('id', $outletIds)->whereNull('archived_at')
                 ->orderBy('id')->get();
         }
 
@@ -146,7 +146,7 @@ final class TenantAuthorization
         }
 
         return Outlet::query()->forTenant($tenantId)
-            ->whereIn('id', $outletIds->unique()->values())
+            ->whereIn('id', $outletIds->unique()->values())->whereNull('archived_at')
             ->orderBy('id')->get();
     }
 
@@ -172,7 +172,7 @@ final class TenantAuthorization
         $membership = $this->resolveMembership($user, $tenantId);
 
         if ($this->hasTenantRole($membership, TenantRole::Owner)) {
-            return Employee::query()->forTenant($tenantId)->orderBy('id')->get();
+            return Employee::query()->forTenant($tenantId)->whereNull('archived_at')->orderBy('id')->get();
         }
 
         if ($this->hasTenantRole($membership, TenantRole::Supervisor)) {
@@ -184,7 +184,7 @@ final class TenantAuthorization
                 ->where('effective_until', '>', now())
                 ->distinct()
                 ->pluck('employee_id');
-            return Employee::query()->forTenant($tenantId)->whereIn('id', $assignedEmployeeIds)->orderBy('id')->get();
+            return Employee::query()->forTenant($tenantId)->whereIn('id', $assignedEmployeeIds)->whereNull('archived_at')->orderBy('id')->get();
         }
 
         if ($this->hasTenantRole($membership, TenantRole::Employee)) {
@@ -194,7 +194,7 @@ final class TenantAuthorization
                 ->value('employee_id');
 
             if ($employeeId !== null) {
-                return Employee::query()->forTenant($tenantId)->whereKey($employeeId)->get();
+                return Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->get();
             }
         }
 

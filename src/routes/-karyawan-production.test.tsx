@@ -23,7 +23,10 @@ vi.mock("@/components/management-sidebar", () => ({
 }))
 
 import { ApiError } from "@/lib/api"
-import { KaryawanPage } from "@/routes/karyawan/-page"
+import {
+  createCachedKaryawanSource,
+  KaryawanPage,
+} from "@/routes/karyawan/-page"
 
 const WAIT = { timeout: 3000 }
 
@@ -171,6 +174,65 @@ async function openOwned() {
 }
 
 describe("Karyawan production page", () => {
+  it("Muat ulang asks the server again instead of the cached roster", async () => {
+    respond()
+    render(<KaryawanPage />)
+    await screen.findByRole("list", { name: "Karyawan" }, WAIT)
+    const before = apiRequest.mock.calls.filter(
+      ([path]) => path === "/management/employees"
+    ).length
+    respond({
+      "GET /management/access": () =>
+        access({
+          members: [],
+          employees: [{ id: 5, name: "Citra Dewi", access_status: "none" }],
+        }),
+      "GET /management/employees": () => ({
+        employees: [EMPLOYEES.employees[1]],
+      }),
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }))
+    await waitFor(
+      () =>
+        expect(
+          apiRequest.mock.calls.filter(
+            ([path]) => path === "/management/employees"
+          ).length
+        ).toBeGreaterThan(before),
+      WAIT
+    )
+    await waitFor(
+      () => expect(screen.getByRole("tab", { name: "Aktif 0" })).toBeTruthy(),
+      WAIT
+    )
+  })
+
+  it("drops the cached roster after delete, archive and restore", async () => {
+    for (const action of [
+      "deleteProfile",
+      "archiveProfile",
+      "restoreProfile",
+    ] as const) {
+      respond({
+        "DELETE /management/employees/5": () => ({ deleted: true }),
+        "POST /management/employees/5/archive": () => ({ archived: true }),
+        "POST /management/employees/5/restore": () => ({ restored: true }),
+      })
+      const source = createCachedKaryawanSource("owner")
+      const first = await source.load()
+      expect(first.ok).toBe(true)
+      expect(source.bootstrap?.()).not.toBeNull()
+      const employee = first.ok
+        ? first.body.employees.find((row) => row.apiId === 5)
+        : undefined
+      expect(employee).toBeTruthy()
+      if (!employee) return
+      const result = await source[action](employee)
+      expect(result.ok).toBe(true)
+      expect(source.bootstrap?.()).toBeNull()
+    }
+  })
+
   it("loads the joined roster into the KPI tabs", async () => {
     respond()
     render(<KaryawanPage />)

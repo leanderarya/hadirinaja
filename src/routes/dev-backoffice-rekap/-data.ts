@@ -95,6 +95,7 @@ export type Outlet = {
   name: string
   /** Outlet calendar timezone. */
   timezone: string
+  photoRequired?: boolean
   /** Opening time. Not in the API; fixture only, so the form helper is optional. */
   opensAt: string
   /**

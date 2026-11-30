@@ -25,12 +25,14 @@ import {
 } from "./-adapter"
 import type {
   AccessClient,
+  DeletionPreview,
   EmailLinkView,
   KaryawanDataSource,
   KaryawanSnapshot,
   MutationFailure,
   MutationResult,
   NewEmployeeInput,
+  ProfileDeletionPreview,
   ResetView,
 } from "./-data"
 import type {
@@ -91,13 +93,6 @@ type ResetIssuedResponse = {
   role_unchanged: true
 }
 
-type DeletionPreviewResponse = {
-  can_delete: boolean
-  blockers: Record<string, number>
-  employee_id: number | null
-  global_login_preserved: true
-}
-
 function toFailure(caught: unknown, fallback: string): MutationFailure {
   if (caught instanceof ApiError)
     return {
@@ -152,9 +147,7 @@ export function profilePutBody(
     name: draft.name.trim(),
     business_unit_id: outlet?.businessUnitId ?? 0,
     outlet_id: outlet?.apiId ?? 0,
-    // An unchanged outlet with today's date hits the server's
-    // alreadyAssigned check, so a name-only save never moves the placement.
-    effective_from: draft.effectiveFrom || isoDateWib(new Date()),
+    effective_from: isoDateWib(new Date()),
   }
 }
 
@@ -372,7 +365,7 @@ export function createApiDataSource(): KaryawanDataSource {
       previewDeletion: async () =>
         memberId === undefined
           ? noMembership()
-          : call<DeletionPreviewResponse>(
+          : call<DeletionPreview>(
               `/management/access/members/${memberId}/permanent-deletion`,
               { method: "GET" },
               "Pemeriksaan data belum dapat dimuat."
@@ -414,6 +407,43 @@ export function createApiDataSource(): KaryawanDataSource {
   }
 
   return {
+    previewProfile: (employee) =>
+      call<ProfileDeletionPreview>(
+        `/management/employees/${employee.apiId}/deletion-preview`,
+        { method: "GET" },
+        "Pemeriksaan riwayat belum dapat dimuat."
+      ),
+    deleteProfile: (employee) =>
+      call(
+        `/management/employees/${employee.apiId}`,
+        { method: "DELETE" },
+        "Karyawan belum dapat dihapus."
+      ),
+    archiveProfile: (employee) =>
+      call(
+        `/management/employees/${employee.apiId}/archive`,
+        { method: "POST" },
+        "Karyawan belum dapat diarsipkan."
+      ),
+    restoreProfile: (employee) =>
+      call(
+        `/management/employees/${employee.apiId}/restore`,
+        { method: "POST" },
+        "Karyawan belum dapat dipulihkan."
+      ),
+    loadArchived: async () => {
+      try {
+        const [access, profiles] = await Promise.all([
+          apiRequest<AccessResponse>("/management/access"),
+          apiRequest<EmployeesResponse>(
+            "/management/employees?status=archived"
+          ),
+        ])
+        return { ok: true, body: adaptRoster(profiles.employees, access) }
+      } catch (caught) {
+        return toFailure(caught, "Arsip karyawan belum dapat dimuat.")
+      }
+    },
     capabilities: {
       phone: false,
       bulk: false,
@@ -484,7 +514,7 @@ export function createApiDataSource(): KaryawanDataSource {
           body: {
             name: input.name.trim(),
             outlet_id: outlet?.apiId ?? 0,
-            effective_from: input.effectiveFrom,
+            effective_from: isoDateWib(new Date()),
           },
         },
         "Karyawan belum dapat ditambahkan."

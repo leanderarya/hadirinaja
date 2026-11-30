@@ -53,6 +53,7 @@ export type ProfileRaw = {
   business_unit_name: string | null
   outlet_id: number | null
   outlet_name: string | null
+  archived_at?: string | null
 }
 
 export type OrganizationOutletRaw = {
@@ -114,6 +115,7 @@ export function adaptEmployee(profile: ProfileRaw): Employee {
     id: String(profile.id),
     apiId: profile.id,
     name: profile.name,
+    archivedAt: profile.archived_at,
     email: null,
     phone: null,
     outletId: profile.outlet_id === null ? "" : String(profile.outlet_id),

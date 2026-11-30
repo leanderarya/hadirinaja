@@ -315,10 +315,7 @@ describe("development Karyawan workspace", () => {
     fireEvent.change(screen.getByLabelText("Outlet utama"), {
       target: { value: "selatan" },
     })
-    expect(screen.getByLabelText("Berlaku mulai")).toHaveProperty(
-      "value",
-      "2026-11-26"
-    )
+    expect(screen.queryByLabelText("Berlaku mulai")).toBeNull()
     const bar = screen.getByRole("region", { name: "Perubahan belum disimpan" })
     fireEvent.click(
       within(bar).getByRole("button", { name: "Simpan perubahan" })

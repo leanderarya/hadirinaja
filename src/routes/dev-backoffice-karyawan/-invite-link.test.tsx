@@ -140,6 +140,11 @@ function createSource(initial: Employee = employee()) {
     resetUrl: () => null,
     emailChangeUrl: () => null,
     rekapHref: () => "#",
+    previewProfile: vi.fn(),
+    deleteProfile: vi.fn(),
+    archiveProfile: vi.fn(),
+    restoreProfile: vi.fn(),
+    loadArchived: vi.fn(async () => ({ ok: true as const, body: [] })),
     load: vi.fn(async () => ({
       ok: true as const,
       body: snapshotWith(roster),

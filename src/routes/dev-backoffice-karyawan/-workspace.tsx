@@ -1,4 +1,4 @@
-import { RefreshCw, UserPlus } from "lucide-react"
+import { Archive, RefreshCw, UserPlus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { DetailDrawer } from "@/components/backoffice/detail-drawer"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
@@ -8,6 +8,17 @@ import {
   type BackofficeToastAction,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -20,6 +31,7 @@ import {
   type KaryawanDataSource,
   type KaryawanSnapshot,
   type MutationResult,
+  type ProfileDeletionPreview,
 } from "./-data"
 import { DeactivateDialog, ReactivateDialog } from "./-deactivate-dialog"
 import { EmployeeDetail, EmployeeDetailSkeleton } from "./-detail"
@@ -140,6 +152,17 @@ export function KaryawanWorkspace({
   const [dialogError, setDialogError] = useState("")
   const [drafts, setDrafts] = useState<Record<string, EmployeeDraft>>({})
   const [addOpen, setAddOpen] = useState(false)
+  const [archivedMode, setArchivedMode] = useState(false)
+  const [archivedEmployees, setArchivedEmployees] = useState<Employee[]>([])
+  const [archiveTarget, setArchiveTarget] = useState<Employee | null>(null)
+  const [archivePreview, setArchivePreview] =
+    useState<ProfileDeletionPreview | null>(null)
+  const [profilePreviews, setProfilePreviews] = useState<
+    Record<string, ProfileDeletionPreview>
+  >({})
+  /** Employee id whose deletion preview failed; loading is derived per id. */
+  const [previewErrorId, setPreviewErrorId] = useState("")
+  const [archivePending, setArchivePending] = useState(false)
   const [deactivateId, setDeactivateId] = useState("")
   const [reactivateId, setReactivateId] = useState("")
   /** Below `md` the detail opens as a full-height sheet instead of a column. */
@@ -187,39 +210,43 @@ export function KaryawanWorkspace({
     []
   )
 
-  const load = useCallback(() => {
-    const current = ++ticket.current
-    // The preview answers synchronously; keep its retry instant like before.
-    const sync = dataSource.bootstrap?.()
-    if (sync) {
-      if (sync.ok) {
-        setSnapshot(applySnapshot(sync.body))
-        setStatus("ready")
-        setLoadError("")
-      } else {
-        setLoadError(failureText(sync))
-        setStatus("error")
-      }
-      return
-    }
-    setStatus("loading")
-    setLoadError("")
-    void dataSource.load().then((result) => {
-      if (ticket.current !== current) return
-      if (!result.ok) {
-        // A 403 keeps the page and shows the inline "no access" state.
-        if (result.status === 403) {
-          setStatus("forbidden")
-          return
+  const load = useCallback(
+    (options: { force?: boolean } = {}) => {
+      const current = ++ticket.current
+      // The preview answers synchronously; keep its retry instant like before.
+      // A forced reload (Muat ulang) must reach the server, so it skips the seed.
+      const sync = options.force ? null : dataSource.bootstrap?.()
+      if (sync) {
+        if (sync.ok) {
+          setSnapshot(applySnapshot(sync.body))
+          setStatus("ready")
+          setLoadError("")
+        } else {
+          setLoadError(failureText(sync))
+          setStatus("error")
         }
-        setLoadError(failureText(result))
-        setStatus("error")
         return
       }
-      setSnapshot(applySnapshot(result.body))
-      setStatus("ready")
-    })
-  }, [applySnapshot, dataSource])
+      setStatus("loading")
+      setLoadError("")
+      void dataSource.load(options).then((result) => {
+        if (ticket.current !== current) return
+        if (!result.ok) {
+          // A 403 keeps the page and shows the inline "no access" state.
+          if (result.status === 403) {
+            setStatus("forbidden")
+            return
+          }
+          setLoadError(failureText(result))
+          setStatus("error")
+          return
+        }
+        setSnapshot(applySnapshot(result.body))
+        setStatus("ready")
+      })
+    },
+    [applySnapshot, dataSource]
+  )
 
   // Keep the silent refresh on a ref so the effect does not re-run when the
   // data source hands back a new callback identity.
@@ -274,7 +301,7 @@ export function KaryawanWorkspace({
     })
   }, [dataSource, load, status])
 
-  const employees = snapshot.employees
+  const employees = archivedMode ? archivedEmployees : snapshot.employees
   const ready = status === "ready"
 
   // Production receives an already-scoped roster from the server. The preview
@@ -316,7 +343,12 @@ export function KaryawanWorkspace({
     if (!ready) return []
     const query = url.q.trim().toLocaleLowerCase("id-ID")
     return scoped.filter((employee) => {
-      if (tabOf(effectiveStatus(employee)) !== url.tab) return false
+      if (
+        archivedMode
+          ? !employee.archivedAt
+          : tabOf(effectiveStatus(employee)) !== url.tab
+      )
+        return false
       if (url.outlet !== "all" && employee.outletId !== url.outlet) return false
       if (url.role !== "all" && employee.role !== url.role) return false
       if (!query) return true
@@ -330,9 +362,47 @@ export function KaryawanWorkspace({
         .toLocaleLowerCase("id-ID")
         .includes(query)
     })
-  }, [ready, scoped, url])
+  }, [archivedMode, ready, scoped, url])
 
   const selected = rows.find((employee) => employee.id === url.id) ?? rows[0]
+
+  const selectedId = selected?.id ?? ""
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const selectedPreviewCached = Boolean(
+    selectedId && profilePreviews[selectedId]
+  )
+  // Loading is derived for the employee on screen, so switching employees
+  // while a request is in flight can never leave a stale "loading" behind.
+  const previewLoading =
+    isOwner &&
+    !archivedMode &&
+    Boolean(selectedId) &&
+    !selectedPreviewCached &&
+    previewErrorId !== selectedId
+  const previewError = Boolean(selectedId) && previewErrorId === selectedId
+
+  useEffect(() => {
+    const employee = selectedRef.current
+    const id = selectedId
+    if (!isOwner || archivedMode || !employee || selectedPreviewCached) return
+    if (employee.id !== id) return
+    let current = true
+    void Promise.resolve(dataSource.previewProfile(employee))
+      .then((result) => {
+        if (!current) return
+        if (result?.ok) {
+          setProfilePreviews((cache) => ({ ...cache, [id]: result.body }))
+          setPreviewErrorId((failed) => (failed === id ? "" : failed))
+        } else setPreviewErrorId(id)
+      })
+      .catch(() => {
+        if (current) setPreviewErrorId(id)
+      })
+    return () => {
+      current = false
+    }
+  }, [archivedMode, dataSource, isOwner, selectedId, selectedPreviewCached])
 
   // The detail header and "Presensi bulan ini" read from the summary endpoint.
   useEffect(() => {
@@ -376,10 +446,108 @@ export function KaryawanWorkspace({
 
   /** Refetch the roster after a successful mutation. */
   const refresh = useCallback(async () => {
-    const result = await dataSource.load()
+    const result = await dataSource.load({ force: true })
     if (result.ok) setSnapshot(applySnapshot(result.body))
     return result
   }, [applySnapshot, dataSource])
+
+  /** Muat ulang: always fetch fresh data for the list on screen. */
+  function reload() {
+    if (archivedMode) {
+      void showArchived()
+      return
+    }
+    load({ force: true })
+  }
+
+  async function showArchived() {
+    const result = await dataSource.loadArchived()
+    if (!result.ok) {
+      onToast(failureText(result))
+      return
+    }
+    setArchivedEmployees(result.body)
+    setArchivedMode(true)
+    setUrl({ id: "", outlet: "all", role: "all" })
+  }
+
+  function showActive() {
+    setArchivedMode(false)
+    setUrl({ tab: "active", id: "", outlet: "all", role: "all" })
+    load()
+  }
+
+  async function inspectProfile(employee: Employee) {
+    const cached = profilePreviews[employee.id]
+    const result = cached
+      ? { ok: true as const, body: cached }
+      : await dataSource.previewProfile(employee)
+    if (!result.ok) {
+      setPreviewErrorId(employee.id)
+      return
+    }
+    setProfilePreviews((current) => ({
+      ...current,
+      [employee.id]: result.body,
+    }))
+    setArchiveTarget(employee)
+    setArchivePreview(result.body)
+  }
+
+  async function retryProfilePreview(employee: Employee) {
+    // Clearing the error re-derives "loading" and lets the effect refetch.
+    setPreviewErrorId((failed) => (failed === employee.id ? "" : failed))
+  }
+
+  async function commitProfileAction() {
+    if (!archiveTarget || !archivePreview) return
+    setArchivePending(true)
+    const result =
+      archivePreview.mode === "delete"
+        ? await dataSource.deleteProfile(archiveTarget)
+        : await dataSource.archiveProfile(archiveTarget)
+    setArchivePending(false)
+    if (!result.ok) {
+      onToast(failureText(result))
+      const fresh = await dataSource.previewProfile(archiveTarget)
+      if (fresh.ok) setArchivePreview(fresh.body)
+      return
+    }
+    setArchiveTarget(null)
+    setArchivePreview(null)
+    setProfilePreviews((current) => {
+      const { [archiveTarget.id]: _removed, ...rest } = current
+      return rest
+    })
+    onToast(
+      archivePreview.mode === "delete"
+        ? "Karyawan dihapus permanen"
+        : "Karyawan diarsipkan"
+    )
+    if (archivedMode) {
+      setArchivedEmployees((current) =>
+        current.filter((employee) => employee.id !== archiveTarget.id)
+      )
+    } else {
+      await refresh()
+    }
+  }
+
+  async function restoreProfile(employee: Employee) {
+    setArchivePending(true)
+    const result = await dataSource.restoreProfile(employee)
+    setArchivePending(false)
+    if (!result.ok) {
+      onToast(failureText(result))
+      return
+    }
+    setArchivedEmployees((current) =>
+      current.filter((row) => row.id !== employee.id)
+    )
+    onToast("Karyawan dipulihkan. Atur ulang outlet utamanya.")
+    if (archivedMode) setArchivedMode(false)
+    await refresh()
+  }
 
   const patch = useCallback((id: string, changes: Partial<Employee>) => {
     setSnapshot((current) => ({
@@ -866,8 +1034,16 @@ export function KaryawanWorkspace({
         onDraftChange: (next) => changeDraft(selected, next),
         onSave: () => void save(selected),
         onDiscard: () => discard(selected),
+        onArchive: () => void inspectProfile(selected),
+        onRetryArchivePreview: () => void retryProfilePreview(selected),
+        archivePreview: profilePreviews[selected.id] ?? null,
+        previewLoading,
+        previewError,
+        onRestore: () => void restoreProfile(selected),
+        archived: archivedMode,
+        archivePending,
       }}
-      dirty={dirty}
+      dirty={dirty && !archivedMode}
       draft={selectedDraft}
       employee={detailEmployee}
       pending={
@@ -877,7 +1053,7 @@ export function KaryawanWorkspace({
           ? pending.kind
           : ""
       }
-      readOnly={readOnly}
+      readOnly={readOnly || archivedMode}
       saveError={saveError}
       showPhone={dataSource.capabilities.phone}
     />
@@ -906,8 +1082,18 @@ export function KaryawanWorkspace({
             canManage ? (
               <div className="flex items-center gap-2">
                 <Button
+                  onClick={() =>
+                    archivedMode ? showActive() : void showArchived()
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  <Archive aria-hidden="true" data-icon="inline-start" />
+                  {archivedMode ? "Kembali ke aktif" : "Arsip"}
+                </Button>
+                <Button
                   disabled={status === "loading" || status === "error"}
-                  onClick={() => load()}
+                  onClick={() => reload()}
                   type="button"
                   variant="outline"
                 >
@@ -941,8 +1127,16 @@ export function KaryawanWorkspace({
       {embedded && canManage && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
+            onClick={() => (archivedMode ? showActive() : void showArchived())}
+            type="button"
+            variant="outline"
+          >
+            <Archive aria-hidden="true" data-icon="inline-start" />
+            {archivedMode ? "Kembali ke aktif" : "Arsip"}
+          </Button>
+          <Button
             disabled={status === "loading" || status === "error"}
-            onClick={() => load()}
+            onClick={() => reload()}
             type="button"
             variant="outline"
           >
@@ -974,22 +1168,29 @@ export function KaryawanWorkspace({
         </Card>
       ) : (
         <>
-          <KpiTabs
-            className="grid-cols-2 gap-3 md:grid-cols-4 md:gap-5"
-            controls="karyawan-list"
-            idPrefix="karyawan-tab"
-            items={KPI_TABS.map(({ id, label }) => ({
-              id,
-              label,
-              value: summary[id].count,
-              hint: summary[id].hint,
-              muted: id === "deactivated",
-            }))}
-            label="Status akun karyawan"
-            loading={status === "loading"}
-            onSelect={chooseTab}
-            selected={url.tab}
-          />
+          {archivedMode && (
+            <p className="text-body text-muted-foreground">
+              Arsip karyawan · {archivedEmployees.length}
+            </p>
+          )}
+          {!archivedMode && (
+            <KpiTabs
+              className="grid-cols-2 gap-3 md:grid-cols-4 md:gap-5"
+              controls="karyawan-list"
+              idPrefix="karyawan-tab"
+              items={KPI_TABS.map(({ id, label }) => ({
+                id,
+                label,
+                value: summary[id].count,
+                hint: summary[id].hint,
+                muted: id === "deactivated",
+              }))}
+              label="Status akun karyawan"
+              loading={status === "loading"}
+              onSelect={chooseTab}
+              selected={url.tab}
+            />
+          )}
 
           <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
             {loading ? (
@@ -1065,6 +1266,57 @@ export function KaryawanWorkspace({
           today={dataSource.todayDate()}
         />
       )}
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setArchiveTarget(null)
+            setArchivePreview(null)
+          }
+        }}
+        open={Boolean(archiveTarget && archivePreview)}
+      >
+        <AlertDialogContent className="w-[calc(100vw-32px)] max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {archivePreview?.mode === "archive"
+                ? `Arsipkan ${archiveTarget?.name}?`
+                : `Hapus ${archiveTarget?.name}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {archivePreview?.mode === "archive"
+                ? `${historySummary(archivePreview.history)}.`
+                : "Karyawan ini belum punya riwayat absensi. Profilnya akan dihapus permanen."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {archivePreview?.mode === "archive" && (
+            <ul className="list-disc pl-5 text-body">
+              <li>Tidak bisa login atau absen</li>
+              <li>Hilang dari daftar aktif</li>
+              <li>Rekap lama tetap tersedia</li>
+            </ul>
+          )}
+          {archivePreview?.blocked_reason && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {archivePreview.blocked_reason}
+              </AlertDescription>
+            </Alert>
+          )}
+          <AlertDialogFooter className="flex-col-reverse sm:flex-row">
+            <AlertDialogCancel disabled={archivePending}>
+              Batal
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={archivePending || !archivePreview?.can_proceed}
+              onClick={() => void commitProfileAction()}
+            >
+              {archivePreview?.mode === "archive"
+                ? "Arsipkan"
+                : "Hapus permanen"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <DeactivateDialog
         error={dialogError}
         name={deactivating?.name ?? ""}
@@ -1095,6 +1347,23 @@ export function KaryawanWorkspace({
         pending={pending?.kind === "reactivate"}
       />
     </>
+  )
+}
+
+function historySummary(history: Record<string, number>) {
+  const labels: Record<string, string> = {
+    attendance_days: "hari absen",
+    scheduled_shifts: "jadwal",
+    linked_accounts: "akun tertaut",
+    pin: "PIN",
+    invitations: "undangan",
+    other_records: "catatan lain",
+  }
+  return (
+    Object.entries(history)
+      .filter(([, count]) => count > 0)
+      .map(([key, count]) => `${count} ${labels[key] ?? key}`)
+      .join(" · ") || "Tidak ada riwayat"
   )
 }
 

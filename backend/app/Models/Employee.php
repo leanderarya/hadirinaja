@@ -8,10 +8,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['tenant_id', 'name'])]
+#[Fillable(['tenant_id', 'name', 'archived_at'])]
 class Employee extends Model
 {
     use BelongsToTenant;
+
+    protected function casts(): array
+    {
+        return ['archived_at' => 'immutable_datetime'];
+    }
 
     public function assignments(): HasMany
     {

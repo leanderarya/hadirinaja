@@ -286,6 +286,10 @@ export function OutletWorkspace({
         onAddressChange: changeAddress,
         onSaveAddress: saveAddress,
         onDiscardAddress: discardAddress,
+        onArchive: () => {},
+        onRestore: () => {},
+        archivePending: false,
+        archived: false,
       }}
       addressDraft={addressDraft}
       changes={changes}

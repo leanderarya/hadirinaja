@@ -1,4 +1,4 @@
-import { Building2, Info, MapPin } from "lucide-react"
+import { Archive, Building2, Info, Lock, MapPin, Trash2 } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { type Coordinates, validCoordinates } from "@/lib/geofence"
+import type { OutletDeletionPreview } from "./-api"
 import { RadiusMap } from "./-map"
 import { PointEditor } from "./-point-editor"
 import {
@@ -61,6 +62,15 @@ export type DetailActions = {
   onAddressChange: (value: string) => void
   onSaveAddress: () => void
   onDiscardAddress: () => void
+  onArchive: () => void
+  onRestore: () => void
+  archivePreview?: OutletDeletionPreview | null
+  previewLoading?: boolean
+  previewError?: boolean
+  onRetryArchivePreview?: () => void
+  onMoveEmployees?: () => void
+  archivePending: boolean
+  archived: boolean
 }
 
 export function OutletDetail({
@@ -473,6 +483,117 @@ export function OutletDetail({
           today={today}
         />
       </div>
+
+      {actions.archived ? (
+        <div className="border-t border-border p-4">
+          <Button
+            className="w-full md:w-auto"
+            disabled={actions.archivePending}
+            onClick={actions.onRestore}
+            type="button"
+            variant="outline"
+          >
+            <Archive aria-hidden="true" data-icon="inline-start" />
+            Pulihkan outlet
+          </Button>
+        </div>
+      ) : !readOnly && !isOrg ? (
+        <div className="border-t border-border p-4">
+          {actions.previewError ? (
+            <Button
+              onClick={() => actions.onRetryArchivePreview?.()}
+              type="button"
+              variant="link"
+            >
+              Coba lagi
+            </Button>
+          ) : actions.archivePreview?.can_proceed === false ? (
+            <section
+              className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
+              aria-labelledby="archive-blocked-title"
+            >
+              <div className="flex items-center gap-2">
+                <Lock
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground"
+                />
+                <h3 className="text-label" id="archive-blocked-title">
+                  Belum bisa diarsipkan
+                </h3>
+              </div>
+              {actions.archivePreview.active_employees.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-body">
+                    {actions.archivePreview.active_employees.length} karyawan
+                    masih ditempatkan di outlet ini:
+                  </p>
+                  <p
+                    className="text-body"
+                    data-testid="blocked-employee-summary"
+                  >
+                    {actions.archivePreview.active_employees
+                      .slice(0, 3)
+                      .map((employee) => employee.name)
+                      .join(", ")}
+                    {actions.archivePreview.active_employees.length > 3
+                      ? `, dan ${actions.archivePreview.active_employees.length - 3} lainnya`
+                      : ""}
+                    .
+                  </p>
+                </div>
+              )}
+              {actions.archivePreview.active_sessions > 0 && (
+                <p className="text-body">
+                  Ada karyawan yang sedang bekerja di outlet ini. Tunggu sampai
+                  absen keluar.
+                </p>
+              )}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {actions.archivePreview.active_employees.length > 0 && (
+                  <Button
+                    className="min-h-11"
+                    onClick={actions.onMoveEmployees}
+                    type="button"
+                    variant="outline"
+                  >
+                    Pindahkan semua karyawan…
+                  </Button>
+                )}
+                {actions.archivePreview.active_employees.length > 0 && (
+                  <a
+                    className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                    href={`/karyawan?outlet=${actions.archivePreview.outlet.id}`}
+                  >
+                    Lihat karyawan →
+                  </a>
+                )}
+              </div>
+            </section>
+          ) : (
+            <Button
+              className="w-full text-destructive md:w-auto"
+              disabled={actions.previewLoading || actions.archivePending}
+              onClick={actions.onArchive}
+              type="button"
+              variant="outline"
+            >
+              {actions.previewLoading ? (
+                "Memeriksa riwayat…"
+              ) : actions.archivePreview?.mode === "delete" ? (
+                <>
+                  <Trash2 aria-hidden="true" data-icon="inline-start" />
+                  Hapus outlet
+                </>
+              ) : (
+                <>
+                  <Archive aria-hidden="true" data-icon="inline-start" />
+                  Arsipkan outlet
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {dirty && !readOnly && (
         <SaveBar

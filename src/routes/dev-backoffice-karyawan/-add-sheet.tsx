@@ -38,10 +38,7 @@ export type NewEmployeeInput = {
 }
 
 type Errors = Partial<
-  Record<
-    "name" | "contact" | "email" | "outletId" | "effectiveFrom" | "scope",
-    string
-  >
+  Record<"name" | "contact" | "email" | "outletId" | "scope", string>
 >
 
 export function validateProfile(
@@ -60,7 +57,6 @@ export function validateProfile(
   if (input.email.trim() && !EMAIL_PATTERN.test(input.email.trim()))
     errors.email = "Format email belum benar."
   if (!input.outletId) errors.outletId = "Pilih Outlet utama."
-  if (!input.effectiveFrom) errors.effectiveFrom = "Isi tanggal berlaku mulai."
   return errors
 }
 
@@ -243,47 +239,30 @@ export function AddEmployeeDialog({
                     />
                   </Field>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <Field
-                    error={errors.outletId}
+                <Field
+                  error={errors.outletId}
+                  id="new-outletId"
+                  label="Outlet utama"
+                >
+                  <NativeSelect
+                    aria-invalid={Boolean(errors.outletId)}
+                    className="w-full"
                     id="new-outletId"
-                    label="Outlet utama"
+                    onChange={(event) =>
+                      update({ outletId: event.target.value })
+                    }
+                    value={input.outletId}
                   >
-                    <NativeSelect
-                      aria-invalid={Boolean(errors.outletId)}
-                      className="w-full"
-                      id="new-outletId"
-                      onChange={(event) =>
-                        update({ outletId: event.target.value })
-                      }
-                      value={input.outletId}
-                    >
-                      <NativeSelectOption value="">
-                        Pilih Outlet
+                    <NativeSelectOption value="">
+                      Pilih Outlet
+                    </NativeSelectOption>
+                    {outlets.map((outlet) => (
+                      <NativeSelectOption key={outlet.id} value={outlet.id}>
+                        {outlet.name}
                       </NativeSelectOption>
-                      {outlets.map((outlet) => (
-                        <NativeSelectOption key={outlet.id} value={outlet.id}>
-                          {outlet.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-                  <Field
-                    error={errors.effectiveFrom}
-                    id="new-effectiveFrom"
-                    label="Berlaku mulai"
-                  >
-                    <Input
-                      aria-invalid={Boolean(errors.effectiveFrom)}
-                      id="new-effectiveFrom"
-                      onChange={(event) =>
-                        update({ effectiveFrom: event.target.value })
-                      }
-                      type="date"
-                      value={input.effectiveFrom}
-                    />
-                  </Field>
-                </div>
+                    ))}
+                  </NativeSelect>
+                </Field>
               </>
             ) : (
               <>

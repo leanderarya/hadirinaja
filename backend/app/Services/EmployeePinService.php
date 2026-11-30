@@ -30,7 +30,7 @@ final class EmployeePinService
     ): array {
         $owner = $this->authorization->requireOwner($actor);
         $tenantOutlet = Outlet::query()->forTenant((int) $owner->tenant_id)
-            ->whereKey($outlet->getKey())->first();
+            ->whereKey($outlet->getKey())->whereNull('archived_at')->first();
 
         if (! $tenantOutlet || ! $this->authorization->canManageOutlet($owner, $tenantOutlet)) {
             throw ValidationException::withMessages(['employee' => 'Karyawan tidak tersedia untuk outlet ini.']);
@@ -38,7 +38,7 @@ final class EmployeePinService
 
         return DB::transaction(function () use ($owner, $employee, $tenantOutlet): array {
             $tenantEmployee = Employee::query()->forTenant((int) $owner->tenant_id)
-                ->whereKey($employee->getKey())->lockForUpdate()->first();
+                ->whereKey($employee->getKey())->whereNull('archived_at')->lockForUpdate()->first();
 
             if (! $tenantEmployee
                 || ! $this->authorization->canManageEmployee($owner, $tenantEmployee)
@@ -88,7 +88,7 @@ final class EmployeePinService
             }
 
             $employee = Employee::query()->forTenant((int) $device->tenant_id)
-                ->whereKey($candidate->employee_id)->lockForUpdate()->first();
+                ->whereKey($candidate->employee_id)->whereNull('archived_at')->lockForUpdate()->first();
             $enrollment = EmployeePinEnrollmentCode::query()->forTenant((int) $device->tenant_id)
                 ->whereKey($candidate->getKey())->where('code_hash', $codeHash)
                 ->lockForUpdate()->first();
@@ -126,7 +126,7 @@ final class EmployeePinService
         RateLimiter::hit($key, 900);
 
         $employee = Employee::query()->forTenant((int) $device->tenant_id)
-            ->whereKey($employeeId)->first();
+            ->whereKey($employeeId)->whereNull('archived_at')->first();
         $credential = $employee
             ? EmployeePinCredential::query()->forTenant((int) $device->tenant_id)
                 ->where('employee_id', $employee->getKey())->first()
