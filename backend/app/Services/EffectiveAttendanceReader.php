@@ -87,19 +87,31 @@ final class EffectiveAttendanceReader
             throw ValidationException::withMessages(['employee_id' => 'Karyawan tidak tersedia pada organisasi aktif.']);
         }
 
-        $employeesByDate = collect($pairs)->groupBy('work_date');
+        // Resolve schedules in 14-day windows (the resolver's maximum) instead
+        // of one call per date: each call loads rules, exceptions, calendars and
+        // planner entries once for the whole window. Only requested pairs are kept.
         $schedulesByKey = [];
-        foreach ($employeesByDate as $workDate => $datePairs) {
-            foreach ($datePairs->pluck('employee_id')->unique()->chunk(200) as $chunk) {
+        $span = (int) $fromDate->diffInDays($toDate) + 1;
+        for ($offset = 0; $offset < $span; $offset += 14) {
+            $windowStart = $fromDate->addDays($offset);
+            $windowDays = min(14, $span - $offset);
+            $windowEnd = $windowStart->addDays($windowDays - 1)->toDateString();
+            $windowEmployees = collect($pairs)
+                ->filter(fn (array $pair): bool => $pair['work_date'] >= $windowStart->toDateString() && $pair['work_date'] <= $windowEnd)
+                ->pluck('employee_id')->unique()->values();
+            foreach ($windowEmployees->chunk(200) as $chunk) {
                 foreach ($this->schedules->resolveWeek(
                     $tenantId,
                     $chunk->all(),
-                    (string) $workDate,
-                    1,
+                    $windowStart->toDateString(),
+                    $windowDays,
                     $outletContext,
                     $outletScopeIds,
                 ) as $schedule) {
-                    $schedulesByKey[$schedule->employeeId.'|'.$schedule->workDate] = $schedule;
+                    $key = $schedule->employeeId.'|'.$schedule->workDate;
+                    if (isset($normalized[$key])) {
+                        $schedulesByKey[$key] = $schedule;
+                    }
                 }
             }
         }
@@ -178,7 +190,22 @@ final class EffectiveAttendanceReader
                 ->orWhereBetween('effective_values->work_date', [$from, $to]))
             ->orderBy('id')->get()->groupBy('employee_id');
 
-        $sessionsByEmployee = $sessions->groupBy('employee_id');
+        // A session only matters to the day it was recorded on and the day an
+        // approved correction moved it to; buildProjection skips every other
+        // session. Index both dates once (keeping check-in order) instead of
+        // re-adapting the employee's whole month for every pair.
+        $sessionsByEmployeeDate = [];
+        foreach ($sessions as $session) {
+            $employeeId = (int) $session->employee_id;
+            $dates = [$session->work_date->toDateString()];
+            $movedTo = $approvedCorrections->get((int) $session->getKey())['proposed_values']['work_date'] ?? null;
+            if ($movedTo !== null && (string) $movedTo !== $dates[0]) {
+                $dates[] = (string) $movedTo;
+            }
+            foreach ($dates as $date) {
+                $sessionsByEmployeeDate[$employeeId][$date][] = $session;
+            }
+        }
         $results = [];
 
         foreach ($pairs as $pair) {
@@ -189,7 +216,7 @@ final class EffectiveAttendanceReader
                 continue;
             }
 
-            $employeeSessions = $sessionsByEmployee->get($pair['employee_id'], collect());
+            $employeeSessions = collect($sessionsByEmployeeDate[$pair['employee_id']][$pair['work_date']] ?? []);
             $employeeRequests = $requestsByEmployee->get($pair['employee_id'], collect());
             $dayRequests = $employeeRequests->filter(function (ApprovalRequest $request) use ($pair): bool {
                 return $request->work_date?->toDateString() === $pair['work_date']

@@ -166,34 +166,53 @@ export function reversalTarget(
   return decision?.id
 }
 
+/** Rows per request; the API allows up to 500 so one month fits in few calls. */
+export const REPORT_PAGE_SIZE = 500
+/** Pages after the first are fetched in parallel, at most this many at once. */
+const PAGE_CONCURRENCY = 3
+/** Bounded so a server that keeps claiming more pages cannot spin forever. */
+const MAX_PAGES = 200
+
 function reportQuery(range: RekapRange, page: number) {
   const params = new URLSearchParams({
     from: range.from,
     to: range.to,
     page: String(page),
-    per_page: "100",
+    per_page: String(REPORT_PAGE_SIZE),
   })
   // A legacy report link may narrow the rows by attendance outcome.
   if (range.status) params.set("status", range.status)
   return params.toString()
 }
 
-/** Loads every page of the report sequentially; one page in flight at a time. */
+/**
+ * Loads every page of the report. Every page costs the server the whole
+ * report, so after page 1 (which tells how many pages exist) the remaining
+ * pages are fetched in parallel, at most `PAGE_CONCURRENCY` at a time, and
+ * joined back in page order.
+ */
 export async function loadAllRows(range: RekapRange): Promise<ReportRow[]> {
-  const rows: ReportRow[] = []
-  let page = 1
-  let hasMore = true
-  while (hasMore) {
-    const result = await apiRequest<ReportPage>(
+  const fetchPage = (page: number) =>
+    apiRequest<ReportPage>(
       `/management/reports/attendance?${reportQuery(range, page)}`
     )
-    rows.push(...result.data)
-    hasMore = result.pagination.has_more
-    page += 1
-    // Bounded so a server that keeps claiming more pages cannot spin forever.
-    if (page > 200) break
+  const first = await fetchPage(1)
+  const lastPage = first.pagination.has_more
+    ? Math.min(Math.max(first.pagination.last_page, 2), MAX_PAGES)
+    : 1
+  const rest: ReportRow[][] = new Array(Math.max(lastPage - 1, 0))
+  let next = 2
+  async function worker() {
+    while (next <= lastPage) {
+      const page = next
+      next += 1
+      rest[page - 2] = (await fetchPage(page)).data
+    }
   }
-  return rows
+  await Promise.all(
+    Array.from({ length: Math.min(PAGE_CONCURRENCY, lastPage - 1) }, worker)
+  )
+  return [...first.data, ...rest.flat()]
 }
 
 /** The evidence binary lives behind the attendance events endpoint. */
