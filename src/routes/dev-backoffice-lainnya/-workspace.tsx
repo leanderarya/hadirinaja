@@ -21,6 +21,7 @@ export function LainnyaWorkspace({
   scopeCaption,
   roleSummary,
   organizationName,
+  onRenameOrganization,
   kiosk,
   accessHref,
   scheduleMode,
@@ -35,6 +36,7 @@ export function LainnyaWorkspace({
   scopeCaption: string | null
   roleSummary: RoleSummary
   organizationName?: string
+  onRenameOrganization?: () => void
   kiosk?: KioskCardModel | null
   accessHref?: string
   scheduleMode?: "explain" | "text"
@@ -70,6 +72,7 @@ export function LainnyaWorkspace({
         activityCount={activityCount}
         kiosk={kiosk}
         loading={simulation === "memuat"}
+        onRenameOrganization={onRenameOrganization}
         organizationName={organizationName}
         readOnly={readOnly}
         roleSummary={roleSummary}

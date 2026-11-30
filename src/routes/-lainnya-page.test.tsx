@@ -274,6 +274,121 @@ describe("production Lainnya page", () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
+  it("shows tenant rename activity with organization labels and name changes", async () => {
+    auditRows = [
+      {
+        ...AUDIT_ROW,
+        source_id: 903,
+        employee_id: null,
+        employee_name: null,
+        outlet_id: null,
+        outlet_name: null,
+        action: "management.tenant.updated",
+        context: { subject_type: "tenant", subject_action: "updated" },
+        changes: [{ field: "name", before: "Nama Lama", after: "Nama Baru" }],
+      },
+    ]
+    render(<LainnyaPage />)
+
+    expect(
+      await screen.findByText("Nama organisasi diubah · 17.00")
+    ).toBeTruthy()
+    const row = document.querySelector(
+      '[data-activity-row="management_change-903"]'
+    )
+    expect(row?.textContent).toContain('"Nama Lama" → "Nama Baru"')
+    expect(row?.textContent).toContain("Organisasi")
+    expect(row?.textContent).not.toContain("Semua outlet")
+    expect(row?.textContent).not.toContain("Karyawan & akses")
+  })
+
+  it("shows tenant creation activity as organization", async () => {
+    auditRows = [
+      {
+        ...AUDIT_ROW,
+        source_id: 904,
+        employee_id: null,
+        employee_name: null,
+        outlet_id: null,
+        outlet_name: null,
+        action: "management.tenant.created",
+        context: { subject_type: "tenant", subject_action: "created" },
+        changes: [],
+      },
+    ]
+    render(<LainnyaPage />)
+
+    expect(await screen.findByText("Organisasi dibuat · 17.00")).toBeTruthy()
+    const row = document.querySelector(
+      '[data-activity-row="management_change-904"]'
+    )
+    expect(row?.textContent).toContain("Organisasi")
+    expect(row?.textContent).not.toContain("Semua outlet")
+    expect(row?.textContent).not.toContain("Karyawan & akses")
+  })
+
+  it("renames the organization and propagates the session name", async () => {
+    render(<LainnyaPage />)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    expect(screen.getAllByText("Kopi Contoh").length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }))
+    const dialog = await screen.findByRole("dialog")
+    const input = within(dialog).getByLabelText("Nama organisasi")
+    const save = within(dialog).getByRole("button", { name: "Simpan" })
+    expect(save.hasAttribute("disabled")).toBe(true)
+
+    fireEvent.change(input, { target: { value: "Kopi Nusantara" } })
+    expect(save.hasAttribute("disabled")).toBe(false)
+    fireEvent.click(save)
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("Kopi Nusantara").length
+      ).toBeGreaterThanOrEqual(3)
+    )
+    expect(apiRequest).toHaveBeenCalledWith("/management/organization", {
+      method: "PUT",
+      body: { name: "Kopi Nusantara" },
+    })
+    expect(screen.getByText("Nama organisasi diperbarui.")).toBeTruthy()
+  })
+
+  it("shows the organization card without edit action for supervisors", async () => {
+    sessions = session(["supervisor"])
+    render(<LainnyaPage />)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    expect(screen.getAllByText("Kopi Contoh").length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "Ubah nama" })).toBeNull()
+  })
+
+  it("shows organization name validation errors inline", async () => {
+    const base = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation((path: string, options?: unknown) => {
+      if (
+        path === "/management/organization" &&
+        (options as { method?: string } | undefined)?.method === "PUT"
+      )
+        return Promise.reject(
+          new ApiError("Nama organisasi tidak valid.", 422, undefined, {
+            name: ["Nama organisasi harus unik."],
+          })
+        )
+      return base?.(path, options)
+    })
+    render(<LainnyaPage />)
+    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Nama organisasi"), {
+      target: { value: "Nama Dipakai" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }))
+    expect(
+      await within(dialog).findByText("Nama organisasi harus unik.")
+    ).toBeTruthy()
+  })
+
   it("keeps the supervisor read-only with a scoped caption", async () => {
     sessions = session(["supervisor"])
     render(<LainnyaPage />)

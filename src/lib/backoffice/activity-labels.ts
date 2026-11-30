@@ -325,6 +325,10 @@ export function activityLabel(input: ActivityLabelInput): string {
       const verb =
         text(context, "subject_action") ??
         (raw.length > 2 ? raw.slice(2).join(".") : (tail ?? ""))
+      if (subjectType === "tenant") {
+        if (verb === "created") return "Organisasi dibuat"
+        if (verb === "updated") return "Nama organisasi diubah"
+      }
       const sentence = known(MANAGEMENT_SENTENCE, verb)
       if (sentence) return sentence
       const subject = known(MANAGEMENT_SUBJECT, subjectType) ?? "perubahan"

@@ -81,7 +81,7 @@ afterEach(() => {
 })
 
 describe("development Lainnya preview", () => {
-  it("shows only Riwayat, Jadwal, and Akses cards with activity history", () => {
+  it("shows Organisasi, Riwayat, Jadwal, and Akses cards with activity history", () => {
     open()
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Lainnya"
@@ -89,7 +89,7 @@ describe("development Lainnya preview", () => {
     const cards = within(
       screen.getByRole("list", { name: "Fitur lainnya" })
     ).getAllByRole("listitem")
-    expect(cards).toHaveLength(3)
+    expect(cards).toHaveLength(4)
     expect(
       within(panel()).getByRole("heading", { name: "Riwayat aktivitas" })
     ).toBeTruthy()
