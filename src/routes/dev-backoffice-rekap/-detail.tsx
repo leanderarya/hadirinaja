@@ -193,7 +193,10 @@ export function RekapDetail({
               {employee.name}
             </h2>
             <p className="mt-1 text-caption">
-              {outlet.name} · {formatRange(from, to)}
+              {employee.identityDeleted
+                ? "Riwayat tanpa identitas"
+                : outlet.name}{" "}
+              · {formatRange(from, to)}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -235,7 +238,9 @@ export function RekapDetail({
         {readOnly && (
           <p className="mt-2 flex items-center gap-2 rounded-[8px] bg-muted/60 px-3 py-2 text-caption">
             <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-            Mode Supervisor: hanya melihat. Koreksi presensi dilakukan Owner.
+            {employee.identityDeleted
+              ? "Identitas karyawan telah dihapus. Rincian ini hanya dapat dilihat."
+              : "Mode Supervisor: hanya melihat. Koreksi presensi dilakukan Owner."}
           </p>
         )}
       </CardHeader>

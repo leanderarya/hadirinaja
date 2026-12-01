@@ -87,6 +87,7 @@ export type Simulation =
   | "kosong"
   | "gagal"
   | "tidak-berwenang"
+  | "identity-blocked"
 
 export type Tenant = { name: string }
 

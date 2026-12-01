@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -53,20 +54,33 @@ function snapshotWith(rows: Employee[]): KaryawanSnapshot {
 const preview = (row: Employee): ProfileDeletionPreview => ({
   mode: "archive",
   history: { attendance_days: 3 },
+  identity_history: { attendance_days: 3 },
+  history_dates: {
+    attendance_days: { first_date: "2026-11-01", last_date: "2026-11-30" },
+  },
   active_sessions: 0,
   can_proceed: true,
   blocked_reason: null,
+  can_delete_identity: true,
+  identity_blocked_reason: null,
   employee: { id: row.apiId, name: row.name },
 })
 
-function createSource(initial: Employee[]) {
+function createSource(
+  initial: Employee[],
+  previewOverrides: Partial<ProfileDeletionPreview> = {}
+) {
   let roster = initial
   const stubClient = new Proxy({}, { get: () => vi.fn() }) as AccessClient
   const previewProfile = vi.fn(async (row: Employee) => ({
     ok: true as const,
-    body: preview(row),
+    body: { ...preview(row), ...previewOverrides },
   }))
   const archiveProfile = vi.fn(async (row: Employee) => {
+    roster = roster.filter(({ id }) => id !== row.id)
+    return { ok: true as const, body: null }
+  })
+  const deleteIdentity = vi.fn(async (row: Employee) => {
     roster = roster.filter(({ id }) => id !== row.id)
     return { ok: true as const, body: null }
   })
@@ -89,6 +103,7 @@ function createSource(initial: Employee[]) {
     rekapHref: () => "#",
     previewProfile,
     deleteProfile: vi.fn(),
+    deleteIdentity,
     archiveProfile,
     restoreProfile: vi.fn(),
     loadArchived: vi.fn(async () => ({ ok: true as const, body: [] })),
@@ -105,10 +120,82 @@ function createSource(initial: Employee[]) {
     reissueInvitation: vi.fn(),
     accessClient: () => stubClient,
   } as unknown as KaryawanDataSource
-  return { source, previewProfile, archiveProfile }
+  return { source, previewProfile, archiveProfile, deleteIdentity }
 }
 
 describe("Archive button after archiving another employee", () => {
+  it("requires a case-insensitive typed name before deleting identity", async () => {
+    const eka = employee()
+    const { source, deleteIdentity } = createSource([eka])
+    window.history.replaceState({}, "", "?tab=none&id=2")
+    render(<KaryawanWorkspaceShell dataSource={source} viewerRole="owner" />)
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Hapus permanen…" })
+    )
+    expect(
+      await screen.findByText(/Riwayat yang tetap tercatat tanpa nama:/)
+    ).toBeTruthy()
+    expect(await screen.findByText(/3 hari absen \(1–30 Nov\)/)).toBeTruthy()
+    const dialog = screen.getByRole("alertdialog")
+    const confirm = within(dialog).getByLabelText(
+      "Ketik nama karyawan untuk mengonfirmasi"
+    )
+    const remove = within(dialog).getByRole("button", {
+      name: "Hapus permanen",
+    })
+    expect(remove).toHaveProperty("disabled", true)
+    fireEvent.change(confirm, { target: { value: "  qa eka  " } })
+    expect(remove).toHaveProperty("disabled", false)
+    fireEvent.click(remove)
+    await waitFor(() =>
+      expect(deleteIdentity).toHaveBeenCalledWith(eka, "QA Eka")
+    )
+  })
+
+  it("shows only a close action when identity deletion is blocked", async () => {
+    const eka = employee()
+    const { source, deleteIdentity } = createSource([eka], {
+      can_delete_identity: false,
+      identity_blocked_reason: "Cabut peran Owner/Supervisor dulu",
+    })
+    window.history.replaceState({}, "", "?tab=none&id=2")
+    render(<KaryawanWorkspaceShell dataSource={source} viewerRole="owner" />)
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Hapus permanen…" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    expect(
+      within(dialog).getByText(
+        "Cabut peran Owner/Supervisor dulu di Akun & akses."
+      )
+    ).toBeTruthy()
+    expect(within(dialog).getByText(/3 hari absen \(1–30 Nov\)/)).toBeTruthy()
+    expect(
+      within(dialog).queryByLabelText("Ketik nama karyawan untuk mengonfirmasi")
+    ).toBeNull()
+    expect(
+      within(dialog).queryByRole("button", { name: "Hapus permanen" })
+    ).toBeNull()
+    expect(within(dialog).getByRole("button", { name: "Tutup" })).toBeTruthy()
+    expect(deleteIdentity).not.toHaveBeenCalled()
+  })
+
+  it("does not reopen the archive dialog after canceling identity deletion", async () => {
+    const eka = employee()
+    const { source } = createSource([eka])
+    window.history.replaceState({}, "", "?tab=none&id=2")
+    render(<KaryawanWorkspaceShell dataSource={source} viewerRole="owner" />)
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Hapus permanen…" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  })
+
   it("does not stay on 'Memeriksa riwayat…' for the next employee", async () => {
     const eka = employee()
     const budi = employee({ id: "3", apiId: 3, name: "QA Budi" })

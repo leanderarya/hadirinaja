@@ -116,6 +116,7 @@ describe("rule mapping", () => {
       radiusMeters: 100,
       photoRequired: true,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal",
       lateToleranceMinutes: 5,
       latitude: -6.9,
       longitude: 110.4,
@@ -125,8 +126,9 @@ describe("rule mapping", () => {
   it("falls back to the backend defaults without a version", () => {
     expect(rulesFromConfiguration(null)).toEqual({
       radiusMeters: 100,
-      photoRequired: true,
+      photoRequired: false,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal",
       lateToleranceMinutes: 5,
     })
   })
@@ -293,8 +295,9 @@ describe("current rules", () => {
     ).toBe(100)
     expect(currentOrganizationRules(policy())).toEqual({
       radiusMeters: 100,
-      photoRequired: true,
+      photoRequired: false,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal",
       lateToleranceMinutes: 5,
     })
   })
@@ -314,6 +317,7 @@ describe("submission bodies", () => {
     expect(Object.keys(body).sort()).toEqual(
       [
         "attendance_mode",
+        "auto_checkout_hours",
         "check_in_window",
         "late_tolerance_minutes",
         "operational_review",
@@ -355,6 +359,22 @@ describe("submission bodies", () => {
     )
     expect(overrides).toEqual({
       personal_location_validation: { latitude: -6.9 },
+    })
+  })
+
+  it("never resends a legacy disabled location check", () => {
+    const overrides = outletSubmissionOverrides(
+      policy({
+        effective: {
+          outlet_overrides: {
+            personal_location_validation: { required: false, radius_meters: 100 },
+          },
+        },
+      }),
+      80
+    )
+    expect(overrides).toEqual({
+      personal_location_validation: { radius_meters: 80 },
     })
   })
 

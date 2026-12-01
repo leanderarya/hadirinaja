@@ -2,9 +2,9 @@ import { createFileRoute, notFound } from "@tanstack/react-router"
 import { useMemo } from "react"
 import { BackofficePreviewShell } from "@/components/backoffice/backoffice-preview-shell"
 import {
+  DEV_STATE_LABELS,
   DEV_STATES,
   DevStatePopover,
-  devStateOptions,
   useDevState,
 } from "@/components/backoffice/dev-state-popover"
 import {
@@ -16,9 +16,18 @@ import { createPreviewDataSource } from "./dev-backoffice-karyawan/-preview-data
 import type { Simulation } from "./dev-backoffice-karyawan/-types"
 import { KaryawanWorkspaceShell } from "./dev-backoffice-karyawan/-workspace"
 
+const KARYAWAN_STATES = [...DEV_STATES, "identity-blocked"] as const
+const KARYAWAN_STATE_OPTIONS = KARYAWAN_STATES.map((id) => ({
+  id,
+  label:
+    id === "identity-blocked"
+      ? "Akun tertaut perlu dicabut"
+      : DEV_STATE_LABELS[id],
+}))
+
 function KaryawanPreviewPage() {
   const [simulation, changeSimulation] = useDevState<Simulation>(
-    DEV_STATES,
+    KARYAWAN_STATES,
     "berisi"
   )
   const dataSource = useMemo(
@@ -32,7 +41,7 @@ function KaryawanPreviewPage() {
         <DevStatePopover
           id="karyawan-simulation"
           onChange={changeSimulation}
-          options={devStateOptions(DEV_STATES)}
+          options={KARYAWAN_STATE_OPTIONS}
           value={simulation}
         ></DevStatePopover>
       }

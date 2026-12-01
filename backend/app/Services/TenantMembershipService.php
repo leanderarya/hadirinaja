@@ -139,7 +139,8 @@ final class TenantMembershipService
     {
         return $this->withinOwnerTenant($actor, function (TenantMembership $owner) use ($membership, $employee): EmployeeUserLink {
             $target = $this->tenantMembership($owner, $membership);
-            $tenantEmployee = Employee::query()->forTenant((int) $owner->tenant_id)->whereKey($employee->getKey())->first();
+            $tenantEmployee = Employee::query()->forTenant((int) $owner->tenant_id)->whereKey($employee->getKey())
+                ->whereNull('identity_deleted_at')->first();
 
             if (! $tenantEmployee) {
                 throw ValidationException::withMessages(['employee' => 'The Employee must belong to the actor tenant.']);

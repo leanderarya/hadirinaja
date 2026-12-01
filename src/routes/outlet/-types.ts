@@ -10,7 +10,8 @@ export type Simulation =
 export type Rules = {
   radiusMeters: number
   photoRequired: boolean
-  forgotCheckoutHours: number
+  forgotCheckoutHours: number | null
+  attendanceMode: "personal" | "kiosk" | "hybrid"
   lateToleranceMinutes: number
   /** Effective geofence point; absent when the policy has no coordinate. */
   latitude?: number | null

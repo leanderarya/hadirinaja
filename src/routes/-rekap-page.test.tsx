@@ -23,9 +23,16 @@ vi.mock("@/lib/api", async (original) => ({
 vi.mock("@/components/management-sidebar", () => ({
   useLogout: () => ({ busy: false, error: "", logout }),
 }))
+vi.mock("@/routes/dev-backoffice-rekap/-data", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/routes/dev-backoffice-rekap/-data")
+  >()),
+  wibToday: () => "2026-11-30",
+}))
 
 import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
 import { ApiError } from "@/lib/api"
+import { resetSwrCache } from "@/lib/backoffice/swr-cache"
 import {
   CORRECTION_PENDING,
   CSV_DOWNLOADED,
@@ -130,6 +137,8 @@ function routeApi(rows: unknown[], sessionPayload: unknown) {
 }
 
 beforeEach(() => {
+  resetBackofficeCache()
+  resetSwrCache()
   apiRequest.mockReset()
   downloadApiFile.mockClear()
   Object.defineProperty(window, "location", {

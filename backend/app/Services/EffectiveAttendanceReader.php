@@ -541,7 +541,7 @@ final class EffectiveAttendanceReader
 
         return [
             'tenant_id' => $tenantId,
-            'employee' => ['id' => (int) $employee->getKey(), 'name' => $employee->name],
+            'employee' => ['id' => (int) $employee->getKey(), 'name' => $employee->name, 'identity_deleted' => $employee->identity_deleted_at !== null],
             'work_date' => $workDate,
             'outlet' => $scheduleVisible && $schedule->outletId !== null
                 ? ['id' => $schedule->outletId, 'name' => $schedule->outletName]

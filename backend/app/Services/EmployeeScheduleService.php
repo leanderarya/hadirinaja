@@ -47,7 +47,7 @@ final class EmployeeScheduleService
 
         return DB::transaction(function () use ($actor, $tenantId, $employeeId, $outletId, $weekday, $shiftVersionId, $effectiveFrom, $effectiveUntil, $reason): WeeklyScheduleRule {
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
-            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->lockForUpdate()->first();
+            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->whereNull('identity_deleted_at')->lockForUpdate()->first();
             $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->whereNull('archived_at')->first();
 
             if (! $employee || ! $outlet) {
@@ -134,7 +134,7 @@ final class EmployeeScheduleService
 
         return DB::transaction(function () use ($actor, $tenantId, $employeeId, $outletId, $workDate, $status, $shiftVersionId, $reason): ScheduleException {
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
-            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->lockForUpdate()->first();
+            $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->whereNull('archived_at')->whereNull('identity_deleted_at')->lockForUpdate()->first();
             $outlet = Outlet::query()->forTenant($tenantId)->whereKey($outletId)->whereNull('archived_at')->first();
 
             if (! $employee || ! $outlet) {

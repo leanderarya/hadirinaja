@@ -149,11 +149,11 @@ function writeSelected(id: string) {
 /** Inline message for a rejected request, preferring the API's 422 text. */
 function messageFor(caught: unknown, fallback: string) {
   if (caught instanceof ApiError) {
-    const fields = Object.values(caught.errors ?? {}).flat()
-    const extra = fields.filter((message) => message !== caught.message)
-    return (
-      [caught.message, ...extra].filter(Boolean).join(" ").trim() || fallback
-    )
+    // Laravel's top-level 422 message repeats the first field error and appends
+    // "(and N more errors)", so show each distinct field message once instead.
+    const fields = [...new Set(Object.values(caught.errors ?? {}).flat())]
+    const text = fields.length > 0 ? fields.join(" ") : caught.message
+    return text.trim() || fallback
   }
   return caught instanceof Error && caught.message ? caught.message : fallback
 }
@@ -177,7 +177,11 @@ export function OutletWorkspace({
   readOnly,
   source,
   title,
+  availableAttendanceModes = ["personal"],
+  systemPhotoRequired = false,
 }: {
+  availableAttendanceModes?: Array<"personal" | "kiosk" | "hybrid">
+  systemPhotoRequired?: boolean
   readOnly: boolean
   source: OutletSource
   /**
@@ -588,7 +592,15 @@ export function OutletWorkspace({
           ),
           configuration: organizationSubmission(
             data.policies.org,
-            values.radiusMeters ?? before.radiusMeters
+            values.radiusMeters ?? before.radiusMeters,
+            {
+              photoRequired: values.photoRequired ?? before.photoRequired,
+              forgotCheckoutHours:
+                values.forgotCheckoutHours === undefined
+                  ? before.forgotCheckoutHours
+                  : values.forgotCheckoutHours,
+              attendanceMode: values.attendanceMode ?? before.attendanceMode,
+            }
           ),
         })
       } else {
@@ -611,7 +623,17 @@ export function OutletWorkspace({
           overrides: outletSubmissionOverrides(
             data.policies[scope],
             removing ? null : (values.radiusMeters ?? null),
-            point
+            point,
+            {
+              photoRequired:
+                "photoRequired" in values ? values.photoRequired : "inherit",
+              autoCheckoutHours:
+                "forgotCheckoutHours" in values
+                  ? values.forgotCheckoutHours
+                  : "inherit",
+              attendanceMode:
+                "attendanceMode" in values ? values.attendanceMode : "inherit",
+            }
           ),
         })
       }
@@ -659,7 +681,20 @@ export function OutletWorkspace({
         ...(input.address.trim() ? { address: input.address.trim() } : {}),
         latitude: point.latitude,
         longitude: point.longitude,
-        radiusMeters: clampRadius(Number(input.radiusMeters)),
+        ...(input.radiusFollowsOrganization
+          ? {}
+          : { radiusMeters: clampRadius(Number(input.radiusMeters)) }),
+        ...(input.photoRule === "inherit"
+          ? {}
+          : { requirePersonalPhoto: input.photoRule === "required" }),
+        ...(input.autoCheckoutHours === "inherit"
+          ? {}
+          : {
+              autoCheckoutHours:
+                input.autoCheckoutHours === "off"
+                  ? null
+                  : Number(input.autoCheckoutHours),
+            }),
       })
       await refresh()
       setAddOpen(false)
@@ -770,6 +805,8 @@ export function OutletWorkspace({
       scope={selectedId}
       today={today}
       tomorrow={tomorrow}
+      availableAttendanceModes={availableAttendanceModes}
+      systemPhotoRequired={systemPhotoRequired}
     />
   )
 

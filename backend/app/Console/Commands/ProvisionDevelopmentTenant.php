@@ -191,7 +191,7 @@ final class ProvisionDevelopmentTenant extends Command
     private function assertServiceContracts(): void
     {
         $contracts = [
-            [OrganizationService::class, 'createTenant', [User::class, 'string']],
+            [OrganizationService::class, 'createTenant', [User::class, 'string', '?array']],
             [OrganizationService::class, 'createBusinessUnit', [TenantMembership::class, 'string']],
             [OrganizationService::class, 'createOutlet', [TenantMembership::class, BusinessUnit::class, 'string', '?string']],
             [ManagementChangeRecorder::class, 'record', [TenantMembership::class, 'string', 'int', 'string', 'array', '?int', '?int']],
@@ -223,7 +223,9 @@ final class ProvisionDevelopmentTenant extends Command
         $expectedPolicy = [
             'late_tolerance_minutes' => 5,
             'check_in_window' => ['early_minutes' => 60, 'late_minutes' => 60],
-            'attendance_mode' => 'kiosk',
+            'attendance_mode' => 'personal',
+            'require_personal_photo' => false,
+            'auto_checkout_hours' => 16,
             'personal_location_validation' => ['required' => true, 'radius_meters' => 100],
             'retroactive_request_limit_days' => 7,
             'operational_review' => ['schedule_change_reason_required' => true, 'minimum_notice_hours' => 24],

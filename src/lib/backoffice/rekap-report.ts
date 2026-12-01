@@ -48,7 +48,7 @@ export type ReportSession = {
 
 export type ReportRow = {
   work_date: string
-  employee: { id: number; name: string }
+  employee: { id: number; name: string; identity_deleted?: boolean }
   outlets: Array<{ id: number; name: string }>
   sessions: ReportSession[]
   reconstructions?: Array<{
@@ -264,6 +264,7 @@ export function groupEmployees(
         id: String(row.employee.id),
         apiId: row.employee.id,
         name: row.employee.name,
+        identityDeleted: row.employee.identity_deleted === true,
         outletId: String(outlet?.apiId ?? ""),
         outlet,
         sessions: session

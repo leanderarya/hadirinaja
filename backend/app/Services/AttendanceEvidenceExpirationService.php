@@ -128,21 +128,21 @@ class AttendanceEvidenceExpirationService
                 $join->on('event.tenant_id', '=', 'evidence.tenant_id')
                     ->on('event.id', '=', 'evidence.attendance_event_id');
             })
-            ->where('event.recorded_at', '<=', $now->copy()->subDays(self::RETENTION_DAYS)->format('Y-m-d H:i:s'))
-            ->where(function (Builder $query) use ($now): void {
-                $query->where(function (Builder $available) use ($now): void {
-                    $available->where('evidence.lifecycle_state', 'available')
-                        ->where(function (Builder $retry) use ($now): void {
-                            $retry->whereNull('evidence.deletion_retry_at')
-                                ->orWhere('evidence.deletion_retry_at', '<=', $now->format('Y-m-d H:i:s'));
+            ->where(function (Builder $eligible) use ($now): void {
+                $eligible->where(function (Builder $retention) use ($now): void {
+                    $retention->where('event.recorded_at', '<=', $now->copy()->subDays(self::RETENTION_DAYS)->format('Y-m-d H:i:s'))
+                        ->where(function (Builder $state) use ($now): void {
+                            $state->where('evidence.lifecycle_state', 'available')
+                                ->orWhere('evidence.lifecycle_state', 'deletion_pending');
                         });
-                })->orWhere(function (Builder $pending) use ($now): void {
-                    $pending->where('evidence.lifecycle_state', 'deletion_pending')
-                        ->where(function (Builder $retry) use ($now): void {
-                            $retry->whereNull('evidence.deletion_retry_at')
-                                ->orWhere('evidence.deletion_retry_at', '<=', $now->format('Y-m-d H:i:s'));
-                        });
+                })->orWhere(function (Builder $identityRetry) use ($now): void {
+                    $identityRetry->where('evidence.lifecycle_state', 'deletion_pending')
+                        ->where('evidence.deletion_last_error_code', 'identity_purge_failed');
                 });
+            })
+            ->where(function (Builder $retry) use ($now): void {
+                $retry->whereNull('evidence.deletion_retry_at')
+                    ->orWhere('evidence.deletion_retry_at', '<=', $now->format('Y-m-d H:i:s'));
             })
             ->orderBy('evidence.id')
             ->limit($limit);
@@ -161,7 +161,8 @@ class AttendanceEvidenceExpirationService
                 }
                 $event = AttendanceEvent::query()->forTenant((int) $evidence->tenant_id)
                     ->whereKey($evidence->attendance_event_id)->first();
-                if (! $event || $event->recorded_at->utc()->addDays(self::RETENTION_DAYS)->gt($now)) {
+                $identityPurgeRetry = $evidence->deletion_last_error_code === 'identity_purge_failed';
+                if (! $event || (! $identityPurgeRetry && $event->recorded_at->utc()->addDays(self::RETENTION_DAYS)->gt($now))) {
                     return 'skipped';
                 }
 
@@ -188,7 +189,7 @@ class AttendanceEvidenceExpirationService
                     'deletion_attempts' => $attempt,
                     'deletion_last_attempt_at' => $now,
                     'deletion_retry_at' => $now->copy()->addMinutes(5),
-                    'deletion_last_error_code' => null,
+                    'deletion_last_error_code' => $identityPurgeRetry ? 'identity_purge_failed' : null,
                 ])->save();
                 $this->audit->recordSystem(
                     (int) $evidence->tenant_id,
@@ -219,7 +220,8 @@ class AttendanceEvidenceExpirationService
                 }
                 $event = AttendanceEvent::query()->forTenant((int) $evidence->tenant_id)
                     ->whereKey($evidence->attendance_event_id)->first();
-                if (! $event || $event->recorded_at->utc()->addDays(self::RETENTION_DAYS)->gt($now)) {
+                $identityPurgeRetry = $evidence->deletion_last_error_code === 'identity_purge_failed';
+                if (! $event || (! $identityPurgeRetry && $event->recorded_at->utc()->addDays(self::RETENTION_DAYS)->gt($now))) {
                     return 'skipped';
                 }
 
@@ -228,7 +230,7 @@ class AttendanceEvidenceExpirationService
                 if ($this->legalHolds->hasActiveHold((int) $evidence->tenant_id, $id, $now)) {
                     $evidence->forceFill([
                         'deletion_retry_at' => null,
-                        'deletion_last_error_code' => 'legal_hold_active',
+                        'deletion_last_error_code' => $identityPurgeRetry ? 'identity_purge_failed' : 'legal_hold_active',
                     ])->save();
                     $this->audit->recordSystem((int) $evidence->tenant_id, $event, $evidence, 'expiration_retry', 'denied');
 
@@ -238,7 +240,7 @@ class AttendanceEvidenceExpirationService
                 if ($this->legalHolds->hasPendingLease((int) $evidence->tenant_id, $id, $now)) {
                     $evidence->forceFill([
                         'deletion_retry_at' => $this->legalHolds->pendingLeaseExpiry((int) $evidence->tenant_id, $id, $now),
-                        'deletion_last_error_code' => 'legal_hold_request_pending',
+                        'deletion_last_error_code' => $identityPurgeRetry ? 'identity_purge_failed' : 'legal_hold_request_pending',
                     ])->save();
                     $this->audit->recordSystem((int) $evidence->tenant_id, $event, $evidence, 'expiration_retry', 'denied');
 
@@ -257,7 +259,7 @@ class AttendanceEvidenceExpirationService
                 }
 
                 $evidence->forceFill([
-                    'lifecycle_state' => 'expired',
+                    'lifecycle_state' => $identityPurgeRetry ? 'purged' : 'expired',
                     'storage_path' => null,
                     'detected_mime_type' => null,
                     'stored_mime_type' => null,
@@ -287,13 +289,14 @@ class AttendanceEvidenceExpirationService
             if (! $evidence || ! in_array($evidence->lifecycle_state, ['available', 'deletion_pending'], true)) {
                 return;
             }
+            $identityPurgeRetry = $evidence->deletion_last_error_code === 'identity_purge_failed';
             $attempt = min(65535, (int) $evidence->deletion_attempts + ($incrementAttempt ? 1 : 0));
             $delayMinutes = min(1440, 5 * (2 ** min(8, max(0, $attempt - 1))));
             $evidence->forceFill([
                 'deletion_attempts' => $attempt,
                 'deletion_last_attempt_at' => $now,
                 'deletion_retry_at' => $now->copy()->addMinutes($delayMinutes),
-                'deletion_last_error_code' => $errorCode,
+                'deletion_last_error_code' => $identityPurgeRetry ? 'identity_purge_failed' : $errorCode,
             ])->save();
             $event = AttendanceEvent::query()->forTenant((int) $evidence->tenant_id)
                 ->whereKey($evidence->attendance_event_id)->first();

@@ -4,6 +4,8 @@ export type PolicyConfiguration = {
   late_tolerance_minutes: number
   check_in_window: { early_minutes: number; late_minutes: number }
   attendance_mode: "kiosk" | "personal" | "hybrid"
+  require_personal_photo?: boolean
+  auto_checkout_hours?: number | null
   personal_location_validation: {
     required: true
     radius_meters: number
@@ -48,7 +50,9 @@ export type PolicyResponse = {
 export const policyDefaults: PolicyConfiguration = {
   late_tolerance_minutes: 5,
   check_in_window: { early_minutes: 60, late_minutes: 60 },
-  attendance_mode: "kiosk",
+  attendance_mode: "personal",
+  require_personal_photo: false,
+  auto_checkout_hours: 16,
   personal_location_validation: {
     required: true,
     radius_meters: 100,

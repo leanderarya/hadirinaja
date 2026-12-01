@@ -19,13 +19,13 @@ final class OrganizationService
 {
     public function __construct(private readonly TenantAuthorization $authorization) {}
 
-    public function createTenant(User $owner, string $name): Tenant
+    public function createTenant(User $owner, string $name, ?array $attendancePolicy = null): Tenant
     {
         if (! $owner->exists) {
             throw ValidationException::withMessages(['owner' => 'A saved User is required to own a tenant.']);
         }
 
-        return DB::transaction(function () use ($owner, $name): Tenant {
+        return DB::transaction(function () use ($owner, $name, $attendancePolicy): Tenant {
             $tenant = Tenant::query()->create(['name' => $this->cleanName($name)]);
             $membership = $tenant->memberships()->create(['user_id' => $owner->getKey()]);
             $membership->roles()->create([
@@ -35,7 +35,7 @@ final class OrganizationService
             TenantAttendancePolicyVersion::query()->create([
                 'tenant_id' => $tenant->getKey(),
                 'effective_from' => $tenant->created_at->toDateString(),
-                'configuration' => SchedulingDefaults::attendancePolicy(),
+                'configuration' => array_replace_recursive(SchedulingDefaults::attendancePolicy(), $attendancePolicy ?? []),
                 'actor_user_id' => $owner->getKey(),
                 'reason' => 'Kebijakan awal tenant.',
             ]);

@@ -23,6 +23,7 @@ vi.mock("@/components/management-sidebar", () => ({
   }),
 }))
 
+import { clearBackofficeSessionStore } from "@/components/backoffice/backoffice-session"
 import { ApiError } from "@/lib/api"
 import {
   hasCached,
@@ -35,9 +36,12 @@ import { OutletPage } from "./-page"
 const TODAY = "2026-11-28"
 const TOMORROW = "2026-11-29"
 
-const SESSION = (roles: string[]) => ({
+const SESSION = (roles: string[], personalPhotoRequired = false) => ({
   user: { id: 1, name: "Sari Pemilik", email: "sari@example.test" },
-  features: { kiosk_enabled: false },
+  features: {
+    kiosk_enabled: false,
+    personal_photo_required: personalPhotoRequired,
+  },
   memberships: [],
   active_membership: { id: 3, tenant: { id: 2, name: "Kopi Contoh" }, roles },
 })
@@ -162,13 +166,16 @@ function routeApi(
     outlets?: typeof ORGANIZATION.outlets
     outletsFail?: unknown
     policyFail?: unknown
+    globalPhotoRequired?: boolean
     write?: (path: string, body: unknown) => unknown
   } = {}
 ) {
   const outlets = options.outlets ?? ORGANIZATION.outlets
   return (path: string, init?: { method?: string; body?: unknown }) => {
     if (path === "/auth/me")
-      return Promise.resolve(SESSION(options.roles ?? ["owner"]))
+      return Promise.resolve(
+        SESSION(options.roles ?? ["owner"], options.globalPhotoRequired)
+      )
     const method = init?.method ?? "GET"
     if (method !== "GET" && options.write) {
       const result = options.write(path, init?.body)
@@ -237,6 +244,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date(`${TODAY}T03:00:00Z`))
   apiRequest.mockReset()
+  clearBackofficeSessionStore()
   resetSwrCache()
   window.history.replaceState({}, "", "/outlet")
 })
@@ -437,10 +445,19 @@ describe("production Outlet page", () => {
       within(detail).getByRole("heading", { name: "Aturan organisasi" })
     ).toBeTruthy()
     expect(screen.getByLabelText("Radius absen")).toBeTruthy()
-    expect(screen.getByText("Foto selalu wajib saat absen")).toBeTruthy()
-    expect(
-      screen.getByText("Absen keluar ditutup otomatis setelah 16 jam")
-    ).toBeTruthy()
+    expect(screen.getByRole("switch", { name: "Foto saat absen" })).toBeTruthy()
+    expect(screen.getByLabelText("Absen keluar otomatis")).toBeTruthy()
+    expect(screen.getByLabelText("Cara absen")).toBeTruthy()
+  })
+
+  it("locks the photo switch when the system requires photo evidence", async () => {
+    apiRequest.mockImplementation(routeApi({ globalPhotoRequired: true }))
+    render(<OutletPage />)
+    await ready()
+    const photoSwitch = screen.getByRole("switch", { name: "Foto saat absen" })
+    expect(photoSwitch.getAttribute("aria-checked")).toBe("true")
+    expect(photoSwitch.hasAttribute("data-disabled")).toBe(true)
+    expect(screen.getByText("Diwajibkan sistem")).toBeTruthy()
   })
 
   it("shows the outlet geodata with the effective radius", async () => {
@@ -464,6 +481,19 @@ describe("production Outlet page", () => {
     expect(screen.getByTestId("radius-consequence").textContent).toContain(
       "belum dapat dihitung"
     )
+  })
+
+  it("replaces the organization body when switching outlets with a dirty draft", async () => {
+    open()
+    await ready()
+    fireEvent.click(screen.getByRole("switch", { name: "Foto saat absen" }))
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
+    const detail = screen.getByRole("region", { name: "Rincian outlet" })
+    // One rules section only: the org body must not linger above the outlet.
+    expect(
+      within(detail).getAllByRole("region", { name: "Aturan presensi" })
+    ).toHaveLength(1)
+    expect(within(detail).getByText("Titik lokasi belum diisi")).toBeTruthy()
   })
 
   it("hides the consequence sentence when there are no coordinates", async () => {
@@ -888,6 +918,10 @@ describe("production Outlet page", () => {
     fireEvent.change(within(sheet).getByLabelText("Titik lokasi"), {
       target: { value: "-6.95, 110.42" },
     })
+    fireEvent.click(within(sheet).getByText("Aturan presensi"))
+    fireEvent.change(within(sheet).getByLabelText("Radius absen"), {
+      target: { value: "custom" },
+    })
     fireEvent.change(within(sheet).getByLabelText("Radius absen (m)"), {
       target: { value: "60" },
     })
@@ -929,13 +963,14 @@ describe("production Outlet page", () => {
       (within(reopenedSheet).getByLabelText("Titik lokasi") as HTMLInputElement)
         .value
     ).toBe("")
+    fireEvent.click(within(reopenedSheet).getByText("Aturan presensi"))
     expect(
       (
         within(reopenedSheet).getByLabelText(
-          "Radius absen (m)"
-        ) as HTMLInputElement
+          "Radius absen"
+        ) as HTMLSelectElement
       ).value
-    ).toBe("100")
+    ).toBe("organization")
   })
 
   it("shows a create 422 inside the sheet", async () => {

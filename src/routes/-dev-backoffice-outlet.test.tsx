@@ -84,23 +84,49 @@ describe("development Outlet workspace", () => {
     )
   })
 
-  it("keeps photo and automatic checkout rules fixed while radius stays editable", () => {
+  it("edits photo and automatic checkout rules alongside radius", () => {
     open("?id=selatan")
     expect(screen.getByTestId("rule-source").textContent).toBe(
       "Aturan organisasi"
     )
-    expect(screen.getByText("Foto selalu wajib saat absen")).toBeTruthy()
+    expect(screen.getByTestId("value-photoRequired").textContent).toBe("Wajib")
+    expect(screen.getByTestId("value-forgotCheckoutHours").textContent).toBe(
+      "16 jam"
+    )
     expect(
-      screen.getByText("Absen keluar ditutup otomatis setelah 16 jam")
+      screen.getByRole("button", { name: "Atur khusus untuk Foto saat absen" })
     ).toBeTruthy()
+    expect(
+      screen.getByRole("button", {
+        name: "Atur khusus untuk Absen keluar otomatis",
+      })
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("button", { name: "Atur khusus untuk Cara absen" })
+    ).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole("button", { name: "Atur khusus untuk Foto saat absen" })
+    )
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Atur khusus untuk Absen keluar otomatis",
+      })
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "Atur khusus untuk Cara absen" })
+    )
+    expect(screen.getByRole("switch", { name: "Foto saat absen" })).toBeTruthy()
+    expect(screen.getByLabelText("Absen keluar otomatis")).toBeTruthy()
+    expect(screen.getByLabelText("Cara absen")).toBeTruthy()
     expect(screen.getByTestId("value-radiusMeters").textContent).toBe("100 m")
     expect(screen.getByTestId("inherit-radiusMeters").textContent).toBe(
       "Mengikuti organisasi"
     )
-    expect(screen.queryByRole("switch")).toBeNull()
     expect(
-      screen.queryByRole("button", { name: "Atur khusus untuk Foto wajib" })
-    ).toBeNull()
+      screen.getByRole("button", {
+        name: "Ikuti organisasi untuk Foto saat absen",
+      })
+    ).toBeTruthy()
     expect(screen.queryByLabelText("Radius absen")).toBeNull()
 
     fireEvent.click(
@@ -116,8 +142,9 @@ describe("development Outlet workspace", () => {
     cleanup()
     open("?id=timur")
     expect(
-      screen.getByText("Absen keluar ditutup otomatis setelah 12 jam")
-    ).toBeTruthy()
+      (screen.getByLabelText("Absen keluar otomatis") as HTMLSelectElement)
+        .value
+    ).toBe("12")
   })
 
   it("edits an optional outlet address with a 500-character limit", () => {

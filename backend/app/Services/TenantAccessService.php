@@ -47,7 +47,8 @@ final class TenantAccessService
             if ($role === TenantRole::Employee) {
                 $employee = $employeeId === null
                     ? null
-                    : Employee::query()->forTenant($tenantId)->whereKey($employeeId)->first();
+                      : Employee::query()->forTenant($tenantId)->whereKey($employeeId)
+                          ->whereNull('identity_deleted_at')->first();
 
                 if (! $employee || $outletIds !== []) {
                     throw ValidationException::withMessages(['employee_id' => 'Employee access requires one Employee in this tenant and no Outlet scope.']);
@@ -419,7 +420,8 @@ final class TenantAccessService
     {
         DB::transaction(function () use ($actor, $membershipId, $employeeId): void {
             $target = TenantMembership::query()->forTenant((int) $actor->tenant_id)->whereKey($membershipId)->lockForUpdate()->firstOrFail();
-            $employee = Employee::query()->forTenant((int) $actor->tenant_id)->whereKey($employeeId)->firstOrFail();
+            $employee = Employee::query()->forTenant((int) $actor->tenant_id)->whereKey($employeeId)
+                ->whereNull('identity_deleted_at')->firstOrFail();
             $this->memberships->linkEmployee($actor, $target, $employee);
             $owner = $this->authorization->requireOwner($actor);
             $this->recordChange($owner, 'membership', $membershipId, 'employee_linked', ['employee_link', 'employee_role'], $employeeId);

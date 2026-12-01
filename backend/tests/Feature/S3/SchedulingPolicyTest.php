@@ -21,6 +21,12 @@ class SchedulingPolicyTest extends TestCase
 {
     use BuildsTenantFixtures, RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['features.kiosk_enabled' => true]);
+    }
+
     public function test_owner_can_resolve_weekly_and_exception_schedules_with_effective_policy_overrides(): void
     {
         [$user, , $owner] = $this->tenantWithOwner('Schedule tenant');
@@ -59,7 +65,11 @@ class SchedulingPolicyTest extends TestCase
         $this->browserRequest()->postJson('/api/v1/management/scheduling/outlets/'.$outlet->getKey().'/policy', [
             'effective_from' => $futurePolicyDate,
             'reason' => 'Toleransi outlet khusus.',
-            'overrides' => ['late_tolerance_minutes' => 12],
+            'overrides' => [
+                'late_tolerance_minutes' => 12,
+                'require_personal_photo' => true,
+                'auto_checkout_hours' => 10,
+            ],
         ])->assertCreated();
 
         $this->browserRequest()->getJson('/api/v1/management/scheduling/policies?outlet_id='.$outlet->getKey().'&effective_date='.$workDate->toDateString())
@@ -68,6 +78,8 @@ class SchedulingPolicyTest extends TestCase
             ->assertJsonPath('effective.outlet_version_id', null);
         $this->browserRequest()->getJson('/api/v1/management/scheduling/policies?outlet_id='.$outlet->getKey().'&effective_date='.$futurePolicyDate)
             ->assertOk()->assertJsonPath('effective.configuration.late_tolerance_minutes', 12)
+            ->assertJsonPath('effective.configuration.require_personal_photo', true)
+            ->assertJsonPath('effective.configuration.auto_checkout_hours', 10)
             ->assertJsonPath('effective.configuration.check_in_window.early_minutes', 60);
 
         $resolved = $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
@@ -162,6 +174,56 @@ class SchedulingPolicyTest extends TestCase
             'configuration.personal_location_validation.longitude',
         ]);
         $this->assertDatabaseCount('tenant_attendance_policy_versions', $tenantPolicyCount + 1);
+    }
+
+    public function test_personal_organization_rule_needs_its_own_point_only_for_outlets_without_one(): void
+    {
+        [$user, , $owner] = $this->tenantWithOwner('Personal rule tenant');
+        $this->loginAs($user);
+        $configuration = [
+            ...SchedulingDefaults::attendancePolicy(),
+            'attendance_mode' => 'personal',
+            'personal_location_validation' => ['required' => true, 'radius_meters' => 100],
+        ];
+        $submit = fn (int $days) => $this->browserRequest()->postJson('/api/v1/management/scheduling/policies/tenant', [
+            'effective_from' => CarbonImmutable::today('Asia/Jakarta')->addDays($days)->toDateString(),
+            'reason' => 'Aturan organisasi personal.',
+            'configuration' => $configuration,
+        ]);
+
+        // No Outlet yet: nothing would be left without a point.
+        $submit(1)->assertCreated();
+
+        [, $outlet] = $this->unitWithOutlet($owner, 'Operations', 'Outlet Tanpa Titik');
+        $submit(2)->assertUnprocessable()
+            ->assertJsonValidationErrors(['configuration.personal_location_validation.latitude'])
+            ->assertJsonPath('errors', fn (array $errors): bool => str_contains(
+                $errors['configuration.personal_location_validation.latitude'][0], 'Outlet Tanpa Titik',
+            ));
+
+        $this->browserRequest()->postJson('/api/v1/management/scheduling/outlets/'.$outlet->getKey().'/policy', [
+            'effective_from' => CarbonImmutable::today('Asia/Jakarta')->addDays(3)->toDateString(),
+            'reason' => 'Titik outlet.',
+            'overrides' => ['personal_location_validation' => [
+                'required' => true, 'radius_meters' => 50, 'latitude' => -7.05, 'longitude' => 110.59,
+            ]],
+        ])->assertCreated();
+        $submit(4)->assertCreated();
+    }
+
+    public function test_disabled_location_check_returns_a_readable_message(): void
+    {
+        [$user, , $owner] = $this->tenantWithOwner('Accepted message tenant');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($user);
+
+        $this->browserRequest()->postJson('/api/v1/management/scheduling/outlets/'.$outlet->getKey().'/policy', [
+            'effective_from' => CarbonImmutable::today('Asia/Jakarta')->addDay()->toDateString(),
+            'reason' => 'Coba matikan validasi lokasi.',
+            'overrides' => ['personal_location_validation' => ['required' => false, 'radius_meters' => 100]],
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'overrides.personal_location_validation.required' => 'Validasi lokasi absen harus tetap aktif.',
+        ])->assertJsonMissing(['validation.accepted']);
     }
 
     public function test_policy_history_exposes_actor_name_without_changing_existing_fields(): void
