@@ -16,6 +16,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class AuthSessionController extends Controller
@@ -126,7 +128,25 @@ final class AuthSessionController extends Controller
 
     public function createTenant(Request $request, OrganizationService $organization): JsonResponse
     {
-        $validated = $request->validate(['name' => ['required', 'string', 'max:255']]);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'attendance_policy' => ['sometimes', 'array:attendance_mode,require_personal_photo,auto_checkout_hours,radius_meters'],
+            'attendance_policy.attendance_mode' => ['sometimes', Rule::in(['personal', 'kiosk', 'hybrid'])],
+            'attendance_policy.require_personal_photo' => ['sometimes', 'boolean:strict'],
+            'attendance_policy.auto_checkout_hours' => ['sometimes', 'nullable', 'integer', Rule::in([8, 10, 12, 14, 16])],
+            'attendance_policy.radius_meters' => ['sometimes', 'integer', 'min:10', 'max:500'],
+        ]);
+        $mode = $validated['attendance_policy']['attendance_mode'] ?? 'personal';
+        if ($mode !== 'personal' && ! (bool) config('features.kiosk_enabled')) {
+            throw ValidationException::withMessages(['attendance_policy.attendance_mode' => 'Mode kiosk belum tersedia.']);
+        }
+        if (isset($validated['attendance_policy']['radius_meters'])) {
+            $validated['attendance_policy']['personal_location_validation'] = [
+                'required' => true,
+                'radius_meters' => $validated['attendance_policy']['radius_meters'],
+            ];
+            unset($validated['attendance_policy']['radius_meters']);
+        }
         /** @var User $user */
         $user = $request->user();
         $eligible = TenantMembership::query()->where('user_id', $user->getKey())
@@ -137,7 +157,7 @@ final class AuthSessionController extends Controller
         abort_unless($eligible, 403, 'Organisasi baru hanya dapat dibuat oleh akun dengan membership Owner aktif.');
 
         $membership = DB::transaction(function () use ($organization, $user, $validated): TenantMembership {
-            $tenant = $organization->createTenant($user, $validated['name']);
+            $tenant = $organization->createTenant($user, $validated['name'], $validated['attendance_policy'] ?? null);
             $membership = TenantMembership::query()->with('roles')
                 ->where('tenant_id', $tenant->getKey())
                 ->where('user_id', $user->getKey())
@@ -231,7 +251,11 @@ final class AuthSessionController extends Controller
             ],
             'features' => [
                 'kiosk_enabled' => (bool) config('features.kiosk_enabled'),
+                'personal_photo_required' => (bool) config('attendance_evidence.require_personal_photo', false),
             ],
+            'available_attendance_modes' => (bool) config('features.kiosk_enabled')
+                ? ['personal', 'kiosk', 'hybrid']
+                : ['personal'],
             'memberships' => $memberships->map(fn (TenantMembership $membership): array => $this->membershipData($membership))->values(),
             'active_membership' => $activeMembership ? $this->membershipData($activeMembership) : null,
         ]);

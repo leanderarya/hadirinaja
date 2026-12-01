@@ -419,6 +419,12 @@ export function createApiDataSource(): KaryawanDataSource {
         { method: "DELETE" },
         "Karyawan belum dapat dihapus."
       ),
+    deleteIdentity: (employee, confirmName) =>
+      call(
+        `/management/employees/${employee.apiId}/delete-identity`,
+        { method: "POST", body: { confirm_name: confirmName } },
+        "Identitas karyawan belum dapat dihapus."
+      ),
     archiveProfile: (employee) =>
       call(
         `/management/employees/${employee.apiId}/archive`,

@@ -66,6 +66,7 @@ Route::prefix('/v1/management')
         Route::get('/employees', [ManagementController::class, 'employees'])->name('employees.index');
         Route::get('/employees/{employee}/deletion-preview', [ManagementController::class, 'employeeDeletionPreview'])->whereNumber('employee');
         Route::delete('/employees/{employee}', [ManagementController::class, 'deleteEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
+        Route::post('/employees/{employee}/delete-identity', [ManagementController::class, 'deleteEmployeeIdentity'])->whereNumber('employee')->middleware('throttle:6,1');
         Route::post('/employees/{employee}/archive', [ManagementController::class, 'archiveEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
         Route::post('/employees/{employee}/restore', [ManagementController::class, 'restoreEmployee'])->whereNumber('employee')->middleware('throttle:6,1');
         Route::get('/outlets', [ManagementController::class, 'outlets'])->name('outlets.index');

@@ -114,6 +114,7 @@ function renderDetail({
         onSave,
         onDiscard: () => {},
         onArchive: () => {},
+        onDeleteIdentity: () => {},
         onRestore: () => {},
         archived: false,
         archivePending: false,

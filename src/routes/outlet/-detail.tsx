@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Slider } from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
@@ -88,7 +89,11 @@ export function OutletDetail({
   scope,
   today,
   tomorrow,
+  availableAttendanceModes = ["personal"],
+  systemPhotoRequired = false,
 }: {
+  availableAttendanceModes?: Array<"personal" | "kiosk" | "hybrid">
+  systemPhotoRequired?: boolean
   actions: DetailActions
   addressDraft: string
   /** API message for the address save (422), shown under the textarea. */
@@ -406,17 +411,159 @@ export function OutletDetail({
               </div>
             )}
             <RuleRow>
-              <p className="text-body font-medium text-foreground">
-                {values.photoRequired
-                  ? "Foto selalu wajib saat absen"
-                  : "Foto tidak diwajibkan saat absen"}
-              </p>
+              <RuleField
+                htmlFor={
+                  editable("attendanceMode")
+                    ? "outlet-attendance-mode"
+                    : undefined
+                }
+                label="Cara absen"
+                onToggle={
+                  !readOnly && !isOrg
+                    ? () => toggleOverride("attendanceMode")
+                    : undefined
+                }
+                rule="attendanceMode"
+                source={
+                  isOrg
+                    ? undefined
+                    : inherited("attendanceMode")
+                      ? "inherited"
+                      : "custom"
+                }
+                value={formatRule("attendanceMode", values.attendanceMode)}
+              >
+                {editable("attendanceMode") && (
+                  <NativeSelect
+                    aria-label="Cara absen"
+                    id="outlet-attendance-mode"
+                    onChange={(event) =>
+                      setRule(
+                        "attendanceMode",
+                        event.target.value as Rules["attendanceMode"]
+                      )
+                    }
+                    value={values.attendanceMode}
+                  >
+                    <NativeSelectOption value="personal">
+                      Dari HP karyawan
+                    </NativeSelectOption>
+                    {(["kiosk", "hybrid"] as const).map((mode) => (
+                      <NativeSelectOption
+                        disabled={!availableAttendanceModes.includes(mode)}
+                        key={mode}
+                        value={mode}
+                      >
+                        {mode === "kiosk" ? "Kiosk di outlet" : "Campuran"}
+                        {availableAttendanceModes.includes(mode)
+                          ? ""
+                          : " · Belum tersedia"}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </RuleField>
             </RuleRow>
             <RuleRow>
-              <p className="text-body font-medium text-foreground">
-                Absen keluar ditutup otomatis setelah{" "}
-                {values.forgotCheckoutHours} jam
-              </p>
+              <RuleField
+                htmlFor={
+                  !readOnly &&
+                  (editable("photoRequired") || systemPhotoRequired)
+                    ? "outlet-photo-required"
+                    : undefined
+                }
+                label="Foto saat absen"
+                onToggle={
+                  !readOnly && !isOrg && !systemPhotoRequired
+                    ? () => toggleOverride("photoRequired")
+                    : undefined
+                }
+                rule="photoRequired"
+                source={
+                  isOrg
+                    ? undefined
+                    : inherited("photoRequired")
+                      ? "inherited"
+                      : "custom"
+                }
+                value={
+                  systemPhotoRequired
+                    ? "Wajib · Diwajibkan sistem"
+                    : formatRule("photoRequired", values.photoRequired)
+                }
+              >
+                {!readOnly &&
+                  (editable("photoRequired") || systemPhotoRequired) && (
+                    <span className="flex items-center gap-2">
+                      <Switch
+                        checked={systemPhotoRequired || values.photoRequired}
+                        disabled={systemPhotoRequired}
+                        id="outlet-photo-required"
+                        onCheckedChange={(checked) =>
+                          setRule("photoRequired", checked)
+                        }
+                        size="sm"
+                      />
+                      {systemPhotoRequired && (
+                        <span className="text-caption">Diwajibkan sistem</span>
+                      )}
+                    </span>
+                  )}
+              </RuleField>
+            </RuleRow>
+            <RuleRow>
+              <RuleField
+                htmlFor={
+                  editable("forgotCheckoutHours")
+                    ? "outlet-auto-checkout"
+                    : undefined
+                }
+                label="Absen keluar otomatis"
+                onToggle={
+                  !readOnly && !isOrg
+                    ? () => toggleOverride("forgotCheckoutHours")
+                    : undefined
+                }
+                rule="forgotCheckoutHours"
+                source={
+                  isOrg
+                    ? undefined
+                    : inherited("forgotCheckoutHours")
+                      ? "inherited"
+                      : "custom"
+                }
+                value={formatRule(
+                  "forgotCheckoutHours",
+                  values.forgotCheckoutHours
+                )}
+              >
+                {editable("forgotCheckoutHours") && (
+                  <NativeSelect
+                    aria-label="Absen keluar otomatis"
+                    id="outlet-auto-checkout"
+                    onChange={(event) =>
+                      setRule(
+                        "forgotCheckoutHours",
+                        event.target.value === "off"
+                          ? null
+                          : Number(event.target.value)
+                      )
+                    }
+                    value={
+                      values.forgotCheckoutHours === null
+                        ? "off"
+                        : String(values.forgotCheckoutHours)
+                    }
+                  >
+                    {[8, 10, 12, 14, 16].map((hours) => (
+                      <NativeSelectOption key={hours} value={String(hours)}>
+                        {hours} jam
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value="off">Mati</NativeSelectOption>
+                  </NativeSelect>
+                )}
+              </RuleField>
             </RuleRow>
             {ORGANIZATION_USES_SCHEDULES && (
               <RuleRow>
@@ -469,10 +616,6 @@ export function OutletDetail({
               </RuleRow>
             )}
           </div>
-          <p className="text-caption">
-            Foto wajib dan batas absen keluar hanya dapat diubah oleh pengelola
-            konfigurasi presensi.
-          </p>
         </DetailSection>
 
         <History
@@ -598,7 +741,9 @@ export function OutletDetail({
       {dirty && !readOnly && (
         <SaveBar
           apiError={scheduleError}
-          key={scope}
+          // Distinct from the body's `key={scope}`: sibling keys must not collide,
+          // or React leaves the previous scope's body orphaned in the DOM.
+          key={`save-${scope}`}
           onDiscard={actions.onDiscard}
           onSchedule={actions.onSchedule}
           pending={pending}

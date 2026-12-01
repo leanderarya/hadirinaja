@@ -66,7 +66,9 @@ export type CreateOutletSubmission = {
   businessUnitId?: number
   latitude: number
   longitude: number
-  radiusMeters: number
+  radiusMeters?: number
+  requirePersonalPhoto?: boolean
+  autoCheckoutHours?: number | null
 }
 
 export type UpdateOutletAddressSubmission = {
@@ -201,7 +203,15 @@ export function createApiOutletSource(): OutletSource {
             : {}),
           latitude: input.latitude,
           longitude: input.longitude,
-          radius_meters: input.radiusMeters,
+          ...(input.radiusMeters === undefined
+            ? {}
+            : { radius_meters: input.radiusMeters }),
+          ...(input.requirePersonalPhoto === undefined
+            ? {}
+            : { require_personal_photo: input.requirePersonalPhoto }),
+          ...(input.autoCheckoutHours === undefined
+            ? {}
+            : { auto_checkout_hours: input.autoCheckoutHours }),
         },
       })
     },

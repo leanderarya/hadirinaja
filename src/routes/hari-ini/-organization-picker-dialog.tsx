@@ -17,6 +17,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import {
   ApiError,
@@ -51,6 +52,14 @@ export function OrganizationPickerDialog({
   const [view, setView] = useState<View>("list")
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [name, setName] = useState("")
+  const [attendanceMode, setAttendanceMode] = useState<
+    "personal" | "kiosk" | "hybrid"
+  >("personal")
+  const [photoRequired, setPhotoRequired] = useState(
+    authSession.features.personal_photo_required ?? false
+  )
+  const [autoCheckoutHours, setAutoCheckoutHours] = useState("16")
+  const [radiusMeters, setRadiusMeters] = useState("100")
   const [fieldError, setFieldError] = useState("")
   const [error, setError] = useState("")
   const [uncertain, setUncertain] = useState(false)
@@ -126,7 +135,16 @@ export function OrganizationPickerDialog({
         active_membership?: TenantMembership | null
       } | null>("/auth/tenants", {
         method: "POST",
-        body: { name: trimmedName },
+        body: {
+          name: trimmedName,
+          attendance_policy: {
+            attendance_mode: attendanceMode,
+            require_personal_photo: photoRequired,
+            auto_checkout_hours:
+              autoCheckoutHours === "off" ? null : Number(autoCheckoutHours),
+            radius_meters: Number(radiusMeters),
+          },
+        },
       })
       if (
         result?.active_membership?.tenant?.name === trimmedName &&
@@ -356,6 +374,104 @@ export function OrganizationPickerDialog({
                 ) : null}
               </Field>
             </FieldGroup>
+            <section
+              aria-labelledby="organization-attendance-rules"
+              className="flex flex-col gap-3 rounded-lg border border-border p-4"
+            >
+              <h3 className="text-label" id="organization-attendance-rules">
+                Aturan presensi
+              </h3>
+              <FieldGroup className="gap-3">
+                <Field>
+                  <FieldLabel htmlFor="organization-attendance-mode">
+                    Cara absen
+                  </FieldLabel>
+                  <NativeSelect
+                    id="organization-attendance-mode"
+                    onChange={(event) =>
+                      setAttendanceMode(
+                        event.target.value as "personal" | "kiosk" | "hybrid"
+                      )
+                    }
+                    value={attendanceMode}
+                  >
+                    <NativeSelectOption value="personal">
+                      Dari HP karyawan
+                    </NativeSelectOption>
+                    {(["kiosk", "hybrid"] as const).map((mode) => {
+                      const available =
+                        authSession.available_attendance_modes?.includes(
+                          mode
+                        ) ?? authSession.features.kiosk_enabled
+                      return (
+                        <NativeSelectOption
+                          disabled={!available}
+                          key={mode}
+                          value={mode}
+                        >
+                          {mode === "kiosk" ? "Kiosk di outlet" : "Campuran"}
+                          {available ? "" : " · Belum tersedia"}
+                        </NativeSelectOption>
+                      )
+                    })}
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="organization-photo-required">
+                    Foto saat absen
+                  </FieldLabel>
+                  <NativeSelect
+                    disabled={authSession.features.personal_photo_required}
+                    id="organization-photo-required"
+                    onChange={(event) =>
+                      setPhotoRequired(event.target.value === "required")
+                    }
+                    value={photoRequired ? "required" : "optional"}
+                  >
+                    <NativeSelectOption value="optional">
+                      Tidak wajib
+                    </NativeSelectOption>
+                    <NativeSelectOption value="required">
+                      {authSession.features.personal_photo_required
+                        ? "Wajib · Diwajibkan sistem"
+                        : "Wajib"}
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="organization-radius">
+                    Radius absen
+                  </FieldLabel>
+                  <Input
+                    id="organization-radius"
+                    max={500}
+                    min={10}
+                    onChange={(event) => setRadiusMeters(event.target.value)}
+                    type="number"
+                    value={radiusMeters}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="organization-auto-checkout">
+                    Absen keluar otomatis
+                  </FieldLabel>
+                  <NativeSelect
+                    id="organization-auto-checkout"
+                    onChange={(event) =>
+                      setAutoCheckoutHours(event.target.value)
+                    }
+                    value={autoCheckoutHours}
+                  >
+                    {[8, 10, 12, 14, 16].map((hours) => (
+                      <NativeSelectOption key={hours} value={String(hours)}>
+                        {hours} jam
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value="off">Mati</NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+              </FieldGroup>
+            </section>
             {error ? (
               <div className="flex flex-col gap-2" role="alert">
                 <p className="text-body text-danger-strong">{error}</p>

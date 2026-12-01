@@ -128,6 +128,7 @@ class HealthApiTest extends TestCase
             'api/v1/management/employees',
             'api/v1/management/employees/{employee}',
             'api/v1/management/employees/{employee}/archive',
+            'api/v1/management/employees/{employee}/delete-identity',
             'api/v1/management/employees/{employee}/deletion-preview',
             'api/v1/management/employees/{employee}/pin-enrollment',
             'api/v1/management/employees/{employee}/restore',

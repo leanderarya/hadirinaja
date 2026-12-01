@@ -19,7 +19,8 @@ class KioskFeatureToggleTest extends TestCase
         config(['features.kiosk_enabled' => false]);
 
         $this->browserRequest()->getJson('/api/v1/auth/me')
-            ->assertOk()->assertJsonPath('features.kiosk_enabled', false);
+            ->assertOk()->assertJsonPath('features.kiosk_enabled', false)
+            ->assertJsonPath('available_attendance_modes', ['personal']);
 
         foreach ([
             ['POST', '/api/v1/kiosk/pair'],
@@ -48,7 +49,8 @@ class KioskFeatureToggleTest extends TestCase
         config(['features.kiosk_enabled' => true]);
 
         $this->browserRequest()->getJson('/api/v1/auth/me')
-            ->assertOk()->assertJsonPath('features.kiosk_enabled', true);
+            ->assertOk()->assertJsonPath('features.kiosk_enabled', true)
+            ->assertJsonPath('available_attendance_modes', ['personal', 'kiosk', 'hybrid']);
         $this->browserRequest()->getJson('/api/v1/management/kiosks')
             ->assertOk()->assertJsonPath('kiosks', []);
         $this->browserRequest()->getJson('/api/v1/kiosk/status')

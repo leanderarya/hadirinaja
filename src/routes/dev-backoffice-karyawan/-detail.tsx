@@ -31,6 +31,7 @@ export type DetailActions = AccountActions & {
   onSave: () => void
   onDiscard: () => void
   onArchive: () => void
+  onDeleteIdentity: () => void
   onRetryArchivePreview?: () => void
   onRestore: () => void
   archivePreview?: ProfileDeletionPreview | null
@@ -235,7 +236,7 @@ export function EmployeeDetail({
       </div>
 
       {actions.archived ? (
-        <div className="border-t border-border p-4">
+        <div className="flex flex-wrap items-center gap-3 border-t border-border p-4">
           <Button
             className="w-full md:w-auto"
             disabled={actions.archivePending}
@@ -245,6 +246,15 @@ export function EmployeeDetail({
           >
             <Archive aria-hidden="true" data-icon="inline-start" />
             Pulihkan karyawan
+          </Button>
+          <Button
+            className="text-destructive"
+            disabled={actions.archivePending}
+            onClick={actions.onDeleteIdentity}
+            type="button"
+            variant="link"
+          >
+            Hapus permanen…
           </Button>
         </div>
       ) : access.viewerRole === "owner" ? (
@@ -288,6 +298,17 @@ export function EmployeeDetail({
             <p className="mt-2 text-caption">
               {actions.archivePreview.blocked_reason}
             </p>
+          )}
+          {actions.archivePreview?.mode === "archive" && (
+            <Button
+              className="mt-1 text-destructive"
+              disabled={actions.archivePending}
+              onClick={actions.onDeleteIdentity}
+              type="button"
+              variant="link"
+            >
+              Hapus permanen…
+            </Button>
           )}
         </div>
       ) : null}

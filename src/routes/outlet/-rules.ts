@@ -23,13 +23,15 @@ export const RULE_KEYS: RuleKey[] = [
   "radiusMeters",
   "photoRequired",
   "forgotCheckoutHours",
+  "attendanceMode",
   "lateToleranceMinutes",
 ]
 
 export const RULE_LABELS: Record<RuleKey, string> = {
   radiusMeters: "Radius absen",
   photoRequired: "Foto wajib",
-  forgotCheckoutHours: "Batas lupa absen keluar",
+  forgotCheckoutHours: "Absen keluar otomatis",
+  attendanceMode: "Cara absen",
   lateToleranceMinutes: "Toleransi terlambat",
 }
 
@@ -40,8 +42,9 @@ export const RULE_LABELS: Record<RuleKey, string> = {
  */
 export const ORGANIZATION_DEFAULTS: Rules = {
   radiusMeters: 100,
-  photoRequired: true,
+  photoRequired: false,
   forgotCheckoutHours: 16,
+  attendanceMode: "personal",
   lateToleranceMinutes: 5,
 }
 
@@ -122,13 +125,20 @@ export function outsideCount(outlet: Outlet, radiusMeters: number) {
 export function formatRule(key: RuleKey, value: Rules[RuleKey]) {
   if (key === "radiusMeters") return `${value} m`
   if (key === "photoRequired") return value ? "Wajib" : "Tidak wajib"
-  if (key === "forgotCheckoutHours") return `${value} jam`
+  if (key === "forgotCheckoutHours")
+    return value === null ? "Mati" : `${value} jam`
+  if (key === "attendanceMode")
+    return value === "personal"
+      ? "Dari HP karyawan"
+      : value === "kiosk"
+        ? "Kiosk di outlet"
+        : "Campuran"
   return value === 0 ? "Tanpa toleransi" : `${value} menit`
 }
 
 /** "Radius 50 m · Foto wajib" summary used in list rows. */
 export function ruleSummary(rules: Rules) {
-  return `Radius ${rules.radiusMeters} m · ${rules.photoRequired ? "Foto wajib" : "Tanpa foto"}`
+  return `Radius ${rules.radiusMeters} m · ${rules.photoRequired ? "Foto wajib" : "Foto tidak wajib"} · ${rules.forgotCheckoutHours === null ? "Tutup mati" : `Tutup ${rules.forgotCheckoutHours} j`}`
 }
 
 /** Rule keys shown for this tenant; lateness needs schedules. */

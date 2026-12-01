@@ -142,6 +142,7 @@ function createSource(initial: Employee = employee()) {
     rekapHref: () => "#",
     previewProfile: vi.fn(),
     deleteProfile: vi.fn(),
+    deleteIdentity: vi.fn(),
     archiveProfile: vi.fn(),
     restoreProfile: vi.fn(),
     loadArchived: vi.fn(async () => ({ ok: true as const, body: [] })),

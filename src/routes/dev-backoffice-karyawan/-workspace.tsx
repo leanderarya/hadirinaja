@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { AddEmployeeDialog, type NewEmployeeInput } from "./-add-sheet"
@@ -163,6 +164,9 @@ export function KaryawanWorkspace({
   /** Employee id whose deletion preview failed; loading is derived per id. */
   const [previewErrorId, setPreviewErrorId] = useState("")
   const [archivePending, setArchivePending] = useState(false)
+  const [identityDeleteOpen, setIdentityDeleteOpen] = useState(false)
+  const [identityConfirmName, setIdentityConfirmName] = useState("")
+  const [identityDeleteError, setIdentityDeleteError] = useState("")
   const [deactivateId, setDeactivateId] = useState("")
   const [reactivateId, setReactivateId] = useState("")
   /** Below `md` the detail opens as a full-height sheet instead of a column. */
@@ -492,6 +496,58 @@ export function KaryawanWorkspace({
     }))
     setArchiveTarget(employee)
     setArchivePreview(result.body)
+  }
+
+  async function inspectIdentityDelete(employee: Employee) {
+    const cached = profilePreviews[employee.id]
+    const result = cached
+      ? { ok: true as const, body: cached }
+      : await dataSource.previewProfile(employee)
+    if (!result.ok) {
+      setPreviewErrorId(employee.id)
+      return
+    }
+    setProfilePreviews((current) => ({
+      ...current,
+      [employee.id]: result.body,
+    }))
+    setArchiveTarget(employee)
+    setArchivePreview(result.body)
+    setIdentityConfirmName("")
+    setIdentityDeleteError("")
+    setIdentityDeleteOpen(true)
+  }
+
+  async function commitIdentityDelete() {
+    if (!archiveTarget || !archivePreview?.can_delete_identity) return
+    setArchivePending(true)
+    setIdentityDeleteError("")
+    const result = await dataSource.deleteIdentity(
+      archiveTarget,
+      archiveTarget.name
+    )
+    setArchivePending(false)
+    if (!result.ok) {
+      setIdentityDeleteError(failureText(result))
+      const fresh = await dataSource.previewProfile(archiveTarget)
+      if (fresh.ok) setArchivePreview(fresh.body)
+      return
+    }
+    const name = archiveTarget.name
+    setIdentityDeleteOpen(false)
+    setArchiveTarget(null)
+    setArchivePreview(null)
+    setArchivedMode(false)
+    setArchivedEmployees((current) =>
+      current.filter((row) => row.id !== archiveTarget.id)
+    )
+    setProfilePreviews((current) => {
+      const { [archiveTarget.id]: _removed, ...rest } = current
+      return rest
+    })
+    setUrl({ id: "" })
+    await refresh()
+    onToast(`${name} dihapus permanen`)
   }
 
   async function retryProfilePreview(employee: Employee) {
@@ -1035,6 +1091,7 @@ export function KaryawanWorkspace({
         onSave: () => void save(selected),
         onDiscard: () => discard(selected),
         onArchive: () => void inspectProfile(selected),
+        onDeleteIdentity: () => void inspectIdentityDelete(selected),
         onRetryArchivePreview: () => void retryProfilePreview(selected),
         archivePreview: profilePreviews[selected.id] ?? null,
         previewLoading,
@@ -1273,7 +1330,7 @@ export function KaryawanWorkspace({
             setArchivePreview(null)
           }
         }}
-        open={Boolean(archiveTarget && archivePreview)}
+        open={Boolean(archiveTarget && archivePreview && !identityDeleteOpen)}
       >
         <AlertDialogContent className="w-[calc(100vw-32px)] max-w-lg">
           <AlertDialogHeader>
@@ -1284,7 +1341,7 @@ export function KaryawanWorkspace({
             </AlertDialogTitle>
             <AlertDialogDescription>
               {archivePreview?.mode === "archive"
-                ? `${historySummary(archivePreview.history)}.`
+                ? `${historySummary(archivePreview.history, archivePreview.history_dates)}.`
                 : "Karyawan ini belum punya riwayat absensi. Profilnya akan dihapus permanen."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1314,6 +1371,101 @@ export function KaryawanWorkspace({
                 ? "Arsipkan"
                 : "Hapus permanen"}
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        onOpenChange={(open) => {
+          setIdentityDeleteOpen(open)
+          if (!open) {
+            setIdentityConfirmName("")
+            setIdentityDeleteError("")
+            setArchiveTarget(null)
+            setArchivePreview(null)
+          }
+        }}
+        open={identityDeleteOpen}
+      >
+        <AlertDialogContent className="w-[calc(100vw-32px)] max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Hapus permanen {archiveTarget?.name}?
+            </AlertDialogTitle>
+            {archivePreview?.identity_blocked_reason && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {identityBlockedText(archivePreview.identity_blocked_reason)}
+                </AlertDescription>
+              </Alert>
+            )}
+            <AlertDialogDescription>
+              Riwayat yang tetap tercatat tanpa nama:{" "}
+              {historySummary(
+                archivePreview?.identity_history ?? {},
+                archivePreview?.history_dates
+              )}
+              .
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="flex flex-col gap-3 text-body">
+            <p className="text-label">Yang dihapus selamanya</p>
+            <ul className="list-disc pl-5">
+              <li>
+                Nama dan profil, akses login organisasi ini, PIN, dan undangan.
+              </li>
+              <li>Jadwal mulai hari ini dan semua foto bukti absen.</li>
+            </ul>
+            <p>
+              Hari dan jam absen tetap dihitung di Rekap dengan nama “Karyawan
+              terhapus”. Tidak bisa dipulihkan.
+            </p>
+            {!archivePreview?.identity_blocked_reason && (
+              <label
+                className="flex flex-col gap-1 text-caption"
+                htmlFor="identity-delete-confirm"
+              >
+                Ketik nama karyawan untuk mengonfirmasi
+                <Input
+                  autoComplete="off"
+                  autoFocus
+                  className="h-11"
+                  disabled={archivePending}
+                  id="identity-delete-confirm"
+                  onChange={(event) =>
+                    setIdentityConfirmName(event.target.value)
+                  }
+                  value={identityConfirmName}
+                />
+              </label>
+            )}
+            {identityDeleteError && (
+              <Alert variant="destructive">
+                <AlertDescription role="alert">
+                  {identityDeleteError}
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+          <AlertDialogFooter className="flex-col-reverse sm:flex-row">
+            <AlertDialogCancel disabled={archivePending}>
+              {archivePreview?.identity_blocked_reason ? "Tutup" : "Batal"}
+            </AlertDialogCancel>
+            {!archivePreview?.identity_blocked_reason && (
+              <Button
+                disabled={
+                  archivePending ||
+                  !archivePreview?.can_delete_identity ||
+                  identityConfirmName.trim().toLocaleLowerCase("id-ID") !==
+                    (archiveTarget?.name.trim().toLocaleLowerCase("id-ID") ??
+                      "")
+                }
+                onClick={() => void commitIdentityDelete()}
+                type="button"
+                variant="destructive"
+              >
+                {archivePending ? "Menghapus…" : "Hapus permanen"}
+              </Button>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1350,21 +1502,55 @@ export function KaryawanWorkspace({
   )
 }
 
-function historySummary(history: Record<string, number>) {
+function historySummary(
+  history: Record<string, number>,
+  dates: Record<string, { first_date: string; last_date: string }> = {}
+) {
   const labels: Record<string, string> = {
     attendance_days: "hari absen",
-    scheduled_shifts: "jadwal",
-    linked_accounts: "akun tertaut",
-    pin: "PIN",
-    invitations: "undangan",
-    other_records: "catatan lain",
+    leave_requests: "cuti",
+    permission_requests: "izin",
+    overtime_requests: "lembur",
+    corrections: "koreksi",
+    finalizations: "finalisasi",
+    past_schedules: "jadwal",
+    other_records: "referensi belum dipetakan",
   }
   return (
     Object.entries(history)
       .filter(([, count]) => count > 0)
-      .map(([key, count]) => `${count} ${labels[key] ?? key}`)
+      .map(([key, count]) => {
+        const range = dates[key]
+        const dateLabel = range
+          ? ` (${formatHistoryRange(range.first_date, range.last_date)})`
+          : ""
+        return `${count} ${labels[key] ?? key}${dateLabel}`
+      })
       .join(" · ") || "Tidak ada riwayat"
   )
+}
+
+function formatHistoryDate(date: string) {
+  const [year, month, day] = date.split("-").map(Number)
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+  }).format(new Date(year, month - 1, day))
+}
+
+function formatHistoryRange(first: string, last: string) {
+  if (first === last) return formatHistoryDate(first)
+  if (first.slice(0, 7) === last.slice(0, 7))
+    return `${Number(first.slice(8))}–${formatHistoryDate(last)}`
+  return `${formatHistoryDate(first)}–${formatHistoryDate(last)}`
+}
+
+function identityBlockedText(reason: string) {
+  if (reason.includes("Owner/Supervisor"))
+    return "Cabut peran Owner/Supervisor dulu di Akun & akses."
+  if (reason.includes("absen keluar"))
+    return "Selesaikan absen keluar dulu di Presensi."
+  return reason
 }
 
 function ListSkeleton() {

@@ -307,13 +307,22 @@ export function createPreviewDataSource(options: {
 
   return {
     previewProfile: async (employee) => {
-      const history = {
-        attendance_days: employee.monthDays,
-        linked_accounts: employee.membershipId ? 1 : 0,
-      }
+      const history = { attendance_days: employee.monthDays }
       const used = Object.fromEntries(
         Object.entries(history).filter(([, count]) => count > 0)
       )
+      const historyDates: Record<
+        string,
+        { first_date: string; last_date: string }
+      > =
+        employee.monthDays > 0
+          ? {
+              attendance_days: {
+                first_date: `${TODAY.slice(0, 8)}01`,
+                last_date: employee.lastAttendanceAt?.slice(0, 10) ?? TODAY,
+              },
+            }
+          : {}
       return delay(
         {
           ok: true as const,
@@ -322,9 +331,16 @@ export function createPreviewDataSource(options: {
               ? ("archive" as const)
               : ("delete" as const),
             history: used,
+            identity_history: used,
+            history_dates: historyDates,
             active_sessions: 0,
             can_proceed: true,
             blocked_reason: null,
+            can_delete_identity: simulation !== "identity-blocked",
+            identity_blocked_reason:
+              simulation === "identity-blocked"
+                ? "Cabut peran Owner/Supervisor dulu"
+                : null,
             employee: { id: employee.apiId, name: employee.name },
           },
         },
@@ -332,6 +348,13 @@ export function createPreviewDataSource(options: {
       )
     },
     deleteProfile: async (employee) => {
+      store = {
+        ...store,
+        employees: store.employees.filter((row) => row.id !== employee.id),
+      }
+      return delay({ ok: true as const, body: { deleted: true } }, ms)
+    },
+    deleteIdentity: async (employee) => {
       store = {
         ...store,
         employees: store.employees.filter((row) => row.id !== employee.id),

@@ -12,7 +12,21 @@ export function OutletPageBody() {
   const readOnly = !session.roles.includes("owner")
   const source = useMemo(() => createApiOutletSource(), [])
 
-  return <OutletWorkspace readOnly={readOnly} source={source} />
+  return (
+    <OutletWorkspace
+      availableAttendanceModes={
+        session.auth.available_attendance_modes ??
+        (session.auth.features.kiosk_enabled
+          ? ["personal", "kiosk", "hybrid"]
+          : ["personal"])
+      }
+      readOnly={readOnly}
+      source={source}
+      systemPhotoRequired={
+        session.auth.features.personal_photo_required ?? false
+      }
+    />
+  )
 }
 
 export function OutletPage() {

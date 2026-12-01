@@ -618,7 +618,7 @@ export function RekapWorkspace({
                 }
                 queueHref={QUEUE_HREF}
                 now={now}
-                readOnly={false}
+                readOnly={Boolean(selected.identityDeleted)}
                 reviewExpected={actor === "supervisor"}
                 scrollToDate={scrollToDate}
                 today={today}
@@ -629,7 +629,7 @@ export function RekapWorkspace({
                 rangeFrom={from}
                 onAdjust={adjustFromEvidence}
                 onClose={() => setEvidenceTarget(null)}
-                readOnly={false}
+                readOnly={Boolean(selected.identityDeleted)}
                 target={evidenceTarget}
                 today={today}
               />

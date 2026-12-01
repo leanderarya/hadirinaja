@@ -29,7 +29,8 @@ export type TenantMembership = {
 
 export type AuthSession = {
   user: { id: number; name: string; email: string }
-  features: { kiosk_enabled: boolean }
+  features: { kiosk_enabled: boolean; personal_photo_required?: boolean }
+  available_attendance_modes?: Array<"personal" | "kiosk" | "hybrid">
   memberships: TenantMembership[]
   active_membership: TenantMembership | null
 }

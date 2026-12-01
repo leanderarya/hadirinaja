@@ -259,6 +259,16 @@ describe("rekap report adapter", () => {
     ).toBeUndefined()
   })
 
+  it("marks anonymized employees for a read-only Rekap detail", () => {
+    const [employee] = groupEmployees([
+      row({
+        employee: { id: 11, name: "Karyawan terhapus", identity_deleted: true },
+      }),
+    ])
+    expect(employee.name).toBe("Karyawan terhapus")
+    expect(employee.identityDeleted).toBe(true)
+  })
+
   it("groups rows per employee with the days in ascending order", () => {
     const employees = groupEmployees([
       row({ work_date: "2026-11-25" }),

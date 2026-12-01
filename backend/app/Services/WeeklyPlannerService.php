@@ -39,7 +39,7 @@ final class WeeklyPlannerService
         $from = CarbonImmutable::parse($start, $timezone)->utc();
         $until = CarbonImmutable::parse($start, $timezone)->addDays(7)->utc();
         $employees = Employee::query()->forTenant($actor->tenant_id)->whereHas('assignments', fn ($query) => $query->where('tenant_id', $actor->tenant_id)->where('outlet_id', $outletId)
-            ->where('effective_from', '<', $until)->where('effective_until', '>', $from))->whereNull('archived_at')->orderBy('name')->get(['id', 'name']);
+            ->where('effective_from', '<', $until)->where('effective_until', '>', $from))->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get(['id', 'name']);
 
         return $result + [
             'outlet' => ['id' => $outlet->id, 'name' => $outlet->name, 'weekly_planner_start_on' => $outlet->weekly_planner_start_on],
@@ -357,7 +357,7 @@ final class WeeklyPlannerService
         $end = CarbonImmutable::parse($start)->addDays(7)->toDateString();
         foreach ($entries as $entry) {
             $entry['employee_id'] = (int) $entry['employee_id'];
-            $employee = Employee::query()->forTenant($tenant)->whereKey($entry['employee_id'])->whereNull('archived_at')->exists();
+            $employee = Employee::query()->forTenant($tenant)->whereKey($entry['employee_id'])->whereNull('archived_at')->whereNull('identity_deleted_at')->exists();
             $shiftId = isset($entry['shift_template_version_id']) ? (int) $entry['shift_template_version_id'] : null;
             $shift = $shiftId ? ShiftTemplateVersion::query()->forTenant($tenant)->whereKey($shiftId)->exists() : false;
             $timezone = $this->timezone($tenant, $outletId, $entry['work_date']);

@@ -10,6 +10,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\BuildsTenantFixtures;
 use Tests\TestCase;
 
@@ -42,7 +44,7 @@ final class ProfileArchiveTest extends TestCase
         ]);
     }
 
-    public function test_pending_invitation_does_not_block_permanent_delete_but_accepted_invitation_requires_archive(): void
+    public function test_invitation_only_profile_can_be_permanently_deleted(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
         [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
@@ -62,9 +64,13 @@ final class ProfileArchiveTest extends TestCase
         ]);
 
         $acceptedEmployee = $this->createEmployee($unit->getKey(), $outlet->getKey());
-        $this->insertInvitation($tenant->getKey(), $owner->getKey(), $acceptedEmployee, now());
+        $acceptedInviteId = $this->insertInvitation($tenant->getKey(), $owner->getKey(), $acceptedEmployee, now());
         $this->browserRequest()->getJson('/api/v1/management/employees/'.$acceptedEmployee.'/deletion-preview')
-            ->assertOk()->assertJsonPath('mode', 'archive')->assertJsonPath('history.invitations', 1);
+            ->assertOk()->assertJsonPath('mode', 'delete')->assertJsonPath('can_proceed', true);
+        $this->browserRequest()->deleteJson('/api/v1/management/employees/'.$acceptedEmployee)
+            ->assertOk()->assertJsonPath('deleted', true);
+        $this->assertDatabaseMissing('tenant_access_invitations', ['id' => $acceptedInviteId]);
+        $this->assertDatabaseMissing('employees', ['id' => $acceptedEmployee]);
     }
 
     public function test_archived_employee_disappears_from_active_list_and_keeps_reporting_history_after_restore(): void
@@ -115,6 +121,258 @@ final class ProfileArchiveTest extends TestCase
         $this->assertDatabaseHas('management_change_events', [
             'subject_type' => 'employee', 'subject_id' => $employeeId, 'action' => 'restored',
         ]);
+    }
+
+    public function test_owner_can_delete_identity_without_changing_historical_report_totals(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $employeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        DB::table('attendance_sessions')->insert([
+            'tenant_id' => $tenant->getKey(), 'employee_id' => $employeeId, 'outlet_id' => $outlet->getKey(),
+            'work_date' => '2026-11-29', 'status' => 'closed', 'check_in_at' => '2026-11-29 08:00:00',
+            'check_out_at' => '2026-11-29 17:00:00', 'schedule_snapshot' => '{}', 'policy_snapshot' => '{}',
+            'assignment_snapshot' => '{}', 'review_indicators' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $before = $this->browserRequest()->getJson('/api/v1/management/reports/attendance?from=2026-11-29&to=2026-11-29')
+            ->assertOk()->json('totals');
+        $this->browserRequest()->getJson('/api/v1/management/employees/'.$employeeId.'/deletion-preview')
+            ->assertOk()->assertJsonPath('mode', 'archive')->assertJsonPath('can_delete_identity', true)
+            ->assertJsonPath('identity_history.attendance_days', 1)
+            ->assertJsonPath('history_dates.attendance_days.first_date', '2026-11-29')
+            ->assertJsonPath('history_dates.attendance_days.last_date', '2026-11-29');
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'wrong'])
+            ->assertUnprocessable();
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk()->assertJsonPath('deleted', true);
+        $after = $this->browserRequest()->getJson('/api/v1/management/reports/attendance?from=2026-11-29&to=2026-11-29')
+            ->assertOk()->assertJsonPath('data.0.employee.name', 'Karyawan terhapus')->assertJsonPath('data.0.employee.identity_deleted', true)
+            ->json('totals');
+        $this->assertSame($before, $after);
+        $this->browserRequest()->getJson('/api/v1/management/employees')->assertOk()->assertJsonMissing(['id' => $employeeId]);
+        $this->browserRequest()->getJson('/api/v1/management/employees?status=archived')->assertOk()->assertJsonMissing(['id' => $employeeId]);
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/restore')->assertStatus(409);
+        $this->assertDatabaseHas('employees', ['id' => $employeeId, 'name' => 'Karyawan terhapus']);
+        $this->assertDatabaseHas('management_change_events', [
+            'subject_type' => 'employee', 'subject_id' => $employeeId, 'action' => 'identity_deleted',
+        ]);
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Karyawan terhapus'])
+            ->assertOk()->assertJsonPath('deleted', true);
+        $this->assertSame(1, DB::table('management_change_events')->where('action', 'identity_deleted')->where('subject_id', $employeeId)->count());
+        $audit = DB::table('management_change_events')->where('action', 'identity_deleted')->first();
+        $this->assertStringNotContainsString('Arsip QA', (string) $audit->changed_fields);
+    }
+
+    public function test_deleted_identity_rejects_corrections_reconstructions_and_finalizations(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $employeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        $sessionId = (int) DB::table('attendance_sessions')->insertGetId([
+            'tenant_id' => $tenant->getKey(), 'employee_id' => $employeeId, 'outlet_id' => $outlet->getKey(),
+            'work_date' => '2026-11-29', 'status' => 'closed', 'check_in_at' => '2026-11-29 08:00:00',
+            'check_out_at' => '2026-11-29 17:00:00', 'schedule_snapshot' => '{}', 'policy_snapshot' => '{}',
+            'assignment_snapshot' => '{}', 'review_indicators' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk();
+        $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/v1/management/attendance/sessions/'.$sessionId.'/corrections', [
+            'effective_check_out_at' => '2026-11-29T17:00:00+00:00', 'reason' => 'QA correction rejection',
+        ])->assertStatus(409)->assertJsonPath('code', 'employee_identity_deleted');
+        $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/v1/management/attendance/reconstructions', [
+            'employee_id' => $employeeId, 'work_date' => '2026-11-29',
+            'effective_check_in_at' => '2026-11-29T08:00:00+00:00',
+            'effective_check_out_at' => '2026-11-29T17:00:00+00:00',
+            'effective_outlet_id' => $outlet->getKey(), 'reason' => 'QA reconstruction rejection',
+        ])->assertStatus(409)->assertJsonPath('code', 'employee_identity_deleted');
+        $this->browserRequest()->postJson('/api/v1/management/attendance/finalizations', [
+            'employee_id' => $employeeId, 'work_date' => '2026-11-29',
+            'outcome' => 'present', 'reason' => 'QA finalization rejection',
+        ])->assertStatus(409)->assertJsonPath('code', 'employee_identity_deleted');
+    }
+
+    public function test_identity_deletion_preserves_attendance_foreign_keys_and_anonymizes_a_referenced_user(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $employeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [$employeeUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(\App\Services\TenantMembershipService::class)->linkEmployee(
+            $owner, $membership, Employee::query()->findOrFail($employeeId),
+        );
+        $oldEmail = $employeeUser->email;
+        $evidence = $this->insertClosedEvidence($tenant->getKey(), $membership->getKey(), $employeeId, $outlet->getKey());
+
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('tenant_memberships', [
+            'id' => $membership->getKey(), 'is_active' => false, 'revoked_at' => now(),
+        ]);
+        $this->assertDatabaseHas('employee_user_links', [
+            'tenant_id' => $tenant->getKey(), 'tenant_membership_id' => $membership->getKey(), 'employee_id' => $employeeId,
+        ]);
+        $this->assertDatabaseHas('attendance_events', ['id' => $evidence['event_id']]);
+        $this->assertDatabaseHas('attendance_idempotency_records', ['id' => $evidence['idempotency_id']]);
+        $this->assertSame(2, DB::table('information_schema.REFERENTIAL_CONSTRAINTS')
+            ->where('CONSTRAINT_SCHEMA', DB::getDatabaseName())->whereIn('CONSTRAINT_NAME', [
+                'attendance_event_employee_link_foreign', 'attendance_idem_employee_link_foreign',
+            ])->count());
+        $this->assertDatabaseMissing('users', ['email' => $oldEmail]);
+        $this->assertDatabaseHas('users', [
+            'id' => $employeeUser->getKey(), 'name' => 'Karyawan terhapus',
+            'email' => 'deleted-'.$employeeUser->getKey().'@invalid.hadirinaja',
+            'phone' => null, 'email_verified_at' => null, 'remember_token' => null,
+        ]);
+        $this->assertDatabaseMissing('sessions', ['user_id' => $employeeUser->getKey()]);
+        $this->browserRequest()->postJson('/api/v1/auth/login', ['identifier' => $oldEmail, 'password' => 'password'])
+            ->assertUnauthorized();
+    }
+
+    public function test_identity_deletion_fully_removes_unreferenced_employee_link_membership_and_user(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, , $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $employeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [$employeeUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(\App\Services\TenantMembershipService::class)->linkEmployee(
+            $owner, $membership, Employee::query()->findOrFail($employeeId),
+        );
+
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('employee_user_links', ['tenant_membership_id' => $membership->getKey()]);
+        $this->assertDatabaseMissing('tenant_memberships', ['id' => $membership->getKey()]);
+        $this->assertDatabaseMissing('users', ['id' => $employeeUser->getKey()]);
+    }
+
+    public function test_linked_user_with_membership_elsewhere_keeps_login_after_identity_deletion(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $employeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [$accountUser, $employeeMembership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(\App\Services\TenantMembershipService::class)->linkEmployee(
+            $owner, $employeeMembership, Employee::query()->findOrFail($employeeId),
+        );
+        [$foreignOwnerUser, $foreignTenant, $foreignOwner] = $this->tenantWithOwner('Another organization');
+        $foreignMembership = app(\App\Services\TenantMembershipService::class)->addMembership($foreignOwner, $accountUser);
+        app(\App\Services\TenantMembershipService::class)->assignRole($foreignOwner, $foreignMembership, TenantRole::Employee);
+        DB::table('attendance_sessions')->insert([
+            'tenant_id' => $tenant->getKey(), 'employee_id' => $employeeId, 'outlet_id' => $outlet->getKey(),
+            'work_date' => '2026-11-29', 'status' => 'closed', 'check_in_at' => '2026-11-29 08:00:00',
+            'check_out_at' => '2026-11-29 17:00:00', 'schedule_snapshot' => '{}', 'policy_snapshot' => '{}',
+            'assignment_snapshot' => '{}', 'review_indicators' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$employeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk();
+        $this->assertDatabaseHas('users', ['id' => $accountUser->getKey()]);
+        $this->assertDatabaseHas('tenant_memberships', [
+            'id' => $foreignMembership->getKey(), 'tenant_id' => $foreignTenant->getKey(), 'user_id' => $accountUser->getKey(), 'is_active' => true,
+        ]);
+
+        $this->loginAs($accountUser);
+        $this->browserRequest()->postJson('/api/v1/auth/tenant', ['membership_id' => $foreignMembership->getKey()])
+            ->assertOk()->assertJsonPath('active_membership.id', (int) $foreignMembership->getKey());
+        $this->assertNotSame((int) $ownerUser->getKey(), (int) $foreignOwnerUser->getKey());
+    }
+
+    public function test_identity_deletion_respects_legal_hold_and_removes_unheld_photo_files(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        Storage::fake('local');
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+
+        $heldEmployeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [$heldUser, $heldMembership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(\App\Services\TenantMembershipService::class)->linkEmployee(
+            $owner, $heldMembership, Employee::query()->findOrFail($heldEmployeeId),
+        );
+        $heldEvidence = $this->insertClosedEvidence($tenant->getKey(), $heldMembership->getKey(), $heldEmployeeId, $outlet->getKey());
+        DB::table('attendance_evidence_legal_hold_events')->insert([
+            'tenant_id' => $tenant->getKey(), 'attendance_evidence_id' => $heldEvidence['id'],
+            'attendance_event_id' => $heldEvidence['event_id'], 'hold_reference' => 'qa-legal-hold',
+            'action' => 'placed', 'actor_membership_id' => $owner->getKey(), 'occurred_at' => now('UTC'),
+        ]);
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$heldEmployeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertStatus(409)->assertJsonPath('code', 'employee_evidence_legal_hold');
+        Storage::disk('local')->assertExists($heldEvidence['path']);
+        $this->assertDatabaseHas('attendance_evidence', ['id' => $heldEvidence['id'], 'lifecycle_state' => 'available']);
+        $this->assertDatabaseHas('employees', ['id' => $heldEmployeeId, 'identity_deleted_at' => null]);
+
+        $freeEmployeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [, $freeMembership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(\App\Services\TenantMembershipService::class)->linkEmployee(
+            $owner, $freeMembership, Employee::query()->findOrFail($freeEmployeeId),
+        );
+        $freeEvidence = $this->insertClosedEvidence($tenant->getKey(), $freeMembership->getKey(), $freeEmployeeId, $outlet->getKey());
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$freeEmployeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertOk();
+        Storage::disk('local')->assertMissing($freeEvidence['path']);
+        $this->assertDatabaseHas('attendance_evidence', ['id' => $freeEvidence['id'], 'lifecycle_state' => 'purged', 'storage_path' => null]);
+        $this->assertDatabaseHas('attendance_evidence_audit_events', [
+            'attendance_evidence_id' => $freeEvidence['id'], 'action' => 'deletion', 'outcome' => 'success',
+        ]);
+        $this->assertDatabaseHas('tenant_memberships', ['id' => $heldMembership->getKey(), 'is_active' => true]);
+        $this->assertDatabaseHas('users', ['id' => $heldUser->getKey()]);
+    }
+
+    public function test_identity_deletion_blocks_active_sessions_and_management_accounts(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-30 12:00:00', 'UTC'));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner();
+        [, $outlet] = $this->unitWithOutlet($owner);
+        $this->loginAs($ownerUser);
+        $activeEmployeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        $activeSessionId = (int) DB::table('attendance_sessions')->insertGetId([
+            'tenant_id' => $tenant->getKey(), 'employee_id' => $activeEmployeeId, 'outlet_id' => $outlet->getKey(),
+            'work_date' => '2026-11-30', 'status' => 'active', 'check_in_at' => '2026-11-30 08:00:00',
+            'check_out_at' => null, 'schedule_snapshot' => '{}', 'policy_snapshot' => '{}',
+            'assignment_snapshot' => '{}', 'review_indicators' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('attendance_active_session_owners')->insert([
+            'tenant_id' => $tenant->getKey(), 'employee_id' => $activeEmployeeId,
+            'attendance_session_id' => $activeSessionId, 'created_at' => now(),
+        ]);
+        $this->browserRequest()->getJson('/api/v1/management/employees/'.$activeEmployeeId.'/deletion-preview')
+            ->assertOk()->assertJsonPath('can_delete_identity', false)
+            ->assertJsonPath('identity_blocked_reason', 'Selesaikan absen keluar dulu');
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$activeEmployeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertStatus(409)->assertJsonPath('code', 'employee_active_session');
+        $this->assertDatabaseHas('employees', ['id' => $activeEmployeeId, 'name' => 'Arsip QA', 'identity_deleted_at' => null]);
+
+        $supervisorEmployeeId = $this->createEmployee((int) $outlet->business_unit_id, (int) $outlet->getKey());
+        [$supervisorUser, $supervisor] = $this->membershipFor($owner, TenantRole::Supervisor);
+        DB::table('employee_user_links')->insert([
+            'tenant_id' => $tenant->getKey(), 'tenant_membership_id' => $supervisor->getKey(),
+            'employee_id' => $supervisorEmployeeId, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->browserRequest()->getJson('/api/v1/management/employees/'.$supervisorEmployeeId.'/deletion-preview')
+            ->assertOk()->assertJsonPath('can_delete_identity', false)
+            ->assertJsonPath('identity_blocked_reason', 'Cabut peran Owner/Supervisor dulu');
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$supervisorEmployeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertStatus(409)->assertJsonPath('code', 'employee_management_role');
+        $this->assertDatabaseHas('employees', ['id' => $supervisorEmployeeId, 'name' => 'Arsip QA', 'identity_deleted_at' => null]);
+        $this->loginAs($supervisorUser);
+        $this->browserRequest()->postJson('/api/v1/management/employees/'.$supervisorEmployeeId.'/delete-identity', ['confirm_name' => 'Arsip QA'])
+            ->assertForbidden();
     }
 
     public function test_outlet_archive_preview_blocks_active_employee_and_owner_only_routes_reject_supervisor(): void
@@ -338,6 +596,40 @@ final class ProfileArchiveTest extends TestCase
         $this->assertDatabaseMissing('outlets', ['id' => $unusedOutlet->getKey()]);
         $this->assertDatabaseMissing('business_units', ['id' => $unusedUnit->getKey()]);
         $this->browserRequest()->deleteJson('/api/v1/management/outlets/'.$outlet->getKey())->assertStatus(409);
+    }
+
+    private function insertClosedEvidence(int $tenantId, int $membershipId, int $employeeId, int $outletId): array
+    {
+        $sessionId = (int) DB::table('attendance_sessions')->insertGetId([
+            'tenant_id' => $tenantId, 'employee_id' => $employeeId, 'outlet_id' => $outletId,
+            'work_date' => '2026-11-29', 'status' => 'closed', 'check_in_at' => '2026-11-29 08:00:00',
+            'check_out_at' => '2026-11-29 17:00:00', 'schedule_snapshot' => '{}', 'policy_snapshot' => '{}',
+            'assignment_snapshot' => '{}', 'review_indicators' => '[]', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $key = (string) Str::uuid();
+        $idempotencyId = (int) DB::table('attendance_idempotency_records')->insertGetId([
+            'tenant_id' => $tenantId, 'employee_id' => $employeeId, 'tenant_membership_id' => $membershipId,
+            'operation' => 'check_in', 'idempotency_key' => $key, 'request_hash' => hash('sha256', $key),
+            'status' => 'completed', 'response_status' => 201, 'response_body' => '{}', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $eventId = (int) DB::table('attendance_events')->insertGetId([
+            'tenant_id' => $tenantId, 'employee_id' => $employeeId, 'attendance_session_id' => $sessionId,
+            'idempotency_record_id' => $idempotencyId, 'outlet_id' => $outletId,
+            'tenant_membership_id' => $membershipId, 'event_type' => 'check_in', 'origin' => 'personal',
+            'recorded_at' => '2026-11-29 08:00:00', 'location_capture_status' => 'not_requested',
+            'context_snapshot' => '{}', 'created_at' => now(),
+        ]);
+        $path = 'attendance-evidence/'.$tenantId.'/'.Str::uuid().'.jpg';
+        Storage::disk('local')->put($path, 'test-evidence');
+        $evidenceId = (int) DB::table('attendance_evidence')->insertGetId([
+            'tenant_id' => $tenantId, 'attendance_session_id' => $sessionId, 'attendance_event_id' => $eventId,
+            'evidence_type' => 'check_in', 'storage_path' => $path, 'detected_mime_type' => 'image/jpeg',
+            'stored_mime_type' => 'image/jpeg', 'stored_size_bytes' => 13, 'image_width' => 1, 'image_height' => 1,
+            'sha256' => hash('sha256', 'test-evidence'), 'validation_status' => 'accepted',
+            'received_at' => now('UTC'), 'created_at' => now('UTC'),
+        ]);
+
+        return ['id' => $evidenceId, 'event_id' => $eventId, 'idempotency_id' => $idempotencyId, 'path' => $path];
     }
 
     private function insertInvitation(int $tenantId, int $membershipId, int $employeeId, mixed $acceptedAt): int

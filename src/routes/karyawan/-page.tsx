@@ -108,6 +108,8 @@ export function createCachedKaryawanSource(
       invalidating(() => base.reissueInvitation(employee, email)),
     deleteProfile: (employee) =>
       invalidating(() => base.deleteProfile(employee)),
+    deleteIdentity: (employee, confirmName) =>
+      invalidating(() => base.deleteIdentity(employee, confirmName)),
     archiveProfile: (employee) =>
       invalidating(() => base.archiveProfile(employee)),
     restoreProfile: (employee) =>

@@ -32,6 +32,7 @@ final class AttendanceService
         private readonly EffectiveScheduleResolver $schedules,
         private readonly AttendancePolicyService $policies,
         private readonly AttendanceEvidenceStorage $evidenceStorage,
+        private readonly AttendanceAutoCheckoutService $autoCheckout,
     ) {}
 
     /** @return array<string, mixed> */
@@ -43,6 +44,7 @@ final class AttendanceService
     ): array {
         $tenantId = (int) $membership->tenant_id;
         $employeeId = (int) $employee->getKey();
+        $this->autoCheckout->closeOverdue($tenantId, $employeeId);
         $now = CarbonImmutable::now('UTC');
         $assignments = EmployeeOutletAssignment::query()->forTenant($tenantId)
             ->where('employee_id', $employeeId)
@@ -161,7 +163,9 @@ final class AttendanceService
             'active_session' => $activeData,
             'checkout_destination' => $destination ? $this->checkoutDestinationPreview($destination, $now) : null,
             'allowed_next_operation' => $allowedOperation,
-            'require_personal_photo' => $this->personalPhotoRequired($effectiveConfiguration ?? []),
+            'require_personal_photo' => $this->personalPhotoRequired(
+                $active?->policy_snapshot['configuration'] ?? $effectiveConfiguration ?? [],
+            ),
             'personal_location' => $this->locationPreview($locationPolicy),
             'recent_history' => $history,
         ];
@@ -176,6 +180,10 @@ final class AttendanceService
         ?array $location,
         ?UploadedFile $photo,
     ): array {
+        if ($actor->origin === 'personal') {
+            $this->autoCheckout->closeOverdue($actor->tenantId, (int) $employee->getKey());
+        }
+
         return $this->mutate($actor, $employee, 'check_in', $key, $outlet, $location, $photo);
     }
 
@@ -608,7 +616,9 @@ final class AttendanceService
             return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh kebijakan outlet.');
         }
 
-        if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired($configuration)) {
+        if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired(
+            $session->policy_snapshot['configuration'] ?? $configuration,
+        )) {
             return $this->reject($record, 422, 'photo_required', 'Foto wajib disertakan untuk setiap operasi kehadiran personal.');
         }
 

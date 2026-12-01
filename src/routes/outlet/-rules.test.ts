@@ -30,6 +30,7 @@ const CHANGES: PolicyChange[] = [
       radiusMeters: 100,
       photoRequired: true,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal",
       lateToleranceMinutes: 5,
     },
   },
@@ -86,6 +87,7 @@ describe("rule resolution", () => {
       radiusMeters: 50,
       photoRequired: true,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal",
       lateToleranceMinutes: 5,
     })
     expect(overridesOn(CHANGES, "a", TODAY)).toEqual({ radiusMeters: 50 })
@@ -127,9 +129,10 @@ describe("rule resolution", () => {
         radiusMeters: 100,
         photoRequired: false,
         forgotCheckoutHours: 16,
+        attendanceMode: "personal",
         lateToleranceMinutes: 5,
       })
-    ).toBe("Radius 100 m · Tanpa foto")
+    ).toBe("Radius 100 m · Foto tidak wajib · Tutup 16 j")
   })
 
   it("describes a change against the previous values", () => {
@@ -140,6 +143,7 @@ describe("rule resolution", () => {
           radiusMeters: 50,
           photoRequired: true,
           forgotCheckoutHours: 16,
+          attendanceMode: "personal",
           lateToleranceMinutes: 5,
         },
         false
@@ -152,6 +156,7 @@ describe("rule resolution", () => {
           radiusMeters: 50,
           photoRequired: true,
           forgotCheckoutHours: 16,
+          attendanceMode: "personal",
           lateToleranceMinutes: 5,
         },
         false
@@ -164,6 +169,7 @@ describe("rule resolution", () => {
       radiusMeters: 50,
       photoRequired: true,
       forgotCheckoutHours: 16,
+      attendanceMode: "personal" as const,
       lateToleranceMinutes: 5,
       latitude: -6.9667,
       longitude: 110.4167,

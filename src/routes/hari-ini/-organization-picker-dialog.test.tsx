@@ -160,6 +160,18 @@ describe("OrganizationPickerDialog", () => {
     renderPicker()
     fireEvent.click(screen.getByRole("button", { name: /Tambah organisasi/ }))
     const input = screen.getByLabelText("Nama organisasi")
+    const attendanceMode = screen.getByLabelText(
+      "Cara absen"
+    ) as HTMLSelectElement
+    expect(attendanceMode.value).toBe("personal")
+    expect(
+      attendanceMode.querySelector<HTMLOptionElement>('option[value="kiosk"]')
+        ?.disabled
+    ).toBe(true)
+    expect(
+      attendanceMode.querySelector<HTMLOptionElement>('option[value="hybrid"]')
+        ?.disabled
+    ).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "Buat organisasi" }))
     expect(await screen.findByText("Nama organisasi wajib diisi.")).toBeTruthy()
     expect(apiRequest).not.toHaveBeenCalled()
@@ -169,7 +181,15 @@ describe("OrganizationPickerDialog", () => {
     await waitFor(() =>
       expect(apiRequest).toHaveBeenCalledWith("/auth/tenants", {
         method: "POST",
-        body: { name: "Teh Poci" },
+        body: {
+          name: "Teh Poci",
+          attendance_policy: {
+            attendance_mode: "personal",
+            require_personal_photo: false,
+            auto_checkout_hours: 16,
+            radius_meters: 100,
+          },
+        },
       })
     )
     expect(window.location.assign).toHaveBeenCalledWith("/outlet")

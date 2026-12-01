@@ -29,6 +29,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 final class ManagementController extends Controller
@@ -134,7 +135,7 @@ final class ManagementController extends Controller
         abort_unless(in_array($status, ['active', 'archived'], true), 422, 'Status karyawan tidak valid.');
         if ($status === 'archived') {
             $this->authorization->requireOwner($membership);
-            $employees = Employee::query()->forTenant((int) $membership->tenant_id)->whereNotNull('archived_at')->orderBy('id')->get();
+            $employees = Employee::query()->forTenant((int) $membership->tenant_id)->whereNotNull('archived_at')->whereNull('identity_deleted_at')->orderBy('id')->get();
         } else {
             $employees = $this->authorization->employeesFor($user, (int) $membership->tenant_id);
         }
@@ -178,6 +179,14 @@ final class ManagementController extends Controller
     public function deleteEmployee(Request $request, int $employee): JsonResponse
     {
         $this->profiles->deleteEmployee($this->activeMembership($request), $employee);
+
+        return response()->json(['deleted' => true]);
+    }
+
+    public function deleteEmployeeIdentity(Request $request, int $employee): JsonResponse
+    {
+        $validated = $request->validate(['confirm_name' => ['required', 'string', 'max:120']]);
+        $this->profiles->deleteEmployeeIdentity($this->activeMembership($request), $employee, $validated['confirm_name']);
 
         return response()->json(['deleted' => true]);
     }
@@ -235,7 +244,7 @@ final class ManagementController extends Controller
         $membership = $this->activeMembership($request);
         /** @var User $user */
         $user = $request->user();
-        $record = Employee::query()->forTenant((int) $membership->tenant_id)->whereKey($employee)->first();
+        $record = Employee::query()->forTenant((int) $membership->tenant_id)->whereKey($employee)->whereNull('identity_deleted_at')->first();
 
         if (! $record || ! $this->authorization->canAccessEmployee($user, (int) $membership->tenant_id, $employee)) {
             return response()->json(['message' => 'Karyawan tidak tersedia.'], 404);
@@ -275,7 +284,7 @@ final class ManagementController extends Controller
         /** @var User $user */
         $user = $request->user();
         $tenantId = (int) $membership->tenant_id;
-        $record = Employee::query()->forTenant($tenantId)->whereKey($employee)->first();
+        $record = Employee::query()->forTenant($tenantId)->whereKey($employee)->whereNull('identity_deleted_at')->first();
 
         if (! $record || ! $this->authorization->canAccessEmployee($user, $tenantId, $employee)) {
             return response()->json(['message' => 'Karyawan tidak tersedia.'], 404);
@@ -494,7 +503,7 @@ final class ManagementController extends Controller
      * when the caller supplies no geodata.
      *
      * @param  array<string, mixed>  $validated
-     * @return array{required: bool, latitude: float, longitude: float, radius_meters: int}|null
+     * @return array{required: bool, latitude: float, longitude: float, radius_meters?: int}|null
      */
     private function outletGeofence(array $validated): ?array
     {
@@ -511,7 +520,7 @@ final class ManagementController extends Controller
             'required' => true,
             'latitude' => (float) $validated['latitude'],
             'longitude' => (float) $validated['longitude'],
-            'radius_meters' => (int) ($validated['radius_meters'] ?? 100),
+            ...(isset($validated['radius_meters']) ? ['radius_meters' => (int) $validated['radius_meters']] : []),
         ];
     }
 
@@ -562,7 +571,9 @@ final class ManagementController extends Controller
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
-            'radius_meters' => ['nullable', 'integer', 'min:'.SchedulingDefaults::MIN_GEOFENCE_METERS, 'max:500'],
+            'radius_meters' => ['sometimes', 'nullable', 'integer', 'min:'.SchedulingDefaults::MIN_GEOFENCE_METERS, 'max:500'],
+            'require_personal_photo' => ['sometimes', 'boolean:strict'],
+            'auto_checkout_hours' => ['sometimes', 'nullable', 'integer', Rule::in([8, 10, 12, 14, 16])],
         ]);
         $actor = $this->authorization->requireOwner($this->activeMembership($request));
         $geofence = $this->outletGeofence($validated);
@@ -577,18 +588,27 @@ final class ManagementController extends Controller
             }
             $businessUnit = $this->resolveBusinessUnit($actor, $businessUnitId);
             $outlet = $this->organization->createOutlet($actor, $businessUnit, $validated['name'], $validated['address'] ?? null);
+            $overrides = [];
             if ($geofence !== null) {
+                $overrides['personal_location_validation'] = $geofence;
+            }
+            foreach (['require_personal_photo', 'auto_checkout_hours'] as $key) {
+                if (array_key_exists($key, $validated)) {
+                    $overrides[$key] = $validated[$key];
+                }
+            }
+            if ($overrides !== []) {
                 $this->policies->createOutletVersion(
                     $actor,
                     $outlet,
                     CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->toDateString(),
-                    ['personal_location_validation' => $geofence],
-                    'Titik dan radius Outlet ditetapkan saat pembuatan Outlet.',
+                    $overrides,
+                    'Aturan khusus Outlet ditetapkan saat pembuatan Outlet.',
                 );
             }
             $fields = ['name', 'business_unit_id', 'address'];
-            if ($geofence !== null) {
-                $fields = [...$fields, 'personal_location_validation'];
+            if ($overrides !== []) {
+                $fields = [...$fields, 'attendance_policy'];
             }
             $this->recordManagementChange($actor, 'outlet', (int) $outlet->getKey(), 'created', $fields, null, (int) $outlet->getKey());
 

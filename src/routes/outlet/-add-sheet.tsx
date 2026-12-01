@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
   Sheet,
   SheetContent,
@@ -30,9 +31,13 @@ export type NewOutletInput = {
   address: string
   coordinates: string
   radiusMeters: string
+  radiusFollowsOrganization?: boolean
+  photoRule?: "inherit" | "required" | "optional"
+  autoCheckoutHours?: string
 }
 
 type Errors = Partial<Record<keyof NewOutletInput, string>>
+type TextField = "name" | "address" | "coordinates" | "radiusMeters"
 
 /** Parses "-6.9667, 110.4167" into a coordinate pair. */
 export function parseCoordinates(value: string) {
@@ -51,11 +56,13 @@ export function validateOutlet(input: NewOutletInput): Errors {
     errors.address = "Alamat maksimal 500 karakter."
   if (!parseCoordinates(input.coordinates))
     errors.coordinates = "Tempel koordinat dengan format -6.9667, 110.4167."
-  const radius = Number(input.radiusMeters)
-  if (!Number.isFinite(radius) || radius < RADIUS_MIN)
-    errors.radiusMeters = `Radius minimal ${RADIUS_MIN} m.`
-  else if (radius > RADIUS_MAX)
-    errors.radiusMeters = `Radius maksimal ${RADIUS_MAX} m.`
+  if (!input.radiusFollowsOrganization) {
+    const radius = Number(input.radiusMeters)
+    if (!Number.isFinite(radius) || radius < RADIUS_MIN)
+      errors.radiusMeters = `Radius minimal ${RADIUS_MIN} m.`
+    else if (radius > RADIUS_MAX)
+      errors.radiusMeters = `Radius maksimal ${RADIUS_MAX} m.`
+  }
   return errors
 }
 
@@ -80,6 +87,9 @@ export function AddOutletSheet({
     address: "",
     coordinates: "",
     radiusMeters: String(defaultRadius),
+    radiusFollowsOrganization: true,
+    photoRule: "inherit",
+    autoCheckoutHours: "inherit",
   }
   const [input, setInput] = useState(empty)
   const [errors, setErrors] = useState<Errors>({})
@@ -100,6 +110,9 @@ export function AddOutletSheet({
       address: "",
       coordinates: "",
       radiusMeters: String(defaultRadius),
+      radiusFollowsOrganization: true,
+      photoRule: "inherit",
+      autoCheckoutHours: "inherit",
     })
     setErrors({})
     setLocationError("")
@@ -117,7 +130,10 @@ export function AddOutletSheet({
       onOpenChange(false)
     }
   }
-  function update(key: keyof NewOutletInput, value: string) {
+  function update(
+    key: Exclude<keyof NewOutletInput, "radiusFollowsOrganization">,
+    value: string | undefined
+  ) {
     setInput((current) => ({ ...current, [key]: value }))
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
@@ -153,7 +169,7 @@ export function AddOutletSheet({
   }
 
   const field = (
-    key: keyof NewOutletInput,
+    key: TextField,
     label: string,
     props: React.ComponentProps<typeof Input> = {}
   ) => (
@@ -267,16 +283,105 @@ export function AddOutletSheet({
                   update("coordinates", `${next.latitude}, ${next.longitude}`)
                 }
                 outletName={input.name.trim() || "outlet baru"}
-                radiusMeters={Number(input.radiusMeters)}
+                radiusMeters={
+                  input.radiusFollowsOrganization
+                    ? defaultRadius
+                    : Number(input.radiusMeters)
+                }
               />
             )}
-            {field("radiusMeters", "Radius absen (m)", {
-              inputMode: "numeric",
-              max: RADIUS_MAX,
-              min: RADIUS_MIN,
-              step: RADIUS_STEP,
-              type: "number",
-            })}
+            <details className="rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-label">
+                Aturan presensi
+              </summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <label
+                  className="flex flex-col gap-1 text-caption"
+                  htmlFor="new-radius-source"
+                >
+                  Radius absen
+                  <NativeSelect
+                    id="new-radius-source"
+                    onChange={(event) =>
+                      setInput((current) => ({
+                        ...current,
+                        radiusFollowsOrganization:
+                          event.target.value === "organization",
+                      }))
+                    }
+                    value={
+                      input.radiusFollowsOrganization
+                        ? "organization"
+                        : "custom"
+                    }
+                  >
+                    <NativeSelectOption value="organization">
+                      Ikuti organisasi
+                    </NativeSelectOption>
+                    <NativeSelectOption value="custom">
+                      Atur khusus
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </label>
+                {!input.radiusFollowsOrganization &&
+                  field("radiusMeters", "Radius absen (m)", {
+                    inputMode: "numeric",
+                    max: RADIUS_MAX,
+                    min: RADIUS_MIN,
+                    step: RADIUS_STEP,
+                    type: "number",
+                  })}
+                <label
+                  className="flex flex-col gap-1 text-caption"
+                  htmlFor="new-photo-rule"
+                >
+                  Foto saat absen
+                  <NativeSelect
+                    id="new-photo-rule"
+                    onChange={(event) =>
+                      update(
+                        "photoRule",
+                        event.target.value as NewOutletInput["photoRule"]
+                      )
+                    }
+                    value={input.photoRule}
+                  >
+                    <NativeSelectOption value="inherit">
+                      Ikuti organisasi
+                    </NativeSelectOption>
+                    <NativeSelectOption value="required">
+                      Wajib
+                    </NativeSelectOption>
+                    <NativeSelectOption value="optional">
+                      Tidak wajib
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </label>
+                <label
+                  className="flex flex-col gap-1 text-caption"
+                  htmlFor="new-auto-checkout"
+                >
+                  Absen keluar otomatis
+                  <NativeSelect
+                    id="new-auto-checkout"
+                    onChange={(event) =>
+                      update("autoCheckoutHours", event.target.value)
+                    }
+                    value={input.autoCheckoutHours}
+                  >
+                    <NativeSelectOption value="inherit">
+                      Ikuti organisasi
+                    </NativeSelectOption>
+                    {[8, 10, 12, 14, 16].map((hours) => (
+                      <NativeSelectOption key={hours} value={String(hours)}>
+                        {hours} jam
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value="off">Mati</NativeSelectOption>
+                  </NativeSelect>
+                </label>
+              </div>
+            </details>
             <p className="text-caption">
               Salin titik dari aplikasi peta di ponsel saat berada di outlet,
               atau ketuk peta untuk menyesuaikan titik.

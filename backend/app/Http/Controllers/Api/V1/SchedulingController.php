@@ -61,12 +61,12 @@ final class SchedulingController extends Controller
         $employeeId = $this->linkedEmployeeId($membership);
 
         if ($owner) {
-            $employees = Employee::query()->forTenant($tenantId)->whereNull('archived_at')->orderBy('name')->get();
+            $employees = Employee::query()->forTenant($tenantId)->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get();
         } elseif ($supervisor) {
             $outletIds = $membership->supervisorScopes()->where('tenant_id', $tenantId)->pluck('outlet_id');
             $employeeIds = EmployeeOutletAssignment::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
             $ruleEmployeeIds = WeeklyScheduleRule::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
-            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->merge($ruleEmployeeIds)->unique())->whereNull('archived_at')->orderBy('name')->get();
+            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->merge($ruleEmployeeIds)->unique())->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get();
         } else {
             $employees = $employeeId === null ? collect() : Employee::query()->forTenant($tenantId)->whereKey($employeeId)->get();
         }
@@ -275,8 +275,9 @@ final class SchedulingController extends Controller
             'effective_from' => ['required', 'date_format:Y-m-d'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
             'revise_existing' => ['sometimes', 'boolean'],
-            'configuration' => ['required', 'array:late_tolerance_minutes,check_in_window,attendance_mode,personal_location_validation,retroactive_request_limit_days,operational_review,require_personal_photo,planner_weekend_starts_on,planner_shift_profile'],
+            'configuration' => ['required', 'array:late_tolerance_minutes,check_in_window,attendance_mode,personal_location_validation,retroactive_request_limit_days,operational_review,require_personal_photo,auto_checkout_hours,planner_weekend_starts_on,planner_shift_profile'],
             'configuration.require_personal_photo' => ['sometimes', 'boolean:strict'],
+            'configuration.auto_checkout_hours' => ['sometimes', 'nullable', 'integer', Rule::in([8, 10, 12, 14, 16])],
             'configuration.planner_weekend_starts_on' => ['sometimes', 'integer:strict', Rule::in([5, 6])],
             'configuration.planner_shift_profile' => ['sometimes', Rule::in(['standard', 'cepat_kopi'])],
             'configuration.late_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:180'],
@@ -293,18 +294,28 @@ final class SchedulingController extends Controller
             'configuration.operational_review' => ['required', 'array:schedule_change_reason_required,minimum_notice_hours'],
             'configuration.operational_review.schedule_change_reason_required' => ['required', 'accepted'],
             'configuration.operational_review.minimum_notice_hours' => ['required', 'integer', 'min:0', 'max:168'],
-        ]);
+        ], $this->acceptedMessages('configuration'));
         $actor = $this->activeMembership($request);
         $previous = $this->policies->effective((int) $actor->tenant_id, null, $validated['effective_from'])['configuration'] ?? [];
-        foreach (['require_personal_photo', 'planner_weekend_starts_on', 'planner_shift_profile'] as $key) {
+        if ($validated['configuration']['attendance_mode'] !== 'personal' && ! (bool) config('features.kiosk_enabled')) {
+            throw ValidationException::withMessages(['configuration.attendance_mode' => 'Mode kiosk belum tersedia.']);
+        }
+        foreach (['require_personal_photo', 'auto_checkout_hours', 'planner_weekend_starts_on', 'planner_shift_profile'] as $key) {
             if (! array_key_exists($key, $validated['configuration']) && array_key_exists($key, $previous)) {
                 $validated['configuration'][$key] = $previous[$key];
             }
         }
+        // Coordinates belong to each Outlet. The organization rule only needs its own
+        // point when an active Outlet has none to fall back on.
         $this->assertGeofenceCoordinatePair(
             $validated['configuration']['personal_location_validation'],
             'configuration.personal_location_validation',
-            $validated['configuration']['attendance_mode'],
+            'kiosk',
+        );
+        $this->assertOutletsCanLocatePersonalAttendance(
+            $actor,
+            $validated['configuration'],
+            $validated['effective_from'],
         );
         $version = ($validated['revise_existing'] ?? false)
             ? $this->policies->reviseTenantVersion($actor, $validated['effective_from'], $validated['configuration'], $validated['reason'])
@@ -320,12 +331,14 @@ final class SchedulingController extends Controller
             'effective_from' => ['required', 'date_format:Y-m-d'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
             'revise_existing' => ['sometimes', 'boolean'],
-            'overrides' => ['required', 'array:late_tolerance_minutes,check_in_window,attendance_mode,personal_location_validation,retroactive_request_limit_days,operational_review'],
+            'overrides' => ['required', 'array:late_tolerance_minutes,check_in_window,attendance_mode,personal_location_validation,retroactive_request_limit_days,operational_review,require_personal_photo,auto_checkout_hours'],
             'overrides.late_tolerance_minutes' => ['sometimes', 'integer', 'min:0', 'max:180'],
             'overrides.check_in_window' => ['sometimes', 'array:early_minutes,late_minutes'],
             'overrides.check_in_window.early_minutes' => ['sometimes', 'integer', 'min:0', 'max:360'],
             'overrides.check_in_window.late_minutes' => ['sometimes', 'integer', 'min:0', 'max:360'],
             'overrides.attendance_mode' => ['sometimes', Rule::in(['kiosk', 'personal', 'hybrid'])],
+            'overrides.require_personal_photo' => ['sometimes', 'boolean:strict'],
+            'overrides.auto_checkout_hours' => ['sometimes', 'nullable', 'integer', Rule::in([8, 10, 12, 14, 16])],
             'overrides.personal_location_validation' => ['sometimes', 'array:required,radius_meters,latitude,longitude'],
             'overrides.personal_location_validation.required' => ['sometimes', 'accepted'],
             'overrides.personal_location_validation.radius_meters' => ['sometimes', 'integer', 'min:'.SchedulingDefaults::MIN_GEOFENCE_METERS, 'max:5000'],
@@ -335,7 +348,12 @@ final class SchedulingController extends Controller
             'overrides.operational_review' => ['sometimes', 'array:schedule_change_reason_required,minimum_notice_hours'],
             'overrides.operational_review.schedule_change_reason_required' => ['sometimes', 'accepted'],
             'overrides.operational_review.minimum_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:168'],
-        ]);
+        ], $this->acceptedMessages('overrides'));
+        if (($validated['overrides']['attendance_mode'] ?? null) !== null
+            && $validated['overrides']['attendance_mode'] !== 'personal'
+            && ! (bool) config('features.kiosk_enabled')) {
+            throw ValidationException::withMessages(['overrides.attendance_mode' => 'Mode kiosk belum tersedia.']);
+        }
 
         if (isset($validated['overrides']['personal_location_validation'])) {
             $this->assertGeofenceCoordinatePair(
@@ -348,10 +366,6 @@ final class SchedulingController extends Controller
                     $validated['effective_from'],
                 ),
             );
-        }
-
-        if ($validated['overrides'] === []) {
-            throw ValidationException::withMessages(['overrides' => 'Pilih sedikitnya satu field kebijakan untuk diubah.']);
         }
 
         $version = ($validated['revise_existing'] ?? false)
@@ -583,6 +597,51 @@ final class SchedulingController extends Controller
      * @param  array<string, mixed>  $location
      * @param  string|null  $attendanceMode  the effective mode for this policy scope
      */
+    /**
+     * Reject an organization rule that would leave an active Outlet without any
+     * point for personal attendance, naming the Outlets that need one.
+     */
+    /**
+     * Indonesian messages for the `accepted` flags: the app ships no lang files,
+     * so without these the client would show the raw `validation.accepted` key.
+     *
+     * @return array<string, string>
+     */
+    private function acceptedMessages(string $prefix): array
+    {
+        return [
+            "{$prefix}.personal_location_validation.required.accepted" => 'Validasi lokasi absen harus tetap aktif.',
+            "{$prefix}.operational_review.schedule_change_reason_required.accepted" => 'Alasan perubahan jadwal harus tetap wajib.',
+        ];
+    }
+
+    private function assertOutletsCanLocatePersonalAttendance(TenantMembership $actor, array $configuration, string $date): void
+    {
+        $location = $configuration['personal_location_validation'] ?? [];
+        if (! in_array($configuration['attendance_mode'] ?? null, ['personal', 'hybrid'], true)
+            || ! ($location['required'] ?? false)
+            || (($location['latitude'] ?? null) !== null && ($location['longitude'] ?? null) !== null)) {
+            return;
+        }
+
+        $missing = Outlet::query()->forTenant((int) $actor->tenant_id)->whereNull('archived_at')->orderBy('name')->get()
+            ->filter(function (Outlet $outlet) use ($actor, $date): bool {
+                $overrides = $this->policies->effective((int) $actor->tenant_id, (int) $outlet->getKey(), $date)['outlet_overrides'] ?? [];
+                $own = is_array($overrides) ? ($overrides['personal_location_validation'] ?? []) : [];
+
+                return ($own['latitude'] ?? null) === null || ($own['longitude'] ?? null) === null;
+            })
+            ->pluck('name');
+
+        if ($missing->isNotEmpty()) {
+            $message = 'Isi titik lokasi di peta untuk '.$missing->join(', ', ' dan ').' agar karyawannya dapat absen dari perangkat pribadi.';
+            throw ValidationException::withMessages([
+                'configuration.personal_location_validation.latitude' => $message,
+                'configuration.personal_location_validation.longitude' => $message,
+            ]);
+        }
+    }
+
     private function assertGeofenceCoordinatePair(array $location, string $field, ?string $attendanceMode = null): void
     {
         $latitude = $location['latitude'] ?? null;

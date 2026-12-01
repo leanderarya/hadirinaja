@@ -116,6 +116,7 @@ export type Employee = {
   /** Backend `employee_id` mirror. */
   apiId: number
   name: string
+  identityDeleted?: boolean
   outletId: string
   /** API outlet of the report rows; takes precedence over the fixture list. */
   outlet?: Outlet

@@ -11,8 +11,8 @@ Urutan ini disusun supaya rilis produksi tetap kecil dan bisa di-rollback. Setia
 - [x] Outlet A+B: panel "Belum bisa diarsipkan" + "Pindahkan semua karyawan".
 - [x] Bug: tombol arsip macet di "Memeriksa riwayat…"; karyawan dipulihkan tidak bisa kembali ke outlet yang sama.
 - [x] Performa Rekap ikut R7 (spec `2026-11-30-performa-rekap.md`): endpoint ±800 → ±100 ms, 4 request berantai → 1.
-- [ ] Review Owner di demo → commit → PR → merge.
-- [ ] **R7 produksi.** Ini migration pertama sejak go-live (`archived_at`), dijalankan sendiri oleh koordinator: backup DB terverifikasi → down → swap → migrate → smoke → up. Dijadwalkan Owner: **30 Nov ±22.20 WIB**, setelah semua karyawan absen keluar.
+- [x] Review Owner di demo → commit → PR #9 → merge (`fb09af1e`).
+- [x] **R7 produksi (LIVE 30 Nov 22.21 WIB, downtime 2 dtk, migrations 34/0).** Ini migration pertama sejak go-live (`archived_at`), dijalankan sendiri oleh koordinator: backup DB terverifikasi → down → swap → migrate → smoke → up. Dijadwalkan Owner: **30 Nov ±22.20 WIB**, setelah semua karyawan absen keluar.
 
 ## 2. Performa load data lanjutan (mulai 1 Des, setelah R7)
 
@@ -83,5 +83,5 @@ Kondisi sekarang:
 
 ## Catatan lain
 
-- [ ] Hash `_shell.html` build lokal berbeda dari manifest R6. Telusuri saat menyiapkan R7.
+- [x] Hash `_shell.html`: hanya stempel waktu build; folder kandidat R6 di-build ulang setelah manifest. Jangan build ulang kandidat setelah manifest.
 - [ ] Cleanup server dengan OK Owner: `app.pre-golive-20261121`, `app.pre-r6-20261130` (setelah R7 stabil), dan stage lama.

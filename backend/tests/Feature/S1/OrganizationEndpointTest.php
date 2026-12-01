@@ -33,8 +33,15 @@ class OrganizationEndpointTest extends TestCase
         [$user, $existingTenant] = $this->tenantWithOwner('Existing');
         $oldSessionId = $this->loginAs($user);
 
-        $response = $this->browserRequest()->postJson('/api/v1/auth/tenants', ['name' => '  New organization  '])
-            ->assertCreated()->assertJsonPath('active_membership.tenant.name', 'New organization')
+        $response = $this->browserRequest()->postJson('/api/v1/auth/tenants', [
+            'name' => '  New organization  ',
+            'attendance_policy' => [
+                'attendance_mode' => 'personal',
+                'require_personal_photo' => true,
+                'auto_checkout_hours' => 12,
+                'radius_meters' => 35,
+            ],
+        ])->assertCreated()->assertJsonPath('active_membership.tenant.name', 'New organization')
             ->assertJsonPath('active_membership.roles.0', TenantRole::Owner->value);
         $this->captureSessionCookie($response);
 
@@ -44,6 +51,11 @@ class OrganizationEndpointTest extends TestCase
         $response->assertSessionHas('active_membership_id', $membershipId);
         $this->assertSame(0, $membership->tenant->businessUnits()->count());
         $this->assertSame(1, TenantAttendancePolicyVersion::query()->where('tenant_id', $membership->tenant_id)->count());
+        $policy = TenantAttendancePolicyVersion::query()->where('tenant_id', $membership->tenant_id)->firstOrFail()->configuration;
+        $this->assertSame('personal', $policy['attendance_mode']);
+        $this->assertTrue($policy['require_personal_photo']);
+        $this->assertSame(12, $policy['auto_checkout_hours']);
+        $this->assertSame(35, $policy['personal_location_validation']['radius_meters']);
         $this->assertDatabaseHas('management_change_events', [
             'tenant_id' => $membership->tenant_id,
             'actor_membership_id' => $membershipId,
@@ -53,6 +65,21 @@ class OrganizationEndpointTest extends TestCase
         ]);
         $this->assertDatabaseHas('tenants', ['id' => $membership->tenant_id, 'name' => 'New organization']);
         $this->assertDatabaseHas('tenants', ['id' => $existingTenant->getKey(), 'name' => 'Existing']);
+    }
+
+    public function test_tenant_creation_rejects_kiosk_modes_when_the_feature_is_disabled(): void
+    {
+        config(['features.kiosk_enabled' => false]);
+        [$user] = $this->tenantWithOwner('Existing');
+        $this->loginAs($user);
+        $beforeCount = Tenant::query()->count();
+
+        $this->browserRequest()->postJson('/api/v1/auth/tenants', [
+            'name' => 'Unavailable kiosk organization',
+            'attendance_policy' => ['attendance_mode' => 'kiosk'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('attendance_policy.attendance_mode');
+
+        $this->assertSame($beforeCount, Tenant::query()->count());
     }
 
     public function test_only_accounts_with_an_active_owner_membership_can_create_tenants(): void

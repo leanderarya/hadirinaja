@@ -18,6 +18,7 @@ use App\Services\AttendanceEvidenceAuditLogger;
 use App\Services\AttendanceEvidenceExpirationService;
 use App\Services\AttendanceEvidenceLegalHoldReader;
 use App\Services\AttendanceEvidenceStorage;
+use App\Services\AttendanceAutoCheckoutService;
 use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
@@ -67,6 +68,76 @@ class AttendanceEngineTest extends TestCase
             }
         }
         parent::tearDown();
+    }
+
+    public function test_auto_checkout_resolves_at_the_exact_deadline_and_releases_the_active_session_once(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 08:00:00', 'UTC'));
+        $fixture = $this->attendanceFixture('personal');
+        $this->loginAs($fixture['employeeUser']);
+        $checkIn = $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/v1/attendance/me/check-in', [
+                'outlet_id' => $fixture['outlet']->getKey(),
+                'location' => $this->validLocation(),
+            ])->assertCreated();
+        $sessionId = (int) $checkIn->json('session.id');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 16:00:00', 'UTC'));
+        $service = app(AttendanceAutoCheckoutService::class);
+        $this->assertSame(1, $service->closeOverdue((int) $fixture['tenant']->getKey(), (int) $fixture['employee']->getKey()));
+        $this->assertSame(0, $service->closeOverdue((int) $fixture['tenant']->getKey(), (int) $fixture['employee']->getKey()));
+
+        $session = AttendanceSession::query()->findOrFail($sessionId);
+        $this->assertSame('administratively_resolved', $session->status);
+        $this->assertNull($session->check_out_at);
+        $this->assertDatabaseCount('attendance_events', 1);
+        $this->assertDatabaseCount('attendance_active_session_owners', 0);
+        $this->assertDatabaseHas('attendance_corrections', [
+            'attendance_session_id' => $sessionId,
+            'proposed_values->check_out_at' => '2026-12-01T16:00:00+00:00',
+        ]);
+        $this->assertDatabaseHas('approval_requests', [
+            'details->attendance_session_id' => $sessionId,
+            'reason' => 'Ditutup otomatis',
+        ]);
+    }
+
+    public function test_auto_checkout_does_not_touch_kiosk_sessions(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 08:00:00', 'UTC'));
+        $fixture = $this->attendanceFixture('hybrid');
+        [, $token] = $this->kioskFor($fixture, $fixture['employee']);
+        $this->kioskRequest($token)->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->post('/api/v1/kiosk/attendance/check-in', [
+                'employee_id' => $fixture['employee']->getKey(),
+                'pin' => '123456',
+                'photo' => $this->photo(35, 95, 155),
+            ])->assertCreated()->assertJsonPath('event.origin', 'kiosk');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 16:00:00', 'UTC'));
+        $this->assertSame(0, app(AttendanceAutoCheckoutService::class)->closeOverdue());
+        $this->assertSame('active', AttendanceSession::query()->firstOrFail()->status);
+        $this->assertDatabaseCount('attendance_corrections', 0);
+    }
+
+    public function test_auto_checkout_skips_a_personal_session_with_an_active_evidence_hold(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 08:00:00', 'UTC'));
+        [$fixture, $event] = $this->createLifecycleEvidence();
+        $this->loginAs($fixture['ownerUser']);
+        $request = $this->browserRequest()->postJson('/api/v1/management/attendance/events/'.$event->getKey().'/legal-hold-requests', [
+            'hold_reference' => 'auto-close-hold',
+            'justification' => 'Preserve the active attendance evidence during review.',
+            'duration_days' => 30,
+        ])->assertCreated()->json('request');
+        $this->browserRequest()->postJson('/api/v1/management/attendance/legal-hold-requests/'.$request['id'].'/approve', [
+            'decision_reason' => 'Evidence hold approved for review.',
+        ])->assertOk();
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 16:00:00', 'UTC'));
+        $this->assertSame(0, app(AttendanceAutoCheckoutService::class)->closeOverdue());
+        $this->assertSame('active', AttendanceSession::query()->firstOrFail()->status);
+        $this->assertDatabaseCount('attendance_corrections', 0);
     }
 
     public function test_personal_check_in_and_out_are_idempotent_and_self_scoped_without_a_photo(): void
@@ -1783,6 +1854,7 @@ class AttendanceEngineTest extends TestCase
             CarbonImmutable::today('Asia/Jakarta')->toDateString(),
             [
                 'attendance_mode' => $mode,
+                'auto_checkout_hours' => 8,
                 'personal_location_validation' => [
                     'required' => true,
                     'radius_meters' => 100,

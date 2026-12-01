@@ -61,8 +61,7 @@ function numberOrNull(value: unknown): number | null {
 
 /**
  * Rules in force inside one policy version's configuration. `photo` comes from
- * `require_personal_photo`, which exists only at tenant level; the checkout
- * limit is the read-only copy constant because the API has no field for it.
+ * `require_personal_photo` and `auto_checkout_hours` exist in policy JSON.
  */
 export function rulesFromConfiguration(
   configuration: PolicyConfiguration | null | undefined
@@ -76,7 +75,13 @@ export function rulesFromConfiguration(
       numberOrNull(location.radius_meters) ??
       ORGANIZATION_DEFAULTS.radiusMeters,
     photoRequired: photo === true,
-    forgotCheckoutHours: FORGOT_CHECKOUT_HOURS,
+    forgotCheckoutHours:
+      typeof configuration.auto_checkout_hours === "number"
+        ? configuration.auto_checkout_hours
+        : configuration.auto_checkout_hours === null
+          ? null
+          : FORGOT_CHECKOUT_HOURS,
+    attendanceMode: configuration.attendance_mode ?? "personal",
     lateToleranceMinutes:
       numberOrNull(configuration.late_tolerance_minutes) ??
       ORGANIZATION_DEFAULTS.lateToleranceMinutes,
@@ -108,6 +113,19 @@ export function overridesFromVersion(
   }
   const tolerance = numberOrNull(overrides.late_tolerance_minutes)
   if (tolerance !== null) value.lateToleranceMinutes = tolerance
+  if (typeof overrides.require_personal_photo === "boolean")
+    value.photoRequired = overrides.require_personal_photo
+  if (
+    overrides.auto_checkout_hours === null ||
+    typeof overrides.auto_checkout_hours === "number"
+  )
+    value.forgotCheckoutHours = overrides.auto_checkout_hours
+  if (
+    overrides.attendance_mode === "personal" ||
+    overrides.attendance_mode === "kiosk" ||
+    overrides.attendance_mode === "hybrid"
+  )
+    value.attendanceMode = overrides.attendance_mode
   return value
 }
 
@@ -233,12 +251,22 @@ export function scopeChanges(
  */
 export function organizationSubmission(
   policy: PolicyResponse | null,
-  radiusMeters: number
+  radiusMeters: number,
+  rules?: Pick<
+    Rules,
+    "photoRequired" | "forgotCheckoutHours" | "attendanceMode"
+  >
 ): PolicyConfigurationView {
   const source = (policy?.effective.tenant_default ??
     policyDefaults) as PolicyConfigurationView
   return {
     ...structuredClone(source),
+    attendance_mode: rules?.attendanceMode ?? source.attendance_mode,
+    require_personal_photo:
+      rules?.photoRequired ?? source.require_personal_photo ?? false,
+    auto_checkout_hours: rules
+      ? rules.forgotCheckoutHours
+      : (source.auto_checkout_hours ?? 16),
     personal_location_validation: {
       ...(source.personal_location_validation ?? {}),
       required: true,
@@ -260,16 +288,36 @@ export function organizationSubmission(
 export function outletSubmissionOverrides(
   policy: PolicyResponse | null,
   radiusMeters: number | null,
-  point?: Coordinates | null
+  point?: Coordinates | null,
+  settings: {
+    photoRequired?: boolean | "inherit"
+    autoCheckoutHours?: number | null | "inherit"
+    attendanceMode?: "personal" | "kiosk" | "hybrid" | "inherit"
+  } = {}
 ): Record<string, unknown> {
   const raw = policy?.effective.outlet_overrides
   const overrides: Record<string, unknown> =
     raw && !Array.isArray(raw) ? structuredClone(raw) : {}
+  if (settings.photoRequired === "inherit")
+    delete overrides.require_personal_photo
+  else if (settings.photoRequired !== undefined)
+    overrides.require_personal_photo = settings.photoRequired
+  if (settings.autoCheckoutHours === "inherit")
+    delete overrides.auto_checkout_hours
+  else if (settings.autoCheckoutHours !== undefined)
+    overrides.auto_checkout_hours = settings.autoCheckoutHours
+  if (settings.attendanceMode === "inherit") delete overrides.attendance_mode
+  else if (settings.attendanceMode !== undefined)
+    overrides.attendance_mode = settings.attendanceMode
   const location = overrides.personal_location_validation
   const next =
     location && typeof location === "object" && !Array.isArray(location)
       ? { ...(location as Record<string, unknown>) }
       : {}
+
+  // V1 always validates location and the API accepts only `required: true`;
+  // never echo back a legacy `false` the Owner cannot see or change.
+  if ("required" in next && next.required !== true) delete next.required
 
   if (radiusMeters === null) delete next.radius_meters
   else next.radius_meters = radiusMeters

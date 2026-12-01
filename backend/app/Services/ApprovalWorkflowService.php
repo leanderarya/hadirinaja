@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -168,6 +169,7 @@ final class ApprovalWorkflowService
             }
 
             $employee = Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employeeId)->lockForUpdate()->firstOrFail();
+            $this->assertIdentityActive($employee);
             $hash = $this->payloadHash([...$data, 'employee_id' => $employeeId, 'correction_target' => 'reconstruction']);
             $existing = ApprovalRequest::query()->forTenant((int) $current->tenant_id)
                 ->where('requester_user_id', $user->getKey())->where('submission_key', $key)->lockForUpdate()->first();
@@ -373,6 +375,7 @@ final class ApprovalWorkflowService
             }
             $employee = Employee::query()->forTenant((int) $current->tenant_id)
                 ->whereKey($session->employee_id)->lockForUpdate()->firstOrFail();
+            $this->assertIdentityActive($employee);
             $session = AttendanceSession::query()->forTenant((int) $current->tenant_id)->whereKey($sessionId)->lockForUpdate()->first();
             if (! $session || (! $this->hasRole($current, TenantRole::Owner) && ! $this->hasRole($current, TenantRole::Supervisor))
                 || (! $this->hasRole($current, TenantRole::Owner) && ! $this->isSupervisorScoped($current, (int) $session->outlet_id))) {
@@ -472,6 +475,7 @@ final class ApprovalWorkflowService
                 throw new AuthorizationException('Permintaan tidak tersedia pada organisasi aktif.');
             }
             $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->lockForUpdate()->firstOrFail();
+            $this->assertIdentityActive($employee);
             $request = $requestQuery->lockForUpdate()->firstOrFail();
             $this->assertReviewer($current, $user, $request, $employee);
 
@@ -579,6 +583,7 @@ final class ApprovalWorkflowService
                 throw new AuthorizationException('Koreksi tidak tersedia dalam organisasi aktif.');
             }
             $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->lockForUpdate()->firstOrFail();
+            $this->assertIdentityActive($employee);
             $request = $requestQuery->lockForUpdate()->firstOrFail();
             $decisions = ApprovalDecision::query()->forTenant($tenantId)->where('approval_request_id', $requestId);
             $prior = ApprovalDecision::query()->forTenant($tenantId)
@@ -649,7 +654,8 @@ final class ApprovalWorkflowService
             if ($employeeId === null) {
                 throw new AuthorizationException('Permintaan ini tidak dapat dibatalkan oleh akun Anda.');
             }
-            Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employeeId)->lockForUpdate()->firstOrFail();
+            $employee = Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employeeId)->lockForUpdate()->firstOrFail();
+            $this->assertIdentityActive($employee);
             $request = $requestQuery->lockForUpdate()->firstOrFail();
 
             $prior = ApprovalDecision::query()->forTenant((int) $current->tenant_id)
@@ -781,6 +787,7 @@ final class ApprovalWorkflowService
             }
 
             $employee = Employee::query()->forTenant((int) $current->tenant_id)->whereKey($employeeId)->lockForUpdate()->first();
+            if ($employee) $this->assertIdentityActive($employee);
             if (! $employee || ! $this->canManageEmployeeOnDate($current, $employeeId, $workDate)) {
                 throw new AuthorizationException('Karyawan tidak tersedia dalam cakupan akses Anda pada tanggal tersebut.');
             }
@@ -1926,6 +1933,16 @@ final class ApprovalWorkflowService
         return SupervisorOutletScope::query()->forTenant((int) $membership->tenant_id)
             ->where('tenant_membership_id', $membership->getKey())->where('outlet_id', $outletId)
             ->lockForUpdate()->first() !== null;
+    }
+
+    private function assertIdentityActive(Employee $employee): void
+    {
+        if ($employee->identity_deleted_at !== null) {
+            throw new HttpResponseException(response()->json([
+                'code' => 'employee_identity_deleted',
+                'message' => 'Identitas karyawan ini telah dihapus.',
+            ], 409));
+        }
     }
 
     private function currentMembership(TenantMembership $membership, User $user): TenantMembership

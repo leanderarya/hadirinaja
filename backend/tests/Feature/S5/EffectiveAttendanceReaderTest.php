@@ -190,6 +190,7 @@ class EffectiveAttendanceReaderTest extends TestCase
         $date = CarbonImmutable::today('UTC')->toDateString();
         app(AttendancePolicyService::class)->createOutletVersion($owner, $outlet, $date, [
             'attendance_mode' => 'hybrid',
+            'auto_checkout_hours' => null,
             'personal_location_validation' => ['required' => true, 'radius_meters' => 100, 'latitude' => -6.2, 'longitude' => 106.816666],
         ], 'Reader fixture');
         $result = app(AttendanceService::class)->checkIn(

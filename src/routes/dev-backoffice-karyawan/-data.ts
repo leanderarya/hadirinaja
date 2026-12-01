@@ -88,9 +88,13 @@ export type DeletionPreview = {
 export type ProfileDeletionPreview = {
   mode: "delete" | "archive"
   history: Record<string, number>
+  identity_history: Record<string, number>
+  history_dates?: Record<string, { first_date: string; last_date: string }>
   active_sessions: number
   can_proceed: boolean
   blocked_reason: string | null
+  can_delete_identity: boolean
+  identity_blocked_reason: string | null
   employee: { id: number; name: string }
 }
 
@@ -99,6 +103,10 @@ export type KaryawanArchiveSource = {
     employee: Employee
   ) => Promise<MutationResult<ProfileDeletionPreview>>
   deleteProfile: (employee: Employee) => Promise<MutationResult>
+  deleteIdentity: (
+    employee: Employee,
+    confirmName: string
+  ) => Promise<MutationResult>
   archiveProfile: (employee: Employee) => Promise<MutationResult>
   restoreProfile: (employee: Employee) => Promise<MutationResult>
   loadArchived: () => Promise<MutationResult<Employee[]>>
@@ -244,7 +252,9 @@ export type KaryawanDataSource = KaryawanArchiveSource & {
    */
   subscribe?: (listener: () => void) => () => void
   /** `force` skips any cache and always asks the server (Muat ulang). */
-  load: (options?: { force?: boolean }) => Promise<MutationResult<KaryawanSnapshot>>
+  load: (options?: {
+    force?: boolean
+  }) => Promise<MutationResult<KaryawanSnapshot>>
   /** Per-employee attendance for the displayed month. */
   monthSummary: (employee: Employee) => Promise<MutationResult<MonthSummary>>
   createEmployee: (input: NewEmployeeInput) => Promise<MutationResult<Employee>>
