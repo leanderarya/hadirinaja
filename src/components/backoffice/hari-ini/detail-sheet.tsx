@@ -4,6 +4,7 @@ import { DetailSection } from "@/components/backoffice/detail-section"
 import { AttendancePhoto } from "@/components/backoffice/hari-ini/attendance-photo"
 import {
   EmployeeAvatar,
+  formatHariIniIndicator,
   LocationChip,
   type PhotoArt,
   type PhotoContext,
@@ -24,7 +25,6 @@ import {
   formatTime,
   type HariIniEvidence,
   PRESENCE_LABEL,
-  reviewIndicatorLabel,
 } from "@/lib/backoffice/hari-ini"
 import { cn } from "@/lib/utils"
 
@@ -127,6 +127,9 @@ export function AttendanceDetailSheet({
                 <StatusBadge tone={PRESENCE_TONE[row.presence]}>
                   {PRESENCE_LABEL[row.presence]}
                 </StatusBadge>
+                {row.indicators.includes("location_low_accuracy") && (
+                  <StatusBadge tone="warning">Akurasi rendah</StatusBadge>
+                )}
                 {row.session && (
                   <span className="text-caption text-muted-foreground tabular-nums">
                     {row.session.check_out_at ? "Durasi " : "Sudah "}
@@ -140,7 +143,7 @@ export function AttendanceDetailSheet({
               {row.indicators.length > 0 && (
                 <ul className="flex flex-col gap-1 rounded-[8px] bg-warning-soft px-3 py-2 text-caption text-warning-strong">
                   {row.indicators.map((item) => (
-                    <li key={item}>{reviewIndicatorLabel(item)}</li>
+                    <li key={item}>{formatHariIniIndicator(item)}</li>
                   ))}
                 </ul>
               )}

@@ -28,6 +28,12 @@ export const PRESENCE_TONE: Record<Presence, StatusTone> = {
   belum: "neutral",
 }
 
+export function formatHariIniIndicator(value: string): string {
+  if (value === "location_low_accuracy") return "Akurasi rendah"
+  if (value === "location_outside_range") return "Lokasi di luar radius"
+  return reviewIndicatorLabel(value)
+}
+
 export const COLUMNS =
   "grid-cols-[32px_minmax(0,1fr)] gap-3 md:grid-cols-[32px_minmax(0,1fr)_48px_64px_32px_152px]"
 
@@ -129,7 +135,7 @@ function Row({
             <span className="flex max-w-full items-center gap-1 text-caption text-warning-strong">
               <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate">
-                {indicators.map(reviewIndicatorLabel).join(" · ")}
+                {indicators.map(formatHariIniIndicator).join(" · ")}
               </span>
             </span>
           )}

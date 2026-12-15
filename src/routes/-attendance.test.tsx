@@ -1941,4 +1941,140 @@ describe("Employee attendance stuck pending discard", () => {
       ).disabled
     ).toBe(true)
   })
+
+  it("shows sampling progress, opens camera for verified_low_accuracy with review badge and required photo, and clears watch on close", async () => {
+    installCamera()
+    let successCb: PositionCallback | undefined
+    const clearWatch = vi.fn()
+    const watchPosition = vi.fn((success: PositionCallback) => {
+      successCb = success
+      return 77
+    })
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition, clearWatch },
+    })
+
+    const weakAttendance = {
+      ...readyAttendance,
+      require_personal_photo: false,
+      personal_location: {
+        required: true,
+        radius_meters: 25,
+        geofence_configured: true,
+        latitude: 0,
+        longitude: 0,
+        max_accuracy_meters: 30,
+      },
+    }
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options?: unknown) => {
+      if (path === "/attendance/me") return weakAttendance
+      return defaultRequest?.(path, options)
+    })
+
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<AttendancePage />)
+      fireEvent.click(await enabledButton("Absen masuk"))
+      await screen.findByRole("heading", { name: "Absen masuk" })
+
+      // First sample: r=25, d=28, a=39 with target A=30 -> keeps sampling and shows progress.
+      const lat28 = ((28 / 6371000) * 180) / Math.PI
+      successCb?.({
+        coords: { latitude: lat28, longitude: 0, accuracy: 39 },
+      } as GeolocationPosition)
+
+      expect(
+        await within(focusView("Absen masuk")).findByText(
+          "Mencari lokasi terbaik… ±39 m"
+        )
+      ).toBeTruthy()
+      expect(screen.queryByLabelText("Pratinjau kamera karyawan")).toBeNull()
+
+      // Finish 15s sampling window without tighter sample -> verified_low_accuracy opens camera.
+      await vi.advanceTimersByTimeAsync(15000)
+
+      expect(clearWatch).toHaveBeenCalledWith(77)
+      expect(
+        await screen.findByLabelText("Pratinjau kamera karyawan")
+      ).toBeTruthy()
+      expect(screen.getByText("Sinyal lemah — akan ditinjau")).toBeTruthy()
+      // Photo cannot be skipped when verified_low_accuracy.
+      expect(screen.queryByRole("button", { name: "Lewati foto" })).toBeNull()
+      expect(
+        document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth
+      ).toBe(true)
+
+      fireEvent.click(await captureButton())
+      const submit = await screen.findByRole<HTMLButtonElement>("button", {
+        name: "Kirim Absen Masuk",
+      })
+      expect(submit.disabled).toBe(false)
+      fireEvent.click(submit)
+      await waitFor(() => expect(toast.success).toHaveBeenCalledOnce())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("clears geolocation watch when closing verification during sampling and rejects a > 150", async () => {
+    installCamera()
+    let successCb: PositionCallback | undefined
+    const clearWatch = vi.fn()
+    const watchPosition = vi.fn((success: PositionCallback) => {
+      successCb = success
+      return 88
+    })
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition, clearWatch },
+    })
+
+    const geofencedAttendance = {
+      ...readyAttendance,
+      personal_location: {
+        required: true,
+        radius_meters: 25,
+        geofence_configured: true,
+        latitude: 0,
+        longitude: 0,
+        max_accuracy_meters: 50,
+      },
+    }
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options?: unknown) => {
+      if (path === "/attendance/me") return geofencedAttendance
+      return defaultRequest?.(path, options)
+    })
+
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<AttendancePage />)
+      fireEvent.click(await enabledButton("Absen masuk"))
+      await screen.findByRole("heading", { name: "Absen masuk" })
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Kembali ke halaman presensi" })
+      )
+      expect(clearWatch).toHaveBeenCalledWith(88)
+
+      // Retry with a = 151 (> 150 hard cap) -> rejected, camera stays closed.
+      clearWatch.mockClear()
+      fireEvent.click(await enabledButton("Absen masuk"))
+      await screen.findByRole("heading", { name: "Absen masuk" })
+      successCb?.({
+        coords: { latitude: 0, longitude: 0, accuracy: 151 },
+      } as GeolocationPosition)
+      await vi.advanceTimersByTimeAsync(15000)
+
+      expect(
+        await screen.findByText(/Sinyal lokasi terlalu lemah/)
+      ).toBeTruthy()
+      expect(screen.queryByLabelText("Pratinjau kamera karyawan")).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

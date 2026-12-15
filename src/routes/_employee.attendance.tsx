@@ -65,9 +65,10 @@ import {
 } from "@/lib/backoffice/swr-cache"
 import {
   distanceMeters,
-  locationEligibility,
+  MIN_GEOFENCE_METERS,
   validCoordinates,
 } from "@/lib/geofence"
+import { sampledPosition } from "@/lib/geolocation"
 import { notifications } from "@/lib/notifications"
 import {
   type AttendanceEligibilityStatus,
@@ -93,6 +94,154 @@ const PENDING_NOT_FOUND_COPY =
   "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
 const PREPARATION_NETWORK_COPY =
   "Koneksi ke server terputus. Presensi belum dikirim."
+
+const HARD_MAX_ACCURACY_METERS = 150
+const DEFAULT_MAX_ACCURACY_METERS = 50
+const MIN_MAX_ACCURACY_METERS = 10
+
+type PersonalLocationVerdict =
+  | "verified"
+  | "verified_low_accuracy"
+  | "low_accuracy"
+  | "outside_range"
+  | "permission_denied"
+  | "unavailable"
+  | "unconfigured"
+
+function resolveMaxAccuracyMeters(
+  policy: PersonalLocationPolicy | null | undefined
+): number {
+  const configured = policy?.max_accuracy_meters
+  if (
+    configured == null ||
+    !Number.isFinite(configured) ||
+    configured < MIN_MAX_ACCURACY_METERS ||
+    configured > HARD_MAX_ACCURACY_METERS
+  ) {
+    return DEFAULT_MAX_ACCURACY_METERS
+  }
+  return configured
+}
+
+function personalLocationAssessment(
+  policy: PersonalLocationPolicy,
+  location: LocationEvidence | null
+): {
+  eligible: boolean
+  verdict: PersonalLocationVerdict | null
+  message: string
+} {
+  if (!policy.required) {
+    return {
+      eligible: true,
+      verdict: null,
+      message: "Validasi lokasi tidak diwajibkan.",
+    }
+  }
+  if (
+    policy.latitude == null ||
+    policy.longitude == null ||
+    !validCoordinates({
+      latitude: policy.latitude,
+      longitude: policy.longitude,
+    }) ||
+    policy.radius_meters == null ||
+    !Number.isFinite(policy.radius_meters) ||
+    policy.radius_meters < MIN_GEOFENCE_METERS ||
+    policy.radius_meters > 5000
+  ) {
+    return {
+      eligible: false,
+      verdict: "unconfigured",
+      message:
+        "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum melakukan presensi personal.",
+    }
+  }
+  if (location?.status === "permission_denied") {
+    return {
+      eligible: false,
+      verdict: "permission_denied",
+      message:
+        "Izin lokasi ditolak. Aktifkan izin lokasi di browser, lalu perbarui lokasi.",
+    }
+  }
+  if (location?.status !== "provided") {
+    return {
+      eligible: false,
+      verdict: "unavailable",
+      message:
+        "Lokasi Anda belum tersedia. Perbarui lokasi untuk memeriksa kelayakan presensi.",
+    }
+  }
+  if (
+    location.latitude == null ||
+    location.longitude == null ||
+    !validCoordinates({
+      latitude: location.latitude,
+      longitude: location.longitude,
+    }) ||
+    location.accuracy_meters == null ||
+    !Number.isFinite(location.accuracy_meters) ||
+    location.accuracy_meters <= 0 ||
+    location.accuracy_meters > 50000
+  ) {
+    return {
+      eligible: false,
+      verdict: "unavailable",
+      message: "Data lokasi tidak valid. Perbarui lokasi lalu coba kembali.",
+    }
+  }
+
+  const maxAccuracy = resolveMaxAccuracyMeters(policy)
+  if (location.accuracy_meters > HARD_MAX_ACCURACY_METERS) {
+    return {
+      eligible: false,
+      verdict: "low_accuracy",
+      message:
+        "Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.",
+    }
+  }
+
+  const distance = distanceMeters(
+    { latitude: policy.latitude, longitude: policy.longitude },
+    { latitude: location.latitude, longitude: location.longitude }
+  )
+  if (
+    location.accuracy_meters <= maxAccuracy &&
+    distance - policy.radius_meters <= 0.0000001
+  ) {
+    return {
+      eligible: true,
+      verdict: "verified",
+      message: `Lokasi berada dalam radius ${policy.radius_meters} m. Akurasi ±${Math.ceil(location.accuracy_meters)} m. Lokasi akan diperiksa kembali saat mengirim presensi.`,
+    }
+  }
+  if (
+    distance -
+      (policy.radius_meters +
+        Math.min(location.accuracy_meters, maxAccuracy)) <=
+    0.0000001
+  ) {
+    return {
+      eligible: true,
+      verdict: "verified_low_accuracy",
+      message: `Sinyal lokasi lemah (akurasi ±${Math.ceil(location.accuracy_meters)} m, jarak sekitar ${Math.ceil(distance)} m). Foto wajib diambil dan presensi akan ditinjau.`,
+    }
+  }
+  if (location.accuracy_meters <= maxAccuracy) {
+    return {
+      eligible: false,
+      verdict: "outside_range",
+      message: `Lokasi Anda di luar radius ${policy.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Presensi ditolak.`,
+    }
+  }
+  return {
+    eligible: false,
+    verdict: "low_accuracy",
+    message:
+      "Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.",
+  }
+}
 const PREPARATION_STORAGE_COPY =
   "HP tidak dapat menyimpan foto absen sementara. Buka aplikasi di Safari/Chrome biasa (bukan mode Private atau dari WhatsApp) dan pastikan memori HP cukup."
 
@@ -320,6 +469,8 @@ function AttendancePage() {
   const [currentLocation, setCurrentLocation] =
     useState<LocationEvidence | null>(null)
   const [locating, setLocating] = useState(false)
+  const locationAbortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => locationAbortRef.current?.abort(), [])
   const locationIdentity = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${attendance?.employee ? attendance.active_session?.id : ""}.${selectedOutletId}`
   const locationContext = useRef(locationIdentity)
   useEffect(() => {
@@ -1221,6 +1372,7 @@ function AttendancePage() {
   async function captureLocation(
     policy: PersonalLocationPolicy | null | undefined = locationPolicy
   ): Promise<LocationEvidence> {
+    locationAbortRef.current?.abort()
     if (!policy?.required) {
       return { status: "unavailable" }
     }
@@ -1230,31 +1382,32 @@ function AttendancePage() {
     }
 
     const context = locationContext.current
+    const controller = new AbortController()
+    locationAbortRef.current = controller
     setLocating(true)
     try {
-      const location = await new Promise<LocationEvidence>((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-          (position) =>
-            resolve({
-              status: "provided",
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-              accuracy_meters: position.coords.accuracy,
-            }),
-          (failure) =>
-            resolve({
-              status:
-                failure.code === failure.PERMISSION_DENIED
-                  ? "permission_denied"
-                  : "unavailable",
-            }),
-          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-        )
+      const location = await sampledPosition({
+        durationMs: 15000,
+        targetAccuracy: resolveMaxAccuracyMeters(policy),
+        signal: controller.signal,
+        onSample: (sample) => {
+          if (
+            context === locationContext.current &&
+            !controller.signal.aborted
+          ) {
+            setCurrentLocation({ status: "provided", ...sample })
+          }
+        },
       })
-      if (context === locationContext.current) setCurrentLocation(location)
+      if (context === locationContext.current && !controller.signal.aborted) {
+        setCurrentLocation(location)
+      }
       return location
     } finally {
-      setLocating(false)
+      if (locationAbortRef.current === controller) {
+        locationAbortRef.current = null
+        setLocating(false)
+      }
     }
   }
 
@@ -1339,7 +1492,7 @@ function AttendancePage() {
         context !== locationContext.current
       )
         return
-      const eligibility = locationEligibility(locationPolicy, location)
+      const eligibility = personalLocationAssessment(locationPolicy, location)
       setCurrentLocation(location)
       if (!eligibility.eligible) {
         setLocationError(eligibility.message)
@@ -1431,6 +1584,7 @@ function AttendancePage() {
 
   const closeCamera = useCallback(() => {
     if (operationState === "sending") return
+    locationAbortRef.current?.abort()
     if (draft?.operation === "check_out") setSelectedOutletId("")
     verificationAttempt.current += 1
     setCameraOpen(false)
@@ -1648,7 +1802,7 @@ function AttendancePage() {
       )
         return
 
-      const eligibility = locationEligibility(
+      const eligibility = personalLocationAssessment(
         destination.personal_location,
         location
       )
@@ -1848,47 +2002,6 @@ function AttendancePage() {
     draft?.operation === "check_out" ? "Absen keluar" : "Absen masuk"
   const verificationSubmitActionLabel =
     draft?.operation === "check_out" ? "Absen Keluar" : "Absen Masuk"
-  const acceptedPhoto = cameraMode === "preview" && Boolean(photoBlob)
-  const canSkipOptionalPhoto =
-    readyAttendance?.require_personal_photo === false &&
-    cameraMode === "capture"
-  const canSubmitVerification = Boolean(
-    cameraOpen &&
-      draft &&
-      (draft.operation !== "check_out" || draft.outletId !== null) &&
-      verificationStage === "photo" &&
-      !busy &&
-      !pending &&
-      stateFresh &&
-      photoStorageReady &&
-      !identityChangeInProgress.current &&
-      (acceptedPhoto || canSkipOptionalPhoto)
-  )
-  const verificationSubmitLabel =
-    !stateFresh || pending
-      ? "Memeriksa status"
-      : draft?.operation === "check_out" && draft.outletId === null
-        ? "Pilih Outlet tujuan"
-        : busy || locating
-          ? "Tunggu lokasi"
-          : verificationStage !== "photo"
-            ? "Tunggu lokasi"
-            : cameraMode === "capture"
-              ? cameraError
-                ? canSkipOptionalPhoto
-                  ? `Kirim ${verificationSubmitActionLabel}`
-                  : "Coba buka kamera lagi"
-                : "Ambil foto"
-              : `Kirim ${verificationSubmitActionLabel}`
-  const verificationPrimaryActionDisabled =
-    verificationStage !== "photo" ||
-    busy ||
-    Boolean(pending) ||
-    !stateFresh ||
-    !photoStorageReady ||
-    identityChangeInProgress.current ||
-    (cameraMode === "capture" && !cameraError && !cameraReady) ||
-    (cameraMode === "preview" && acceptedPhoto && !canSubmitVerification)
   const verificationOutletName =
     draft?.operation === "check_out"
       ? (draft.outletName ??
@@ -1926,24 +2039,61 @@ function AttendancePage() {
     verificationLocation.accuracy_meters > 0
       ? Math.ceil(verificationLocation.accuracy_meters)
       : null
+  const verificationAssessment = locationPolicy
+    ? personalLocationAssessment(locationPolicy, verificationLocation)
+    : null
+  const acceptedPhoto = cameraMode === "preview" && Boolean(photoBlob)
+  const canSkipOptionalPhoto =
+    readyAttendance?.require_personal_photo === false &&
+    cameraMode === "capture" &&
+    verificationAssessment?.verdict !== "verified_low_accuracy"
+  const canSubmitVerification = Boolean(
+    cameraOpen &&
+      draft &&
+      (draft.operation !== "check_out" || draft.outletId !== null) &&
+      verificationStage === "photo" &&
+      !busy &&
+      !pending &&
+      stateFresh &&
+      photoStorageReady &&
+      !identityChangeInProgress.current &&
+      (acceptedPhoto || canSkipOptionalPhoto)
+  )
+  const verificationSubmitLabel =
+    !stateFresh || pending
+      ? "Memeriksa status"
+      : draft?.operation === "check_out" && draft.outletId === null
+        ? "Pilih Outlet tujuan"
+        : busy || locating
+          ? "Tunggu lokasi"
+          : verificationStage !== "photo"
+            ? "Tunggu lokasi"
+            : cameraMode === "capture"
+              ? cameraError
+                ? canSkipOptionalPhoto
+                  ? `Kirim ${verificationSubmitActionLabel}`
+                  : "Coba buka kamera lagi"
+                : "Ambil foto"
+              : `Kirim ${verificationSubmitActionLabel}`
+  const verificationPrimaryActionDisabled =
+    verificationStage !== "photo" ||
+    busy ||
+    Boolean(pending) ||
+    !stateFresh ||
+    !photoStorageReady ||
+    identityChangeInProgress.current ||
+    (cameraMode === "capture" && !cameraError && !cameraReady) ||
+    (cameraMode === "preview" && acceptedPhoto && !canSubmitVerification)
   const locationState =
-    verificationLocation?.status === "permission_denied"
+    verificationAssessment?.verdict === "permission_denied"
       ? "denied"
-      : verificationAccuracyMeters !== null &&
-          locationPolicy?.max_accuracy_meters != null &&
-          verificationAccuracyMeters > locationPolicy.max_accuracy_meters
-        ? "weak"
-        : verificationAccuracyMeters !== null &&
-            locationPolicy?.radius_meters != null &&
-            verificationAccuracyMeters > locationPolicy.radius_meters
+      : verificationAssessment?.verdict === "verified_low_accuracy"
+        ? "verified_low_accuracy"
+        : verificationAssessment?.verdict === "low_accuracy"
           ? "weak"
-          : verificationDistanceMeters !== null &&
-              locationPolicy?.radius_meters != null &&
-              verificationDistanceMeters > locationPolicy.radius_meters
+          : verificationAssessment?.verdict === "outside_range"
             ? "outside"
-            : verificationLocation?.status === "provided" &&
-                verificationDistanceMeters !== null &&
-                verificationAccuracyMeters !== null
+            : verificationAssessment?.verdict === "verified"
               ? "inside"
               : "unavailable"
   const photoStatusBadge = cameraError
@@ -1955,13 +2105,18 @@ function AttendancePage() {
     ? { label: "Mencari lokasi…", variant: "neutral" as const }
     : locationState === "inside"
       ? { label: "Di area absen", variant: "success" as const }
-      : locationState === "outside"
-        ? { label: "Di luar area", variant: "destructive" as const }
-        : locationState === "weak"
-          ? { label: "Sinyal lemah", variant: "warning" as const }
-          : locationState === "denied"
-            ? { label: "Izin ditolak", variant: "destructive" as const }
-            : { label: "Belum tersedia", variant: "neutral" as const }
+      : locationState === "verified_low_accuracy"
+        ? {
+            label: "Sinyal lemah — akan ditinjau",
+            variant: "warning" as const,
+          }
+        : locationState === "outside"
+          ? { label: "Di luar area", variant: "destructive" as const }
+          : locationState === "weak"
+            ? { label: "Sinyal lemah", variant: "warning" as const }
+            : locationState === "denied"
+              ? { label: "Izin ditolak", variant: "destructive" as const }
+              : { label: "Belum tersedia", variant: "neutral" as const }
   const showRetakeAction =
     verificationStage === "photo" && cameraMode === "preview"
 
@@ -2254,10 +2409,14 @@ function AttendancePage() {
             {stateFresh && locationPolicy?.required && selectedOutletId && (
               <p className="text-caption" role="status">
                 {locating
-                  ? "Memeriksa lokasi…"
+                  ? verificationAccuracyMeters !== null
+                    ? `Mencari lokasi terbaik… ±${verificationAccuracyMeters} m`
+                    : "Mencari lokasi terbaik…"
                   : currentLocation?.status === "provided"
-                    ? locationEligibility(locationPolicy, currentLocation)
-                        .eligible
+                    ? personalLocationAssessment(
+                        locationPolicy,
+                        currentLocation
+                      ).eligible
                       ? "Lokasi terverifikasi di perangkat."
                       : "Lokasi perlu diperiksa kembali."
                     : currentLocation?.status === "permission_denied"
@@ -2308,8 +2467,10 @@ function AttendancePage() {
                   </Suspense>
                   <p className="text-caption" role="status">
                     {
-                      locationEligibility(locationPolicy, currentLocation)
-                        .message
+                      personalLocationAssessment(
+                        locationPolicy,
+                        currentLocation
+                      ).message
                     }
                   </p>
                 </CollapsibleContent>
@@ -2489,7 +2650,10 @@ function AttendancePage() {
                 Lokasi
               </CardTitle>
               <CardAction>
-                <Badge variant={locationStatusBadge.variant}>
+                <Badge
+                  className="max-w-full whitespace-normal text-center"
+                  variant={locationStatusBadge.variant}
+                >
                   {locationStatusBadge.label}
                 </Badge>
               </CardAction>
@@ -2497,21 +2661,25 @@ function AttendancePage() {
             <CardContent className="flex flex-col gap-3">
               <p className="text-body" role="status">
                 {locating
-                  ? "Mendapatkan lokasi…"
+                  ? verificationAccuracyMeters !== null
+                    ? `Mencari lokasi terbaik… ±${verificationAccuracyMeters} m`
+                    : "Mencari lokasi terbaik…"
                   : locationState === "inside"
                     ? `Lokasi berada di area absen (${verificationDistanceMeters} m; akurasi ±${verificationAccuracyMeters} m).`
-                    : locationState === "outside"
-                      ? `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan mulai ulang verifikasi.`
-                      : locationState === "weak"
-                        ? `Sinyal lokasi lemah (akurasi ±${verificationAccuracyMeters} m). Pindah dekat pintu atau jendela, lalu mulai ulang verifikasi.`
-                        : locationState === "denied"
-                          ? "Izin lokasi ditolak. Izinkan di setelan perangkat, lalu kembali dan mulai ulang verifikasi."
-                          : verificationStage === "destination"
-                            ? "Pilih Outlet tujuan checkout."
-                            : locationPolicy
-                              ? locationError ||
-                                "Lokasi belum tersedia. Aktifkan izin lokasi, lalu kembali dan mulai ulang verifikasi."
-                              : "Outlet tujuan belum dapat diverifikasi."}
+                    : locationState === "verified_low_accuracy"
+                      ? `Sinyal lokasi lemah (akurasi ±${verificationAccuracyMeters} m, jarak ${verificationDistanceMeters} m). Foto wajib diambil dan presensi akan ditinjau.`
+                      : locationState === "outside"
+                        ? `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan mulai ulang verifikasi.`
+                        : locationState === "weak"
+                          ? `Sinyal lokasi terlalu lemah (akurasi ±${verificationAccuracyMeters} m). Pindah dekat pintu atau jendela, lalu mulai ulang verifikasi.`
+                          : locationState === "denied"
+                            ? "Izin lokasi ditolak. Izinkan di setelan perangkat, lalu kembali dan mulai ulang verifikasi."
+                            : verificationStage === "destination"
+                              ? "Pilih Outlet tujuan checkout."
+                              : locationPolicy
+                                ? locationError ||
+                                  "Lokasi belum tersedia. Aktifkan izin lokasi, lalu kembali dan mulai ulang verifikasi."
+                                : "Outlet tujuan belum dapat diverifikasi."}
               </p>
               <div className="grid grid-cols-2 gap-3 text-body">
                 <p>
