@@ -32,6 +32,9 @@ export type ReportSession = {
     check_in_at: string | null
     check_out_at: string | null
     duration_seconds: number | null
+    scheduled_duration_seconds?: number | null
+    overtime_seconds?: number | null
+    basis?: "schedule" | "raw"
   }
   events?: ReportEvent[]
   correction: {
@@ -59,6 +62,10 @@ export type ReportRow = {
       check_out_at: string
       timezone: string
       outlet_id: number
+      duration_seconds?: number | null
+      scheduled_duration_seconds?: number | null
+      overtime_seconds?: number | null
+      basis?: "schedule" | "raw"
     }
   }>
   /** Total effective duration of the workday, including reconstructions. */

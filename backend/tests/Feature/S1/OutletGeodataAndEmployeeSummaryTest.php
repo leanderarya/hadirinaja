@@ -226,6 +226,14 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         [$employeeUser, $employeeMembership] = $this->membershipFor($owner, TenantRole::Employee);
         app(TenantMembershipService::class)->linkEmployee($owner, $employeeMembership, $employee);
         $this->scheduleEveryDay($owner, $employee, $outlet, '2026-10-01');
+        // Dec 1 test records 00:30-04:30 WIB to verify the WIB month boundary; match that day's shift.
+        $decShift = app(ShiftTemplateService::class)->create(
+            $owner, 'S1 Dec Early', '00:00:00', '08:00:00', false, '2026-12-01', 'Shift dini hari Desember',
+        )->versions->firstOrFail();
+        app(EmployeeScheduleService::class)->createException(
+            $owner, (int) $employee->getKey(), (int) $outlet->getKey(), '2026-12-01',
+            'work', (int) $decShift->getKey(), 'Shift batas bulan Desember',
+        );
 
         $actor = AttendanceActor::personal($employeeMembership);
         $location = ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.8, 'accuracy_meters' => 15];
