@@ -10,6 +10,7 @@ import {
   type StatusTone,
 } from "@/components/backoffice/status-badge"
 import {
+  crossOutletReasonLabel,
   formatDuration,
   formatTime,
   type HariIniEmployee,
@@ -109,6 +110,17 @@ function Row({
   selected: boolean
 }) {
   const { employee, session, presence, indicators } = row
+  const crossOutletChip = session?.home_outlet
+    ? session.home_outlet.name
+      ? `Beda outlet · dari ${session.home_outlet.name}`
+      : "Beda outlet"
+    : indicators.includes("cross_outlet_checkin")
+      ? "Beda outlet"
+      : null
+  const crossOutletReason = crossOutletReasonLabel(session?.cross_outlet_reason)
+  const visibleIndicators = crossOutletChip
+    ? indicators.filter((item) => item !== "cross_outlet_checkin")
+    : indicators
   return (
     <li>
       <SelectableRow
@@ -130,12 +142,25 @@ function Row({
             <StatusBadge tone={PRESENCE_TONE[presence]}>
               {PRESENCE_LABEL[presence]}
             </StatusBadge>
+            {crossOutletChip && (
+              <StatusBadge className="max-w-full" tone="warning">
+                <span className="truncate">{crossOutletChip}</span>
+              </StatusBadge>
+            )}
           </span>
-          {indicators.length > 0 && (
+          {crossOutletReason && (
+            <span className="max-w-full truncate text-caption text-muted-foreground">
+              {crossOutletReason}
+              {session?.cross_outlet_note
+                ? ` · ${session.cross_outlet_note}`
+                : ""}
+            </span>
+          )}
+          {visibleIndicators.length > 0 && (
             <span className="flex max-w-full items-center gap-1 text-caption text-warning-strong">
               <TriangleAlert aria-hidden="true" className="size-3 shrink-0" />
               <span className="truncate">
-                {indicators.map(formatHariIniIndicator).join(" · ")}
+                {visibleIndicators.map(formatHariIniIndicator).join(" · ")}
               </span>
             </span>
           )}

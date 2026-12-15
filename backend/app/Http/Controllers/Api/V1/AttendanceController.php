@@ -56,6 +56,7 @@ final class AttendanceController extends Controller
         $validated = $request->validate([
             'outlet_id' => ['sometimes', 'integer', 'min:1'],
             'checkout_outlet_id' => ['sometimes', 'integer', 'min:1'],
+            'cross_outlet_id' => ['sometimes', 'integer', 'min:1'],
         ]);
         $membership = $this->activeMembership($request);
         $identity = $this->employeeLinkResult($membership);
@@ -78,6 +79,7 @@ final class AttendanceController extends Controller
             $employee,
             isset($validated['outlet_id']) ? (int) $validated['outlet_id'] : null,
             isset($validated['checkout_outlet_id']) ? (int) $validated['checkout_outlet_id'] : null,
+            isset($validated['cross_outlet_id']) ? (int) $validated['cross_outlet_id'] : null,
         );
         $timezone = (string) ($result['schedule']['timezone'] ?? 'Asia/Jakarta');
         $today = CarbonImmutable::now($timezone)->toDateString();
@@ -97,6 +99,13 @@ final class AttendanceController extends Controller
     {
         $validated = $request->validate([
             'outlet_id' => ['required', 'integer', 'min:1'],
+            'cross_outlet_reason' => ['sometimes', 'nullable', 'string', Rule::in(['bantu_outlet', 'dipindah_sementara', 'lainnya'])],
+            'cross_outlet_note' => [
+                'nullable',
+                'string',
+                'max:200',
+                Rule::requiredIf(fn (): bool => $request->input('cross_outlet_reason') === 'lainnya'),
+            ],
             ...$this->personalPhotoRules(),
             ...$this->locationRules(),
         ]);
@@ -109,8 +118,14 @@ final class AttendanceController extends Controller
         }
 
         $result = $this->attendance->checkIn(
-            AttendanceActor::personal($membership), $employee, $outlet,
-            $this->idempotencyKey($request), $validated['location'] ?? null, $validated['photo'] ?? null,
+            AttendanceActor::personal($membership),
+            $employee,
+            $outlet,
+            $this->idempotencyKey($request),
+            $validated['location'] ?? null,
+            $validated['photo'] ?? null,
+            $validated['cross_outlet_reason'] ?? null,
+            $validated['cross_outlet_note'] ?? null,
         );
 
         return response()->json($result['body'], $result['status']);
@@ -300,7 +315,7 @@ final class AttendanceController extends Controller
         }
 
         $sessions = AttendanceSession::query()->forTenant((int) $membership->tenant_id)
-            ->with(['outlet', 'employee', 'events' => fn ($query) => $query->orderBy('recorded_at'), 'events.evidence'])
+            ->with(['outlet', 'homeOutlet', 'employee', 'events' => fn ($query) => $query->orderBy('recorded_at'), 'events.evidence'])
             ->where('outlet_id', $outlet->getKey())
             ->whereBetween('work_date', [$validated['from'], $validated['to']])
             ->orderByDesc('check_in_at')->limit(500)->get();
@@ -337,6 +352,12 @@ final class AttendanceController extends Controller
                 'status' => $session->status,
                 'check_in_at' => $session->check_in_at->utc()->toIso8601String(),
                 'check_out_at' => $session->check_out_at?->utc()->toIso8601String(),
+                'home_outlet' => $session->home_outlet_id === null ? null : [
+                    'id' => (int) $session->home_outlet_id,
+                    'name' => $session->homeOutlet?->name,
+                ],
+                'cross_outlet_reason' => $session->cross_outlet_reason,
+                'cross_outlet_note' => $session->cross_outlet_note,
                 'review_indicators' => $session->review_indicators,
                 'events' => $session->events->map(fn (AttendanceEvent $event): array => $this->eventPresenter->shape(
                     $event,

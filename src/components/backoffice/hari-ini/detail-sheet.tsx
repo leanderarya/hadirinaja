@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/sheet"
 import {
   type BoardRow,
+  crossOutletReasonLabel,
   formatDuration,
   formatTime,
   type HariIniEvidence,
@@ -101,6 +102,19 @@ export function AttendanceDetailSheet({
   row: BoardRow | null
 }) {
   const outlet = row?.outlet ?? null
+  const crossOutletChip = row?.session?.home_outlet
+    ? row.session.home_outlet.name
+      ? `Beda outlet · dari ${row.session.home_outlet.name}`
+      : "Beda outlet"
+    : row?.indicators.includes("cross_outlet_checkin")
+      ? "Beda outlet"
+      : null
+  const crossOutletReason = crossOutletReasonLabel(
+    row?.session?.cross_outlet_reason
+  )
+  const remainingIndicators = crossOutletChip
+    ? (row?.indicators ?? []).filter((item) => item !== "cross_outlet_checkin")
+    : (row?.indicators ?? [])
   return (
     <Sheet
       onOpenChange={(open) => {
@@ -127,6 +141,11 @@ export function AttendanceDetailSheet({
                 <StatusBadge tone={PRESENCE_TONE[row.presence]}>
                   {PRESENCE_LABEL[row.presence]}
                 </StatusBadge>
+                {crossOutletChip && (
+                  <StatusBadge className="max-w-full" tone="warning">
+                    <span className="truncate">{crossOutletChip}</span>
+                  </StatusBadge>
+                )}
                 {row.indicators.includes("location_low_accuracy") && (
                   <StatusBadge tone="warning">Akurasi rendah</StatusBadge>
                 )}
@@ -140,13 +159,28 @@ export function AttendanceDetailSheet({
                   </span>
                 )}
               </div>
-              {row.indicators.length > 0 && (
-                <ul className="flex flex-col gap-1 rounded-[8px] bg-warning-soft px-3 py-2 text-caption text-warning-strong">
-                  {row.indicators.map((item) => (
-                    <li key={item}>{formatHariIniIndicator(item)}</li>
-                  ))}
-                </ul>
-              )}
+              {(crossOutletChip && crossOutletReason) ||
+              remainingIndicators.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {crossOutletChip && crossOutletReason && (
+                    <div className="flex flex-col gap-1 rounded-[8px] bg-warning-soft px-3 py-2 text-caption text-warning-strong">
+                      <span>
+                        Alasan: {crossOutletReason}
+                        {row.session?.cross_outlet_note
+                          ? ` — ${row.session.cross_outlet_note}`
+                          : ""}
+                      </span>
+                    </div>
+                  )}
+                  {remainingIndicators.length > 0 && (
+                    <ul className="flex flex-col gap-1 rounded-[8px] bg-warning-soft px-3 py-2 text-caption text-warning-strong">
+                      {remainingIndicators.map((item) => (
+                        <li key={item}>{formatHariIniIndicator(item)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
 
               <DetailSection
                 id="sesi-hari-ini"

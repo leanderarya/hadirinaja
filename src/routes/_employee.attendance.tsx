@@ -22,8 +22,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 import {
   correctionHref,
@@ -49,6 +56,8 @@ import {
   attendanceDurationMinutes,
   attendanceGreeting,
   attendanceWorkDate,
+  CROSS_OUTLET_REASON_OPTIONS,
+  type CrossOutletReason,
   currentWeekAttendance,
   type EffectiveAttendanceDay,
   formatAttendanceDuration,
@@ -125,12 +134,14 @@ function resolveMaxAccuracyMeters(
 
 function personalLocationAssessment(
   policy: PersonalLocationPolicy,
-  location: LocationEvidence | null
+  location: LocationEvidence | null,
+  options: { allowLowAccuracy?: boolean } = {}
 ): {
   eligible: boolean
   verdict: PersonalLocationVerdict | null
   message: string
 } {
+  const allowLowAccuracy = options.allowLowAccuracy ?? true
   if (!policy.required) {
     return {
       eligible: true,
@@ -222,6 +233,14 @@ function personalLocationAssessment(
         Math.min(location.accuracy_meters, maxAccuracy)) <=
     0.0000001
   ) {
+    if (!allowLowAccuracy) {
+      return {
+        eligible: false,
+        verdict: "low_accuracy",
+        message:
+          "Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.",
+      }
+    }
     return {
       eligible: true,
       verdict: "verified_low_accuracy",
@@ -232,7 +251,9 @@ function personalLocationAssessment(
     return {
       eligible: false,
       verdict: "outside_range",
-      message: `Lokasi Anda di luar radius ${policy.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Presensi ditolak.`,
+      message: allowLowAccuracy
+        ? `Lokasi Anda di luar radius ${policy.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Presensi ditolak.`
+        : "Lokasi Anda belum berada di radius Outlet tujuan.",
     }
   }
   return {
@@ -308,6 +329,9 @@ type ReviewableSession = {
   check_in_at: string
   check_out_at: string | null
   outlet: { id: number; name: string | null }
+  home_outlet?: { id: number; name: string | null } | null
+  cross_outlet_reason?: string | null
+  cross_outlet_note?: string | null
   review_indicators: string[]
 }
 
@@ -337,6 +361,12 @@ type AttendanceReady = {
   employee: { id: number; name: string }
   outlets: Array<{ id: number; name: string }>
   selected_outlet_id: number | null
+  cross_outlet_targets?: Array<{ id: number; name: string }>
+  cross_outlet_target?:
+    | (CheckoutDestination & {
+        require_personal_photo?: boolean
+      })
+    | null
   schedule: Schedule | null
   active_session: ReviewableSession | null
   allowed_next_operation: "check_in" | "check_out" | null
@@ -380,6 +410,7 @@ type AttendanceHome = {
   attendance: AttendanceState
   selectedOutletId: string
   selectableOutlets: AttendanceReady["outlets"]
+  crossOutletTargets: NonNullable<AttendanceReady["cross_outlet_targets"]>
   checkoutDestinations: CheckoutDestination[]
 }
 
@@ -407,6 +438,8 @@ type PendingOperation = {
   employeeId: number
   outletId: number | null
   checkoutSessionId?: number
+  crossOutletReason?: CrossOutletReason
+  crossOutletNote?: string
   savedAt?: number
   location: LocationEvidence | null
   needsRecovery: boolean
@@ -423,12 +456,15 @@ type CheckoutSelection = {
 
 type AttendanceDraft = {
   operation: AttendanceOperation
+  crossOutlet?: boolean
   userId: number
   tenantId: number
   employeeId: number
   outletId: number | null
   checkoutSessionId?: number
   outletName: string | null
+  crossOutletReason?: CrossOutletReason | null
+  crossOutletNote?: string
   location: LocationEvidence
 }
 
@@ -462,16 +498,25 @@ function AttendancePage() {
   const [selectableOutlets, setSelectableOutlets] = useState<
     AttendanceReady["outlets"]
   >([])
+  const [crossOutletTargets, setCrossOutletTargets] = useState<
+    NonNullable<AttendanceReady["cross_outlet_targets"]>
+  >([])
   const [checkoutDestinations, setCheckoutDestinations] = useState<
     CheckoutDestination[]
   >([])
   const [selectedOutletId, setSelectedOutletId] = useState("")
+  const [selectedCrossOutletId, setSelectedCrossOutletId] = useState("")
+  const [crossOutletTarget, setCrossOutletTarget] =
+    useState<CheckoutDestination | null>(null)
+  const [crossOutletReason, setCrossOutletReason] =
+    useState<CrossOutletReason | null>(null)
+  const [crossOutletNote, setCrossOutletNote] = useState("")
   const [currentLocation, setCurrentLocation] =
     useState<LocationEvidence | null>(null)
   const [locating, setLocating] = useState(false)
   const locationAbortRef = useRef<AbortController | null>(null)
   useEffect(() => () => locationAbortRef.current?.abort(), [])
-  const locationIdentity = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${attendance?.employee ? attendance.active_session?.id : ""}.${selectedOutletId}`
+  const locationIdentity = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${attendance?.employee ? (attendance.active_session?.id ?? "") : ""}.${selectedOutletId}.${selectedCrossOutletId}`
   const locationContext = useRef(locationIdentity)
   useEffect(() => {
     if (locationContext.current !== locationIdentity) {
@@ -592,6 +637,7 @@ function AttendancePage() {
           result.active_session?.id === expectedCheckout.sessionId)
       setSelectedOutletId(sameCheckout ? home.selectedOutletId : "")
       setSelectableOutlets(home.selectableOutlets)
+      setCrossOutletTargets(home.crossOutletTargets)
       if (checkout && outletId !== undefined && sameCheckout) {
         setCheckoutDestinations((current) => [
           ...current.filter((destination) => destination.id !== outletId),
@@ -634,6 +680,7 @@ function AttendancePage() {
           if (cachedHome.data.attendance.employee) {
             setSelectedOutletId(cachedHome.data.selectedOutletId)
             setSelectableOutlets(cachedHome.data.selectableOutlets)
+            setCrossOutletTargets(cachedHome.data.crossOutletTargets ?? [])
           }
           setLoading(false)
         }
@@ -670,6 +717,7 @@ function AttendancePage() {
           setPhotoIdentity(identity)
           setSelectedOutletId(home.selectedOutletId)
           setSelectableOutlets(home.selectableOutlets)
+          setCrossOutletTargets(home.crossOutletTargets)
           captureLegacyPendingMetadata()
           const metadata = loadPendingAttendanceMetadata(identity)
           try {
@@ -694,7 +742,9 @@ function AttendancePage() {
             const matchesStoredPayload =
               stored?.operation === metadata.operation &&
               stored.outletId === metadata.outletId &&
-              stored.checkoutSessionId === metadata.checkoutSessionId
+              stored.checkoutSessionId === metadata.checkoutSessionId &&
+              stored.crossOutletReason === metadata.crossOutletReason &&
+              stored.crossOutletNote === metadata.crossOutletNote
             setPending({
               ...metadata,
               location: matchesStoredPayload
@@ -1004,6 +1054,10 @@ function AttendancePage() {
 
   const leaveVerificationAfterSuccess = useCallback(() => {
     if (draft?.operation === "check_out") setSelectedOutletId("")
+    setSelectedCrossOutletId("")
+    setCrossOutletTarget(null)
+    setCrossOutletReason(null)
+    setCrossOutletNote("")
     stopCamera()
     setCameraOpen(false)
     setVerificationStage("location")
@@ -1196,6 +1250,8 @@ function AttendancePage() {
         employeeId: next.employeeId,
         outletId: next.outletId,
         checkoutSessionId: next.checkoutSessionId,
+        crossOutletReason: next.crossOutletReason,
+        crossOutletNote: next.crossOutletNote,
         location: next.location,
         photo: next.photo,
         photoSkipped: next.photoSkipped,
@@ -1207,6 +1263,8 @@ function AttendancePage() {
         operation: next.operation,
         outletId: next.outletId,
         checkoutSessionId: next.checkoutSessionId,
+        crossOutletReason: next.crossOutletReason,
+        crossOutletNote: next.crossOutletNote,
         savedAt,
       })
       storageFailed = false
@@ -1217,6 +1275,12 @@ function AttendancePage() {
       const body = new FormData()
       if (next.operation === "check_in" && next.outletId !== null) {
         body.set("outlet_id", String(next.outletId))
+      }
+      if (next.operation === "check_in" && next.crossOutletReason) {
+        body.set("cross_outlet_reason", next.crossOutletReason)
+        if (next.crossOutletNote?.trim()) {
+          body.set("cross_outlet_note", next.crossOutletNote.trim())
+        }
       }
       if (
         next.operation === "check_out" &&
@@ -1434,7 +1498,14 @@ function AttendancePage() {
       const retainedDestination = checkoutDestinations.find(
         (destination) => String(destination.id) === selectedOutletId
       )
-      if (!retainedDestination) setSelectedOutletId("")
+      const defaultDestination =
+        retainedDestination ??
+        (openSession.home_outlet
+          ? checkoutDestinations.find(
+              (destination) => destination.id === openSession.outlet.id
+            )
+          : undefined)
+      if (!defaultDestination) setSelectedOutletId("")
       setCurrentLocation(null)
       setError("")
       setLocationError("")
@@ -1454,8 +1525,8 @@ function AttendancePage() {
       setCameraReady(false)
       setPhotoBlob(null)
       setCameraOpen(true)
-      if (retainedDestination) {
-        void changeCheckoutDestination(String(retainedDestination.id))
+      if (defaultDestination) {
+        void changeCheckoutDestination(String(defaultDestination.id))
       }
       return
     }
@@ -1513,10 +1584,199 @@ function AttendancePage() {
     }
   }
 
+  function startCrossOutletCheckIn() {
+    if (
+      !attendance?.employee ||
+      !photoIdentity ||
+      busy ||
+      pending ||
+      !stateFresh ||
+      !photoStorageReady ||
+      identityChangeInProgress.current ||
+      attendance.active_session ||
+      crossOutletTargets.length === 0
+    )
+      return
+    verificationTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    verificationAttempt.current += 1
+    setSelectedCrossOutletId("")
+    setCrossOutletTarget(null)
+    setCrossOutletReason(null)
+    setCrossOutletNote("")
+    setCurrentLocation(null)
+    setError("")
+    setLocationError("")
+    setDraft({
+      operation: "check_in",
+      crossOutlet: true,
+      userId: photoIdentity.userId,
+      tenantId: photoIdentity.tenantId,
+      employeeId: photoIdentity.employeeId,
+      outletId: null,
+      outletName: null,
+      crossOutletReason: null,
+      crossOutletNote: "",
+      location: { status: "unavailable" },
+    })
+    setVerificationStage("destination")
+    setCameraMode("capture")
+    setCameraError("")
+    setCameraReady(false)
+    setPhotoBlob(null)
+    setCameraOpen(true)
+  }
+
+  async function changeCrossOutletDestination(value: string) {
+    const outletId = Number(value)
+    const candidate = crossOutletTargets.find(
+      (target) => target.id === outletId
+    )
+    if (
+      !candidate ||
+      openSession ||
+      !readyAttendance?.employee ||
+      busy ||
+      pending
+    )
+      return
+
+    const attempt = ++verificationAttempt.current
+    const expectedContext = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}..${selectedOutletId}.${outletId}`
+    locationContext.current = expectedContext
+    setBusy(true)
+    setSelectedCrossOutletId(String(outletId))
+    setCrossOutletTarget(null)
+    setCurrentLocation(null)
+    setLocationError("")
+    setError("")
+    setCameraError("")
+    setCameraReady(false)
+    setPhotoBlob(null)
+    stopCamera()
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            outletId: null,
+            outletName: null,
+            location: { status: "unavailable" },
+          }
+        : current
+    )
+    setVerificationStage("destination")
+
+    try {
+      const result = await apiRequest<AttendanceState>(
+        `/attendance/me?cross_outlet_id=${outletId}`
+      )
+      if (
+        attempt !== verificationAttempt.current ||
+        identityChangeInProgress.current
+      )
+        return
+
+      if (
+        !result.employee ||
+        result.active_session ||
+        !result.cross_outlet_target ||
+        result.cross_outlet_target.id !== outletId ||
+        !result.cross_outlet_target.mode_allowed ||
+        !result.cross_outlet_target.personal_location.geofence_configured
+      ) {
+        setSelectedCrossOutletId("")
+        setCrossOutletTargets((current) =>
+          current.filter((item) => item.id !== outletId)
+        )
+        setError(
+          "Outlet tujuan tidak lagi memenuhi syarat absen di outlet lain. Pilih Outlet lain."
+        )
+        return
+      }
+
+      const target = result.cross_outlet_target
+      setCrossOutletTarget(target)
+      setDraft((current) =>
+        current
+          ? {
+              ...current,
+              outletId,
+              outletName: target.name,
+              location: { status: "unavailable" },
+            }
+          : current
+      )
+      setVerificationStage("location")
+
+      const location = await captureLocation(target.personal_location)
+      if (
+        attempt !== verificationAttempt.current ||
+        identityChangeInProgress.current ||
+        locationContext.current !== expectedContext
+      )
+        return
+
+      // Cross-outlet check-in requires strict verified GPS against the target outlet.
+      const eligibility = personalLocationAssessment(
+        target.personal_location,
+        location,
+        { allowLowAccuracy: false }
+      )
+      setCurrentLocation(location)
+      setDraft((current) => (current ? { ...current, location } : current))
+      if (!eligibility.eligible) {
+        setLocationError(eligibility.message)
+        setError(eligibility.message)
+        return
+      }
+      setVerificationStage("photo")
+    } catch (caught) {
+      if (
+        attempt !== verificationAttempt.current ||
+        identityChangeInProgress.current
+      )
+        return
+      const recoveryPath = getAuthRecoveryPath(caught)
+      if (recoveryPath) {
+        window.location.assign(recoveryPath)
+        return
+      }
+      if (caught instanceof ApiError && caught.status === 403) {
+        setCrossOutletTargets((current) =>
+          current.filter((target) => target.id !== outletId)
+        )
+        setError(
+          "Outlet tujuan tidak lagi tersedia untuk absen di outlet lain. Pilih Outlet lain."
+        )
+      } else {
+        setStateFresh(false)
+        setError(
+          "Eligibility Outlet tujuan belum dapat diverifikasi. Muat ulang status sebelum melanjutkan."
+        )
+      }
+      setSelectedCrossOutletId("")
+      setCrossOutletTarget(null)
+      setVerificationStage("destination")
+    } finally {
+      if (attempt === verificationAttempt.current) setBusy(false)
+    }
+  }
+
   function submitVerifiedAttendance() {
     if (!draft || !readyAttendance?.employee || !canSubmitVerification) return
+    const trimmedNote = crossOutletNote.trim()
     const next: PendingOperation = {
       ...draft,
+      crossOutletReason:
+        draft.crossOutlet && crossOutletReason ? crossOutletReason : undefined,
+      crossOutletNote:
+        draft.crossOutlet &&
+        crossOutletReason === "lainnya" &&
+        trimmedNote.length > 0
+          ? trimmedNote
+          : undefined,
       key: window.crypto.randomUUID(),
       needsRecovery: false,
     }
@@ -1525,6 +1785,7 @@ function AttendancePage() {
       return
     }
     if (
+      !draft.crossOutlet &&
       readyAttendance.require_personal_photo === false &&
       cameraMode === "capture"
     ) {
@@ -1586,6 +1847,10 @@ function AttendancePage() {
     if (operationState === "sending") return
     locationAbortRef.current?.abort()
     if (draft?.operation === "check_out") setSelectedOutletId("")
+    setSelectedCrossOutletId("")
+    setCrossOutletTarget(null)
+    setCrossOutletReason(null)
+    setCrossOutletNote("")
     verificationAttempt.current += 1
     setCameraOpen(false)
     setVerificationStage("location")
@@ -1780,7 +2045,8 @@ function AttendancePage() {
         return
       }
 
-      locationContext.current = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${openSession.id}.${outletId}`
+      const expectedContext = `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${openSession.id}.${outletId}.${selectedCrossOutletId}`
+      locationContext.current = expectedContext
       setDraft((current) =>
         current
           ? {
@@ -1797,8 +2063,7 @@ function AttendancePage() {
       if (
         attempt !== verificationAttempt.current ||
         identityChangeInProgress.current ||
-        locationContext.current !==
-          `${photoIdentity?.userId}.${photoIdentity?.tenantId}.${photoIdentity?.employeeId}.${openSession.id}.${outletId}`
+        locationContext.current !== expectedContext
       )
         return
 
@@ -1857,7 +2122,9 @@ function AttendancePage() {
       : null
   const locationPolicy = openSession
     ? checkoutDestination?.personal_location
-    : readyAttendance?.personal_location
+    : draft?.crossOutlet
+      ? crossOutletTarget?.personal_location
+      : readyAttendance?.personal_location
   const currentOperation = openSession
     ? checkoutDestination?.mode_allowed
       ? "check_out"
@@ -1869,6 +2136,11 @@ function AttendancePage() {
       (outlet) => String(outlet.id) === selectedOutletId
     )?.name ??
     null
+  const crossOutletOriginName =
+    selectedOutlet ??
+    (readyAttendance?.outlets.length === 1
+      ? readyAttendance.outlets[0].name
+      : null)
   const businessTimeZone =
     openSession?.timezone ??
     readyAttendance?.schedule?.timezone ??
@@ -1923,12 +2195,27 @@ function AttendancePage() {
         option.session_id === unresolvedSession?.id && option.can_start
     )
   const outletNames = new Map([
-    ...(readyAttendance?.recent_history ?? []).map(
-      ({ outlet }) => [outlet.id, outlet.name] as const
+    ...(readyAttendance?.recent_history ?? []).flatMap(
+      ({ outlet, home_outlet }) =>
+        home_outlet
+          ? [
+              [outlet.id, outlet.name] as const,
+              [home_outlet.id, home_outlet.name] as const,
+            ]
+          : [[outlet.id, outlet.name] as const]
     ),
     ...(readyAttendance?.outlets ?? []).map(
       (outlet) => [outlet.id, outlet.name] as const
     ),
+    ...(readyAttendance?.cross_outlet_targets ?? []).map(
+      (outlet) => [outlet.id, outlet.name] as const
+    ),
+    ...(openSession?.home_outlet
+      ? [[openSession.home_outlet.id, openSession.home_outlet.name] as const]
+      : []),
+    ...(openSession
+      ? [[openSession.outlet.id, openSession.outlet.name] as const]
+      : []),
   ])
   const pendingDiscardableByAge = pending
     ? Date.now() -
@@ -1999,7 +2286,11 @@ function AttendancePage() {
       (headerOutlets.length === 1 ? headerOutlets[0].name : "Semua Outlet"),
   }
   const verificationActionLabel =
-    draft?.operation === "check_out" ? "Absen keluar" : "Absen masuk"
+    draft?.operation === "check_out"
+      ? "Absen keluar"
+      : draft?.crossOutlet
+        ? "Masuk di outlet lain"
+        : "Absen masuk"
   const verificationSubmitActionLabel =
     draft?.operation === "check_out" ? "Absen Keluar" : "Absen Masuk"
   const verificationOutletName =
@@ -2007,7 +2298,9 @@ function AttendancePage() {
       ? (draft.outletName ??
         checkoutDestination?.name ??
         "Pilih Outlet tujuan checkout")
-      : (draft?.outletName ?? selectedOutlet)
+      : draft?.crossOutlet
+        ? (draft.outletName ?? crossOutletTarget?.name ?? "Pilih Outlet tujuan")
+        : (draft?.outletName ?? selectedOutlet)
   const verificationLocation = currentLocation ?? draft?.location ?? null
   const outletPoint =
     locationPolicy?.latitude != null && locationPolicy.longitude != null
@@ -2040,17 +2333,34 @@ function AttendancePage() {
       ? Math.ceil(verificationLocation.accuracy_meters)
       : null
   const verificationAssessment = locationPolicy
-    ? personalLocationAssessment(locationPolicy, verificationLocation)
+    ? personalLocationAssessment(locationPolicy, verificationLocation, {
+        allowLowAccuracy: !draft?.crossOutlet,
+      })
     : null
   const acceptedPhoto = cameraMode === "preview" && Boolean(photoBlob)
   const canSkipOptionalPhoto =
+    !draft?.crossOutlet &&
     readyAttendance?.require_personal_photo === false &&
     cameraMode === "capture" &&
     verificationAssessment?.verdict !== "verified_low_accuracy"
+  const trimmedCrossOutletNote = crossOutletNote.trim()
+  const crossOutletNoteMissing =
+    Boolean(draft?.crossOutlet) &&
+    crossOutletReason === "lainnya" &&
+    trimmedCrossOutletNote.length === 0
+  const crossOutletNoteTooLong =
+    Boolean(draft?.crossOutlet) && trimmedCrossOutletNote.length > 200
+  const crossOutletReasonValid =
+    !draft?.crossOutlet ||
+    (crossOutletReason !== null &&
+      !crossOutletNoteMissing &&
+      !crossOutletNoteTooLong)
   const canSubmitVerification = Boolean(
     cameraOpen &&
       draft &&
       (draft.operation !== "check_out" || draft.outletId !== null) &&
+      (!draft.crossOutlet ||
+        (draft.outletId !== null && crossOutletReasonValid)) &&
       verificationStage === "photo" &&
       !busy &&
       !pending &&
@@ -2062,7 +2372,8 @@ function AttendancePage() {
   const verificationSubmitLabel =
     !stateFresh || pending
       ? "Memeriksa status"
-      : draft?.operation === "check_out" && draft.outletId === null
+      : (draft?.operation === "check_out" || draft?.crossOutlet) &&
+          draft.outletId === null
         ? "Pilih Outlet tujuan"
         : busy || locating
           ? "Tunggu lokasi"
@@ -2074,7 +2385,13 @@ function AttendancePage() {
                   ? `Kirim ${verificationSubmitActionLabel}`
                   : "Coba buka kamera lagi"
                 : "Ambil foto"
-              : `Kirim ${verificationSubmitActionLabel}`
+              : draft?.crossOutlet && !crossOutletReason
+                ? "Pilih alasan"
+                : crossOutletNoteMissing
+                  ? "Isi catatan alasan"
+                  : crossOutletNoteTooLong
+                    ? "Catatan maksimal 200 karakter"
+                    : `Kirim ${verificationSubmitActionLabel}`
   const verificationPrimaryActionDisabled =
     verificationStage !== "photo" ||
     busy ||
@@ -2214,6 +2531,16 @@ function AttendancePage() {
           onCheckIn={() => void startAttendance("check_in")}
           onCheckOut={() => void startAttendance("check_out")}
         />
+        {readyAttendance && !openSession && crossOutletTargets.length > 0 && (
+          <Button
+            className="min-h-11 self-center"
+            disabled={actionsUnavailable}
+            onClick={startCrossOutletCheckIn}
+            variant="link"
+          >
+            Masuk di outlet lain
+          </Button>
+        )}
 
         {identityCopy && (
           <Alert variant="destructive">
@@ -2325,12 +2652,17 @@ function AttendancePage() {
                     : "Hasil presensi belum dapat dipastikan"}
                 </AlertTitle>
                 <AlertDescription>
-                  {pending.checkoutSessionId !== undefined ? (
+                  {pending.checkoutSessionId !== undefined ||
+                  pending.crossOutletReason !== undefined ? (
                     <>
                       Outlet tujuan:{" "}
                       {readyAttendance.outlets.find(
                         (outlet) => outlet.id === pending.outletId
-                      )?.name ?? `#${pending.outletId}`}
+                      )?.name ??
+                        crossOutletTargets.find(
+                          (target) => target.id === pending.outletId
+                        )?.name ??
+                        `#${pending.outletId}`}
                       .{" "}
                     </>
                   ) : null}
@@ -2561,6 +2893,134 @@ function AttendancePage() {
                 )}
               </FieldGroup>
             </section>
+          ) : draft?.crossOutlet ? (
+            <section
+              aria-labelledby="verification-cross-outlet-title"
+              className="py-2"
+            >
+              <h2 className="text-label" id="verification-cross-outlet-title">
+                Outlet tujuan
+              </h2>
+              {crossOutletOriginName ? (
+                <section
+                  aria-label="Outlet asal"
+                  className="mt-1 flex flex-wrap gap-x-1 text-caption text-muted-foreground"
+                >
+                  <span>Outlet asal</span>
+                  <span>{crossOutletOriginName}</span>
+                </section>
+              ) : null}
+              <FieldGroup className="mt-2 gap-4">
+                <Field data-disabled={busy || pending ? true : undefined}>
+                  <FieldLabel htmlFor="cross-outlet-destination">
+                    Pilih Outlet tujuan
+                  </FieldLabel>
+                  <NativeSelect
+                    disabled={Boolean(pending) || busy}
+                    id="cross-outlet-destination"
+                    onChange={(event) =>
+                      void changeCrossOutletDestination(event.target.value)
+                    }
+                    value={selectedCrossOutletId}
+                  >
+                    <NativeSelectOption value="" disabled>
+                      Pilih Outlet tujuan
+                    </NativeSelectOption>
+                    {crossOutletTargets.map((target) => (
+                      <NativeSelectOption
+                        key={target.id}
+                        value={String(target.id)}
+                      >
+                        {target.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+
+                <Field data-disabled={busy || pending ? true : undefined}>
+                  <FieldLabel id="cross-outlet-reason-label">
+                    Alasan masuk di outlet lain
+                  </FieldLabel>
+                  <ToggleGroup
+                    aria-labelledby="cross-outlet-reason-label"
+                    className="w-full flex-wrap"
+                    disabled={Boolean(pending) || busy}
+                    onValueChange={(values) => {
+                      const next = values[0] as CrossOutletReason | undefined
+                      if (next) {
+                        setCrossOutletReason(next)
+                        setDraft((current) =>
+                          current
+                            ? { ...current, crossOutletReason: next }
+                            : current
+                        )
+                      }
+                    }}
+                    value={crossOutletReason ? [crossOutletReason] : []}
+                  >
+                    {CROSS_OUTLET_REASON_OPTIONS.map((option) => (
+                      <ToggleGroupItem
+                        className="min-h-11 rounded-md aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
+                        key={option.value}
+                        value={option.value}
+                        variant="outline"
+                      >
+                        {option.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </Field>
+
+                {crossOutletReason === "lainnya" && (
+                  <Field
+                    data-disabled={busy || pending ? true : undefined}
+                    data-invalid={
+                      crossOutletNoteMissing || crossOutletNoteTooLong
+                        ? true
+                        : undefined
+                    }
+                  >
+                    <FieldLabel htmlFor="cross-outlet-note">
+                      Catatan alasan
+                    </FieldLabel>
+                    <Textarea
+                      aria-invalid={
+                        crossOutletNoteMissing || crossOutletNoteTooLong
+                          ? true
+                          : undefined
+                      }
+                      disabled={Boolean(pending) || busy}
+                      id="cross-outlet-note"
+                      maxLength={200}
+                      onChange={(event) => {
+                        const nextNote = event.target.value
+                        setCrossOutletNote(nextNote)
+                        setDraft((current) =>
+                          current
+                            ? { ...current, crossOutletNote: nextNote }
+                            : current
+                        )
+                      }}
+                      placeholder="Contoh: Menggantikan shift rekan yang sakit"
+                      value={crossOutletNote}
+                    />
+                    <FieldDescription>
+                      {crossOutletNoteMissing
+                        ? "Wajib diisi jika memilih alasan Lainnya."
+                        : crossOutletNoteTooLong
+                          ? `Maksimal 200 karakter (${trimmedCrossOutletNote.length}/200).`
+                          : `${trimmedCrossOutletNote.length}/200 karakter`}
+                    </FieldDescription>
+                  </Field>
+                )}
+
+                {error && verificationStage === "destination" && (
+                  <p className="text-body text-destructive" role="alert">
+                    {error}
+                  </p>
+                )}
+              </FieldGroup>
+            </section>
           ) : null}
 
           <Card
@@ -2596,7 +3056,9 @@ function AttendancePage() {
 
               {verificationStage === "destination" ? (
                 <p className="text-body" role="status">
-                  Pilih Outlet tujuan checkout untuk melanjutkan.
+                  {draft?.crossOutlet
+                    ? "Pilih Outlet tujuan untuk melanjutkan."
+                    : "Pilih Outlet tujuan checkout untuk melanjutkan."}
                 </p>
               ) : verificationStage === "location" ? (
                 <p className="text-body" role="status">
@@ -2669,13 +3131,17 @@ function AttendancePage() {
                     : locationState === "verified_low_accuracy"
                       ? `Sinyal lokasi lemah (akurasi ±${verificationAccuracyMeters} m, jarak ${verificationDistanceMeters} m). Foto wajib diambil dan presensi akan ditinjau.`
                       : locationState === "outside"
-                        ? `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan mulai ulang verifikasi.`
+                        ? draft?.crossOutlet
+                          ? `Lokasi Anda belum berada di radius Outlet tujuan (${verificationDistanceMeters} m). Datang ke Outlet tujuan, lalu mulai ulang verifikasi.`
+                          : `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan mulai ulang verifikasi.`
                         : locationState === "weak"
                           ? `Sinyal lokasi terlalu lemah (akurasi ±${verificationAccuracyMeters} m). Pindah dekat pintu atau jendela, lalu mulai ulang verifikasi.`
                           : locationState === "denied"
                             ? "Izin lokasi ditolak. Izinkan di setelan perangkat, lalu kembali dan mulai ulang verifikasi."
                             : verificationStage === "destination"
-                              ? "Pilih Outlet tujuan checkout."
+                              ? draft?.crossOutlet
+                                ? "Pilih Outlet tujuan."
+                                : "Pilih Outlet tujuan checkout."
                               : locationPolicy
                                 ? locationError ||
                                   "Lokasi belum tersedia. Aktifkan izin lokasi, lalu kembali dan mulai ulang verifikasi."
@@ -2906,6 +3372,7 @@ async function loadAttendanceHome(
       attendance,
       selectedOutletId: "",
       selectableOutlets: [],
+      crossOutletTargets: [],
       checkoutDestinations: [],
     }
   }
@@ -2922,12 +3389,26 @@ async function loadAttendanceHome(
         attendance,
         selectedOutletId: destination ? String(destination.id) : "",
         selectableOutlets: attendance.outlets,
+        crossOutletTargets: [],
         checkoutDestinations: destination ? [destination] : [],
       }
     }
 
+    const candidateOutlets =
+      attendance.checkout_destination &&
+      !attendance.outlets.some(
+        (outlet) => outlet.id === attendance.checkout_destination?.id
+      )
+        ? [
+            ...attendance.outlets,
+            {
+              id: attendance.checkout_destination.id,
+              name: attendance.checkout_destination.name,
+            },
+          ]
+        : attendance.outlets
     const previews = await Promise.all(
-      attendance.outlets.map(async (outlet) => {
+      candidateOutlets.map(async (outlet) => {
         if (attendance.checkout_destination?.id === outlet.id) {
           return { outlet, state: attendance }
         }
@@ -2958,6 +3439,7 @@ async function loadAttendanceHome(
         attendance: changed.state,
         selectedOutletId: "",
         selectableOutlets: changed.state.employee ? changed.state.outlets : [],
+        crossOutletTargets: [],
         checkoutDestinations: [],
       }
     }
@@ -2976,6 +3458,7 @@ async function loadAttendanceHome(
       attendance,
       selectedOutletId: "",
       selectableOutlets: attendance.outlets,
+      crossOutletTargets: [],
       checkoutDestinations,
     }
   }
@@ -2997,6 +3480,7 @@ async function loadAttendanceHome(
       attendance: changed,
       selectedOutletId: "",
       selectableOutlets: changed.employee ? changed.outlets : [],
+      crossOutletTargets: [],
       checkoutDestinations: [],
     }
   }
@@ -3028,6 +3512,8 @@ async function loadAttendanceHome(
     selectableOutlets: attendance.outlets.filter((outlet) =>
       eligible.some((preview) => preview.selected_outlet_id === outlet.id)
     ),
+    crossOutletTargets:
+      chosen?.cross_outlet_targets ?? attendance.cross_outlet_targets ?? [],
     checkoutDestinations: [],
   }
 }

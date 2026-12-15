@@ -33,6 +33,30 @@ export function attendanceConfirmation(result: {
     : `${title} Waktu pencatatan belum tersedia.`
 }
 
+export type CrossOutletReason =
+  | "bantu_outlet"
+  | "dipindah_sementara"
+  | "lainnya"
+
+export const CROSS_OUTLET_REASON_OPTIONS: ReadonlyArray<{
+  value: CrossOutletReason
+  label: string
+}> = [
+  { value: "bantu_outlet", label: "Bantu outlet" },
+  { value: "dipindah_sementara", label: "Dipindah sementara" },
+  { value: "lainnya", label: "Lainnya" },
+]
+
+export function crossOutletReasonLabel(
+  reason: string | null | undefined
+): string | null {
+  if (!reason) return null
+  return (
+    CROSS_OUTLET_REASON_OPTIONS.find((item) => item.value === reason)?.label ??
+    reason
+  )
+}
+
 export function reviewIndicatorLabel(value: string): string {
   const labels: Record<string, string> = {
     unscheduled_work: "Kerja tanpa jadwal",
@@ -42,6 +66,7 @@ export function reviewIndicatorLabel(value: string): string {
     early_departure: "Pulang lebih awal",
     late_checkout: "Presensi keluar melewati jadwal",
     missing_checkout: "Presensi keluar belum dicatat setelah jadwal",
+    cross_outlet_checkin: "Masuk di outlet lain",
     location_outside_range: "Lokasi di luar radius",
     location_low_accuracy: "Akurasi lokasi rendah",
     location_unavailable: "Lokasi tidak tersedia",

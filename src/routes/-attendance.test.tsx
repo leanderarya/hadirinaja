@@ -2078,3 +2078,438 @@ describe("Employee attendance stuck pending discard", () => {
     }
   })
 })
+
+describe("Employee cross-outlet check-in", () => {
+  const targetOutlet = { id: 8, name: "Outlet Kemang" }
+  const targetPreview = {
+    id: 8,
+    name: "Outlet Kemang",
+    timezone: "Asia/Jakarta",
+    mode_allowed: true,
+    require_personal_photo: true,
+    personal_location: {
+      required: true,
+      radius_meters: 25,
+      geofence_configured: true,
+      latitude: 0,
+      longitude: 0,
+      max_accuracy_meters: 50,
+    },
+  }
+  const crossReadyAttendance = {
+    ...readyAttendance,
+    require_personal_photo: false,
+    cross_outlet_targets: [targetOutlet],
+  }
+
+  function mockGeo(coords: {
+    latitude: number
+    longitude: number
+    accuracy: number
+  }) {
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition: (allow: PositionCallback) =>
+          allow({ coords } as GeolocationPosition),
+      },
+    })
+  }
+
+  it("hides Masuk di outlet lain when no targets exist and lets kiosk-only home employees check in at a target outlet with reason and note", async () => {
+    installCamera()
+    mockGeo({ latitude: 0, longitude: 0, accuracy: 10 })
+
+    // No targets -> link hidden.
+    render(<AttendancePage />)
+    await enabledButton("Absen masuk")
+    expect(
+      screen.queryByRole("button", { name: "Masuk di outlet lain" })
+    ).toBeNull()
+    cleanup()
+
+    // Kiosk-only home outlet still exposes Masuk di outlet lain when targets exist.
+    const posts: Array<{ body: FormData; headers: Record<string, string> }> = []
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") {
+        return {
+          ...crossReadyAttendance,
+          eligibility: { status: "kiosk_only" },
+          allowed_next_operation: null,
+        }
+      }
+      if (path === `/attendance/me?cross_outlet_id=${targetOutlet.id}`) {
+        return {
+          ...crossReadyAttendance,
+          cross_outlet_target: targetPreview,
+        }
+      }
+      if (path === "/attendance/me/check-in") {
+        posts.push(
+          options as { body: FormData; headers: Record<string, string> }
+        )
+        return {
+          operation: {
+            key: options?.headers?.["Idempotency-Key"] ?? "cross-key",
+            type: "check_in",
+            state: "completed",
+          },
+          event: {
+            id: 91,
+            type: "check_in",
+            recorded_at: "2026-10-25T08:05:00Z",
+          },
+          session: {
+            ...checkoutSession,
+            outlet: targetOutlet,
+            home_outlet: readyAttendance.outlets[0],
+            cross_outlet_reason: "lainnya",
+            cross_outlet_note: "Ganti shift barista sakit",
+            review_indicators: ["cross_outlet_checkin"],
+          },
+        }
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    render(<AttendancePage />)
+    const trigger = await enabledButton("Masuk di outlet lain")
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Absen masuk" })
+        .disabled
+    ).toBe(true)
+
+    fireEvent.click(trigger)
+    await screen.findByRole("heading", { name: "Masuk di outlet lain" })
+    const view = focusView("Masuk di outlet lain")
+    expect(
+      within(
+        within(view).getByRole("region", { name: "Outlet asal" })
+      ).getByText("Outlet Pusat")
+    ).toBeTruthy()
+
+    const select = within(view).getByRole<HTMLSelectElement>("combobox", {
+      name: "Pilih Outlet tujuan",
+    })
+    fireEvent.change(select, { target: { value: String(targetOutlet.id) } })
+
+    expect(
+      await within(view).findByLabelText("Pratinjau kamera karyawan")
+    ).toBeTruthy()
+    // Photo is mandatory for cross-outlet check-in even when tenant photo is optional.
+    expect(
+      within(view).queryByRole("button", { name: "Lewati foto" })
+    ).toBeNull()
+    expect(
+      document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth
+    ).toBe(true)
+
+    fireEvent.click(await captureButton())
+
+    // Submit stays blocked until reason is picked.
+    const selectReasonBtn = await within(view).findByRole<HTMLButtonElement>(
+      "button",
+      { name: "Pilih alasan" }
+    )
+    expect(selectReasonBtn.disabled).toBe(true)
+
+    fireEvent.click(within(view).getByRole("button", { name: "Lainnya" }))
+    const needNoteBtn = await within(view).findByRole<HTMLButtonElement>(
+      "button",
+      { name: "Isi catatan alasan" }
+    )
+    expect(needNoteBtn.disabled).toBe(true)
+    expect(
+      within(view).getByText("Wajib diisi jika memilih alasan Lainnya.")
+    ).toBeTruthy()
+
+    const noteInput = within(view).getByLabelText("Catatan alasan")
+    fireEvent.change(noteInput, {
+      target: { value: "  Ganti shift barista sakit  " },
+    })
+
+    const submit = await within(view).findByRole<HTMLButtonElement>("button", {
+      name: "Kirim Absen Masuk",
+    })
+    expect(submit.disabled).toBe(false)
+    expect(
+      document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth
+    ).toBe(true)
+
+    fireEvent.click(submit)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce())
+    expect(posts).toHaveLength(1)
+    expect(posts[0].body.get("outlet_id")).toBe(String(targetOutlet.id))
+    expect(posts[0].body.get("cross_outlet_reason")).toBe("lainnya")
+    expect(posts[0].body.get("cross_outlet_note")).toBe(
+      "Ganti shift barista sakit"
+    )
+    expect(posts[0].body.get("photo")).toBeTruthy()
+  })
+
+  it("omits cross_outlet_note when switching reason from Lainnya to Bantu outlet", async () => {
+    installCamera()
+    mockGeo({ latitude: 0, longitude: 0, accuracy: 10 })
+    const posts: FormData[] = []
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") return crossReadyAttendance
+      if (path === `/attendance/me?cross_outlet_id=${targetOutlet.id}`) {
+        return {
+          ...crossReadyAttendance,
+          cross_outlet_target: targetPreview,
+        }
+      }
+      if (path === "/attendance/me/check-in") {
+        posts.push(options?.body as FormData)
+        return {
+          operation: {
+            key: "cross-bantu",
+            type: "check_in",
+            state: "completed",
+          },
+          event: {
+            id: 92,
+            type: "check_in",
+            recorded_at: "2026-10-25T08:05:00Z",
+          },
+          session: {
+            ...checkoutSession,
+            outlet: targetOutlet,
+            home_outlet: readyAttendance.outlets[0],
+            cross_outlet_reason: "bantu_outlet",
+            cross_outlet_note: null,
+            review_indicators: ["cross_outlet_checkin"],
+          },
+        }
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Masuk di outlet lain"))
+    const view = focusView("Masuk di outlet lain")
+    fireEvent.change(
+      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      { target: { value: String(targetOutlet.id) } }
+    )
+    await within(view).findByLabelText("Pratinjau kamera karyawan")
+    fireEvent.click(within(view).getByRole("button", { name: "Lainnya" }))
+    fireEvent.change(within(view).getByLabelText("Catatan alasan"), {
+      target: { value: "Catatan sementara" },
+    })
+    fireEvent.click(within(view).getByRole("button", { name: "Bantu outlet" }))
+    expect(within(view).queryByLabelText("Catatan alasan")).toBeNull()
+
+    fireEvent.click(await captureButton())
+    fireEvent.click(
+      await within(view).findByRole("button", { name: "Kirim Absen Masuk" })
+    )
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].get("cross_outlet_reason")).toBe("bantu_outlet")
+    expect(posts[0].get("cross_outlet_note")).toBeNull()
+  })
+
+  it("rejects weak-signal and outside-range GPS in cross-outlet mode without opening camera", async () => {
+    installCamera()
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") return crossReadyAttendance
+      if (path === `/attendance/me?cross_outlet_id=${targetOutlet.id}`) {
+        return {
+          ...crossReadyAttendance,
+          cross_outlet_target: targetPreview,
+        }
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    // 1. Weak signal (r=25, d=28, a=39 -> verified_low_accuracy in normal mode, rejected here).
+    mockGeo({
+      latitude: ((28 / 6371000) * 180) / Math.PI,
+      longitude: 0,
+      accuracy: 39,
+    })
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Masuk di outlet lain"))
+    let view = focusView("Masuk di outlet lain")
+    fireEvent.change(
+      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      { target: { value: String(targetOutlet.id) } }
+    )
+    expect(
+      await within(view).findByText(/Sinyal lokasi terlalu lemah/)
+    ).toBeTruthy()
+    expect(screen.queryByLabelText("Pratinjau kamera karyawan")).toBeNull()
+    cleanup()
+
+    // 2. Outside range (d=80, a=10).
+    mockGeo({
+      latitude: ((80 / 6371000) * 180) / Math.PI,
+      longitude: 0,
+      accuracy: 10,
+    })
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Masuk di outlet lain"))
+    view = focusView("Masuk di outlet lain")
+    fireEvent.change(
+      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      { target: { value: String(targetOutlet.id) } }
+    )
+    expect(
+      await within(view).findByText(
+        /Lokasi Anda belum berada di radius Outlet tujuan/
+      )
+    ).toBeTruthy()
+    expect(screen.queryByLabelText("Pratinjau kamera karyawan")).toBeNull()
+  })
+
+  it("removes target and shows inline error when preview returns 403, and defaults checkout to cross-outlet session outlet", async () => {
+    installCamera()
+    mockGeo({ latitude: 0, longitude: 0, accuracy: 10 })
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") return crossReadyAttendance
+      if (path === `/attendance/me?cross_outlet_id=${targetOutlet.id}`) {
+        throw new ApiError("Unavailable", 403)
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Masuk di outlet lain"))
+    const view = focusView("Masuk di outlet lain")
+    fireEvent.change(
+      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      { target: { value: String(targetOutlet.id) } }
+    )
+    expect(
+      await within(view).findByText(
+        /Outlet tujuan tidak lagi tersedia untuk absen di outlet lain/
+      )
+    ).toBeTruthy()
+    expect(
+      within(view).queryByRole("option", { name: targetOutlet.name })
+    ).toBeNull()
+    cleanup()
+
+    // Active cross-outlet session defaults checkout destination to the target outlet.
+    const crossSession = {
+      ...checkoutSession,
+      outlet: { id: 6, name: "Outlet Makassar" },
+      home_outlet: readyAttendance.outlets[0],
+      cross_outlet_reason: "bantu_outlet",
+      review_indicators: ["cross_outlet_checkin"],
+    }
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") {
+        return {
+          ...readyAttendance,
+          active_session: crossSession,
+          checkout_destination: checkoutDestination,
+          allowed_next_operation: "check_out",
+        }
+      }
+      if (path === "/attendance/me?checkout_outlet_id=3") {
+        throw new ApiError("Forbidden", 403)
+      }
+      if (path === "/attendance/me?checkout_outlet_id=6") {
+        return {
+          ...readyAttendance,
+          active_session: crossSession,
+          checkout_destination: checkoutDestination,
+          allowed_next_operation: "check_out",
+        }
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    render(<AttendancePage />)
+    fireEvent.click(await enabledButton("Absen keluar"))
+    const checkoutView = focusView("Absen keluar")
+    await waitFor(() =>
+      expect(
+        within(checkoutView).getByRole<HTMLSelectElement>("combobox", {
+          name: "Pilih Outlet tujuan checkout",
+        }).value
+      ).toBe("6")
+    )
+  })
+
+  it("preserves crossOutletReason and crossOutletNote across pending recovery retry", async () => {
+    installCamera()
+    const key = "e7b4e8f7-9c4b-4a2a-9ca4-0cb0cd4d8263"
+    storedMetadata.set("7.2.17", {
+      key,
+      operation: "check_in",
+      userId: 7,
+      tenantId: 2,
+      employeeId: 17,
+      outletId: targetOutlet.id,
+      crossOutletReason: "lainnya",
+      crossOutletNote: "Bantu stok opname",
+      savedAt: Date.now(),
+    })
+    storedPhotos.set(key, {
+      key,
+      operation: "check_in",
+      userId: 7,
+      tenantId: 2,
+      employeeId: 17,
+      outletId: targetOutlet.id,
+      crossOutletReason: "lainnya",
+      crossOutletNote: "Bantu stok opname",
+      location: {
+        status: "provided",
+        latitude: 0,
+        longitude: 0,
+        accuracy_meters: 10,
+      },
+      photo: new Blob(["recovered-cross"], { type: "image/jpeg" }),
+      savedAt: Date.now(),
+    })
+
+    const retriedBodies: FormData[] = []
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options) => {
+      if (path === "/attendance/me") return crossReadyAttendance
+      if (path === `/attendance/me/operations/check_in/${key}`) {
+        return { state: "not_found" }
+      }
+      if (path === "/attendance/me/check-in") {
+        retriedBodies.push(options?.body as FormData)
+        return {
+          operation: { key, type: "check_in", state: "completed" },
+          event: {
+            id: 93,
+            type: "check_in",
+            recorded_at: "2026-10-25T08:05:00Z",
+          },
+          session: {
+            ...checkoutSession,
+            outlet: targetOutlet,
+            home_outlet: readyAttendance.outlets[0],
+            cross_outlet_reason: "lainnya",
+            cross_outlet_note: "Bantu stok opname",
+            review_indicators: ["cross_outlet_checkin"],
+          },
+        }
+      }
+      return defaultRequest?.(path, options)
+    })
+
+    render(<AttendancePage />)
+    expect(await screen.findByText(/Outlet tujuan: Outlet Kemang/)).toBeTruthy()
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Periksa lalu kirim ulang" })
+    )
+    await waitFor(() => expect(retriedBodies).toHaveLength(1))
+    expect(retriedBodies[0].get("outlet_id")).toBe(String(targetOutlet.id))
+    expect(retriedBodies[0].get("cross_outlet_reason")).toBe("lainnya")
+    expect(retriedBodies[0].get("cross_outlet_note")).toBe("Bantu stok opname")
+    expect(storedMetadata.size).toBe(0)
+  })
+})

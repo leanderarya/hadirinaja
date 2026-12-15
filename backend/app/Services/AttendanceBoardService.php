@@ -46,21 +46,51 @@ final class AttendanceBoardService
 
         $assignments = $this->assignmentsFor($tenantId, $outletIds, $date);
         $sessions = $this->sessionsFor($tenantId, $outletIds, $date);
+        $sessionsByEmployee = $sessions->groupBy('employee_id');
 
         $employees = [];
+        $matchedSessionKeys = [];
         foreach ($assignments as $assignment) {
             $employee = $assignment->employee;
+            $employeeId = (int) $employee->getKey();
             $outletId = (int) $assignment->outlet_id;
-            $session = $sessions->get($employee->getKey().'|'.$outletId);
+            $sessionKey = $employeeId.'|'.$outletId;
+            $session = $sessions->get($sessionKey);
+
+            // Show the employee under the outlet they actually checked in at rather than duplicating a "belum" row at home.
+            if ($session === null && $sessionsByEmployee->has($employeeId)) {
+                continue;
+            }
+            if ($session !== null) {
+                $matchedSessionKeys[$sessionKey] = true;
+            }
             $geofence = $geofenceByOutlet[$outletId.'|'.$date] ?? null;
 
             $employees[] = [
-                'employee_id' => (int) $employee->getKey(),
+                'employee_id' => $employeeId,
                 'name' => $employee->name,
                 'outlet_id' => $outletId,
                 'photo_url' => null,
                 'state' => $session === null ? 'belum' : ($session->check_out_at === null ? 'bekerja' : 'pulang'),
                 'session' => $session === null ? null : $this->sessionView($session, $geofence),
+            ];
+        }
+
+        foreach ($sessions as $sessionKey => $session) {
+            if (isset($matchedSessionKeys[$sessionKey]) || ! $session->employee) {
+                continue;
+            }
+
+            $outletId = (int) $session->outlet_id;
+            $geofence = $geofenceByOutlet[$outletId.'|'.$date] ?? null;
+
+            $employees[] = [
+                'employee_id' => (int) $session->employee->getKey(),
+                'name' => $session->employee->name,
+                'outlet_id' => $outletId,
+                'photo_url' => null,
+                'state' => $session->check_out_at === null ? 'bekerja' : 'pulang',
+                'session' => $this->sessionView($session, $geofence),
             ];
         }
 
@@ -110,7 +140,7 @@ final class AttendanceBoardService
     private function sessionsFor(int $tenantId, array $outletIds, string $date): Collection
     {
         $sessions = AttendanceSession::query()->forTenant($tenantId)
-            ->with(['events' => fn ($query) => $query->orderBy('recorded_at')->orderBy('id'), 'events.evidence'])
+            ->with(['employee', 'homeOutlet', 'events' => fn ($query) => $query->orderBy('recorded_at')->orderBy('id'), 'events.evidence'])
             ->whereIn('outlet_id', $outletIds)
             ->where('work_date', $date)
             ->orderBy('check_in_at')
@@ -132,6 +162,12 @@ final class AttendanceBoardService
             'check_in_at' => $session->check_in_at->utc()->toIso8601String(),
             'check_out_at' => $session->check_out_at?->utc()->toIso8601String(),
             'status' => $session->status,
+            'home_outlet' => $session->home_outlet_id === null ? null : [
+                'id' => (int) $session->home_outlet_id,
+                'name' => $session->homeOutlet?->name,
+            ],
+            'cross_outlet_reason' => $session->cross_outlet_reason,
+            'cross_outlet_note' => $session->cross_outlet_note,
             'review_indicators' => $session->review_indicators ?? [],
             'check_in' => $checkIn === null ? null : $this->presenter->boardEvidence($checkIn, $geofence),
             'check_out' => $checkOut === null ? null : $this->presenter->boardEvidence($checkOut, $geofence),
