@@ -492,6 +492,9 @@ final class AttendanceService
         if ($rejection = $this->locationRejection($record, $locationResult)) {
             return $rejection;
         }
+        if ($actor->origin === 'personal' && ($locationResult['verdict'] ?? null) === 'verified_low_accuracy' && $prepared === null) {
+            return $this->reject($record, 422, 'photo_required', 'Foto wajib saat sinyal lokasi lemah.');
+        }
         if ($prepared && $this->photoPreviouslyUsed($actor->tenantId, (int) $employee->getKey(), $prepared)) {
             return $this->reject($record, 422, 'photo_must_be_new', 'Ambil foto baru untuk setiap operasi kehadiran.');
         }
@@ -628,10 +631,13 @@ final class AttendanceService
         }
 
         $locationResult = $verified || $actor->origin === 'personal'
-            ? $this->evaluateLocation($location, $configuration, required: $verified)
+            ? $this->evaluateLocation($location, $configuration, required: $verified, allowLowAccuracy: $actor->origin === 'personal')
             : $this->emptyLocationResult();
         if ($rejection = $this->locationRejection($record, $locationResult)) {
             return $rejection;
+        }
+        if ($actor->origin === 'personal' && ($locationResult['verdict'] ?? null) === 'verified_low_accuracy' && $prepared === null) {
+            return $this->reject($record, 422, 'photo_required', 'Foto wajib saat sinyal lokasi lemah.');
         }
         if ($prepared && $this->photoPreviouslyUsed($actor->tenantId, (int) $employee->getKey(), $prepared)) {
             return $this->reject($record, 422, 'photo_must_be_new', 'Ambil foto baru untuk setiap operasi kehadiran.');
@@ -949,7 +955,7 @@ final class AttendanceService
     }
 
     /** @return array<string, mixed> */
-    private function evaluateLocation(array $location, array $policy, bool $required = false): array
+    private function evaluateLocation(array $location, array $policy, bool $required = false, bool $allowLowAccuracy = true): array
     {
         $settings = $policy['personal_location_validation'] ?? [];
         if (! $required && ! ($settings['required'] ?? false)) {
@@ -972,7 +978,26 @@ final class AttendanceService
         } else {
             $radius = (float) ($settings['radius_meters'] ?? 0);
             $accuracy = (float) $location['accuracy_meters'];
-            if ($accuracy > $radius) {
+            $maxAccuracy = (float) $this->maxAccuracyMeters($settings);
+            $hardCap = (float) SchedulingDefaults::MAX_MAX_ACCURACY_METERS;
+
+            if (! $allowLowAccuracy) {
+                if ($accuracy > $radius) {
+                    $verdict = 'low_accuracy';
+                    $indicators[] = 'location_low_accuracy';
+                } else {
+                    $distance = $this->distanceMeters(
+                        (float) $settings['latitude'], (float) $settings['longitude'],
+                        (float) $location['latitude'], (float) $location['longitude'],
+                    );
+                    if ($distance - $radius > 0.0000001) {
+                        $verdict = 'outside_range';
+                        $indicators[] = 'location_outside_range';
+                    } else {
+                        $verdict = 'verified';
+                    }
+                }
+            } elseif ($accuracy > $hardCap) {
                 $verdict = 'low_accuracy';
                 $indicators[] = 'location_low_accuracy';
             } else {
@@ -980,12 +1005,18 @@ final class AttendanceService
                     (float) $settings['latitude'], (float) $settings['longitude'],
                     (float) $location['latitude'], (float) $location['longitude'],
                 );
-                // ponytail: absorb floating-point error at the inclusive boundary, not GPS uncertainty.
-                if ($distance - $radius > 0.0000001) {
+                // Absorb trigonometric rounding on exact boundaries while capping weak-signal slack at A.
+                if ($accuracy <= $maxAccuracy && $distance - $radius <= 0.0000001) {
+                    $verdict = 'verified';
+                } elseif ($distance - ($radius + min($accuracy, $maxAccuracy)) <= 0.0000001) {
+                    $verdict = 'verified_low_accuracy';
+                    $indicators[] = 'location_low_accuracy';
+                } elseif ($accuracy <= $maxAccuracy) {
                     $verdict = 'outside_range';
                     $indicators[] = 'location_outside_range';
                 } else {
-                    $verdict = 'verified';
+                    $verdict = 'low_accuracy';
+                    $indicators[] = 'location_low_accuracy';
                 }
             }
         }
@@ -998,6 +1029,21 @@ final class AttendanceService
             'accuracy_meters' => $location['accuracy_meters'],
             'review_indicators' => $indicators,
         ];
+    }
+
+    private function maxAccuracyMeters(array $settings): int
+    {
+        $configured = $settings['max_accuracy_meters'] ?? null;
+        if (! is_numeric($configured) || ! is_finite((float) $configured)) {
+            return SchedulingDefaults::DEFAULT_MAX_ACCURACY_METERS;
+        }
+
+        $value = (int) round((float) $configured);
+        if ($value < SchedulingDefaults::MIN_MAX_ACCURACY_METERS || $value > SchedulingDefaults::MAX_MAX_ACCURACY_METERS) {
+            return SchedulingDefaults::DEFAULT_MAX_ACCURACY_METERS;
+        }
+
+        return $value;
     }
 
     private function personalPhotoRequired(array $policy): bool
@@ -1030,7 +1076,7 @@ final class AttendanceService
         $location = $this->locationPreview([
             ...($configuration['personal_location_validation'] ?? []),
             'required' => true,
-        ]);
+        ], $origin === 'personal');
 
         return [
             'id' => $outletId,
@@ -1057,7 +1103,7 @@ final class AttendanceService
         return SchedulingDefaults::TIMEZONE;
     }
 
-    private function locationPreview(array $settings): array
+    private function locationPreview(array $settings, bool $personal = true): array
     {
         $configured = $this->hasConfiguredLocation($settings);
 
@@ -1067,7 +1113,9 @@ final class AttendanceService
             'geofence_configured' => $configured,
             'latitude' => $configured ? (float) $settings['latitude'] : null,
             'longitude' => $configured ? (float) $settings['longitude'] : null,
-            'max_accuracy_meters' => isset($settings['radius_meters']) ? (float) $settings['radius_meters'] : null,
+            'max_accuracy_meters' => $personal
+                ? $this->maxAccuracyMeters($settings)
+                : (isset($settings['radius_meters']) ? (float) $settings['radius_meters'] : null),
         ];
     }
 
@@ -1078,7 +1126,7 @@ final class AttendanceService
             'permission_denied' => 'Izin lokasi ditolak. Aktifkan izin lokasi lalu coba kembali.',
             'unavailable' => 'Lokasi belum tersedia. Dapatkan lokasi sebelum mengirim presensi.',
             'unconfigured' => 'Titik dan radius Outlet belum valid. Hubungi pengelola.',
-            'low_accuracy' => 'Akurasi lokasi belum memadai. Perbarui lokasi lalu coba kembali.',
+            'low_accuracy' => 'Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.',
             'outside_range' => 'Lokasi Anda berada di luar radius Outlet. Presensi ditolak.',
         ];
         $verdict = $location['verdict'];

@@ -75,7 +75,9 @@ class AttendanceConcurrencyTest extends TestCase
         $migration = require base_path('database/migrations/2026_11_05_000001_add_checkout_provenance.php');
         $verifiedMigration = require base_path('database/migrations/2026_11_05_000002_enable_verified_personal_checkout_contract.php');
         $kioskMigration = require base_path('database/migrations/2026_11_05_000003_enable_verified_kiosk_checkout_contract.php');
+        $lowAccuracyMigration = require base_path('database/migrations/2026_12_15_000001_allow_low_accuracy_personal_checkout.php');
 
+        $lowAccuracyMigration->down();
         $kioskMigration->down();
         $verifiedMigration->down();
         $migration->down();
@@ -85,6 +87,7 @@ class AttendanceConcurrencyTest extends TestCase
         $migration->up();
         $verifiedMigration->up();
         $kioskMigration->up();
+        $lowAccuracyMigration->up();
 
         $this->assertDatabaseHas('attendance_events', [
             'id' => $checkIn['body']['event']['id'], 'attendance_session_id' => $sessionId,

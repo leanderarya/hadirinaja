@@ -8,6 +8,12 @@ final class SchedulingDefaults
 
     public const MIN_GEOFENCE_METERS = 10;
 
+    public const DEFAULT_MAX_ACCURACY_METERS = 50;
+
+    public const MIN_MAX_ACCURACY_METERS = 10;
+
+    public const MAX_MAX_ACCURACY_METERS = 150;
+
     /** @return list<int> */
     public static function operatingWeekdays(): array
     {
