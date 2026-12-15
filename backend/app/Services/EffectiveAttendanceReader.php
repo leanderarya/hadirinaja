@@ -10,6 +10,7 @@ use App\Models\AttendanceFinalization;
 use App\Models\AttendanceSession;
 use App\Models\Employee;
 use App\Models\Outlet;
+use App\Support\ScheduledDuration;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -289,6 +290,15 @@ final class EffectiveAttendanceReader
         $effectiveSessionIds = [];
         $departureDecisionIds = [];
         $snapshotSessionOutlets = collect($latestFinalization?->projection_snapshot['sessions'] ?? [])->pluck('effective.outlet_id', 'id');
+        $scheduleVisible = $outletScopeIds === null || $schedule->outletId === null
+            || in_array($schedule->outletId, $outletScopeIds, true);
+        $overtimeRequests = $requests->where('request_type', 'overtime')->values();
+        $approvedOvertimeRequests = $overtimeRequests->filter(
+            fn (ApprovalRequest $request): bool => $request->status === 'approved'
+                && ! $request->decisions->contains('action', 'reversed')
+                && isset($request->details['starts_at'], $request->details['ends_at'])
+        )->values();
+        $hasRawReconstruction = false;
 
         foreach ($sessions as $session) {
             $physical = $this->physicalSources->adapt($session);
@@ -317,7 +327,27 @@ final class EffectiveAttendanceReader
                 continue;
             }
 
-            $durationSeconds = $this->durationSeconds($effectiveCheckIn, $effectiveCheckOut);
+            [$scheduledStart, $scheduledEnd] = $this->resolveScheduleWindow(
+                $session->schedule_snapshot,
+                $originalWorkDate,
+                $effectiveWorkDate,
+                $schedule,
+                $scheduleVisible,
+            );
+            $duration = ScheduledDuration::compute(
+                $effectiveCheckIn,
+                $effectiveCheckOut,
+                $scheduledStart,
+                $scheduledEnd,
+                $this->overtimeWindowsFor($approvedOvertimeRequests, (int) $session->getKey()),
+            );
+            $durationSeconds = $duration['duration_seconds'];
+            $reviewIndicators = array_values($session->review_indicators ?? []);
+            if ($duration['basis'] === 'raw' && $durationSeconds !== null
+                && ! in_array('duration_unscheduled', $reviewIndicators, true)) {
+                $reviewIndicators[] = 'duration_unscheduled';
+            }
+
             $actualDurationSeconds = $physical->durationSeconds();
             $checkout = collect($physical->events)->firstWhere('type', 'check_out')['checkout_destination'] ?? null;
             $effectiveSessionIds[] = (int) $session->getKey();
@@ -348,12 +378,15 @@ final class EffectiveAttendanceReader
                     'check_in_at' => $effectiveCheckIn,
                     'check_out_at' => $effectiveCheckOut,
                     'duration_seconds' => $durationSeconds,
+                    'scheduled_duration_seconds' => $duration['scheduled_duration_seconds'],
+                    'overtime_seconds' => $duration['overtime_seconds'],
+                    'basis' => $duration['basis'],
                     'outlet_id' => $effectiveOutletId,
                 ],
                 'actual_duration_seconds' => $actualDurationSeconds,
                 'schedule_snapshot' => $session->schedule_snapshot,
                 'policy_snapshot' => $session->policy_snapshot,
-                'review_indicators' => $session->review_indicators ?? [],
+                'review_indicators' => $reviewIndicators,
                 'correction' => $correction ? [
                     'request_id' => $correction['request_id'],
                     'classification' => $correction['classification'],
@@ -375,6 +408,9 @@ final class EffectiveAttendanceReader
 
         $reconstructionDecisions = [];
         $reconstructionRequestIds = [];
+        [$projectionStart, $projectionEnd] = $this->resolveScheduleWindow(null, $workDate, $workDate, $schedule, $scheduleVisible);
+        $reconstructionOvertimeWindows = $this->overtimeWindowsFor($approvedOvertimeRequests, null);
+
         foreach ($requests->where('request_type', 'attendance_correction')->where('status', 'approved') as $request) {
             if (($request->details['correction_target'] ?? null) !== 'reconstruction'
                 || $request->decisions->contains('action', 'reversed')) {
@@ -387,13 +423,27 @@ final class EffectiveAttendanceReader
             }
 
             $values = $decision->effective_values;
+            $reconDuration = ScheduledDuration::compute(
+                $values['check_in_at'] ?? null,
+                $values['check_out_at'] ?? null,
+                $projectionStart,
+                $projectionEnd,
+                $reconstructionOvertimeWindows,
+            );
+            if ($reconDuration['basis'] === 'raw' && $reconDuration['duration_seconds'] !== null) {
+                $hasRawReconstruction = true;
+            }
+
             $sourceRows[] = [
                 'source_kind' => 'reconstruction',
                 'source_id' => (int) $request->getKey(),
                 'physical' => null,
                 'effective' => [
                     ...$values,
-                    'duration_seconds' => $this->durationSeconds($values['check_in_at'], $values['check_out_at']),
+                    'duration_seconds' => $reconDuration['duration_seconds'],
+                    'scheduled_duration_seconds' => $reconDuration['scheduled_duration_seconds'],
+                    'overtime_seconds' => $reconDuration['overtime_seconds'],
+                    'basis' => $reconDuration['basis'],
                 ],
                 'decision_id' => (int) $decision->getKey(),
             ];
@@ -403,7 +453,6 @@ final class EffectiveAttendanceReader
 
         $leaveRequests = $requests->where('request_type', 'leave')->values();
         $approvedLeave = $leaveRequests->first(fn (ApprovalRequest $request): bool => $request->status === 'approved');
-        $overtimeRequests = $requests->where('request_type', 'overtime')->values();
         $pendingCorrections = $requests->where('request_type', 'attendance_correction')
             ->where('status', 'pending')->values();
         $reviewRequests = $requests->where('request_type', 'attendance_review')
@@ -422,13 +471,18 @@ final class EffectiveAttendanceReader
             })->values();
         $pendingReviews = $reviewRequests->where('status', 'pending')->values();
         $leaveConflictCase = $reviewRequests->first(fn (ApprovalRequest $request): bool => ($request->details['case_type'] ?? null) === 'leave_attendance_conflict');
-        $sessionIndicators = collect($sessionRows)->flatMap(fn (array $row): array => $row['review_indicators'])->unique()->values();
+        $sessionIndicators = collect($sessionRows)->flatMap(fn (array $row): array => $row['review_indicators']);
+        if ($hasRawReconstruction) {
+            $sessionIndicators = $sessionIndicators->push('duration_unscheduled');
+        }
+        $sessionIndicators = $sessionIndicators->unique()->values();
         $reviewedIndicators = $reviewRequests->whereIn('status', ['approved', 'rejected'])
             ->flatMap(fn (ApprovalRequest $request): array => $request->details['indicators'] ?? [($request->details['indicator'] ?? '')])
             ->filter()->unique()->values();
-        $unreviewedIndicators = $sessionIndicators->diff($reviewedIndicators)->values();
-        $scheduleVisible = $outletScopeIds === null || $schedule->outletId === null
-            || in_array($schedule->outletId, $outletScopeIds, true);
+        // Read-time fallback marker is informational; discoverReviews() only inspects persisted session indicators.
+        $unreviewedIndicators = $sessionIndicators->diff($reviewedIndicators)
+            ->reject(fn (string $indicator): bool => $indicator === 'duration_unscheduled')
+            ->values();
         $scheduledEnd = $scheduleVisible && $schedule->scheduledEnd
             ? CarbonImmutable::parse($schedule->scheduledEnd)->utc()
             : null;
@@ -647,16 +701,55 @@ final class EffectiveAttendanceReader
         return collect($mapped);
     }
 
-    private function durationSeconds(?string $checkIn, ?string $checkOut): ?int
-    {
-        if ($checkIn === null || $checkOut === null) {
-            return null;
+    /**
+     * @param  array<string, mixed>|null  $snapshot
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolveScheduleWindow(
+        ?array $snapshot,
+        string $originalWorkDate,
+        string $effectiveWorkDate,
+        EffectiveScheduleResult $schedule,
+        bool $scheduleVisible,
+    ): array {
+        // Ignore a snapshotted schedule when an approved correction moved the session to another workday.
+        if (is_array($snapshot) && ($snapshot['work_date'] ?? $originalWorkDate) === $effectiveWorkDate) {
+            $start = is_string($snapshot['scheduled_start'] ?? null) ? $snapshot['scheduled_start'] : null;
+            $end = is_string($snapshot['scheduled_end'] ?? null) ? $snapshot['scheduled_end'] : null;
+            if (ScheduledDuration::hasValidWindow($start, $end)) {
+                return [$start, $end];
+            }
         }
 
-        $start = CarbonImmutable::parse($checkIn)->utc();
-        $end = CarbonImmutable::parse($checkOut)->utc();
+        if ($scheduleVisible && $schedule->status === 'scheduled'
+            && ScheduledDuration::hasValidWindow($schedule->scheduledStart, $schedule->scheduledEnd)) {
+            return [$schedule->scheduledStart, $schedule->scheduledEnd];
+        }
 
-        return $end->greaterThanOrEqualTo($start) ? $end->getTimestamp() - $start->getTimestamp() : null;
+        return [null, null];
+    }
+
+    /**
+     * @param  Collection<int, ApprovalRequest>  $approvedOvertimeRequests
+     * @return list<array{starts_at: string, ends_at: string}>
+     */
+    private function overtimeWindowsFor(Collection $approvedOvertimeRequests, ?int $sessionId): array
+    {
+        return $approvedOvertimeRequests
+            ->filter(function (ApprovalRequest $request) use ($sessionId): bool {
+                $targetSessionId = $request->details['attendance_session_id'] ?? null;
+                if ($sessionId === null) {
+                    return $targetSessionId === null;
+                }
+
+                return $targetSessionId === null || (int) $targetSessionId === $sessionId;
+            })
+            ->map(fn (ApprovalRequest $request): array => [
+                'starts_at' => (string) $request->details['starts_at'],
+                'ends_at' => (string) $request->details['ends_at'],
+            ])
+            ->values()
+            ->all();
     }
 
     /** @param list<array<string, mixed>> $sessions */

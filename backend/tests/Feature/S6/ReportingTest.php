@@ -324,6 +324,9 @@ class ReportingTest extends TestCase
         $this->assertSame($originalCheckIn, $row['sessions'][0]['original']['check_in_at']);
         $this->assertSame(8 * 60 * 60, $row['sessions'][0]['actual_duration_seconds']);
         $this->assertSame(8 * 60 * 60 - 5 * 60, $row['sessions'][0]['effective_duration_seconds']);
+        $this->assertSame(8 * 60 * 60 - 5 * 60, $row['sessions'][0]['effective']['scheduled_duration_seconds']);
+        $this->assertSame(0, $row['sessions'][0]['effective']['overtime_seconds']);
+        $this->assertSame('schedule', $row['sessions'][0]['effective']['basis']);
         $this->assertSame($requestId, $row['sessions'][0]['correction']['request_id']);
         $this->assertSame($ownerUser->getKey(), $row['sessions'][0]['correction']['actor_user_id']);
         $this->assertSame($ownerUser->name, $row['sessions'][0]['correction']['actor']['name']);
@@ -433,6 +436,131 @@ class ReportingTest extends TestCase
         $actorReads = collect($queries)->filter(fn (array $query): bool => str_contains($query['query'], 'tenant_role_assignments')
             && str_contains($query['query'], 'tenant_memberships'))->count();
         $this->assertSame(1, $actorReads, 'Actor names and roles must be resolved in one query per page.');
+    }
+
+    public function test_one_month_rekap_applies_schedule_and_overtime_rule_without_extra_queries(): void
+    {
+        $from = CarbonImmutable::parse('2026-11-01', 'UTC');
+        $to = CarbonImmutable::parse('2026-11-30', 'UTC');
+        Carbon::setTestNow($from->setTime(4, 0));
+        [$ownerUser, $tenant, $owner] = $this->tenantWithOwner('Tenant Rekap 1 Bulan');
+        [, $outlet] = $this->unitWithOutlet($owner, 'Operasional', 'Outlet Rekap');
+        app(AttendancePolicyService::class)->createOutletVersion($owner, $outlet, '2026-11-01', [
+            'attendance_mode' => 'hybrid',
+            'personal_location_validation' => [
+                'required' => true, 'radius_meters' => 100, 'latitude' => -6.2, 'longitude' => 106.816666,
+            ],
+        ], 'Fixture 1 bulan');
+        $shift = app(ShiftTemplateService::class)->create(
+            $owner, 'Shift 11-19', '11:00:00', '19:00:00', false, '2026-11-01', 'Shift reguler',
+        )->versions->firstOrFail();
+
+        $employees = [];
+        for ($index = 1; $index <= 4; $index++) {
+            $employee = app(OrganizationService::class)->registerEmployee($owner, 'Karyawan Rekap '.$index);
+            app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, $from->subDay());
+            [, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+            app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
+            for ($weekday = 1; $weekday <= 7; $weekday++) {
+                app(EmployeeScheduleService::class)->createWeeklyRule(
+                    $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
+                    $weekday, (int) $shift->getKey(), '2026-11-01', null, 'Jadwal 1 bulan',
+                );
+            }
+            $employees[] = ['employee' => $employee, 'membership' => $membership];
+        }
+
+        $location = ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.816666, 'accuracy_meters' => 15];
+        foreach ($employees as $empIndex => $item) {
+            $employee = $item['employee'];
+            $actor = AttendanceActor::personal($item['membership']);
+            for ($dayOffset = 0; $dayOffset < 10; $dayOffset++) {
+                $workDate = $from->addDays($dayOffset)->toDateString();
+                $scheduleStart = CarbonImmutable::parse($workDate.' 11:00:00', 'Asia/Jakarta');
+                $scheduleEnd = CarbonImmutable::parse($workDate.' 19:00:00', 'Asia/Jakarta');
+                // Employee 0 arrives early (10:20) and stays until 21:00; overtime approved on even days.
+                $checkIn = $empIndex === 0 ? $scheduleStart->subMinutes(40) : $scheduleStart->addMinutes(12);
+                $checkOut = $empIndex === 0 ? $scheduleEnd->addHours(2) : $scheduleEnd;
+
+                Carbon::setTestNow($checkIn->utc());
+                $inResult = app(AttendanceService::class)->checkIn(
+                    $actor, $employee, $outlet, (string) Str::uuid(), $location, null,
+                );
+                $this->assertSame(201, $inResult['status']);
+                $sessionId = (int) $inResult['body']['session']['id'];
+
+                Carbon::setTestNow($checkOut->utc());
+                $outResult = app(AttendanceService::class)->checkOut(
+                    $actor, $employee, (string) Str::uuid(), $location, null,
+                );
+                $this->assertSame(200, $outResult['status']);
+
+                if ($empIndex === 0 && $dayOffset % 2 === 0) {
+                    ApprovalRequest::query()->create([
+                        'tenant_id' => $tenant->getKey(),
+                        'employee_id' => $employee->getKey(),
+                        'outlet_id' => $outlet->getKey(),
+                        'request_type' => 'overtime',
+                        'status' => 'approved',
+                        'work_date' => $workDate,
+                        'reason' => 'Lembur disetujui.',
+                        'details' => [
+                            'starts_at' => $scheduleEnd->toIso8601String(),
+                            'ends_at' => $scheduleEnd->addHours(2)->toIso8601String(),
+                            'requested_minutes' => 120,
+                            'attendance_session_id' => $sessionId,
+                        ],
+                    ]);
+                }
+            }
+        }
+
+        Carbon::setTestNow(CarbonImmutable::parse('2026-12-01 02:00:00', 'UTC'));
+        $this->loginAs($ownerUser);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $response = $this->browserRequest()->getJson('/api/v1/management/reports/attendance?'.http_build_query([
+            'from' => '2026-11-01',
+            'to' => '2026-11-30',
+            'per_page' => 500,
+        ]))->assertOk();
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $queryCount = count($queries);
+        $this->assertSame(120, $response->json('pagination.total'));
+        $this->assertLessThanOrEqual(78, $queryCount, '1-month Rekap query count must increase by at most +1 over baseline (77).');
+
+        // Employee 0: 10 days, 10:20-21:00 (10h40m actual); 5 even days have 2h approved OT (10h effective),
+        // 5 odd days have no OT (8h effective). Employees 1-3: 10 days each, 11:12-19:00 (7h48m).
+        $expectedActualSeconds = (10 * (10 * 3600 + 40 * 60)) + (3 * 10 * (7 * 3600 + 48 * 60));
+        $expectedEffectiveSeconds = (5 * 10 * 3600) + (5 * 8 * 3600) + (3 * 10 * (7 * 3600 + 48 * 60));
+        $this->assertSame($expectedActualSeconds, $response->json('totals.known_actual_duration_seconds'));
+        $this->assertSame($expectedEffectiveSeconds, $response->json('totals.known_effective_duration_seconds'));
+
+        $rows = collect($response->json('data'));
+        $emp0WithOvertime = $rows->first(fn (array $row): bool => $row['employee']['id'] === (int) $employees[0]['employee']->getKey()
+            && $row['work_date'] === '2026-11-01');
+        $emp0WithoutOvertime = $rows->first(fn (array $row): bool => $row['employee']['id'] === (int) $employees[0]['employee']->getKey()
+            && $row['work_date'] === '2026-11-02');
+        $emp1Late = $rows->first(fn (array $row): bool => $row['employee']['id'] === (int) $employees[1]['employee']->getKey()
+            && $row['work_date'] === '2026-11-01');
+
+        $this->assertSame(10 * 3600 + 40 * 60, $emp0WithOvertime['actual_duration_seconds']);
+        $this->assertSame(10 * 3600, $emp0WithOvertime['effective_duration_seconds']);
+        $this->assertSame(8 * 3600, $emp0WithOvertime['sessions'][0]['effective']['scheduled_duration_seconds']);
+        $this->assertSame(2 * 3600, $emp0WithOvertime['sessions'][0]['effective']['overtime_seconds']);
+        $this->assertSame('schedule', $emp0WithOvertime['sessions'][0]['effective']['basis']);
+
+        $this->assertSame(10 * 3600 + 40 * 60, $emp0WithoutOvertime['actual_duration_seconds']);
+        $this->assertSame(8 * 3600, $emp0WithoutOvertime['effective_duration_seconds']);
+        $this->assertSame(8 * 3600, $emp0WithoutOvertime['sessions'][0]['effective']['scheduled_duration_seconds']);
+        $this->assertSame(0, $emp0WithoutOvertime['sessions'][0]['effective']['overtime_seconds']);
+        $this->assertSame('schedule', $emp0WithoutOvertime['sessions'][0]['effective']['basis']);
+
+        $this->assertSame(7 * 3600 + 48 * 60, $emp1Late['actual_duration_seconds']);
+        $this->assertSame(7 * 3600 + 48 * 60, $emp1Late['effective_duration_seconds']);
+        $this->assertSame('schedule', $emp1Late['sessions'][0]['effective']['basis']);
     }
 
     private function employeeAtOutlet($owner, $outlet, string $name, string $workDate)
