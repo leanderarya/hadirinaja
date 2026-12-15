@@ -168,4 +168,37 @@ describe("adaptAttendanceBoard", () => {
     })
     expect(board.rows.map((row) => row.employee.id)).toEqual(["11", "12"])
   })
+
+  it("maps cross-outlet origin, reason, and note fields onto the board session", () => {
+    const board = adaptAttendanceBoard({
+      ...RESPONSE,
+      employees: [
+        {
+          employee_id: 15,
+          name: "Rani",
+          outlet_id: 4,
+          photo_url: null,
+          state: "bekerja",
+          session: {
+            id: 260,
+            check_in_at: "2026-11-28T02:00:00+00:00",
+            check_out_at: null,
+            status: "active",
+            home_outlet: { id: 3, name: "Outlet Utama" },
+            cross_outlet_reason: "dipindah_sementara",
+            cross_outlet_note: null,
+            review_indicators: ["cross_outlet_checkin"],
+            check_in: null,
+            check_out: null,
+          },
+        },
+      ],
+    })
+    expect(board.rows[0].session).toMatchObject({
+      home_outlet: { id: "3", name: "Outlet Utama" },
+      cross_outlet_reason: "dipindah_sementara",
+      cross_outlet_note: null,
+      indicators: ["cross_outlet_checkin"],
+    })
+  })
 })

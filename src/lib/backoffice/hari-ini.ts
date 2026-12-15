@@ -1,4 +1,7 @@
+import { crossOutletReasonLabel } from "@/lib/attendance-presentation"
 import { toInstantDate } from "@/lib/instant"
+
+export { crossOutletReasonLabel }
 
 /** WIB calendar used by every Hari ini read and label. */
 export const HARI_INI_TIMEZONE = "Asia/Jakarta"
@@ -47,6 +50,10 @@ export type HariIniSession = {
   status: string
   check_in_at: string
   check_out_at: string | null
+  /** Present when the employee checked in at a non-home outlet. */
+  home_outlet?: { id: string; name: string | null } | null
+  cross_outlet_reason?: string | null
+  cross_outlet_note?: string | null
   /** Server review indicators (`review_indicators`). */
   indicators: string[]
   check_in: HariIniEvidence | null
@@ -128,6 +135,7 @@ const REVIEW_INDICATOR_LABEL: Record<string, string> = {
   missing_checkout: "Lupa absen keluar",
   potential_absence: "Belum ada presensi",
   approved_leave_with_recorded_attendance: "Izin tapi presensi tercatat",
+  cross_outlet_checkin: "Beda outlet",
   // DEV preview fixture values, kept so the preview reads the same.
   outside_radius: "Masuk di luar radius",
   photo_missing: "Foto masuk tidak ada",

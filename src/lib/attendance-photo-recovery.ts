@@ -1,3 +1,5 @@
+import type { CrossOutletReason } from "./attendance-presentation"
+
 export type AttendancePhotoIdentity = {
   userId: number
   tenantId: number
@@ -9,6 +11,8 @@ export type AttendancePhotoOperation = AttendancePhotoIdentity & {
   operation: "check_in" | "check_out"
   outletId: number | null
   checkoutSessionId?: number
+  crossOutletReason?: CrossOutletReason
+  crossOutletNote?: string
   location: {
     status: "provided" | "unavailable" | "permission_denied"
     latitude?: number
@@ -25,6 +29,8 @@ export type PendingAttendanceMetadata = AttendancePhotoIdentity & {
   operation: "check_in" | "check_out"
   outletId: number | null
   checkoutSessionId?: number
+  crossOutletReason?: CrossOutletReason
+  crossOutletNote?: string
   savedAt: number
 }
 
@@ -332,6 +338,7 @@ function isPendingAttendanceMetadata(
     isAttendanceOperation(record.operation) &&
     (record.outletId === null || Number.isSafeInteger(record.outletId)) &&
     hasValidCheckoutTarget(record) &&
+    hasValidCrossOutletFields(record) &&
     typeof record.savedAt === "number"
   )
 }
@@ -348,12 +355,41 @@ function isAttendancePhotoOperation(
     isAttendanceOperation(operation.operation) &&
     (operation.outletId === null || Number.isSafeInteger(operation.outletId)) &&
     hasValidCheckoutTarget(operation) &&
+    hasValidCrossOutletFields(operation) &&
     ((operation.photoSkipped === true && operation.photo === undefined) ||
-      (operation.photoSkipped !== true && typeof operation.photo === "object" &&
-        operation.photo !== null && typeof (operation.photo as Blob).arrayBuffer === "function")) &&
+      (operation.photoSkipped !== true &&
+        typeof operation.photo === "object" &&
+        operation.photo !== null &&
+        typeof (operation.photo as Blob).arrayBuffer === "function")) &&
     typeof operation.savedAt === "number" &&
     typeof operation.location === "object" &&
     operation.location !== null
+  )
+}
+
+function hasValidCrossOutletFields(record: Record<string, unknown>): boolean {
+  if (record.crossOutletReason === undefined) {
+    return record.crossOutletNote === undefined
+  }
+  if (
+    record.operation !== "check_in" ||
+    (record.crossOutletReason !== "bantu_outlet" &&
+      record.crossOutletReason !== "dipindah_sementara" &&
+      record.crossOutletReason !== "lainnya")
+  ) {
+    return false
+  }
+  if (record.crossOutletReason === "lainnya") {
+    return (
+      typeof record.crossOutletNote === "string" &&
+      record.crossOutletNote.trim().length > 0 &&
+      record.crossOutletNote.length <= 200
+    )
+  }
+  return (
+    record.crossOutletNote === undefined ||
+    (typeof record.crossOutletNote === "string" &&
+      record.crossOutletNote.length <= 200)
   )
 }
 

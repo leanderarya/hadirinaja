@@ -15,14 +15,17 @@ use App\Models\EmployeeOutletAssignment;
 use App\Models\EmployeePinCredential;
 use App\Models\KioskDevice;
 use App\Models\Outlet;
+use App\Models\OutletAttendancePolicyVersion;
 use App\Models\OutletCalendarVersion;
 use App\Models\Tenant;
+use App\Models\TenantAttendancePolicyVersion;
 use App\Models\TenantMembership;
 use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -41,6 +44,7 @@ final class AttendanceService
         Employee $employee,
         ?int $requestedOutletId = null,
         ?int $checkoutOutletId = null,
+        ?int $crossOutletId = null,
     ): array {
         $tenantId = (int) $membership->tenant_id;
         $employeeId = (int) $employee->getKey();
@@ -68,21 +72,47 @@ final class AttendanceService
         $owner = DB::table('attendance_active_session_owners')
             ->where('tenant_id', $tenantId)->where('employee_id', $employeeId)->first();
         $active = $owner
-            ? AttendanceSession::query()->forTenant($tenantId)->with('outlet')->whereKey($owner->attendance_session_id)->first()
+            ? AttendanceSession::query()->forTenant($tenantId)->with(['outlet', 'homeOutlet'])->whereKey($owner->attendance_session_id)->first()
             : null;
 
         if ($owner && (! $active || $active->status !== 'active')) {
             throw new \LogicException('The active-session ownership row is inconsistent.');
         }
 
+        $sessionOutletAllowed = $active !== null && (
+            $outletIds->contains((int) $active->outlet_id)
+            || ($active->home_outlet_id !== null && $outletIds->contains((int) $active->home_outlet_id) && $active->outlet !== null)
+        );
         if ($checkoutOutletId !== null && (
             ! $active
             || $checkoutOutletId !== (int) $active->outlet_id
-            || ! $outletIds->contains($checkoutOutletId)
+            || ! $sessionOutletAllowed
         )) {
             throw new AuthorizationException('Outlet attendance access is not available.');
         }
-        $destination = $active ? $outlets->find($checkoutOutletId ?? $active->outlet_id) : null;
+        $destination = $active && $sessionOutletAllowed
+            ? ($outlets->find($checkoutOutletId ?? $active->outlet_id) ?? $active->outlet)
+            : null;
+
+        $crossOutletTarget = null;
+        if ($crossOutletId !== null) {
+            if ($active !== null || $outletIds->isEmpty() || $outletIds->contains($crossOutletId)) {
+                throw new AuthorizationException('Outlet attendance access is not available.');
+            }
+            $targetOutlet = Outlet::query()->forTenant($tenantId)
+                ->whereKey($crossOutletId)
+                ->whereNull('archived_at')
+                ->first();
+            if (! $targetOutlet) {
+                throw new AuthorizationException('Outlet attendance access is not available.');
+            }
+            $targetPreview = $this->crossOutletTargetPreview($targetOutlet, $now);
+            if (! $targetPreview['mode_allowed'] || ! $targetPreview['personal_location']['geofence_configured']) {
+                throw new AuthorizationException('Outlet attendance access is not available.');
+            }
+            $crossOutletTarget = $targetPreview;
+        }
+        $crossOutletTargets = $active === null ? $this->crossOutletTargets($tenantId, $outletIds, $now) : [];
 
         $schedule = null;
         $selectedOutlet = null;
@@ -105,7 +135,7 @@ final class AttendanceService
             }
         }
 
-        $history = AttendanceSession::query()->forTenant($tenantId)->with(['outlet', 'events.checkoutOutlet'])
+        $history = AttendanceSession::query()->forTenant($tenantId)->with(['outlet', 'homeOutlet', 'events.checkoutOutlet'])
             ->where('employee_id', $employeeId)
             ->orderByDesc('check_in_at')->limit(10)->get()
             ->map(fn (AttendanceSession $session): array => $this->sessionData($session, false))
@@ -119,7 +149,9 @@ final class AttendanceService
         }
 
         if ($active) {
-            $timezone = (string) ($active->schedule_snapshot['timezone'] ?? 'UTC');
+            $timezone = $active->home_outlet_id !== null
+                ? $this->checkoutTimezone($tenantId, (int) $active->outlet_id, $now)
+                : (string) ($active->schedule_snapshot['timezone'] ?? 'UTC');
             $effectivePolicy = $this->policies->effective(
                 $tenantId,
                 (int) $active->outlet_id,
@@ -159,6 +191,8 @@ final class AttendanceService
                 'name' => $outlet->name,
             ])->values(),
             'selected_outlet_id' => $selectedOutlet,
+            'cross_outlet_targets' => $crossOutletTargets,
+            'cross_outlet_target' => $crossOutletTarget,
             'schedule' => $schedule === null ? null : $this->publicSchedule($schedule),
             'active_session' => $activeData,
             'checkout_destination' => $destination ? $this->checkoutDestinationPreview($destination, $now) : null,
@@ -179,12 +213,24 @@ final class AttendanceService
         string $key,
         ?array $location,
         ?UploadedFile $photo,
+        ?string $crossOutletReason = null,
+        ?string $crossOutletNote = null,
     ): array {
         if ($actor->origin === 'personal') {
             $this->autoCheckout->closeOverdue($actor->tenantId, (int) $employee->getKey());
         }
 
-        return $this->mutate($actor, $employee, 'check_in', $key, $outlet, $location, $photo);
+        return $this->mutate(
+            $actor,
+            $employee,
+            'check_in',
+            $key,
+            $outlet,
+            $location,
+            $photo,
+            crossOutletReason: $crossOutletReason,
+            crossOutletNote: $crossOutletNote,
+        );
     }
 
     /** @return array{status: int, body: array<string, mixed>} */
@@ -333,10 +379,19 @@ final class AttendanceService
         ?array $location,
         ?UploadedFile $photo,
         ?int $expectedSessionId = null,
+        ?string $crossOutletReason = null,
+        ?string $crossOutletNote = null,
     ): array {
         if ((int) $employee->tenant_id !== $actor->tenantId) {
             throw new AuthorizationException('Employee attendance access is not available.');
         }
+
+        [$normalizedCrossReason, $normalizedCrossNote] = $this->normalizeCrossOutletInput(
+            $actor,
+            $operation,
+            $crossOutletReason,
+            $crossOutletNote,
+        );
 
         if ($actor->origin === 'kiosk' && $photo === null) {
             throw ValidationException::withMessages(['photo' => 'Foto baru wajib disertakan untuk setiap operasi kiosk.']);
@@ -364,7 +419,16 @@ final class AttendanceService
                     'status' => 'pending',
                     ...$this->newOperationContract($actor, (int) $employee->getKey(), $operation, $outletId, $expectedSessionId),
                 ]);
-                $record->request_hash = $this->requestHash($record, $actor, $outletId, $normalizedLocation, $prepared, $expectedSessionId);
+                $record->request_hash = $this->requestHash(
+                    $record,
+                    $actor,
+                    $outletId,
+                    $normalizedLocation,
+                    $prepared,
+                    $expectedSessionId,
+                    $normalizedCrossReason,
+                    $normalizedCrossNote,
+                );
                 try {
                     $record->save();
                 } catch (QueryException $exception) {
@@ -379,7 +443,16 @@ final class AttendanceService
             }
 
             // Hash retries against the recorded target, even after the employee has another active session.
-            $requestHash = $this->requestHash($record, $actor, $outletId, $normalizedLocation, $prepared, $expectedSessionId);
+            $requestHash = $this->requestHash(
+                $record,
+                $actor,
+                $outletId,
+                $normalizedLocation,
+                $prepared,
+                $expectedSessionId,
+                $normalizedCrossReason,
+                $normalizedCrossNote,
+            );
             if (! hash_equals($record->request_hash, $requestHash) || $record->status !== 'pending') {
                 if ($record->contract_version === AttendanceIdempotencyRecord::VERIFIED_KIOSK_CHECKOUT_CONTRACT) {
                     $this->activeDevice($actor);
@@ -390,6 +463,7 @@ final class AttendanceService
 
             return DB::transaction(function () use (
                 $actor, $employee, $operation, $key, $requestedOutlet, $normalizedLocation, $prepared, $requestHash,
+                $normalizedCrossReason, $normalizedCrossNote,
             ): array {
                 $record = $this->idempotencyQuery($actor, (int) $employee->getKey(), $operation, $key, true)->first();
                 if (! $record) {
@@ -419,7 +493,17 @@ final class AttendanceService
                 }
 
                 return $operation === 'check_in'
-                    ? $this->performCheckIn($record, $actor, $lockedEmployee, $requestedOutlet, $device, $normalizedLocation, $prepared)
+                    ? $this->performCheckIn(
+                        $record,
+                        $actor,
+                        $lockedEmployee,
+                        $requestedOutlet,
+                        $device,
+                        $normalizedLocation,
+                        $prepared,
+                        $normalizedCrossReason,
+                        $normalizedCrossNote,
+                    )
                     : $this->performCheckOut($record, $actor, $lockedEmployee, $device, $normalizedLocation, $prepared);
             }, attempts: 3);
         } finally {
@@ -452,6 +536,8 @@ final class AttendanceService
         ?KioskDevice $device,
         array $location,
         ?PreparedAttendanceEvidence $prepared,
+        ?string $crossOutletReason = null,
+        ?string $crossOutletNote = null,
     ): array {
         $now = CarbonImmutable::now('UTC');
         $outletId = $actor->origin === 'kiosk' ? (int) $device?->outlet_id : (int) $requestedOutlet?->getKey();
@@ -471,50 +557,95 @@ final class AttendanceService
             return $this->reject($record, 409, 'attendance_already_active', 'Masih ada sesi kehadiran yang belum ditutup.');
         }
 
-        if (! $this->isAssignedAt($actor->tenantId, (int) $employee->getKey(), $outletId, $now)) {
+        $homeAssignment = $this->resolveSoleActiveAssignment($actor->tenantId, (int) $employee->getKey(), $now);
+        if (! $homeAssignment) {
             return $this->reject($record, 403, 'outlet_assignment_required', 'Karyawan tidak memiliki penugasan aktif di outlet ini.');
         }
 
-        $schedule = $this->resolveForCheckIn($actor->tenantId, (int) $employee->getKey(), $outletId, $now);
-        $policy = $schedule->policy;
-
-        if (! is_array($policy) || ! $this->modeAllows($policy, $actor->origin)) {
-            return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh kebijakan outlet.');
+        $homeOutletId = (int) $homeAssignment->outlet_id;
+        $isCrossOutlet = $outletId !== $homeOutletId;
+        if ($isCrossOutlet && ($actor->origin !== 'personal' || $crossOutletReason === null)) {
+            return $this->reject($record, 403, 'outlet_assignment_required', 'Karyawan tidak memiliki penugasan aktif di outlet ini.');
         }
 
-        if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired($policy)) {
-            return $this->reject($record, 422, 'photo_required', 'Foto wajib disertakan untuk setiap operasi kehadiran personal.');
+        $scheduleOutletId = $isCrossOutlet ? $homeOutletId : $outletId;
+        // Keep the employee's own home-outlet schedule so scheduled worked-hours rules continue to apply.
+        $schedule = $this->resolveForCheckIn($actor->tenantId, (int) $employee->getKey(), $scheduleOutletId, $now);
+        $targetPolicyResult = null;
+        $targetLocalDate = $schedule->workDate;
+
+        if ($isCrossOutlet) {
+            $targetTimezone = $this->checkoutTimezone($actor->tenantId, $outletId, $now, currentRead: true);
+            $targetLocalDate = $now->setTimezone($targetTimezone)->toDateString();
+            $targetPolicyResult = $this->policies->effective($actor->tenantId, $outletId, $targetLocalDate, currentRead: true);
+            $policy = $targetPolicyResult['configuration'];
+
+            if (! is_array($policy) || ! $this->modeAllows($policy, 'personal')) {
+                return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Outlet ini tidak menerima absen pribadi.');
+            }
+
+            $locationResult = $this->evaluateLocation($location, $policy, required: true, allowLowAccuracy: false, personalStrict: true);
+            if ($rejection = $this->locationRejection($record, $locationResult, crossOutlet: true)) {
+                return $rejection;
+            }
+            if ($prepared === null) {
+                return $this->reject($record, 422, 'photo_required', 'Foto wajib disertakan untuk absen di outlet lain.');
+            }
+        } else {
+            $policy = $schedule->policy;
+
+            if (! is_array($policy) || ! $this->modeAllows($policy, $actor->origin)) {
+                return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh kebijakan outlet.');
+            }
+
+            if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired($policy)) {
+                return $this->reject($record, 422, 'photo_required', 'Foto wajib disertakan untuk setiap operasi kehadiran personal.');
+            }
+
+            $locationResult = $actor->origin === 'personal'
+                ? $this->evaluateLocation($location, $policy)
+                : $this->emptyLocationResult();
+            if ($rejection = $this->locationRejection($record, $locationResult)) {
+                return $rejection;
+            }
+            if ($actor->origin === 'personal' && ($locationResult['verdict'] ?? null) === 'verified_low_accuracy' && $prepared === null) {
+                return $this->reject($record, 422, 'photo_required', 'Foto wajib saat sinyal lokasi lemah.');
+            }
         }
 
-        $locationResult = $actor->origin === 'personal'
-            ? $this->evaluateLocation($location, $policy)
-            : $this->emptyLocationResult();
-        if ($rejection = $this->locationRejection($record, $locationResult)) {
-            return $rejection;
-        }
-        if ($actor->origin === 'personal' && ($locationResult['verdict'] ?? null) === 'verified_low_accuracy' && $prepared === null) {
-            return $this->reject($record, 422, 'photo_required', 'Foto wajib saat sinyal lokasi lemah.');
-        }
         if ($prepared && $this->photoPreviouslyUsed($actor->tenantId, (int) $employee->getKey(), $prepared)) {
             return $this->reject($record, 422, 'photo_must_be_new', 'Ambil foto baru untuk setiap operasi kehadiran.');
         }
 
-        $indicators = $this->scheduleIndicators($schedule, $now, $policy);
+        $indicators = $this->scheduleIndicators($schedule, $now, $schedule->policy ?? $policy);
         $indicators = $this->mergeIndicators($indicators, $locationResult['review_indicators']);
+        if ($isCrossOutlet) {
+            $indicators = $this->mergeIndicators($indicators, ['cross_outlet_checkin']);
+        }
         $scheduleSnapshot = $schedule->toArray();
-        $policySnapshot = $this->policySnapshot($schedule, $policy, $now);
-        $assignment = $this->activeAssignment($actor->tenantId, (int) $employee->getKey(), $outletId, $now);
+        $policySnapshot = $isCrossOutlet
+            ? [
+                'effective_at' => $this->iso($now),
+                'effective_local_date' => $targetLocalDate,
+                'tenant_version_id' => $targetPolicyResult['tenant_version_id'],
+                'outlet_version_id' => $targetPolicyResult['outlet_version_id'],
+                'configuration' => $policy,
+            ]
+            : $this->policySnapshot($schedule, $policy, $now);
 
         $session = AttendanceSession::query()->create([
             'tenant_id' => $actor->tenantId,
             'employee_id' => $employee->getKey(),
             'outlet_id' => $outletId,
+            'home_outlet_id' => $isCrossOutlet ? $homeOutletId : null,
+            'cross_outlet_reason' => $isCrossOutlet ? $crossOutletReason : null,
+            'cross_outlet_note' => $isCrossOutlet ? $crossOutletNote : null,
             'work_date' => $schedule->workDate,
             'status' => 'active',
             'check_in_at' => $now->format('Y-m-d H:i:s'),
             'schedule_snapshot' => $scheduleSnapshot,
             'policy_snapshot' => $policySnapshot,
-            'assignment_snapshot' => $this->assignmentSnapshot($assignment),
+            'assignment_snapshot' => $this->assignmentSnapshot($homeAssignment),
             'review_indicators' => $indicators,
         ]);
 
@@ -604,9 +735,17 @@ final class AttendanceService
         if ($verified && $device && $device->credentialExpired()) {
             return $this->reject($record, 403, 'kiosk_unavailable', 'Akses perangkat tidak tersedia. Periksa pemasangan dengan Owner.');
         }
-        $assignment = $verified ? $this->activeAssignment($tenantId, $employeeId, $outletId, $now, currentRead: true) : null;
-        if ($verified && ! $assignment) {
-            return $this->reject($record, 403, 'outlet_assignment_required', 'Anda tidak lagi memiliki penugasan aktif di Outlet tujuan.');
+        $assignment = null;
+        if ($verified) {
+            $assignmentOutletId = $session->home_outlet_id !== null ? (int) $session->home_outlet_id : $outletId;
+            $assignment = $this->activeAssignment($tenantId, $employeeId, $assignmentOutletId, $now, currentRead: true);
+            if (! $assignment && $session->home_outlet_id !== null) {
+                // Allow checkout if the employee was reassigned to the session outlet before check-out.
+                $assignment = $this->activeAssignment($tenantId, $employeeId, $outletId, $now, currentRead: true);
+            }
+            if (! $assignment) {
+                return $this->reject($record, 403, 'outlet_assignment_required', 'Anda tidak lagi memiliki penugasan aktif di Outlet tujuan.');
+            }
         }
         $timezone = $verified
             ? $this->checkoutTimezone($tenantId, $outletId, $now, currentRead: true)
@@ -880,6 +1019,21 @@ final class AttendanceService
         return $effectiveOutlets === 1 && $assignments->isNotEmpty();
     }
 
+    private function resolveSoleActiveAssignment(int $tenantId, int $employeeId, CarbonImmutable $at): ?EmployeeOutletAssignment
+    {
+        $assignments = EmployeeOutletAssignment::query()->forTenant($tenantId)
+            ->where('employee_id', $employeeId)
+            ->where('effective_from', '<=', $at->format('Y-m-d H:i:s'))
+            ->where('effective_until', '>', $at->format('Y-m-d H:i:s'))
+            ->get();
+
+        if ($assignments->pluck('outlet_id')->unique()->count() !== 1) {
+            return null;
+        }
+
+        return $assignments->sortByDesc('effective_from')->first();
+    }
+
     private function activeAssignment(int $tenantId, int $employeeId, int $outletId, CarbonImmutable $at, bool $currentRead = false): ?EmployeeOutletAssignment
     {
         $query = EmployeeOutletAssignment::query()->forTenant($tenantId)
@@ -955,7 +1109,7 @@ final class AttendanceService
     }
 
     /** @return array<string, mixed> */
-    private function evaluateLocation(array $location, array $policy, bool $required = false, bool $allowLowAccuracy = true): array
+    private function evaluateLocation(array $location, array $policy, bool $required = false, bool $allowLowAccuracy = true, bool $personalStrict = false): array
     {
         $settings = $policy['personal_location_validation'] ?? [];
         if (! $required && ! ($settings['required'] ?? false)) {
@@ -981,7 +1135,7 @@ final class AttendanceService
             $maxAccuracy = (float) $this->maxAccuracyMeters($settings);
             $hardCap = (float) SchedulingDefaults::MAX_MAX_ACCURACY_METERS;
 
-            if (! $allowLowAccuracy) {
+            if (! $allowLowAccuracy && ! $personalStrict) {
                 if ($accuracy > $radius) {
                     $verdict = 'low_accuracy';
                     $indicators[] = 'location_low_accuracy';
@@ -1009,7 +1163,7 @@ final class AttendanceService
                 if ($accuracy <= $maxAccuracy && $distance - $radius <= 0.0000001) {
                     $verdict = 'verified';
                 } elseif ($distance - ($radius + min($accuracy, $maxAccuracy)) <= 0.0000001) {
-                    $verdict = 'verified_low_accuracy';
+                    $verdict = $personalStrict ? 'low_accuracy' : 'verified_low_accuracy';
                     $indicators[] = 'location_low_accuracy';
                 } elseif ($accuracy <= $maxAccuracy) {
                     $verdict = 'outside_range';
@@ -1066,6 +1220,98 @@ final class AttendanceService
             && (float) $settings['radius_meters'] <= 5000;
     }
 
+    /**
+     * @param  Collection<int, int>  $assignedOutletIds
+     * @return list<array{id: int, name: string}>
+     */
+    private function crossOutletTargets(int $tenantId, Collection $assignedOutletIds, CarbonImmutable $now): array
+    {
+        if ($assignedOutletIds->isEmpty()) {
+            return [];
+        }
+
+        $candidates = Outlet::query()->forTenant($tenantId)
+            ->whereNull('archived_at')
+            ->whereNotIn('id', $assignedOutletIds->all())
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+
+        $candidateIds = $candidates->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $maxDate = $now->addDay()->toDateString();
+        $calendarsByOutlet = OutletCalendarVersion::query()->forTenant($tenantId)
+            ->whereIn('outlet_id', $candidateIds)
+            ->where('effective_from', '<=', $maxDate)
+            ->orderByDesc('effective_from')
+            ->get(['outlet_id', 'timezone', 'effective_from'])
+            ->groupBy('outlet_id');
+        $tenantVersions = TenantAttendancePolicyVersion::query()->forTenant($tenantId)
+            ->where('effective_from', '<=', $maxDate)
+            ->orderBy('effective_from')
+            ->get();
+        $outletVersionsByOutlet = OutletAttendancePolicyVersion::query()->forTenant($tenantId)
+            ->whereIn('outlet_id', $candidateIds)
+            ->where('effective_from', '<=', $maxDate)
+            ->orderBy('effective_from')
+            ->get()
+            ->groupBy('outlet_id');
+
+        $targets = [];
+        foreach ($candidates as $candidate) {
+            $outletId = (int) $candidate->getKey();
+            $timezone = $this->resolveTimezoneFromVersions($calendarsByOutlet->get($outletId) ?? collect(), $now);
+            $localDate = $now->setTimezone($timezone)->toDateString();
+            $tenantVersion = $tenantVersions->last(
+                fn (TenantAttendancePolicyVersion $version): bool => $version->effective_from->toDateString() <= $localDate,
+            );
+            $outletVersion = ($outletVersionsByOutlet->get($outletId) ?? collect())->last(
+                fn (OutletAttendancePolicyVersion $version): bool => $version->effective_from->toDateString() <= $localDate,
+            );
+            $configuration = $tenantVersion?->configuration;
+            if ($configuration !== null && $outletVersion !== null) {
+                $configuration = array_replace_recursive($configuration, $outletVersion->overrides);
+            }
+
+            if ($this->isCrossOutletPolicyEligible($configuration)) {
+                $targets[] = [
+                    'id' => $outletId,
+                    'name' => $candidate->name,
+                ];
+            }
+        }
+
+        return $targets;
+    }
+
+    private function crossOutletTargetPreview(Outlet $outlet, CarbonImmutable $now): array
+    {
+        return [
+            ...$this->checkoutDestinationPreview($outlet, $now, 'personal'),
+            'require_personal_photo' => true,
+        ];
+    }
+
+    private function isCrossOutletPolicyEligible(?array $configuration): bool
+    {
+        return is_array($configuration)
+            && $this->modeAllows($configuration, 'personal')
+            && $this->hasConfiguredLocation($configuration['personal_location_validation'] ?? []);
+    }
+
+    private function resolveTimezoneFromVersions(Collection $calendars, CarbonImmutable $now): string
+    {
+        foreach ($calendars as $calendar) {
+            if ($calendar->effective_from->toDateString() <= $now->setTimezone($calendar->timezone)->toDateString()) {
+                return $calendar->timezone;
+            }
+        }
+
+        return SchedulingDefaults::TIMEZONE;
+    }
+
     private function checkoutDestinationPreview(Outlet $outlet, CarbonImmutable $now, string $origin = 'personal'): array
     {
         $tenantId = (int) $outlet->tenant_id;
@@ -1120,14 +1366,16 @@ final class AttendanceService
     }
 
     /** @return array{status: int, body: array<string, mixed>}|null */
-    private function locationRejection(AttendanceIdempotencyRecord $record, array $location): ?array
+    private function locationRejection(AttendanceIdempotencyRecord $record, array $location, bool $crossOutlet = false): ?array
     {
         $messages = [
             'permission_denied' => 'Izin lokasi ditolak. Aktifkan izin lokasi lalu coba kembali.',
             'unavailable' => 'Lokasi belum tersedia. Dapatkan lokasi sebelum mengirim presensi.',
             'unconfigured' => 'Titik dan radius Outlet belum valid. Hubungi pengelola.',
             'low_accuracy' => 'Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.',
-            'outside_range' => 'Lokasi Anda berada di luar radius Outlet. Presensi ditolak.',
+            'outside_range' => $crossOutlet
+                ? 'Lokasi Anda belum berada di radius Outlet tujuan.'
+                : 'Lokasi Anda berada di luar radius Outlet. Presensi ditolak.',
         ];
         $verdict = $location['verdict'];
         if (! isset($messages[$verdict ?? ''])) {
@@ -1258,6 +1506,7 @@ final class AttendanceService
     /** @return array<string, mixed> */
     private function sessionData(AttendanceSession $session, bool $includeEmployee): array
     {
+        $session->loadMissing(['outlet', 'homeOutlet']);
         $data = [
             'id' => (int) $session->getKey(),
             'status' => $session->status,
@@ -1269,6 +1518,12 @@ final class AttendanceService
                 'id' => (int) $session->outlet_id,
                 'name' => $session->outlet?->name,
             ],
+            'home_outlet' => $session->home_outlet_id === null ? null : [
+                'id' => (int) $session->home_outlet_id,
+                'name' => $session->homeOutlet?->name,
+            ],
+            'cross_outlet_reason' => $session->cross_outlet_reason,
+            'cross_outlet_note' => $session->cross_outlet_note,
             'review_indicators' => $this->effectiveReviewIndicators($session),
         ];
 
@@ -1299,7 +1554,7 @@ final class AttendanceService
         AttendanceEvent $event,
         string $operation,
     ): array {
-        $session->loadMissing('outlet');
+        $session->loadMissing(['outlet', 'homeOutlet']);
 
         return [
             'operation' => [
@@ -1450,6 +1705,53 @@ final class AttendanceService
         ];
     }
 
+    /** @return array{0: string|null, 1: string|null} */
+    private function normalizeCrossOutletInput(
+        AttendanceActor $actor,
+        string $operation,
+        ?string $reason,
+        ?string $note,
+    ): array {
+        $normalizedReason = $reason === null ? null : trim($reason);
+        if ($normalizedReason === '') {
+            $normalizedReason = null;
+        }
+        $normalizedNote = $note === null ? null : trim($note);
+        if ($normalizedNote === '') {
+            $normalizedNote = null;
+        }
+
+        if ($normalizedReason !== null || $normalizedNote !== null) {
+            if ($operation !== 'check_in' || $actor->origin !== 'personal') {
+                throw new AuthorizationException('Cross-outlet attendance is only available for personal check-in.');
+            }
+        }
+
+        if ($normalizedReason !== null && ! in_array($normalizedReason, ['bantu_outlet', 'dipindah_sementara', 'lainnya'], true)) {
+            throw ValidationException::withMessages([
+                'cross_outlet_reason' => 'Alasan absen di outlet lain tidak valid.',
+            ]);
+        }
+
+        if ($normalizedNote !== null && mb_strlen($normalizedNote) > 200) {
+            throw ValidationException::withMessages([
+                'cross_outlet_note' => 'Catatan alasan maksimal 200 karakter.',
+            ]);
+        }
+
+        if ($normalizedReason === 'lainnya' && $normalizedNote === null) {
+            throw ValidationException::withMessages([
+                'cross_outlet_note' => 'Catatan wajib diisi jika memilih alasan Lainnya.',
+            ]);
+        }
+
+        if ($normalizedReason === null) {
+            $normalizedNote = null;
+        }
+
+        return [$normalizedReason, $normalizedNote];
+    }
+
     private function requestHash(
         AttendanceIdempotencyRecord $record,
         AttendanceActor $actor,
@@ -1457,6 +1759,8 @@ final class AttendanceService
         array $location,
         ?PreparedAttendanceEvidence $prepared,
         ?int $expectedSessionId,
+        ?string $crossOutletReason = null,
+        ?string $crossOutletNote = null,
     ): string {
         $payload = [
             'tenant_id' => $actor->tenantId,
@@ -1468,6 +1772,12 @@ final class AttendanceService
             'location' => $location,
             'photo_sha256' => $prepared?->sha256,
         ];
+        if ($crossOutletReason !== null) {
+            $payload['cross_outlet_reason'] = $crossOutletReason;
+            if ($crossOutletNote !== null) {
+                $payload['cross_outlet_note'] = $crossOutletNote;
+            }
+        }
 
         if ($record->contract_version !== AttendanceIdempotencyRecord::LEGACY_CONTRACT) {
             $payload['outlet_id'] = null;

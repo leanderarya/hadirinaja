@@ -23,10 +23,12 @@ import {
   attendanceDurationMinutes,
   attendanceGreeting,
   attendanceWorkDate,
+  crossOutletReasonLabel,
   currentWeekAttendance,
   type EffectiveAttendanceDay,
   formatAttendanceDuration,
   formatAttendanceTime,
+  reviewIndicatorLabel,
   weeklyAttendanceSummary,
 } from "./attendance-presentation"
 
@@ -312,5 +314,17 @@ describe("employee attendance presentation", () => {
       "/requests",
       "/profile",
     ])
+  })
+
+  it("formats cross-outlet check-in review indicators and reasons in Indonesian", () => {
+    expect(reviewIndicatorLabel("cross_outlet_checkin")).toBe(
+      "Masuk di outlet lain"
+    )
+    expect(crossOutletReasonLabel("bantu_outlet")).toBe("Bantu outlet")
+    expect(crossOutletReasonLabel("dipindah_sementara")).toBe(
+      "Dipindah sementara"
+    )
+    expect(crossOutletReasonLabel("lainnya")).toBe("Lainnya")
+    expect(crossOutletReasonLabel(null)).toBeNull()
   })
 })

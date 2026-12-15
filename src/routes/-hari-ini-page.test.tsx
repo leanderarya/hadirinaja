@@ -21,8 +21,8 @@ vi.mock("@/components/management-sidebar", () => ({
   useLogout: () => ({ busy: false, error: "", logout }),
 }))
 
-import type { AttendanceBoardResponse } from "@/lib/backoffice/hari-ini-api"
 import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
+import type { AttendanceBoardResponse } from "@/lib/backoffice/hari-ini-api"
 import { HariIniPage } from "@/routes/hari-ini/-page"
 
 const originalLocation = window.location
@@ -382,5 +382,58 @@ describe("Hari ini production page", () => {
     })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(boardCalls()).toHaveLength(2)
+  })
+
+  it("displays cross-outlet employees under the target outlet and counts them in Perlu dicek", async () => {
+    const crossBoard: AttendanceBoardResponse = {
+      ...BOARD,
+      employees: [
+        ...BOARD.employees,
+        {
+          employee_id: 14,
+          name: "Karyawan Bantu",
+          outlet_id: 4,
+          photo_url: null,
+          state: "bekerja",
+          session: {
+            id: 252,
+            check_in_at: "2026-11-28T02:00:00+00:00",
+            check_out_at: null,
+            status: "active",
+            home_outlet: { id: 3, name: "Outlet Utama" },
+            cross_outlet_reason: "bantu_outlet",
+            cross_outlet_note: null,
+            review_indicators: ["cross_outlet_checkin"],
+            check_in: {
+              event_id: 904,
+              recorded_at: "2026-11-28T02:00:00+00:00",
+              photo_available: false,
+              expires_at: null,
+              accuracy_meters: 10,
+              distance_meters: 12,
+            },
+            check_out: null,
+          },
+        },
+      ],
+    }
+    setUp({ board: crossBoard })
+    render(<HariIniPage />)
+
+    expect(
+      await screen.findByRole("tab", { name: /^Perlu dicek 2$/ })
+    ).toBeTruthy()
+    const row = document.querySelector('[data-employee="14"]')
+    expect(row?.textContent).toContain("Beda outlet · dari Outlet Utama")
+    expect(row?.textContent).toContain("Bantu outlet")
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Karyawan Bantu, Sedang bekerja/ })
+    )
+    const sheet = screen.getByRole("dialog")
+    expect(
+      within(sheet).getByText("Beda outlet · dari Outlet Utama")
+    ).toBeTruthy()
+    expect(within(sheet).getByText("Alasan: Bantu outlet")).toBeTruthy()
   })
 })

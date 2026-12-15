@@ -346,6 +346,62 @@ class AttendanceBoardTest extends TestCase
         $this->assertStringNotContainsString('longitude', json_encode($rowEvents, JSON_THROW_ON_ERROR));
     }
 
+    public function test_board_places_cross_outlet_checkin_under_target_outlet_with_origin_and_respects_scope(): void
+    {
+        Storage::fake('local');
+        $today = CarbonImmutable::today('Asia/Jakarta');
+        $date = $today->toDateString();
+        [$ownerUser, , $owner] = $this->tenantWithOwner('Papan lintas outlet');
+        [, $outletA] = $this->unitWithOutlet($owner, 'Unit A', 'Outlet A');
+        [, $outletB] = $this->unitWithOutlet($owner, 'Unit B', 'Outlet B');
+        $this->policyFor($owner, $outletA, $date);
+        $this->policyFor($owner, $outletB, $date);
+        $employee = $this->employeeAt($owner, $outletA, 'Karyawan Bantu');
+        [, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
+
+        Carbon::setTestNow($today->setTime(8, 0));
+        $checkIn = app(AttendanceService::class)->checkIn(
+            AttendanceActor::personal($membership),
+            $employee,
+            $outletB,
+            (string) Str::uuid(),
+            $this->location(self::POLICY_LAT, self::POLICY_LNG),
+            $this->photo(),
+            'bantu_outlet',
+        );
+        $this->assertSame(201, $checkIn['status']);
+
+        $this->loginAs($ownerUser);
+        $board = $this->browserRequest()->getJson('/api/v1/management/attendance/board?date='.$date)->assertOk();
+        $rowsForEmployee = collect($board->json('employees'))->where('employee_id', (int) $employee->getKey())->values();
+        $this->assertCount(1, $rowsForEmployee, 'Employee should appear once at target outlet rather than duplicated as belum at home.');
+        $row = $rowsForEmployee->first();
+        $this->assertSame((int) $outletB->getKey(), $row['outlet_id']);
+        $this->assertSame('bekerja', $row['state']);
+        $this->assertSame(['id' => (int) $outletA->getKey(), 'name' => 'Outlet A'], $row['session']['home_outlet']);
+        $this->assertSame('bantu_outlet', $row['session']['cross_outlet_reason']);
+        $this->assertNull($row['session']['cross_outlet_note']);
+        $this->assertContains('cross_outlet_checkin', $row['session']['review_indicators']);
+
+        // Supervisor scoped only to Outlet B sees the cross-outlet session.
+        [$supervisorBUser, $supervisorB] = $this->membershipFor($owner, TenantRole::Supervisor);
+        app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisorB, $outletB);
+        $this->loginAs($supervisorBUser);
+        $boardB = $this->browserRequest()->getJson('/api/v1/management/attendance/board?date='.$date)->assertOk();
+        $this->assertSame((int) $outletB->getKey(), $this->employeeRow($boardB, $employee)['outlet_id']);
+
+        // Supervisor scoped only to Outlet A does not leak Outlet B's cross-outlet session.
+        [$supervisorAUser, $supervisorA] = $this->membershipFor($owner, TenantRole::Supervisor);
+        app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisorA, $outletA);
+        $this->loginAs($supervisorAUser);
+        $boardA = $this->browserRequest()->getJson('/api/v1/management/attendance/board?date='.$date)->assertOk();
+        $rowA = $this->employeeRow($boardA, $employee);
+        $this->assertSame((int) $outletA->getKey(), $rowA['outlet_id']);
+        $this->assertSame('belum', $rowA['state']);
+        $this->assertNull($rowA['session']);
+    }
+
     private function employeeRow(TestResponse $board, Employee $employee): array
     {
         $row = collect($board->json('employees'))->firstWhere('employee_id', (int) $employee->getKey());

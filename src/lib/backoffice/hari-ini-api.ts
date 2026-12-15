@@ -29,6 +29,9 @@ export type AttendanceBoardResponse = {
       check_in_at: string
       check_out_at: string | null
       status: string
+      home_outlet?: { id: number; name: string | null } | null
+      cross_outlet_reason?: string | null
+      cross_outlet_note?: string | null
       review_indicators: string[]
       check_in: ApiEvidence | null
       check_out: ApiEvidence | null
@@ -70,6 +73,11 @@ function toSession(
     status: session.status,
     check_in_at: session.check_in_at,
     check_out_at: session.check_out_at,
+    home_outlet: session.home_outlet
+      ? { id: String(session.home_outlet.id), name: session.home_outlet.name }
+      : null,
+    cross_outlet_reason: session.cross_outlet_reason ?? null,
+    cross_outlet_note: session.cross_outlet_note ?? null,
     indicators: session.review_indicators,
     check_in: toEvidence(session.check_in),
     check_out: toEvidence(session.check_out),
