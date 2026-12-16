@@ -32,6 +32,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { ApiError } from "@/lib/api"
+import type { Coordinates } from "@/lib/geofence"
 import {
   getCachedSnapshot,
   invalidate,
@@ -47,10 +48,14 @@ import {
   policyTomorrow,
 } from "@/lib/policy-editor"
 import {
+  currentFullOrganizationRules,
+  fullOrganizationSubmission,
+  fullOutletSubmissionOverrides,
+  fullOverridesFromVersion,
+  fullRulesFromConfiguration,
+  fullScopeChanges,
   memberDirectory,
-  organizationSubmission,
-  outletSubmissionOverrides,
-  scopeChanges,
+  sectionChangeReason,
   toOutletView,
   toOutletViews,
   versionExistsOn,
@@ -61,23 +66,43 @@ import {
   parseCoordinates,
 } from "./-add-sheet"
 import type { OutletDeletionPreview, OutletSource } from "./-api"
-import { baseValues, coordinatesOf, OutletDetail } from "./-detail"
+import {
+  OutletSettingsDetail,
+  type SettingsDetailError,
+} from "./-detail"
 import { OutletList } from "./-list"
-import { samePoint } from "./-point-editor"
 import {
   clampRadius,
-  effectiveRules,
-  ORGANIZATION_DEFAULTS,
-  whenLabel,
+  formatPolicyRuleValue,
+  FULL_POLICY_DEFAULTS,
+  FULL_RULE_LABELS,
 } from "./-rules"
-import type { Outlet, Overrides, PolicyChange, Scope } from "./-types"
+import type {
+  FullPolicyChange,
+  Outlet,
+  OutletPolicyFieldKey,
+  OutletPolicyRules,
+  Scope,
+  SectionId,
+} from "./-types"
 
 const FORBIDDEN = "Anda tidak punya akses ke bagian ini."
+const CONFLICT_MESSAGE =
+  "Aturan baru saja diubah orang lain. Muat ulang untuk melihat nilai terbaru."
+const OFFLINE_MESSAGE = "Belum tersimpan. Periksa koneksi lalu coba lagi."
+
+const SECTION_LABELS: Record<Exclude<SectionId, "info">, string> = {
+  location: "Lokasi",
+  hours: "Jam absen",
+  mode: "Cara absen",
+  advanced: "Pengaturan lanjutan",
+}
 
 type Loaded = {
   outlets: Outlet[]
   archivedOutlets: Outlet[]
-  /** actor_user_id → name, from the member directory when available. */
+  businessUnits: Array<{ id: number; name: string }>
+  /** actor_user_id -> name, from the member directory when available. */
   directory: Map<number, string>
   /** Per scope ("org" or an outlet id): the policy read for that scope. */
   policies: Record<string, PolicyResponse | null>
@@ -112,9 +137,11 @@ export async function loadOutletData(
   organization.outlets.forEach((outlet, index) => {
     policies[String(outlet.id)] = outletPolicies[index]
   })
+  const views = toOutletViews(organization)
   return {
-    outlets: toOutletViews(organization).outlets,
+    outlets: views.outlets,
     archivedOutlets: [],
+    businessUnits: views.businessUnits,
     directory: memberDirectory(members?.members ?? []),
     policies,
     /** First outlet read supplies the organization rules to a Supervisor. */
@@ -149,13 +176,44 @@ function writeSelected(id: string) {
 /** Inline message for a rejected request, preferring the API's 422 text. */
 function messageFor(caught: unknown, fallback: string) {
   if (caught instanceof ApiError) {
-    // Laravel's top-level 422 message repeats the first field error and appends
-    // "(and N more errors)", so show each distinct field message once instead.
     const fields = [...new Set(Object.values(caught.errors ?? {}).flat())]
     const text = fields.length > 0 ? fields.join(" ") : caught.message
     return text.trim() || fallback
   }
   return caught instanceof Error && caught.message ? caught.message : fallback
+}
+
+function classifySaveError(
+  caught: unknown,
+  section: SectionId
+): NonNullable<SettingsDetailError> {
+  if (!(caught instanceof ApiError)) {
+    return { section, message: OFFLINE_MESSAGE, isConflict: false }
+  }
+  if (caught.status === 409) {
+    return { section, message: CONFLICT_MESSAGE, isConflict: true }
+  }
+  if (caught.status === 422) {
+    const hasEffectiveConflict =
+      Boolean(caught.errors?.effective_from?.length) ||
+      /versi|sudah ada|diubah|direvisi/i.test(caught.message)
+    if (hasEffectiveConflict) {
+      return { section, message: CONFLICT_MESSAGE, isConflict: true }
+    }
+    return {
+      section,
+      message: messageFor(caught, "Periksa nilai yang diisi."),
+      isConflict: false,
+    }
+  }
+  if (caught.status >= 500) {
+    return { section, message: OFFLINE_MESSAGE, isConflict: false }
+  }
+  return {
+    section,
+    message: messageFor(caught, "Perubahan belum tersimpan."),
+    isConflict: false,
+  }
 }
 
 function outletHistorySummary(history: Record<string, number>) {
@@ -197,12 +255,11 @@ export function OutletWorkspace({
       : { status: "loading" }
   })
   const [requested, setRequested] = useState(readSelected)
-  const [drafts, setDrafts] = useState<Record<Scope, Overrides>>({})
-  const [addressDrafts, setAddressDrafts] = useState<Record<string, string>>({})
+  const [editingSection, setEditingSection] = useState<SectionId | null>(null)
+  const [sectionDirty, setSectionDirty] = useState(false)
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
   const [pending, setPending] = useState(false)
-  const [scheduleError, setScheduleError] = useState("")
-  const [addressError, setAddressError] = useState("")
-  const [addressPending, setAddressPending] = useState(false)
+  const [saveError, setSaveError] = useState<SettingsDetailError>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [addPending, setAddPending] = useState(false)
   const [addError, setAddError] = useState("")
@@ -320,77 +377,310 @@ export function OutletWorkspace({
     }
   }, [archivedMode, outletPreviews, readOnly, selectedOutlet, source])
 
-  /** Change rows for both scopes: organization versions and each outlet's. */
-  const changes = useMemo(() => {
-    if (!data) return [] as PolicyChange[]
-    const rows: PolicyChange[] = scopeChanges(
-      // A Supervisor cannot read the organization history; an outlet read's
-      // tenant default still gives the rules in force today.
+  /** Change rows for both scopes across all 11 policy fields. */
+  const fullChanges = useMemo(() => {
+    if (!data) return [] as FullPolicyChange[]
+    const rows: FullPolicyChange[] = fullScopeChanges(
       organizationPolicy ?? data.organizationFallback,
       "org",
       directory,
       today
     )
-    for (const outlet of outlets)
+    for (const outlet of outlets) {
       rows.push(
-        ...scopeChanges(data.policies[outlet.id], outlet.id, directory, today)
+        ...fullScopeChanges(
+          data.policies[outlet.id],
+          outlet.id,
+          directory,
+          today
+        )
       )
+    }
     return rows
   }, [data, directory, outlets, today, organizationPolicy])
 
-  const draft =
-    drafts[selectedId] ??
-    (data
-      ? baseValues(changes, selectedId, today)
-      : ({ ...ORGANIZATION_DEFAULTS } as Overrides))
-  const addressDraft = selectedOutlet
-    ? (addressDrafts[selectedOutlet.id] ?? selectedOutlet.address)
-    : ""
+  const orgValues = useMemo(
+    () =>
+      currentFullOrganizationRules(
+        organizationPolicy ?? data?.organizationFallback ?? null
+      ),
+    [organizationPolicy, data?.organizationFallback]
+  )
 
-  const select = useCallback(
+  const selectedPolicy = data
+    ? (data.policies[selectedId] ?? (selectedId === "org" ? data.organizationFallback : null))
+    : null
+
+  const effective = useMemo(() => {
+    if (selectedId === "org") return orgValues
+    return selectedPolicy?.effective.configuration
+      ? fullRulesFromConfiguration(selectedPolicy.effective.configuration)
+      : orgValues
+  }, [selectedId, selectedPolicy, orgValues])
+
+  const overrides = useMemo(
+    () =>
+      selectedId === "org"
+        ? {}
+        : fullOverridesFromVersion(selectedPolicy?.effective.outlet_overrides),
+    [selectedId, selectedPolicy]
+  )
+
+  const businessUnitName = useMemo(() => {
+    if (!selectedOutlet?.businessUnitId || !data?.businessUnits) return undefined
+    return data.businessUnits.find(
+      (unit) => unit.id === selectedOutlet.businessUnitId
+    )?.name
+  }, [data?.businessUnits, selectedOutlet?.businessUnitId])
+
+  const confirmLeaveDirty = useCallback(
+    (action: () => void) => {
+      if (pending) return
+      if (editingSection && sectionDirty) {
+        setPendingAction(() => action)
+      } else {
+        action()
+      }
+    },
+    [editingSection, pending, sectionDirty]
+  )
+
+  const applySelection = useCallback(
     (id: Scope) => {
+      setEditingSection(null)
+      setSectionDirty(false)
+      setSaveError(null)
       setRequested(id)
-      setScheduleError("")
-      setAddressError("")
       writeSelected(id)
       if (isMobile) setMobileDetailOpen(true)
     },
     [isMobile]
   )
 
-  async function showArchived() {
-    if (!data) return
-    setArchivePending(true)
-    setScheduleError("")
-    try {
-      const archived = await source.listOutlets("archived")
-      const archivedPolicies = await Promise.all(
-        archived.map((outlet) => source.readPolicy(outlet.id))
-      )
-      const policies = { ...data.policies }
-      archived.forEach((outlet, index) => {
-        policies[String(outlet.id)] = archivedPolicies[index]
-      })
-      const nextData = {
-        ...data,
-        archivedOutlets: archived.map(toOutletView),
-        policies,
+  const select = useCallback(
+    (id: Scope) => {
+      if (id === selectedId) {
+        if (isMobile) setMobileDetailOpen(true)
+        return
       }
-      setState({ status: "ready", data: nextData })
-      setArchivedMode(true)
-      const first = nextData.archivedOutlets[0]
-      select(first?.id ?? "org")
-    } catch (caught) {
-      show(messageFor(caught, "Arsip outlet belum dapat dimuat."))
+      confirmLeaveDirty(() => applySelection(id))
+    },
+    [applySelection, confirmLeaveDirty, isMobile, selectedId]
+  )
+
+  function requestEditSection(section: SectionId) {
+    if (editingSection === section) return
+    confirmLeaveDirty(() => {
+      setSaveError(null)
+      setSectionDirty(false)
+      setEditingSection(section)
+    })
+  }
+
+  function cancelEditSection() {
+    if (pending) return
+    setSaveError(null)
+    setSectionDirty(false)
+    setEditingSection(null)
+  }
+
+  function requestCloseMobileDetail() {
+    confirmLeaveDirty(() => {
+      setSaveError(null)
+      setSectionDirty(false)
+      setEditingSection(null)
+      setMobileDetailOpen(false)
+    })
+  }
+
+  async function reloadAfterConflict() {
+    setPending(true)
+    try {
+      await refresh()
+      setSaveError(null)
+      setSectionDirty(false)
+      setEditingSection(null)
+    } catch {
+      setSaveError({
+        section: saveError?.section ?? editingSection ?? "location",
+        message: OFFLINE_MESSAGE,
+        isConflict: false,
+      })
     } finally {
-      setArchivePending(false)
+      setPending(false)
     }
   }
 
+  async function saveInfo(input: { name: string; address: string }) {
+    if (!selectedOutlet || pending) return
+    setPending(true)
+    setSaveError(null)
+    try {
+      await source.saveOutletAddress(Number(selectedOutlet.id), input)
+      await refresh()
+      setSectionDirty(false)
+      setEditingSection(null)
+      show(`Info ${input.name} diperbarui.`)
+    } catch (caught) {
+      setSaveError(classifySaveError(caught, "info"))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function savePolicySection(
+    section: Exclude<SectionId, "info">,
+    patch: Partial<OutletPolicyRules> & { point?: Coordinates }
+  ) {
+    if (!data || pending) return
+    const scope = selectedId
+    const effectiveFrom = policyToday()
+    const targetPolicy = data.policies[scope] ?? null
+    setPending(true)
+    setSaveError(null)
+
+    try {
+      const detailParts: string[] = []
+      if (patch.radiusMeters !== undefined)
+        detailParts.push(`Radius ${patch.radiusMeters} m`)
+      if (patch.point) detailParts.push("Titik lokasi diperbarui")
+      if (patch.lateToleranceMinutes !== undefined)
+        detailParts.push(
+          `Toleransi ${formatPolicyRuleValue("lateToleranceMinutes", patch.lateToleranceMinutes)}`
+        )
+      if (patch.attendanceMode !== undefined)
+        detailParts.push(
+          formatPolicyRuleValue("attendanceMode", patch.attendanceMode)
+        )
+      if (patch.photoRequired !== undefined)
+        detailParts.push(
+          patch.photoRequired ? "Foto wajib" : "Foto tidak wajib"
+        )
+      if (patch.forgotCheckoutHours !== undefined)
+        detailParts.push(
+          `Keluar otomatis ${formatPolicyRuleValue("forgotCheckoutHours", patch.forgotCheckoutHours)}`
+        )
+
+      const reason = sectionChangeReason(
+        SECTION_LABELS[section],
+        detailParts.join(", ")
+      )
+
+      if (scope === "org") {
+        await source.saveOrganizationPolicy({
+          effectiveFrom,
+          reason,
+          reviseExisting: versionExistsOn(targetPolicy, "org", effectiveFrom),
+          configuration: fullOrganizationSubmission(targetPolicy, patch),
+        })
+      } else {
+        if (!targetPolicy?.effective.configuration) {
+          setSaveError({
+            section,
+            message:
+              "Atur aturan Semua outlet terlebih dahulu sebelum membuat aturan khusus outlet.",
+            isConflict: false,
+          })
+          return
+        }
+        await source.saveOutletPolicy(Number(scope), {
+          effectiveFrom,
+          reason,
+          reviseExisting: versionExistsOn(targetPolicy, scope, effectiveFrom),
+          overrides: fullOutletSubmissionOverrides(targetPolicy, patch),
+        })
+      }
+      await refresh()
+      setSectionDirty(false)
+      setEditingSection(null)
+      show(
+        scope === "org"
+          ? "Aturan semua outlet tersimpan."
+          : `Aturan ${selectedOutlet?.name ?? "outlet"} tersimpan.`
+      )
+    } catch (caught) {
+      setSaveError(classifySaveError(caught, section))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function revertField(section: SectionId, key: OutletPolicyFieldKey) {
+    if (!data || selectedId === "org" || pending) return
+    const performRevert = async () => {
+      const scope = selectedId
+      const effectiveFrom = policyToday()
+      const targetPolicy = data.policies[scope] ?? null
+      setPending(true)
+      setSaveError(null)
+      try {
+        await source.saveOutletPolicy(Number(scope), {
+          effectiveFrom,
+          reason: sectionChangeReason(
+            "Kembalikan ke semua outlet",
+            FULL_RULE_LABELS[key]
+          ),
+          reviseExisting: versionExistsOn(targetPolicy, scope, effectiveFrom),
+          overrides: fullOutletSubmissionOverrides(targetPolicy, {
+            [key]: "inherit",
+          }),
+        })
+        await refresh()
+        if (editingSection === section) {
+          setSectionDirty(false)
+          setEditingSection(null)
+        }
+        show(`${FULL_RULE_LABELS[key]} dikembalikan ke semua outlet.`)
+      } catch (caught) {
+        setSaveError(classifySaveError(caught, section))
+      } finally {
+        setPending(false)
+      }
+    }
+
+    if (editingSection && editingSection !== section && sectionDirty) {
+      confirmLeaveDirty(() => void performRevert())
+      return
+    }
+    await performRevert()
+  }
+
+  async function showArchived() {
+    if (!data) return
+    confirmLeaveDirty(async () => {
+      setArchivePending(true)
+      setSaveError(null)
+      try {
+        const archived = await source.listOutlets("archived")
+        const archivedPolicies = await Promise.all(
+          archived.map((outlet) => source.readPolicy(outlet.id))
+        )
+        const policies = { ...data.policies }
+        archived.forEach((outlet, index) => {
+          policies[String(outlet.id)] = archivedPolicies[index]
+        })
+        const nextData = {
+          ...data,
+          archivedOutlets: archived.map(toOutletView),
+          policies,
+        }
+        setState({ status: "ready", data: nextData })
+        setArchivedMode(true)
+        const first = nextData.archivedOutlets[0]
+        applySelection(first?.id ?? "org")
+      } catch (caught) {
+        show(messageFor(caught, "Arsip outlet belum dapat dimuat."))
+      } finally {
+        setArchivePending(false)
+      }
+    })
+  }
+
   function showActive() {
-    setArchivedMode(false)
-    setScheduleError("")
-    select("org")
+    confirmLeaveDirty(() => {
+      setArchivedMode(false)
+      applySelection("org")
+    })
   }
 
   async function inspectOutlet(outlet: Outlet) {
@@ -512,164 +802,6 @@ export function OutletWorkspace({
     }
   }
 
-  function changeDraft(next: Overrides) {
-    setScheduleError("")
-    setDrafts((current) => ({ ...current, [selectedId]: next }))
-  }
-
-  function discard() {
-    setScheduleError("")
-    setDrafts((current) => {
-      const { [selectedId]: _removed, ...rest } = current
-      return rest
-    })
-  }
-
-  function changeAddress(value: string) {
-    if (!selectedOutlet) return
-    setAddressError("")
-    setAddressDrafts((current) => ({
-      ...current,
-      [selectedOutlet.id]: value,
-    }))
-  }
-
-  function discardAddress() {
-    if (!selectedOutlet) return
-    setAddressError("")
-    setAddressDrafts((current) => {
-      const { [selectedOutlet.id]: _removed, ...rest } = current
-      return rest
-    })
-  }
-
-  async function saveAddress() {
-    if (!selectedOutlet) return
-    const outlet = selectedOutlet
-    const address = addressDraft.trim()
-    setAddressPending(true)
-    setAddressError("")
-    try {
-      await source.saveOutletAddress(Number(outlet.id), {
-        name: outlet.name,
-        address,
-      })
-      await refresh()
-      setAddressDrafts((current) => {
-        const { [outlet.id]: _removed, ...rest } = current
-        return rest
-      })
-      show(`Alamat ${outlet.name} diperbarui`)
-    } catch (caught) {
-      setAddressError(messageFor(caught, "Alamat belum dapat disimpan."))
-    } finally {
-      setAddressPending(false)
-    }
-  }
-
-  async function schedule({
-    effectiveFrom,
-    reason,
-  }: {
-    effectiveFrom: string
-    reason: string
-  }) {
-    if (!data) return
-    const scope = selectedId
-    const before = effectiveRules(changes, scope, today)
-    const values = { ...draft }
-    setPending(true)
-    setScheduleError("")
-    try {
-      if (scope === "org") {
-        await source.saveOrganizationPolicy({
-          effectiveFrom,
-          reason,
-          reviseExisting: versionExistsOn(
-            data.policies.org,
-            "org",
-            effectiveFrom
-          ),
-          configuration: organizationSubmission(
-            data.policies.org,
-            values.radiusMeters ?? before.radiusMeters,
-            {
-              photoRequired: values.photoRequired ?? before.photoRequired,
-              forgotCheckoutHours:
-                values.forgotCheckoutHours === undefined
-                  ? before.forgotCheckoutHours
-                  : values.forgotCheckoutHours,
-              attendanceMode: values.attendanceMode ?? before.attendanceMode,
-            }
-          ),
-        })
-      } else {
-        const removing =
-          !("radiusMeters" in values) || values.radiusMeters === undefined
-        /** A point in the draft override map means the Owner moved the outlet. */
-        const point =
-          typeof values.latitude === "number" &&
-          typeof values.longitude === "number"
-            ? { latitude: values.latitude, longitude: values.longitude }
-            : undefined
-        await source.saveOutletPolicy(Number(scope), {
-          effectiveFrom,
-          reason,
-          reviseExisting: versionExistsOn(
-            data.policies[scope],
-            scope,
-            effectiveFrom
-          ),
-          overrides: outletSubmissionOverrides(
-            data.policies[scope],
-            removing ? null : (values.radiusMeters ?? null),
-            point,
-            {
-              photoRequired:
-                "photoRequired" in values ? values.photoRequired : "inherit",
-              autoCheckoutHours:
-                "forgotCheckoutHours" in values
-                  ? values.forgotCheckoutHours
-                  : "inherit",
-              attendanceMode:
-                "attendanceMode" in values ? values.attendanceMode : "inherit",
-            }
-          ),
-        })
-      }
-      await refresh()
-      setDrafts((current) => {
-        const { [scope]: _removed, ...rest } = current
-        return rest
-      })
-      const name = scope === "org" ? "organisasi" : (selectedOutlet?.name ?? "")
-      const after = values.radiusMeters ?? before.radiusMeters
-      const beforePoint =
-        scope !== "org" && selectedOutlet
-          ? coordinatesOf(selectedOutlet)
-          : coordinatesOf(before)
-      const nextPoint =
-        typeof values.latitude === "number" &&
-        typeof values.longitude === "number"
-          ? { latitude: values.latitude, longitude: values.longitude }
-          : null
-      const pointMoved =
-        nextPoint !== null && !samePoint(beforePoint, nextPoint)
-      const radiusChanged = after !== before.radiusMeters
-      show(
-        radiusChanged
-          ? `Radius ${name} jadi ${after} m mulai ${whenLabel(effectiveFrom, tomorrow)}`
-          : pointMoved
-            ? `Titik ${name} dipindah mulai ${whenLabel(effectiveFrom, tomorrow)}`
-            : `Perubahan ${name} dijadwalkan mulai ${whenLabel(effectiveFrom, tomorrow)}`
-      )
-    } catch (caught) {
-      setScheduleError(messageFor(caught, "Perubahan belum dapat dijadwalkan."))
-    } finally {
-      setPending(false)
-    }
-  }
-
   async function addOutlet(input: NewOutletInput) {
     const point = parseCoordinates(input.coordinates)
     if (!point) return
@@ -707,9 +839,7 @@ export function OutletWorkspace({
   }
 
   const defaultRadius =
-    draft.radiusMeters ??
-    effectiveRules(changes, "org", today).radiusMeters ??
-    ORGANIZATION_DEFAULTS.radiusMeters
+    orgValues.radiusMeters ?? FULL_POLICY_DEFAULTS.radiusMeters
 
   const loading = state.status === "loading"
   const failed = state.status === "error"
@@ -717,7 +847,7 @@ export function OutletWorkspace({
   const canAdd = !readOnly && !archivedMode && !loading && !failed && !forbidden
   const archiveToggle = !readOnly ? (
     <Button
-      onClick={() => (archivedMode ? showActive() : showArchived())}
+      onClick={() => (archivedMode ? showActive() : void showArchived())}
       type="button"
       variant="outline"
     >
@@ -735,10 +865,12 @@ export function OutletWorkspace({
   const addButton = canAdd ? (
     <Button
       disabled={addPending}
-      onClick={() => {
-        setAddError("")
-        setAddOpen(true)
-      }}
+      onClick={() =>
+        confirmLeaveDirty(() => {
+          setAddError("")
+          setAddOpen(true)
+        })
+      }
       type="button"
     >
       <Plus aria-hidden="true" data-icon="inline-start" />
@@ -771,42 +903,43 @@ export function OutletWorkspace({
       </div>
     </Card>
   ) : (
-    <OutletDetail
+    <OutletSettingsDetail
       actions={{
-        onAddressChange: changeAddress,
-        onDiscard: discard,
-        onDiscardAddress: discardAddress,
-        onDraftChange: changeDraft,
-        onSaveAddress: () => void saveAddress(),
-        onSchedule: (input) => void schedule(input),
+        onStartEdit: requestEditSection,
+        onCancelEdit: cancelEditSection,
+        onDirtyChange: setSectionDirty,
+        onSaveInfo: (input) => void saveInfo(input),
+        onSavePolicy: (section, patch) => void savePolicySection(section, patch),
+        onRevertField: (section, key) => void revertField(section, key),
+        onReload: () => void reloadAfterConflict(),
         onArchive: () => selectedOutlet && void inspectOutlet(selectedOutlet),
         onRetryArchivePreview: () =>
           selectedOutlet && void retryOutletPreview(selectedOutlet),
         onMoveEmployees: openMoveDialog,
-        archivePreview: selectedOutlet
-          ? (outletPreviews[selectedOutlet.id] ?? null)
-          : null,
-        previewLoading,
-        previewError,
         onRestore: () => selectedOutlet && void restoreOutlet(selectedOutlet),
-        archivePending,
-        archived: archivedMode,
       }}
-      addressDraft={addressDraft}
-      addressError={addressError || undefined}
-      addressPending={addressPending}
-      changes={changes}
-      draft={draft}
+      archived={archivedMode}
+      archivePending={archivePending}
+      archivePreview={
+        selectedOutlet ? (outletPreviews[selectedOutlet.id] ?? null) : null
+      }
+      availableAttendanceModes={availableAttendanceModes}
+      businessUnitName={businessUnitName}
+      changes={fullChanges}
+      editingSection={editingSection}
+      effective={effective}
+      orgValues={orgValues}
       outlet={selectedOutlet}
-      outlets={outlets}
+      overrides={overrides}
       pending={pending}
+      previewError={previewError}
+      previewLoading={previewLoading}
       readOnly={readOnly || archivedMode}
-      scheduleError={scheduleError || undefined}
+      saveError={saveError}
       scope={selectedId}
+      systemPhotoRequired={systemPhotoRequired}
       today={today}
       tomorrow={tomorrow}
-      availableAttendanceModes={availableAttendanceModes}
-      systemPhotoRequired={systemPhotoRequired}
     />
   )
 
@@ -820,7 +953,8 @@ export function OutletWorkspace({
     <div className="grid min-h-0 flex-1 grid-cols-12 gap-5">
       <OutletList
         canAdd={!readOnly}
-        changes={changes}
+        changes={[]}
+        fullChanges={fullChanges}
         onAdd={() => {
           setAddError("")
           setAddOpen(true)
@@ -832,6 +966,7 @@ export function OutletWorkspace({
         simulation={loading ? "memuat" : failed ? "gagal" : "berisi"}
         today={today}
         tomorrow={tomorrow}
+        variant="settings"
       />
       <section
         aria-label="Rincian outlet"
@@ -842,8 +977,10 @@ export function OutletWorkspace({
     </div>
   )
 
+  const Wrapper = title ? "main" : "div"
+
   return (
-    <main className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden">
+    <Wrapper className="flex min-h-0 w-full max-w-[1440px] flex-1 flex-col gap-5 overflow-hidden">
       {title ? (
         <PageHeader
           actions={
@@ -881,19 +1018,49 @@ export function OutletWorkspace({
       <DetailDrawer
         description={
           selectedId === "org"
-            ? "Aturan organisasi"
+            ? "Semua outlet"
             : (selectedOutlet?.name ?? "Rincian outlet")
         }
-        onClose={() => setMobileDetailOpen(false)}
+        onClose={requestCloseMobileDetail}
         open={isMobile && mobileDetailOpen && !forbidden}
         title={
           selectedId === "org"
-            ? "Aturan organisasi"
+            ? "Semua outlet"
             : (selectedOutlet?.name ?? "Rincian outlet")
         }
       >
         {detailSection}
       </DetailDrawer>
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setPendingAction(null)
+        }}
+        open={pendingAction !== null}
+      >
+        <AlertDialogContent className="w-[calc(100vw-32px)] max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Buang perubahan?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Perubahan pada bagian ini belum disimpan dan akan hilang jika
+              Anda melanjutkan.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse sm:flex-row">
+            <AlertDialogCancel>Lanjut ubah</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const action = pendingAction
+                setPendingAction(null)
+                action?.()
+              }}
+              variant="destructive"
+            >
+              Buang perubahan
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {!readOnly && (
         <AddOutletSheet
@@ -1068,6 +1235,6 @@ export function OutletWorkspace({
         </DialogContent>
       </Dialog>
       <BackofficeToast onDismiss={dismiss} onHold={hold} toast={toast} />
-    </main>
+    </Wrapper>
   )
 }

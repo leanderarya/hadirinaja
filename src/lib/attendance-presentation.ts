@@ -60,6 +60,7 @@ export function crossOutletReasonLabel(
 export function reviewIndicatorLabel(value: string): string {
   const labels: Record<string, string> = {
     unscheduled_work: "Kerja tanpa jadwal",
+    duration_unscheduled: "Durasi dihitung tanpa jadwal",
     rest_day_work: "Kerja pada hari istirahat",
     check_in_outside_window: "Presensi masuk di luar rentang jadwal",
     late_arrival: "Datang terlambat",

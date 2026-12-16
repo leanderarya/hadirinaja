@@ -2156,6 +2156,7 @@ function indicatorLabel(indicator: string) {
       {
         missing_checkout: "presensi keluar belum tercatat",
         unscheduled_work: "kerja di luar jadwal",
+        duration_unscheduled: "durasi dihitung tanpa jadwal",
         rest_day_work: "kerja pada hari libur",
         outlet_closed: "outlet tutup",
         location_outside_range: "lokasi di luar area",

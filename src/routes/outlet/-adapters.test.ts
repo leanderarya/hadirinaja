@@ -1,15 +1,29 @@
 import { describe, expect, it } from "vitest"
-import type { PolicyResponse } from "@/lib/policy-editor"
+import {
+  buildPolicySnapshot,
+  changedPolicyFields,
+  type PolicyResponse,
+  policyDefaults,
+  policyDraft,
+  policyToday,
+} from "@/lib/policy-editor"
 import {
   actorName,
   changesFromPolicy,
+  currentFullOrganizationRules,
   currentOrganizationRules,
+  fullOrganizationSubmission,
+  fullOutletSubmissionOverrides,
+  fullOverridesFromVersion,
+  fullRulesFromConfiguration,
+  fullScopeChanges,
   memberDirectory,
   organizationSubmission,
   outletSubmissionOverrides,
   overridesFromVersion,
   rulesFromConfiguration,
   scopeChanges,
+  sectionChangeReason,
   toOutletView,
   toOutletViews,
   versionExistsOn,
@@ -60,6 +74,7 @@ const CONFIGURATION = {
   personal_location_validation: {
     required: true as const,
     radius_meters: 100,
+    max_accuracy_meters: 50,
     latitude: -6.9,
     longitude: 110.4,
   },
@@ -87,7 +102,9 @@ describe("outlet view mapping", () => {
       {
         id: "7",
         name: "Outlet Contoh",
+        archivedAt: undefined,
         address: "Jl. Contoh 1",
+        businessUnitId: 2,
         latitude: -6.9667,
         longitude: 110.4167,
         employeeCount: 4,
@@ -123,6 +140,25 @@ describe("rule mapping", () => {
     })
   })
 
+  it("reads all 11 policy fields with max_accuracy_meters fallback", () => {
+    const legacy = structuredClone(CONFIGURATION)
+    delete (legacy.personal_location_validation as { max_accuracy_meters?: number }).max_accuracy_meters
+    expect(fullRulesFromConfiguration(legacy)).toEqual({
+      radiusMeters: 100,
+      maxAccuracyMeters: 50,
+      latitude: -6.9,
+      longitude: 110.4,
+      lateToleranceMinutes: 5,
+      attendanceMode: "personal",
+      photoRequired: true,
+      forgotCheckoutHours: 16,
+      earlyMinutes: 60,
+      lateMinutes: 60,
+      retroactiveRequestLimitDays: 7,
+      minimumNoticeHours: 24,
+    })
+  })
+
   it("falls back to the backend defaults without a version", () => {
     expect(rulesFromConfiguration(null)).toEqual({
       radiusMeters: 100,
@@ -131,6 +167,7 @@ describe("rule mapping", () => {
       attendanceMode: "personal",
       lateToleranceMinutes: 5,
     })
+    expect(fullRulesFromConfiguration(null).maxAccuracyMeters).toBe(50)
   })
 
   it("treats an absent photo flag as not required", () => {
@@ -153,6 +190,39 @@ describe("rule mapping", () => {
       overridesFromVersion([] as unknown as Record<string, unknown>)
     ).toEqual({})
     expect(overridesFromVersion(null)).toEqual({})
+  })
+
+  it("maps all 11 override keys including advanced fields", () => {
+    expect(
+      fullOverridesFromVersion({
+        personal_location_validation: {
+          radius_meters: 40,
+          max_accuracy_meters: 35,
+          latitude: -6.2,
+          longitude: 106.8,
+        },
+        late_tolerance_minutes: 10,
+        attendance_mode: "hybrid",
+        require_personal_photo: true,
+        auto_checkout_hours: null,
+        check_in_window: { early_minutes: 30, late_minutes: 90 },
+        retroactive_request_limit_days: 14,
+        operational_review: { minimum_notice_hours: 48 },
+      })
+    ).toEqual({
+      radiusMeters: 40,
+      maxAccuracyMeters: 35,
+      latitude: -6.2,
+      longitude: 106.8,
+      lateToleranceMinutes: 10,
+      attendanceMode: "hybrid",
+      photoRequired: true,
+      forgotCheckoutHours: null,
+      earlyMinutes: 30,
+      lateMinutes: 90,
+      retroactiveRequestLimitDays: 14,
+      minimumNoticeHours: 48,
+    })
   })
 })
 
@@ -199,7 +269,12 @@ describe("change history", () => {
       {
         id: 9,
         effective_from: "2026-11-10",
-        overrides: { personal_location_validation: { radius_meters: 25 } },
+        overrides: {
+          personal_location_validation: {
+            radius_meters: 25,
+            max_accuracy_meters: 35,
+          },
+        },
         reason: "Dalam mal",
         actor_user_id: 11,
       },
@@ -239,7 +314,6 @@ describe("change history", () => {
       new Map([[12, "Nama Direktori"]])
     )
     expect(rows[0].actor).toBe("Sari Pemilik")
-    // A null actor_name keeps the previous fallback behaviour.
     expect(rows[1].actor).toBe("Nama Direktori")
   })
 
@@ -255,6 +329,11 @@ describe("change history", () => {
         values: { radiusMeters: 25 },
       },
     ])
+    const fullRows = fullScopeChanges(policy({ history }), "7", new Map(), TODAY)
+    expect(fullRows[0]?.values).toEqual({
+      radiusMeters: 25,
+      maxAccuracyMeters: 35,
+    })
   })
 
   it("returns no rows when history is hidden from a Supervisor", () => {
@@ -300,6 +379,7 @@ describe("current rules", () => {
       attendanceMode: "personal",
       lateToleranceMinutes: 5,
     })
+    expect(currentFullOrganizationRules(policy()).retroactiveRequestLimitDays).toBe(7)
   })
 })
 
@@ -313,7 +393,6 @@ describe("submission bodies", () => {
     expect(body.personal_location_validation.latitude).toBe(-6.9)
     expect(body.attendance_mode).toBe("personal")
     expect(body.require_personal_photo).toBe(true)
-    // The API rejects unknown keys, so nothing else may appear.
     expect(Object.keys(body).sort()).toEqual(
       [
         "attendance_mode",
@@ -326,6 +405,141 @@ describe("submission bodies", () => {
         "retroactive_request_limit_days",
       ].sort()
     )
+  })
+
+  it("matches policy-editor buildPolicySnapshot payload for full tenant field set", () => {
+    const baseConfig = structuredClone(policyDefaults)
+    const response = policy({
+      effective: {
+        tenant_default: baseConfig,
+        configuration: baseConfig,
+      },
+    })
+    const draft = policyDraft(baseConfig)
+    draft["check_in_window.early_minutes"] = "45"
+    draft["check_in_window.late_minutes"] = "90"
+    draft.late_tolerance_minutes = "12"
+    draft["personal_location_validation.radius_meters"] = "150"
+    draft["personal_location_validation.max_accuracy_meters"] = "35"
+    draft.attendance_mode = "hybrid"
+    draft.retroactive_request_limit_days = "14"
+    draft["operational_review.minimum_notice_hours"] = "48"
+
+    const legacyPayload = buildPolicySnapshot(
+      response,
+      "tenant",
+      changedPolicyFields(baseConfig, draft),
+      draft
+    )
+    const outletPayload = fullOrganizationSubmission(response, {
+      earlyMinutes: 45,
+      lateMinutes: 90,
+      lateToleranceMinutes: 12,
+      radiusMeters: 150,
+      maxAccuracyMeters: 35,
+      attendanceMode: "hybrid",
+      retroactiveRequestLimitDays: 14,
+      minimumNoticeHours: 48,
+    })
+
+    expect(outletPayload).toEqual(legacyPayload)
+  })
+
+  it("matches policy-editor buildPolicySnapshot payload for outlet overrides", () => {
+    const baseConfig = structuredClone(policyDefaults)
+    const existingOverrides = {
+      late_tolerance_minutes: 10,
+      personal_location_validation: { latitude: -6.2, longitude: 106.8 },
+    }
+    const response = policy({
+      effective: {
+        tenant_default: baseConfig,
+        configuration: baseConfig,
+        outlet_overrides: existingOverrides,
+      },
+    })
+    const draft = policyDraft(baseConfig)
+    draft["check_in_window.early_minutes"] = "30"
+    draft["personal_location_validation.max_accuracy_meters"] = "35"
+    draft.retroactive_request_limit_days = "10"
+    draft["operational_review.minimum_notice_hours"] = "12"
+
+    const legacyOverrides = buildPolicySnapshot(
+      response,
+      "outlet",
+      changedPolicyFields(baseConfig, draft),
+      draft
+    )
+    const outletOverrides = fullOutletSubmissionOverrides(response, {
+      earlyMinutes: 30,
+      maxAccuracyMeters: 35,
+      retroactiveRequestLimitDays: 10,
+      minimumNoticeHours: 12,
+    })
+
+    expect(outletOverrides).toEqual(legacyOverrides)
+    expect(outletOverrides).not.toHaveProperty("attendance_mode")
+  })
+
+  it("removes a single field override and cleans empty nested objects when reverting to Semua outlet", () => {
+    const response = policy({
+      effective: {
+        outlet_overrides: {
+          late_tolerance_minutes: 10,
+          attendance_mode: "kiosk",
+          require_personal_photo: true,
+          auto_checkout_hours: 12,
+          retroactive_request_limit_days: 14,
+          check_in_window: { early_minutes: 30, late_minutes: 90 },
+          personal_location_validation: {
+            radius_meters: 50,
+            max_accuracy_meters: 35,
+            latitude: -6.2,
+            longitude: 106.8,
+          },
+          operational_review: { minimum_notice_hours: 48 },
+        },
+      },
+    })
+
+    const afterMaxAccuracyRevert = fullOutletSubmissionOverrides(response, {
+      maxAccuracyMeters: "inherit",
+    })
+    expect(afterMaxAccuracyRevert).toMatchObject({
+      personal_location_validation: {
+        radius_meters: 50,
+        latitude: -6.2,
+        longitude: 106.8,
+      },
+    })
+    expect(
+      (afterMaxAccuracyRevert.personal_location_validation as Record<string, unknown>)
+        .max_accuracy_meters
+    ).toBeUndefined()
+
+    const afterNoticeRevert = fullOutletSubmissionOverrides(response, {
+      minimumNoticeHours: "inherit",
+    })
+    expect(afterNoticeRevert).not.toHaveProperty("operational_review")
+
+    const afterWindowRevert = fullOutletSubmissionOverrides(response, {
+      earlyMinutes: "inherit",
+      lateMinutes: "inherit",
+    })
+    expect(afterWindowRevert).not.toHaveProperty("check_in_window")
+
+    const afterAllSimpleReverts = fullOutletSubmissionOverrides(response, {
+      lateToleranceMinutes: "inherit",
+      attendanceMode: "inherit",
+      photoRequired: "inherit",
+      forgotCheckoutHours: "inherit",
+      retroactiveRequestLimitDays: "inherit",
+    })
+    expect(afterAllSimpleReverts).not.toHaveProperty("late_tolerance_minutes")
+    expect(afterAllSimpleReverts).not.toHaveProperty("attendance_mode")
+    expect(afterAllSimpleReverts).not.toHaveProperty("require_personal_photo")
+    expect(afterAllSimpleReverts).not.toHaveProperty("auto_checkout_hours")
+    expect(afterAllSimpleReverts).not.toHaveProperty("retroactive_request_limit_days")
   })
 
   it("keeps existing outlet overrides and sets the radius", () => {
@@ -466,23 +680,41 @@ describe("submission bodies", () => {
     ).toEqual({ radiusMeters: 40, latitude: -6.95, longitude: 110.45 })
   })
 
-  it("knows when a version already exists on the date", () => {
+  it("detects today in Asia/Jakarta and revise_existing when a version for today exists", () => {
+    const todayInJakarta = policyToday(new Date("2026-11-28T17:30:00.000Z"))
+    expect(todayInJakarta).toBe("2026-11-29")
+
     const history: PolicyResponse["history"] = {
       tenant_versions: [
         {
           id: 5,
-          effective_from: "2026-12-01",
+          effective_from: todayInJakarta,
           configuration: CONFIGURATION,
-          reason: "x",
+          reason: "Revisi hari ini",
           actor_user_id: 1,
         },
       ],
-      outlet_versions: [],
+      outlet_versions: [
+        {
+          id: 9,
+          effective_from: todayInJakarta,
+          overrides: { late_tolerance_minutes: 10 },
+          reason: "Revisi outlet hari ini",
+          actor_user_id: 1,
+        },
+      ],
     }
     const read = policy({ history })
-    expect(versionExistsOn(read, "org", "2026-12-01")).toBe(true)
-    expect(versionExistsOn(read, "org", "2026-12-02")).toBe(false)
-    expect(versionExistsOn(read, "7", "2026-12-01")).toBe(false)
-    expect(versionExistsOn(null, "org", "2026-12-01")).toBe(false)
+    expect(versionExistsOn(read, "org", todayInJakarta)).toBe(true)
+    expect(versionExistsOn(read, "7", todayInJakarta)).toBe(true)
+    expect(versionExistsOn(read, "org", "2026-11-30")).toBe(false)
+    expect(versionExistsOn(null, "org", todayInJakarta)).toBe(false)
+  })
+
+  it("generates audit reasons of at least 3 chars", () => {
+    expect(sectionChangeReason("Lokasi", "Radius 50 m")).toBe(
+      "Lokasi: Radius 50 m"
+    )
+    expect(sectionChangeReason("Jam absen").length).toBeGreaterThanOrEqual(3)
   })
 })

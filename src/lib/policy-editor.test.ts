@@ -3,12 +3,12 @@ import {
   buildPolicySnapshot,
   changedPolicyFields,
   hasPolicyOverride,
-  policyToday,
-  policyTomorrow,
   type PolicyResponse,
   policyDefaults,
   policyDraft,
   policyFingerprint,
+  policyToday,
+  policyTomorrow,
   validatePolicyDate,
   validatePolicyDraft,
 } from "./policy-editor"
@@ -219,6 +219,59 @@ describe("policy version snapshot editing", () => {
     expect(validatePolicyDraft(draft)).toHaveProperty(radius)
     draft[radius] = "5"
     expect(validatePolicyDraft(draft)).toHaveProperty(radius)
+  })
+  it("defaults max_accuracy_meters to 50 when missing, validates 10-150, and serializes edits and outlet overrides", () => {
+    const key = "personal_location_validation.max_accuracy_meters"
+    const legacyConfig = structuredClone(policyDefaults)
+    delete legacyConfig.personal_location_validation.max_accuracy_meters
+
+    const draftFromMissing = policyDraft(legacyConfig)
+    expect(draftFromMissing[key]).toBe("50")
+    expect(changedPolicyFields(legacyConfig, draftFromMissing)).toHaveLength(0)
+
+    const response = fixture()
+    response.effective.configuration = legacyConfig
+    response.effective.tenant_default = structuredClone(legacyConfig)
+    draftFromMissing.late_tolerance_minutes = "8"
+    const unrelatedOutletSnapshot = buildPolicySnapshot(
+      response,
+      "outlet",
+      changedPolicyFields(legacyConfig, draftFromMissing),
+      draftFromMissing
+    )
+    expect(hasPolicyOverride(unrelatedOutletSnapshot, key)).toBe(false)
+
+    const draft = policyDraft(policyDefaults)
+    for (const valid of ["10", "50", "150"]) {
+      draft[key] = valid
+      expect(validatePolicyDraft(draft)).not.toHaveProperty(key)
+    }
+    for (const invalid of ["", "9", "151", "50.5", "NaN"]) {
+      draft[key] = invalid
+      expect(validatePolicyDraft(draft)).toHaveProperty(key)
+    }
+
+    draft[key] = "75"
+    const outletSnapshot = buildPolicySnapshot(
+      fixture(),
+      "outlet",
+      changedPolicyFields(policyDefaults, draft),
+      draft
+    )
+    expect(hasPolicyOverride(outletSnapshot, key)).toBe(true)
+    expect(outletSnapshot).toMatchObject({
+      personal_location_validation: { max_accuracy_meters: 75 },
+    })
+
+    const tenantSnapshot = buildPolicySnapshot(
+      fixture(),
+      "tenant",
+      changedPolicyFields(policyDefaults, draft),
+      draft
+    )
+    expect(tenantSnapshot).toMatchObject({
+      personal_location_validation: { max_accuracy_meters: 75 },
+    })
   })
   it("compares snapshot data and version ids without sensitivity to property order", () => {
     const a = fixture(),

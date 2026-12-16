@@ -241,7 +241,7 @@ export function OutletGeofenceMap({
       <p className="text-caption text-muted-foreground">
         {description ??
           (editable
-            ? "Klik peta untuk memilih titik, lalu geser marker Outlet. Koordinat juga dapat diisi di bawah peta. Perubahan berlaku setelah disimpan."
+            ? "Klik peta atau isi koordinat untuk menentukan titik outlet."
             : "Marker menunjukkan Outlet, lingkaran ungu menunjukkan batas presensi. Titik biru dan lingkaran biru menunjukkan lokasi serta akurasi Anda setelah lokasi diperbarui.")}
       </p>
       {onLocate ? (

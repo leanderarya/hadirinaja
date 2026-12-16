@@ -14,6 +14,7 @@ import { parseCoordinates } from "./-add-sheet"
 
 export function PointEditor({
   current,
+  hideCancel = false,
   name,
   onCancel,
   onChange,
@@ -22,6 +23,8 @@ export function PointEditor({
 }: {
   /** The point in force today; the distance moved is measured from here. */
   current: Coordinates | null
+  /** Hide the nested cancel button when the parent section already provides Batal. */
+  hideCancel?: boolean
   name: string
   onCancel: () => void
   onChange: (point: Coordinates) => void
@@ -82,7 +85,7 @@ export function PointEditor({
     <div className="flex flex-col gap-3">
       <div className="[&_.outlet-geofence-map]:!h-[240px] md:[&_.outlet-geofence-map]:!h-[280px]">
         <OutletGeofenceMap
-          description="Klik peta atau geser marker untuk memindahkan titik Outlet. Lingkaran menunjukkan radius presensi."
+          description="Klik peta atau isi koordinat untuk menentukan titik outlet."
           latitude={point?.latitude ?? null}
           longitude={point?.longitude ?? null}
           onChange={onChange}
@@ -145,6 +148,7 @@ export function PointEditor({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
+          className="min-h-11 sm:min-h-8"
           disabled={locating}
           onClick={() => void locateMe()}
           size="sm"
@@ -154,9 +158,11 @@ export function PointEditor({
           <LocateFixed aria-hidden="true" data-icon="inline-start" />
           {locating ? "Mengambil lokasi…" : "Pakai lokasi saya"}
         </Button>
-        <Button onClick={onCancel} size="sm" type="button" variant="ghost">
-          Batal ubah titik
-        </Button>
+        {!hideCancel && (
+          <Button onClick={onCancel} size="sm" type="button" variant="ghost">
+            Batal ubah titik
+          </Button>
+        )}
       </div>
     </div>
   )

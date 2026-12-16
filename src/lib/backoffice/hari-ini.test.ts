@@ -114,6 +114,7 @@ describe("review indicators", () => {
     ["missing_checkout", "Lupa absen keluar"],
     ["potential_absence", "Belum ada presensi"],
     ["approved_leave_with_recorded_attendance", "Izin tapi presensi tercatat"],
+    ["duration_unscheduled", "Tanpa jadwal"],
     ["something_new", "Perlu dicek"],
   ])("labels %s as %s", (value, label) => {
     expect(reviewIndicatorLabel(value)).toBe(label)
