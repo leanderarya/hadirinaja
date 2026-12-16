@@ -395,7 +395,7 @@ describe("Employee attendance camera", () => {
       return defaultRequest?.(path)
     })
     render(<AttendancePage />)
-    await screen.findByRole("button", { name: "Muat Ulang Status" })
+    await screen.findByRole("button", { name: "Muat ulang status" })
     expect(screen.queryByRole("button", { name: "Absen masuk" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Absen keluar" })).toBeNull()
     expect(
@@ -423,7 +423,7 @@ describe("Employee attendance camera", () => {
         .disabled
     ).toBe(true)
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
   })
 
@@ -459,7 +459,7 @@ describe("Employee attendance camera", () => {
     )
     expect(screen.queryByText(/Outlet aktif ·/)).toBeNull()
     expect(
-      screen.queryByRole("combobox", { name: "Outlet presensi" })
+      screen.queryByRole("combobox", { name: "Outlet absen" })
     ).toBeNull()
   })
 
@@ -488,7 +488,7 @@ describe("Employee attendance camera", () => {
     ).toBe(true)
     expect(screen.queryByRole("button", { name: "Absen keluar" })).toBeNull()
     expect(
-      screen.queryByRole("combobox", { name: "Outlet presensi" })
+      screen.queryByRole("combobox", { name: "Outlet absen" })
     ).toBeNull()
     expect(
       screen.queryByText(
@@ -515,7 +515,7 @@ describe("Employee attendance camera", () => {
     render(<AttendancePage />)
     expect(screen.queryByRole("button", { name: "Absen masuk" })).toBeNull()
     const select = await screen.findByRole<HTMLSelectElement>("combobox", {
-      name: "Outlet presensi",
+      name: "Outlet absen",
     })
     expect(select.value).toBe("")
     expect(screen.queryByRole("button", { name: "Absen keluar" })).toBeNull()
@@ -630,7 +630,7 @@ describe("Employee attendance camera", () => {
 
     const card = await screen.findByRole("region", { name: "Hari ini" })
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
     expect(screen.getByRole("button", { name: "Absen masuk" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Absen keluar" })).toBeNull()
@@ -692,7 +692,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await enabledButton("Absen masuk"))
     const view = await screen.findByRole("heading", { name: "Absen masuk" })
     expect(view.tagName).toBe("H1")
-    expect(screen.getByText(/Work Date/).parentElement?.textContent).toContain(
+    expect(screen.getByText(/Tanggal kerja/).parentElement?.textContent).toContain(
       "Minggu, 25 Oktober"
     )
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -710,14 +710,14 @@ describe("Employee attendance camera", () => {
       1
     )
     expect(
-      screen.getByRole("button", { name: "Kembali ke halaman presensi" })
+      screen.getByRole("button", { name: "Kembali ke halaman absen" })
     ).toBeTruthy()
     expect(
       await screen.findByRole("region", {
         name: "Peta batas lokasi Outlet Pusat",
       })
     ).toBeTruthy()
-    expect(screen.queryByRole("region", { name: "Outlet presensi" })).toBeNull()
+    expect(screen.queryByRole("region", { name: "Outlet absen" })).toBeNull()
     const locationSection = screen.getByRole("region", { name: "Lokasi" })
     const photoSection = screen.getByRole("region", { name: "Foto" })
     expect(
@@ -761,9 +761,9 @@ describe("Employee attendance camera", () => {
     )
     fireEvent.click(capture)
     expect(
-      await screen.findByRole("img", { name: "Pratinjau foto bukti presensi" })
+      await screen.findByRole("img", { name: "Pratinjau foto bukti absen" })
     ).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen Masuk" }))
+    fireEvent.click(screen.getByRole("button", { name: "Kirim absen masuk" }))
 
     await waitFor(() =>
       expect(
@@ -805,7 +805,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await captureButton())
     failPreparation = true
     fireEvent.click(
-      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+      await screen.findByRole("button", { name: "Kirim absen masuk" })
     )
 
     await waitFor(
@@ -822,11 +822,11 @@ describe("Employee attendance camera", () => {
     ) as HTMLElement
     expect(
       within(status).getByText(
-        "Koneksi ke server terputus. Presensi belum dikirim."
+        "Koneksi terputus. Absen belum terkirim."
       )
     ).toBeTruthy()
     expect(
-      screen.getAllByText("Koneksi ke server terputus. Presensi belum dikirim.")
+      screen.getAllByText("Koneksi terputus. Absen belum terkirim.")
     ).toHaveLength(1)
     expect(screen.queryByRole("heading", { name: "Absen masuk" })).toBeNull()
     expect(screen.getByRole("button", { name: "Absen masuk" })).toBeTruthy()
@@ -869,7 +869,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await captureButton())
     denyPreparation = true
     fireEvent.click(
-      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+      await screen.findByRole("button", { name: "Kirim absen masuk" })
     )
 
     await waitFor(() =>
@@ -884,7 +884,7 @@ describe("Employee attendance camera", () => {
     ) as HTMLElement
     expect(
       within(status).getByText(
-        "Presensi belum dikirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
+        "Absen belum terkirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
       )
     ).toBeTruthy()
     expect(
@@ -911,7 +911,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await enabledButton("Absen masuk"))
     fireEvent.click(await captureButton())
     fireEvent.click(
-      await screen.findByRole("button", { name: "Kirim Absen Masuk" })
+      await screen.findByRole("button", { name: "Kirim absen masuk" })
     )
 
     const status = await waitFor(() => {
@@ -955,7 +955,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await enabledButton("Absen masuk"))
     fireEvent.click(await captureButton())
     const submit = await screen.findByRole("button", {
-      name: "Kirim Absen Masuk",
+      name: "Kirim absen masuk",
     })
     fireEvent.click(submit)
     fireEvent.click(submit)
@@ -972,7 +972,7 @@ describe("Employee attendance camera", () => {
       })
     )
     expect(storedPhotos.size).toBe(0)
-    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Muat ulang status" }))
     await waitFor(() =>
       expect(
         apiRequest.mock.calls.filter(([path]) => path === "/attendance/me")
@@ -1014,7 +1014,7 @@ describe("Employee attendance camera", () => {
     render(<AttendancePage />)
     fireEvent.click(await enabledButton("Absen masuk"))
     await screen.findByText(/Izin kamera ditolak/)
-    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen Masuk" }))
+    fireEvent.click(screen.getByRole("button", { name: "Kirim absen masuk" }))
     await screen.findByText(/Presensi masuk dikonfirmasi oleh server/)
     expect(toast.success).toHaveBeenCalledWith(
       "Absen tercatat",
@@ -1069,7 +1069,7 @@ describe("Employee attendance camera", () => {
       await screen.findByLabelText("Pratinjau kamera karyawan")
     ).toBeTruthy()
     fireEvent.click(
-      screen.getByRole("button", { name: "Kembali ke halaman presensi" })
+      screen.getByRole("button", { name: "Kembali ke halaman absen" })
     )
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Absen masuk" })).toBeNull()
@@ -1158,15 +1158,24 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await captureButton())
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Kirim Absen Masuk",
+        name: "Kirim absen masuk",
       })
     )
 
-    await screen.findByText(/Server belum menerima absen ini/)
+    await screen.findByText(/Catatan absen belum masuk ke sistem/)
     // Only the pending panel explains the state; the generic alert stays hidden.
+    const pendingTitles = screen.getAllByText(/Hasil absen belum pasti/)
+    expect(pendingTitles).toHaveLength(1)
+    const pendingPanel = pendingTitles[0].closest(".employee-operation-pending")
+    const homeCard = screen.getByRole("region", { name: "Hari ini" })
     expect(
-      screen.getAllByText(/Hasil presensi belum dapat dipastikan/)
-    ).toHaveLength(1)
+      Boolean(
+        pendingPanel &&
+          pendingPanel.compareDocumentPosition(homeCard) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true)
+    expect(screen.queryByRole("combobox", { name: "Outlet absen" })).toBeNull()
     expect(toast.success).not.toHaveBeenCalled()
     const retry = await screen.findByRole("button", {
       name: "Periksa lalu kirim ulang",
@@ -1240,14 +1249,14 @@ describe("Employee attendance camera", () => {
     })
     const rendered = render(<AttendancePage />)
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
     const checkout = await enabledButton("Absen keluar")
     fireEvent.click(checkout)
     await screen.findByRole("heading", { name: "Absen keluar" })
     const view = focusView("Absen keluar")
     const select = within(view).getByRole<HTMLSelectElement>("combobox", {
-      name: "Pilih Outlet tujuan checkout",
+      name: "Outlet tujuan keluar",
     })
     fireEvent.change(select, { target: { value: "6" } })
     expect(
@@ -1257,30 +1266,30 @@ describe("Employee attendance camera", () => {
     expect(posts).toHaveLength(0)
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Kembali ke halaman presensi" })
+      screen.getByRole("button", { name: "Kembali ke halaman absen" })
     )
     fireEvent.click(await enabledButton("Absen keluar"))
     await screen.findByRole("heading", { name: "Absen keluar" })
     const retrySelect = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Pilih Outlet tujuan checkout",
+      name: "Outlet tujuan keluar",
     })
     fireEvent.change(retrySelect, { target: { value: "6" } })
     expect(
       await screen.findByLabelText("Pratinjau kamera karyawan")
     ).toBeTruthy()
-    const origin = screen.getByRole("region", { name: "Sesi asal checkout" })
+    const origin = screen.getByRole("region", { name: "Sesi asal keluar" })
     expect(within(origin).getByRole("time").getAttribute("datetime")).toBe(
       "2026-10-25"
     )
     expect(within(origin).getByText("Outlet Pusat")).toBeTruthy()
     const destination = screen.getByRole("region", {
-      name: "Outlet tujuan checkout",
+      name: "Outlet tujuan keluar",
     })
     expect(within(destination).getByText("Outlet Makassar")).toBeTruthy()
     fireEvent.click(await captureButton())
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Kirim Absen Keluar",
+        name: "Kirim absen keluar",
       })
     )
     await screen.findByRole("button", { name: "Periksa lalu kirim ulang" })
@@ -1295,7 +1304,7 @@ describe("Employee attendance camera", () => {
       name: "Periksa lalu kirim ulang",
     })
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
     expect(
       (
@@ -1399,15 +1408,15 @@ describe("Employee attendance camera", () => {
     await screen.findByRole("heading", { name: "Absen keluar" })
     const view = focusView("Absen keluar")
     const select = within(view).getByRole<HTMLSelectElement>("combobox", {
-      name: "Pilih Outlet tujuan checkout",
+      name: "Outlet tujuan keluar",
     })
     fireEvent.change(select, { target: { value: "6" } })
     const destination = await screen.findByRole("region", {
-      name: "Outlet tujuan checkout",
+      name: "Outlet tujuan keluar",
     })
     expect(within(destination).getByText("Outlet Makassar")).toBeTruthy()
     const originRegion = screen.getByRole("region", {
-      name: "Sesi asal checkout",
+      name: "Sesi asal keluar",
     })
     expect(within(originRegion).getByText("Outlet Pusat")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Lewati foto" }))
@@ -1423,7 +1432,7 @@ describe("Employee attendance camera", () => {
       name: "Absen keluar",
     })
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
     await waitFor(() =>
       expect(checkout.disabled).toBe(
@@ -1434,7 +1443,7 @@ describe("Employee attendance camera", () => {
     if (outcome === "offline") {
       expect(screen.getByText(/Status terbaru belum dapat dimuat/)).toBeTruthy()
       restored = true
-      fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Status" }))
+      fireEvent.click(screen.getByRole("button", { name: "Muat ulang status" }))
       await waitFor(() => expect(checkout.disabled).toBe(false))
     }
     if (outcome === "eligible" || outcome === "offline") {
@@ -1444,7 +1453,7 @@ describe("Employee attendance camera", () => {
       const retryView = focusView("Absen keluar")
       const retrySelect = within(retryView).getByRole<HTMLSelectElement>(
         "combobox",
-        { name: "Pilih Outlet tujuan checkout" }
+        { name: "Outlet tujuan keluar" }
       )
       expect(retrySelect.disabled).toBe(false)
       if (outcome === "eligible") {
@@ -1463,7 +1472,7 @@ describe("Employee attendance camera", () => {
       const retryView = focusView("Absen keluar")
       const retrySelect = within(retryView).getByRole<HTMLSelectElement>(
         "combobox",
-        { name: "Pilih Outlet tujuan checkout" }
+        { name: "Outlet tujuan keluar" }
       )
       expect(retrySelect.disabled).toBe(false)
       expect(retrySelect.value).toBe("")
@@ -1529,7 +1538,7 @@ describe("Employee attendance camera", () => {
       await waitFor(() => expect(storedMetadata.size).toBe(0))
     }
     expect(
-      screen.queryByRole("combobox", { name: "Pilih Outlet tujuan checkout" })
+      screen.queryByRole("combobox", { name: "Outlet tujuan keluar" })
     ).toBeNull()
     const checkout = screen.getByRole<HTMLButtonElement>("button", {
       name: "Absen keluar",
@@ -1547,7 +1556,7 @@ describe("Employee attendance camera", () => {
       expect(
         within(focusView("Absen keluar")).getByRole<HTMLSelectElement>(
           "combobox",
-          { name: "Pilih Outlet tujuan checkout" }
+          { name: "Outlet tujuan keluar" }
         ).value
       ).toBe("6")
     }
@@ -1577,19 +1586,19 @@ describe("Employee attendance camera", () => {
     const view = focusView("Absen keluar")
     fireEvent.change(
       within(view).getByRole("combobox", {
-        name: "Pilih Outlet tujuan checkout",
+        name: "Outlet tujuan keluar",
       }),
       {
         target: { value: "6" },
       }
     )
     expect(
-      await screen.findByText(/Outlet tujuan checkout tidak lagi tersedia/)
+      await screen.findByText(/Outlet tujuan keluar tidak lagi tersedia/)
     ).toBeTruthy()
     expect(view).toBeTruthy()
     expect(
       within(view).getByRole<HTMLSelectElement>("combobox", {
-        name: "Pilih Outlet tujuan checkout",
+        name: "Outlet tujuan keluar",
       }).value
     ).toBe("")
     expect(
@@ -1597,7 +1606,7 @@ describe("Employee attendance camera", () => {
     ).toBeNull()
     expect(screen.queryByLabelText("Pratinjau kamera karyawan")).toBeNull()
     fireEvent.click(
-      within(view).getByRole("button", { name: "Kembali ke halaman presensi" })
+      within(view).getByRole("button", { name: "Kembali ke halaman absen" })
     )
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Absen keluar" })).toBeNull()
@@ -1660,7 +1669,7 @@ describe("Employee attendance camera", () => {
       expect(toast.success).toHaveBeenCalledOnce()
     } else {
       expect(
-        await screen.findByText(/Tujuan atau sesi dari server berbeda/)
+        await screen.findByText(/Tujuan atau sesi dari sistem berbeda/)
       ).toBeTruthy()
       expect(storedMetadata.size).toBe(1)
       expect(toast.success).not.toHaveBeenCalled()
@@ -1728,7 +1737,7 @@ describe("Employee attendance camera", () => {
     expect(
       (
         await screen.findAllByText(
-          "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+          "Belum ada catatan di sistem. Tunggu sebentar lalu periksa status lagi."
         )
       ).length
     ).toBeGreaterThan(0)
@@ -1795,7 +1804,7 @@ describe("Employee attendance camera", () => {
     expect(await enabledButton("Absen masuk")).toBeTruthy()
     expect(storedPhotos.size).toBe(0)
     expect(
-      screen.queryByRole("img", { name: "Pratinjau foto bukti presensi" })
+      screen.queryByRole("img", { name: "Pratinjau foto bukti absen" })
     ).toBeNull()
   })
 })
@@ -1803,9 +1812,9 @@ describe("Employee attendance camera", () => {
 describe("Employee attendance stuck pending discard", () => {
   const stuckKey = "e7b4e8f7-9c4b-4a2a-9ca4-0cb0cd4d8263"
   const discardNotice =
-    "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
+    "Absen sebelumnya tidak sampai ke sistem, jadi tidak tercatat. Silakan absen lagi bila perlu."
   const youngNotFoundCopy =
-    "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+    "Belum ada catatan di sistem. Tunggu sebentar lalu periksa status lagi."
 
   function seedStuckMetadata(
     savedAt: number,
@@ -1929,7 +1938,7 @@ describe("Employee attendance stuck pending discard", () => {
 
     expect(
       await screen.findByText(
-        "Status kehadiran belum dapat diperiksa. Hasil tetap belum pasti; periksa kembali sebelum mengirim ulang."
+        "Status absen belum dapat diperiksa. Hasil tetap belum pasti; periksa kembali sebelum mengirim ulang."
       )
     ).toBeTruthy()
     expect(storedMetadata.size).toBe(1)
@@ -2000,7 +2009,7 @@ describe("Employee attendance stuck pending discard", () => {
       expect(
         await screen.findByLabelText("Pratinjau kamera karyawan")
       ).toBeTruthy()
-      expect(screen.getByText("Sinyal lemah — akan ditinjau")).toBeTruthy()
+      expect(screen.getByText("Sinyal lemah · akan ditinjau")).toBeTruthy()
       // Photo cannot be skipped when verified_low_accuracy.
       expect(screen.queryByRole("button", { name: "Lewati foto" })).toBeNull()
       expect(
@@ -2010,7 +2019,7 @@ describe("Employee attendance stuck pending discard", () => {
 
       fireEvent.click(await captureButton())
       const submit = await screen.findByRole<HTMLButtonElement>("button", {
-        name: "Kirim Absen Masuk",
+        name: "Kirim absen masuk",
       })
       expect(submit.disabled).toBe(false)
       fireEvent.click(submit)
@@ -2057,7 +2066,7 @@ describe("Employee attendance stuck pending discard", () => {
       await screen.findByRole("heading", { name: "Absen masuk" })
 
       fireEvent.click(
-        screen.getByRole("button", { name: "Kembali ke halaman presensi" })
+        screen.getByRole("button", { name: "Kembali ke halaman absen" })
       )
       expect(clearWatch).toHaveBeenCalledWith(88)
 
@@ -2191,7 +2200,7 @@ describe("Employee cross-outlet check-in", () => {
     ).toBeTruthy()
 
     const select = within(view).getByRole<HTMLSelectElement>("combobox", {
-      name: "Pilih Outlet tujuan",
+      name: "Outlet tujuan",
     })
     fireEvent.change(select, { target: { value: String(targetOutlet.id) } })
 
@@ -2232,7 +2241,7 @@ describe("Employee cross-outlet check-in", () => {
     })
 
     const submit = await within(view).findByRole<HTMLButtonElement>("button", {
-      name: "Kirim Absen Masuk",
+      name: "Kirim absen masuk",
     })
     expect(submit.disabled).toBe(false)
     expect(
@@ -2294,7 +2303,7 @@ describe("Employee cross-outlet check-in", () => {
     fireEvent.click(await enabledButton("Masuk di outlet lain"))
     const view = focusView("Masuk di outlet lain")
     fireEvent.change(
-      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      within(view).getByRole("combobox", { name: "Outlet tujuan" }),
       { target: { value: String(targetOutlet.id) } }
     )
     await within(view).findByLabelText("Pratinjau kamera karyawan")
@@ -2307,7 +2316,7 @@ describe("Employee cross-outlet check-in", () => {
 
     fireEvent.click(await captureButton())
     fireEvent.click(
-      await within(view).findByRole("button", { name: "Kirim Absen Masuk" })
+      await within(view).findByRole("button", { name: "Kirim absen masuk" })
     )
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].get("cross_outlet_reason")).toBe("bantu_outlet")
@@ -2338,7 +2347,7 @@ describe("Employee cross-outlet check-in", () => {
     fireEvent.click(await enabledButton("Masuk di outlet lain"))
     let view = focusView("Masuk di outlet lain")
     fireEvent.change(
-      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      within(view).getByRole("combobox", { name: "Outlet tujuan" }),
       { target: { value: String(targetOutlet.id) } }
     )
     expect(
@@ -2357,7 +2366,7 @@ describe("Employee cross-outlet check-in", () => {
     fireEvent.click(await enabledButton("Masuk di outlet lain"))
     view = focusView("Masuk di outlet lain")
     fireEvent.change(
-      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      within(view).getByRole("combobox", { name: "Outlet tujuan" }),
       { target: { value: String(targetOutlet.id) } }
     )
     expect(
@@ -2384,7 +2393,7 @@ describe("Employee cross-outlet check-in", () => {
     fireEvent.click(await enabledButton("Masuk di outlet lain"))
     const view = focusView("Masuk di outlet lain")
     fireEvent.change(
-      within(view).getByRole("combobox", { name: "Pilih Outlet tujuan" }),
+      within(view).getByRole("combobox", { name: "Outlet tujuan" }),
       { target: { value: String(targetOutlet.id) } }
     )
     expect(
@@ -2434,7 +2443,7 @@ describe("Employee cross-outlet check-in", () => {
     await waitFor(() =>
       expect(
         within(checkoutView).getByRole<HTMLSelectElement>("combobox", {
-          name: "Pilih Outlet tujuan checkout",
+          name: "Outlet tujuan keluar",
         }).value
       ).toBe("6")
     )

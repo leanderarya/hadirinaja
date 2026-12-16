@@ -21,10 +21,10 @@ export function EmployeeAttendanceVerificationHeader({
 }) {
   const backButton = backHref ? (
     <a
-      aria-label="Kembali ke halaman presensi"
+      aria-label="Kembali ke halaman absen"
       className={cn(
         buttonVariants({ size: "icon", variant: "ghost" }),
-        "absolute left-2 top-1/2 -translate-y-1/2 hover:bg-transparent"
+        "absolute left-2 top-1/2 size-11 -translate-y-1/2 hover:bg-transparent"
       )}
       href={backHref}
     >
@@ -32,8 +32,8 @@ export function EmployeeAttendanceVerificationHeader({
     </a>
   ) : (
     <Button
-      aria-label="Kembali ke halaman presensi"
-      className="absolute left-2 top-1/2 -translate-y-1/2 hover:bg-transparent"
+      aria-label="Kembali ke halaman absen"
+      className="absolute left-2 top-1/2 size-11 -translate-y-1/2 hover:bg-transparent"
       disabled={disabled}
       onClick={onBack}
       size="icon"

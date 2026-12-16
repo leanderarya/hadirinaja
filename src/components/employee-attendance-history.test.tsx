@@ -256,7 +256,7 @@ describe("employee attendance history", () => {
     fireEvent.click(within(dialog).getAllByText("Lihat detail")[1])
     expect(
       within(dialog)
-        .getAllByText("Work Date asal")
+        .getAllByText("Tanggal kerja asal")
         .some((label) => label.closest("details")?.open)
     ).toBe(true)
     expect(
@@ -361,8 +361,8 @@ describe("employee attendance history", () => {
     expect(summary?.textContent).not.toContain("Outlet efektif")
     expect(summary?.textContent).not.toContain("Outlet tujuan")
     fireEvent.click(within(dialog).getByText("Lihat detail"))
-    expect(within(dialog).getByText("Work Date asal")).toBeTruthy()
-    expect(within(dialog).getByText("Work Date efektif")).toBeTruthy()
+    expect(within(dialog).getByText("Tanggal kerja asal")).toBeTruthy()
+    expect(within(dialog).getByText("Tanggal kerja efektif")).toBeTruthy()
     expect(
       Array.from(dialog.querySelectorAll("details[open] time")).map((time) =>
         time.getAttribute("dateTime")
@@ -416,7 +416,7 @@ describe("personal attendance evidence", () => {
       screen.getByRole("button", { name: "Lihat foto masuk · sesi #55" })
     )
     const image = await screen.findByRole("img", {
-      name: "Foto presensi masuk sesi #55",
+      name: "Foto absen masuk sesi #55",
     })
     expect(image.getAttribute("src")).toBe("blob:private-attendance-photo")
     expect(request).toHaveBeenCalledWith(
@@ -430,7 +430,7 @@ describe("personal attendance evidence", () => {
     fireEvent(window, new Event(attendanceIdentityChangeEventName()))
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Foto presensi masuk" })
+        screen.queryByRole("dialog", { name: "Foto absen masuk" })
       ).toBeNull()
     )
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(
@@ -490,7 +490,7 @@ describe("personal attendance evidence", () => {
       screen.getByRole("button", { name: "Lihat foto masuk · sesi #55" })
     )
     expect(
-      await screen.findByRole("dialog", { name: /Foto presensi masuk/ })
+      await screen.findByRole("dialog", { name: /Foto absen masuk/ })
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Tutup" }))
     expect(request.mock.calls[0][1].signal.aborted).toBe(true)
