@@ -180,21 +180,21 @@ describe("Requests correction context", () => {
   it("opens a reviewable owned draft and submits only the user-entered checkout correction", async () => {
     openContext()
     await screen.findByRole("heading", { name: "Formulir permintaan" })
-    expect(screen.getByText("Work Date asal")).toBeTruthy()
+    expect(screen.getByText("Tanggal kerja tercatat")).toBeTruthy()
     expect(
       screen
         .getAllByText("Outlet asal", { exact: true })
         .find((element) => element.tagName === "DD")
     ).toBeTruthy()
-    expect(screen.getByText("Work Date pada opsi")).toBeTruthy()
-    expect(screen.getByText("Sesi presensi")).toBeTruthy()
+    expect(screen.getByText("Tanggal kerja koreksi")).toBeTruthy()
+    expect(screen.getByText("Sesi absen")).toBeTruthy()
     expect(screen.getByText("Jenis koreksi")).toBeTruthy()
     expect(screen.getByText("Batas pengajuan")).toBeTruthy()
     const deadlineSummary =
       screen.getByText("Batas pengajuan").parentElement?.textContent ?? ""
     expect(deadlineSummary.match(/Asia\/Jakarta/g)).toHaveLength(1)
     expect(
-      screen.getByText("Presensi keluar terlewat", { exact: true })
+      screen.getByText("Absen keluar terlewat", { exact: true })
     ).toBeTruthy()
     const checkout = screen.getByLabelText<HTMLInputElement>(
       "Waktu keluar efektif"
@@ -206,7 +206,7 @@ describe("Requests correction context", () => {
     ).toBe(false)
     fireEvent.change(checkout, { target: { value: "2026-11-05T17:00" } })
     fireEvent.change(screen.getByLabelText("Alasan"), {
-      target: { value: "Presensi keluar terlewat." },
+      target: { value: "Absen keluar terlewat." },
     })
     const form = document.getElementById("employee-request-form")
     if (!form) throw new Error("Correction form is missing")
@@ -226,7 +226,7 @@ describe("Requests correction context", () => {
       type: "attendance_correction",
       attendance_session_id: 55,
       effective_check_out_at: new Date("2026-11-05T17:00").toISOString(),
-      reason: "Presensi keluar terlewat.",
+      reason: "Absen keluar terlewat.",
     })
   })
   it.each([
@@ -271,7 +271,7 @@ describe("Requests correction context", () => {
     )
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Formulir permintaan" })
-    expect(screen.getByText("Work Date", { exact: true })).toBeTruthy()
+    expect(screen.getByText("Tanggal kerja", { exact: true })).toBeTruthy()
     expect(screen.getByText("2026-11-05", { exact: true })).toBeTruthy()
     expect(screen.getByText("Outlet", { exact: true })).toBeTruthy()
     expect(
@@ -297,7 +297,7 @@ describe("Requests correction context", () => {
         work_date: "2026-11-05",
         starts_on: null,
         ends_on: null,
-        reason: "Presensi keluar terlewat.",
+        reason: "Absen keluar terlewat.",
         outlet: { id: 3, name: "Outlet asal" },
         details: { attendance_session_id: 55 },
         classification: "sensitive",
@@ -361,7 +361,7 @@ describe("Requests correction context", () => {
     const list = screen.getByRole("list", { name: "Daftar permintaan" })
     expect(within(list).getAllByRole("button")).toHaveLength(4)
     const leaveRow = within(list).getByRole("button", {
-      name: /Menunggu persetujuan\. Permintaan cuti/,
+      name: /Permintaan cuti\. Menunggu persetujuan/,
     })
     const leaveTitle = within(leaveRow).getByText("Permintaan cuti")
     const leaveStatus = within(leaveRow).getByText("Menunggu persetujuan")
@@ -371,7 +371,7 @@ describe("Requests correction context", () => {
     expect(leaveTitle.className).toContain("flex-[1_1_8rem]")
     expect(leaveTitle.className).not.toContain("truncate")
     expect(
-      leaveStatus.compareDocumentPosition(leaveTitle) &
+      leaveTitle.compareDocumentPosition(leaveStatus) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
     const allFilter = screen.getByRole("button", { name: "Semua" })
@@ -397,7 +397,7 @@ describe("Requests correction context", () => {
     fireEvent.click(screen.getByRole("button", { name: "Semua" }))
 
     const row = screen.getByRole("button", {
-      name: /Menunggu persetujuan\. Koreksi presensi/,
+      name: /Koreksi absen\. Menunggu persetujuan/,
     })
     const outside = screen.getByRole("button", { name: "Ajukan permintaan" })
     fireEvent.click(row)
@@ -445,7 +445,7 @@ describe("Requests correction context", () => {
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
     const row = screen.getByRole("button", {
-      name: /Menunggu persetujuan\. Permintaan izin/,
+      name: /Permintaan izin\. Menunggu persetujuan/,
     })
     fireEvent.click(row)
     const detail = await screen.findByRole("dialog")
@@ -464,26 +464,24 @@ describe("Requests correction context", () => {
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
     fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(
-      screen.getByRole("button", { name: "Koreksi sesi presensi" })
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Koreksi absen" }))
     expect(
       await screen.findByRole("heading", { name: "Pilih sesi koreksi" })
     ).toBeTruthy()
     const option = screen.getByRole("button", {
-      name: /2026-11-05, Outlet asal, sesi 55, Presensi keluar terlewat, dapat dipilih/,
+      name: /2026-11-05, Outlet asal, sesi 55, Absen keluar terlewat, dapat dipilih/,
     })
     expect(screen.queryByText("Jenis koreksi yang tersedia:")).toBeNull()
     fireEvent.click(option)
-    expect(screen.getByText("Outlet rekaman: Outlet asal")).toBeTruthy()
+    expect(screen.getByText("Outlet tercatat: Outlet asal")).toBeTruthy()
     expect(screen.getByText(/Jenis koreksi yang tersedia:/)).toBeTruthy()
     expect(screen.getByText(/Batas pengajuan/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Lanjutkan" }))
     expect(
       await screen.findByRole("heading", { name: "Formulir permintaan" })
     ).toBeTruthy()
-    expect(screen.getByText("Work Date asal")).toBeTruthy()
-    expect(screen.getByText("Sesi presensi")).toBeTruthy()
+    expect(screen.getByText("Tanggal kerja tercatat")).toBeTruthy()
+    expect(screen.getByText("Sesi absen")).toBeTruthy()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
@@ -496,9 +494,7 @@ describe("Requests correction context", () => {
     render(<RequestsPage />)
     await screen.findByRole("heading", { name: "Riwayat permintaan" })
     fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(
-      screen.getByRole("button", { name: "Koreksi sesi presensi" })
-    )
+    fireEvent.click(screen.getByRole("button", { name: "Koreksi absen" }))
     const unavailable = await screen.findByRole("button", {
       name: /Batas waktu terlewati/,
     })
@@ -518,7 +514,7 @@ describe("Requests correction context", () => {
       work_date: "2026-11-05",
       starts_on: null,
       ends_on: null,
-      reason: "Presensi keluar terlewat.",
+      reason: "Absen keluar terlewat.",
       outlet: { id: 3, name: "Outlet asal" },
       details: { attendance_session_id: 55 },
       classification: "sensitive",
@@ -532,7 +528,7 @@ describe("Requests correction context", () => {
       target: { value: "2026-11-05T17:00" },
     })
     fireEvent.change(screen.getByLabelText("Alasan"), {
-      target: { value: "Presensi keluar terlewat." },
+      target: { value: "Absen keluar terlewat." },
     })
     const form = document.getElementById("employee-request-form")
     if (!form) throw new Error("Correction form is missing")
@@ -545,7 +541,7 @@ describe("Requests correction context", () => {
       within(recovery).getByText("Status pengajuan belum pasti")
     ).toBeTruthy()
     expect(
-      within(recovery).getByText(/tidak mengirim ulang otomatis/i)
+      within(recovery).getByText(/tidak diulang otomatis/i)
     ).toBeTruthy()
     expect(
       state.request.mock.calls.filter(
@@ -556,7 +552,7 @@ describe("Requests correction context", () => {
     state.postError = null
     fireEvent.click(
       within(recovery).getByRole("button", {
-        name: "Coba lagi dengan kunci yang sama",
+        name: "Periksa status pengajuan",
       })
     )
     await waitFor(() => expect(state.success).toHaveBeenCalledOnce())

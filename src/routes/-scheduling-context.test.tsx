@@ -366,7 +366,7 @@ it("shows a calm organization message when all seven days have no schedule sourc
     )
   ).toBeTruthy()
   expect(
-    screen.getByRole("link", { name: "Ke halaman Absen" }).getAttribute("href")
+    screen.getByRole("link", { name: "Buka halaman absen" }).getAttribute("href")
   ).toBe("/attendance")
   expect(
     screen.getByRole("region", { name: "Jadwal mingguan" }).textContent

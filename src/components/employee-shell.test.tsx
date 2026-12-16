@@ -61,7 +61,7 @@ describe("EmployeeTopbar", () => {
     )
 
     const outletTrigger = screen.getByRole("button", {
-      name: "Outlet aktif: Semua Outlet. Pilih konteks Outlet",
+      name: "Outlet aktif: 2 Outlet. Pilih Outlet",
     })
     expect(outletTrigger.className).toContain("h-14")
     expect(outletTrigger.className).toContain("border-transparent")
@@ -92,7 +92,7 @@ describe("EmployeeTopbar", () => {
       within(dialog).queryByRole("button", { name: /Outlet di luar akses/ })
     ).toBeNull()
     expect(
-      within(dialog).getByText(/belum didukung pada halaman ini/)
+      within(dialog).getByText(/menampilkan semua Outlet sekaligus/)
     ).toBeTruthy()
   })
 
@@ -111,7 +111,7 @@ describe("EmployeeTopbar", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Outlet aktif: Semua Outlet. Pilih konteks Outlet",
+        name: "Outlet aktif: Pilih Outlet. Pilih Outlet",
       })
     )
     const dialog = screen.getByRole("dialog")
@@ -142,10 +142,11 @@ describe("EmployeeTopbar", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
-  it("shows a static fallback when the page has no outlet contract", () => {
+  it("hides the outlet block when the page has no outlet contract", () => {
     render(<EmployeeTopbar accountName="Rani Employee" />)
 
-    expect(screen.getByText("Outlet belum tersedia")).toBeTruthy()
+    expect(screen.queryByText("Outlet")).toBeNull()
+    expect(screen.queryByText("Semua Outlet")).toBeNull()
     expect(screen.queryByRole("button", { name: /Outlet aktif:/ })).toBeNull()
   })
 

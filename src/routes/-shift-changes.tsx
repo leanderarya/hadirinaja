@@ -71,6 +71,16 @@ function shiftLabel(shift: Shift | null) {
     ? `${shift.name ?? "Shift"} · ${shift.start_time.slice(0, 5)}–${shift.end_time.slice(0, 5)}${shift.crosses_midnight ? " (+1 hari)" : ""}`
     : ""
 }
+function formatShiftDate(value: string) {
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.valueOf())
+    ? value
+    : new Intl.DateTimeFormat("id-ID", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }).format(date)
+}
 function message(error: unknown) {
   return error instanceof Error
     ? error.message
@@ -254,8 +264,7 @@ export function ShiftChanges({
         <CardHeader>
           <CardTitle>Perubahan shift</CardTitle>
           <CardDescription>
-            Tukar atau minta pengganti pada Outlet yang sama. Jadwal berubah
-            setelah penerima menyetujui, tanpa persetujuan atasan.
+            Tukar atau cari pengganti shift di Outlet yang sama.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -281,6 +290,7 @@ export function ShiftChanges({
             </p>
           ) : null}
           <Button
+            className="min-h-11 w-full sm:w-auto sm:self-start"
             variant="outline"
             disabled={busy || loading || !future.length}
             onClick={() => {
@@ -296,8 +306,7 @@ export function ShiftChanges({
           </Button>
           {!future.length ? (
             <p className="text-caption text-muted-foreground">
-              Pilih minggu dengan shift published yang belum dimulai untuk
-              mengajukan perubahan.
+              Belum ada shift terjadwal yang bisa ditukar pada minggu ini.
             </p>
           ) : null}
           {loading ? (
@@ -323,24 +332,27 @@ export function ShiftChanges({
                     {row.requester_name} → {row.recipient_name} ·{" "}
                     {row.outlet_name}
                   </p>
-                  <p className="text-caption">
-                    {row.source_date} · {shiftLabel(row.source_shift)}
+                  <p className="text-caption text-muted-foreground">
+                    {formatShiftDate(row.source_date)} ·{" "}
+                    {shiftLabel(row.source_shift)}
                     {row.target_date
-                      ? ` ↔ ${row.target_date} · ${shiftLabel(row.target_shift)}`
+                      ? ` ↔ ${formatShiftDate(row.target_date)} · ${shiftLabel(row.target_shift)}`
                       : ""}
                   </p>
                   <p className="text-caption">Alasan: {row.reason}</p>
                   {effectiveStatus(row) === "pending" ? (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 pt-1">
                       {row.recipient_id === employeeId ? (
                         <>
                           <Button
+                            className="min-h-11"
                             disabled={busy}
                             onClick={() => void respond(row, "accept")}
                           >
                             Terima perubahan
                           </Button>
                           <Button
+                            className="min-h-11"
                             variant="outline"
                             disabled={busy}
                             onClick={() => void respond(row, "reject")}
@@ -350,6 +362,7 @@ export function ShiftChanges({
                         </>
                       ) : (
                         <Button
+                          className="min-h-11"
                           variant="outline"
                           disabled={busy}
                           onClick={() => void respond(row, "cancel")}
@@ -379,8 +392,8 @@ export function ShiftChanges({
           <DialogHeader>
             <DialogTitle>Ajukan perubahan shift</DialogTitle>
             <DialogDescription>
-              Shift harus pada Outlet yang sama dan belum dimulai. Penerima
-              wajib menyetujui sebelum jadwal berubah.
+              Pilih shift yang belum dimulai di Outlet yang sama. Jadwal berubah
+              setelah rekan menyetujui.
             </DialogDescription>
           </DialogHeader>
           {error ? (

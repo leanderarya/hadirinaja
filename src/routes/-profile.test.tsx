@@ -126,7 +126,7 @@ describe("operational Employee Profile", () => {
     expect(within(dialog).getByText("Outlet Kuningan")).toBeTruthy()
     expect(within(dialog).getByText("Outlet Kemang")).toBeTruthy()
     expect(
-      within(dialog).getByText(/tidak mengubah konteks tampilan/)
+      within(dialog).getByText(/Outlet tempat Anda bertugas/)
     ).toBeTruthy()
     outside.focus()
     await waitFor(() =>

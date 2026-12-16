@@ -58,7 +58,7 @@ export function EmployeeNavigation({
     const selected = active === item.id
 
     const r2cLabels = {
-      today: "Presensi",
+      today: "Absen",
       schedule: "Jadwal",
       requests: "Permintaan",
       profile: "Profil",
@@ -165,16 +165,21 @@ export function EmployeeTopbar({
   const selectedOutlet = outlets.find(
     (outlet) => outlet.id === outletContext?.selectedOutletId
   )
+  const canChangeContext = Boolean(outletContext?.onChange)
   const outletName =
     outletContext?.selectedOutletName?.trim() ||
     selectedOutlet?.name ||
-    (outletContext ? "Semua Outlet" : "Outlet belum tersedia")
+    (canChangeContext
+      ? "Pilih Outlet"
+      : outlets.length > 1
+        ? `${outlets.length} Outlet`
+        : "")
+  const showOutlet = Boolean(outletContext && outletName)
   const filteredOutlets = outlets.filter((outlet) =>
     outlet.name
       .toLocaleLowerCase("id")
       .includes(query.trim().toLocaleLowerCase("id"))
   )
-  const canChangeContext = Boolean(outletContext?.onChange)
 
   function selectOutlet(outletId: number | null) {
     outletContext?.onChange?.(outletId)
@@ -186,13 +191,13 @@ export function EmployeeTopbar({
     <header className="employee-topbar">
       <div className="employee-topbar-inner">
         <div className="employee-outlet-context">
-          {outlets.length <= 1 ? (
+          {!showOutlet ? null : outlets.length <= 1 ? (
             <div className="flex min-h-14 w-full min-w-0 items-center gap-2 px-2">
               <span className="shrink-0 text-muted-foreground">
                 <HugeiconsIcon aria-hidden="true" icon={Building01Icon} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0 leading-tight">
-                <span className="text-body text-muted-foreground">Outlet</span>
+                <span className="text-caption">Outlet</span>
                 <span className="break-words text-label">{outletName}</span>
               </span>
             </div>
@@ -207,7 +212,7 @@ export function EmployeeTopbar({
               <PopoverTrigger
                 render={
                   <Button
-                    aria-label={`Outlet aktif: ${outletName}. Pilih konteks Outlet`}
+                    aria-label={`Outlet aktif: ${outletName}. Pilih Outlet`}
                     className="employee-outlet-trigger h-auto min-h-14 w-full min-w-0 justify-start gap-2 px-2 py-2 text-left active:bg-accent aria-expanded:bg-accent"
                     title={outletName}
                     variant="ghost"
@@ -218,12 +223,12 @@ export function EmployeeTopbar({
                   <HugeiconsIcon aria-hidden="true" icon={Building01Icon} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0 leading-tight">
-                  <span className="text-body text-muted-foreground">
-                    Outlet
-                  </span>
+                  <span className="text-caption">Outlet</span>
                   <span className="break-words text-label">{outletName}</span>
                 </span>
-                <HugeiconsIcon aria-hidden="true" icon={ArrowDown01Icon} />
+                {canChangeContext ? (
+                  <HugeiconsIcon aria-hidden="true" icon={ArrowDown01Icon} />
+                ) : null}
               </PopoverTrigger>
               <PopoverContent
                 align="start"
@@ -233,8 +238,8 @@ export function EmployeeTopbar({
                   <PopoverTitle>Pilih Outlet</PopoverTitle>
                   <PopoverDescription>
                     {canChangeContext
-                      ? "Pilih Outlet untuk tampilan halaman ini. Pilihan ini tidak mengubah tujuan Absen Keluar."
-                      : "Konteks Outlet bersama belum didukung pada halaman ini. Daftar ini hanya menunjukkan Outlet yang diizinkan."}
+                      ? "Pilih Outlet untuk tampilan halaman ini. Pilihan ini tidak mengubah Outlet absen keluar."
+                      : "Daftar Outlet tempat Anda bertugas. Halaman ini menampilkan semua Outlet sekaligus."}
                   </PopoverDescription>
                 </PopoverHeader>
                 {outlets.length > 4 && (
@@ -297,13 +302,13 @@ export function EmployeeTopbar({
                       <p className="px-3 py-2 text-caption text-muted-foreground">
                         {outlets.length
                           ? "Outlet tidak ditemukan."
-                          : "Belum ada Outlet yang tersedia untuk konteks halaman ini."}
+                          : "Belum ada Outlet untuk halaman ini."}
                       </p>
                     )}
                   </div>
                 ) : (
                   <p className="text-caption text-muted-foreground">
-                    Daftar Outlet belum tersedia pada halaman ini.
+                    Daftar Outlet belum tersedia.
                   </p>
                 )}
               </PopoverContent>
@@ -349,8 +354,7 @@ export function EmployeeTopbar({
               className="w-[min(20rem,calc(100vw-1.5rem))] gap-3"
             >
               <PopoverHeader>
-                <PopoverTitle>Profil karyawan</PopoverTitle>
-                <PopoverDescription>{accountName}</PopoverDescription>
+                <PopoverTitle>{accountName}</PopoverTitle>
               </PopoverHeader>
               <Button
                 className="w-full justify-start"
