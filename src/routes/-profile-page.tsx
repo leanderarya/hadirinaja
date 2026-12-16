@@ -1,5 +1,6 @@
 import { Building01Icon, Logout03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { ChevronRight } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
   revalidateEmployeeSession,
@@ -17,7 +18,6 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer"
-import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
   SheetContent,
@@ -45,7 +45,7 @@ type OutletReadState =
 const roleLabels: Record<"owner" | "supervisor" | "employee", string> = {
   employee: "Karyawan",
   supervisor: "Supervisor",
-  owner: "Pemilik",
+  owner: "Owner",
 }
 
 function initials(name: string | null | undefined): string {
@@ -78,10 +78,10 @@ function ProfileRows({
   rows: Array<{ label: string; value: string }>
 }) {
   return (
-    <dl className="divide-y divide-border border-y border-border">
+    <dl className="divide-y divide-border rounded-xl border border-border bg-surface px-4">
       {rows.map((row) => (
         <div
-          className="grid min-w-0 grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.2fr)] gap-3 py-3"
+          className="grid min-w-0 grid-cols-[minmax(5rem,0.8fr)_minmax(0,1.2fr)] gap-3 py-3.5"
           key={row.label}
         >
           <dt className="text-caption text-muted-foreground">{row.label}</dt>
@@ -262,8 +262,14 @@ export function EmployeeProfilePage() {
 
   return (
     <>
-      <EmployeeChromePublisher />
-      <div className="mx-auto flex min-w-0 max-w-2xl flex-col gap-4 py-3 sm:py-5">
+      <EmployeeChromePublisher
+        outletContext={
+          outletRead.status === "available" && outlets.length === 1
+            ? { outlets, selectedOutletId: outlets[0].id }
+            : undefined
+        }
+      />
+      <div className="mx-auto flex min-w-0 max-w-2xl flex-col gap-6 py-1 sm:py-3">
         {pageError ? (
           <Alert role="alert" variant="destructive">
             <AlertTitle>Profil belum dapat dimuat</AlertTitle>
@@ -273,14 +279,14 @@ export function EmployeeProfilePage() {
 
         <section
           aria-label="Identitas karyawan"
-          className="flex min-w-0 flex-col items-center border-b border-border px-2 pb-5 pt-2 text-center"
+          className="flex min-w-0 flex-col items-center px-2 pb-1 pt-2 text-center"
         >
           <Avatar
             aria-label={`Avatar ${name}`}
             className="size-16 border border-border bg-muted"
             role="img"
           >
-            <AvatarFallback className="text-title font-medium">
+            <AvatarFallback className="text-title">
               {initials(session.user.name)}
             </AvatarFallback>
           </Avatar>
@@ -290,8 +296,11 @@ export function EmployeeProfilePage() {
           </p>
         </section>
 
-        <section aria-labelledby="profile-employment-heading" className="py-1">
-          <h2 className="mb-2 text-subtitle" id="profile-employment-heading">
+        <section
+          aria-labelledby="profile-employment-heading"
+          className="flex flex-col gap-2"
+        >
+          <h2 className="text-subtitle" id="profile-employment-heading">
             Kepegawaian
           </h2>
           <ProfileRows
@@ -308,22 +317,23 @@ export function EmployeeProfilePage() {
           />
         </section>
 
-        <Separator />
-
-        <section aria-labelledby="profile-outlets-heading" className="py-1">
-          <h2 className="mb-2 text-subtitle" id="profile-outlets-heading">
+        <section
+          aria-labelledby="profile-outlets-heading"
+          className="flex flex-col gap-2"
+        >
+          <h2 className="text-subtitle" id="profile-outlets-heading">
             Outlet
           </h2>
           {outletRead.status === "loading" ? (
-            <p className="py-3 text-body text-muted-foreground" role="status">
+            <p className="py-2 text-body text-muted-foreground" role="status">
               Memuat Outlet…
             </p>
           ) : outletRead.status === "unavailable" ? (
-            <p className="py-3 text-body text-muted-foreground" role="status">
+            <p className="py-2 text-body text-muted-foreground" role="status">
               Detail Outlet belum tersedia untuk akun ini.
             </p>
           ) : outlets.length === 0 ? (
-            <p className="py-3 text-body text-muted-foreground" role="status">
+            <p className="py-2 text-body text-muted-foreground" role="status">
               Belum ada Outlet dengan penugasan aktif.
             </p>
           ) : outlets.length === 1 ? (
@@ -333,7 +343,7 @@ export function EmployeeProfilePage() {
               aria-expanded={outletsOpen}
               aria-haspopup="dialog"
               aria-label={`Lihat ${outlets.length} Outlet dengan penugasan aktif`}
-              className="min-h-11 w-full justify-between rounded-md px-2 text-left"
+              className="min-h-12 w-full justify-between rounded-xl border border-border bg-surface px-4 text-left"
               onClick={() => setOutletsOpen(true)}
               ref={outletTrigger}
               title={title}
@@ -343,54 +353,66 @@ export function EmployeeProfilePage() {
                 <HugeiconsIcon aria-hidden="true" icon={Building01Icon} />
                 <span>{outlets.length} Outlet</span>
               </span>
-              <span className="text-caption text-muted-foreground">
-                Lihat daftar
+              <span className="flex items-center gap-1 text-caption text-muted-foreground">
+                <span>Lihat daftar</span>
+                <ChevronRight aria-hidden="true" />
               </span>
             </Button>
           )}
         </section>
 
-        <Separator />
-
-        <section aria-labelledby="profile-account-heading" className="py-1">
-          <h2 className="mb-2 text-subtitle" id="profile-account-heading">
+        <section
+          aria-labelledby="profile-account-heading"
+          className="flex flex-col gap-2"
+        >
+          <h2 className="text-subtitle" id="profile-account-heading">
             Akun
           </h2>
           {logoutError ? (
-            <Alert className="mb-3" role="alert" variant="destructive">
+            <Alert className="mb-1" role="alert" variant="destructive">
               <AlertTitle>Belum berhasil keluar dari akun</AlertTitle>
               <AlertDescription>{logoutError}</AlertDescription>
             </Alert>
           ) : null}
-          <Button
-            className="min-h-11 w-full justify-start"
-            nativeButton={false}
-            render={<a href="/attendance#history" />}
-            variant="ghost"
-          >
-            Riwayat kehadiran
-          </Button>
-          <Button
-            className="min-h-11 w-full justify-start"
-            nativeButton={false}
-            render={<a href="/select-tenant" />}
-            variant="ghost"
-          >
-            Ganti organisasi
-          </Button>
-          <Button
-            className="min-h-11 w-full justify-start"
-            disabled={logoutBusy}
-            onClick={() => void logout()}
-            variant="ghost"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              data-icon="inline-start"
-              icon={Logout03Icon}
-            />
-            {logoutBusy ? "Keluar dari akun…" : "Keluar dari akun"}
-          </Button>
+          <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+            <Button
+              className="min-h-12 w-full justify-between rounded-none px-4"
+              nativeButton={false}
+              render={<a href="/attendance#history" />}
+              variant="ghost"
+            >
+              <span>Riwayat kehadiran</span>
+              <ChevronRight
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
+            </Button>
+            <Button
+              className="min-h-12 w-full justify-between rounded-none px-4"
+              nativeButton={false}
+              render={<a href="/select-tenant" />}
+              variant="ghost"
+            >
+              <span>Ganti organisasi</span>
+              <ChevronRight
+                aria-hidden="true"
+                className="text-muted-foreground"
+              />
+            </Button>
+            <Button
+              className="min-h-12 w-full justify-start rounded-none px-4"
+              disabled={logoutBusy}
+              onClick={() => void logout()}
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                icon={Logout03Icon}
+              />
+              {logoutBusy ? "Keluar dari akun…" : "Keluar dari akun"}
+            </Button>
+          </div>
         </section>
       </div>
 
@@ -409,8 +431,7 @@ export function EmployeeProfilePage() {
               <SheetHeader className="gap-1 border-b border-border px-5 pb-3 pt-5 pr-14">
                 <SheetTitle>Outlet yang diizinkan</SheetTitle>
                 <SheetDescription id="profile-outlets-description">
-                  Outlet dengan penugasan aktif pada organisasi ini. Daftar ini
-                  tidak mengubah konteks tampilan atau tujuan presensi.
+                  Outlet tempat Anda bertugas di organisasi ini.
                 </SheetDescription>
               </SheetHeader>
               <div className="min-h-0 overflow-y-auto px-5 pb-6">
@@ -424,11 +445,10 @@ export function EmployeeProfilePage() {
               aria-describedby="profile-outlets-description"
               className="max-h-[85dvh] overflow-hidden rounded-t-lg pb-0 before:rounded-lg"
             >
-              <DrawerHeader className="px-5 pb-2 pt-1 text-left">
+              <DrawerHeader className="border-b border-border px-5 pb-3 pt-2 text-left">
                 <DrawerTitle>Outlet yang diizinkan</DrawerTitle>
                 <DrawerDescription id="profile-outlets-description">
-                  Outlet dengan penugasan aktif pada organisasi ini. Daftar ini
-                  tidak mengubah konteks tampilan atau tujuan presensi.
+                  Outlet tempat Anda bertugas di organisasi ini.
                 </DrawerDescription>
               </DrawerHeader>
               <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-[calc(1rem+env(safe-area-inset-bottom))]">

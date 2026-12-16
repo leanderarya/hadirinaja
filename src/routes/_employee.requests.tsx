@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { ChevronLeft } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { revalidateEmployeeSession } from "@/components/employee/employee-session-store"
@@ -658,7 +659,7 @@ function RequestsPage() {
       if (outcomeUncertain) {
         setUncertainSubmission(true)
         setError(
-          "Respons pengajuan belum dapat dipastikan. Tidak ada pengiriman ulang otomatis. Periksa status dengan mencoba kembali memakai kunci idempotensi yang sama."
+          "Pengajuan belum mendapat jawaban. Tidak ada pengiriman ulang otomatis. Periksa kembali tanpa membuat permintaan baru."
         )
       } else {
         submissionAttempt.current = null
@@ -687,7 +688,7 @@ function RequestsPage() {
     if (
       correction &&
       !(await notifications.confirm(
-        "Batalkan pengajuan koreksi ini? Catatan presensi asli tetap tersimpan.",
+        "Batalkan pengajuan koreksi ini? Catatan absen asli tetap tersimpan.",
         "Batalkan pengajuan"
       ))
     )
@@ -739,21 +740,15 @@ function RequestsPage() {
       <EmployeeChromePublisher />
       {composerStep === "closed" ? (
         <div
-          className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:pt-6"
+          className="mx-auto flex w-full max-w-3xl flex-col gap-5"
           data-employee-requests-home="true"
         >
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="text-title">Permintaan saya</h1>
-              <p className="text-caption text-muted-foreground">
-                Status terbaru dari organisasi aktif Anda.
-              </p>
-            </div>
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-title">Permintaan saya</h1>
             <Button
               className="min-h-11 shrink-0"
               disabled={!canSubmitRequests || uncertainSubmission}
               onClick={(event) => openRequestFlow(event.currentTarget)}
-              size="sm"
               type="button"
             >
               <span aria-hidden="true">+</span> Ajukan permintaan
@@ -880,8 +875,8 @@ function RequestsPage() {
                   {filteredRequests.map((request, index) => (
                     <li key={request.id}>
                       <button
-                        aria-label={`${statusLabel(request)}. ${requestTitle(request)}. ${request.work_date ?? `${request.starts_on ?? ""} – ${request.ends_on ?? ""}`}. Lihat detail`}
-                        className="flex min-h-[68px] w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-3 text-left outline-none hover:bg-muted/30 active:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        aria-label={`${requestTitle(request)}. ${statusLabel(request)}. ${formatRequestDateRange(request)}. Lihat detail`}
+                        className="flex min-h-[68px] w-full cursor-pointer items-center justify-between gap-3 rounded-md px-1 py-3 text-left outline-none hover:bg-muted/30 active:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         data-request-row-id={request.id}
                         id={`request-${request.id}`}
                         onClick={(event) => {
@@ -891,20 +886,19 @@ function RequestsPage() {
                         type="button"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                            <span className="min-w-0 flex-[1_1_8rem] whitespace-normal break-words text-label">
+                              {requestTitle(request)}
+                            </span>
                             <Badge
                               className="shrink-0"
                               variant={statusVariant(request.status)}
                             >
                               {statusLabel(request)}
                             </Badge>
-                            <span className="min-w-0 flex-[1_1_8rem] whitespace-normal break-words text-label">
-                              {requestTitle(request)}
-                            </span>
                           </span>
-                          <span className="mt-1 block truncate pl-1 text-caption text-muted-foreground">
-                            {request.work_date ??
-                              `${request.starts_on ?? ""} – ${request.ends_on ?? ""}`}
+                          <span className="mt-1 block truncate text-caption text-muted-foreground">
+                            {formatRequestDateRange(request)}
                             {request.outlet ? ` · ${request.outlet.name}` : ""}
                           </span>
                         </span>
@@ -939,14 +933,10 @@ function RequestsPage() {
           {data?.requestAccess.linked &&
           data.requestAccess.status !== "employee_unavailable" ? (
             <div className="employee-projection-panel">
-              <p className="employee-previous-requests-note">
-                <span aria-hidden="true">✓</span> Ringkasan kehadiran tetap
-                tersedia di sini.
-              </p>
               <Button
                 aria-controls="employee-effective-projection"
                 aria-expanded={projectionOpen}
-                className="employee-projection-toggle"
+                className="employee-projection-toggle min-h-11"
                 onClick={() => setProjectionOpen((open) => !open)}
                 type="button"
                 variant="outline"
@@ -961,10 +951,6 @@ function RequestsPage() {
               >
                 <CardHeader>
                   <CardTitle>Ringkasan kehadiran yang berlaku</CardTitle>
-                  <CardDescription>
-                    Catatan asli, koreksi yang disetujui, tinjauan, dan
-                    penetapan hasil ditampilkan terpisah.
-                  </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-3 sm:grid-cols-2">
                   {data.attendance.map((day) => (
@@ -990,29 +976,28 @@ function RequestsPage() {
                         day.sessions.map((session) => (
                           <div className="mt-3 border-t pt-3" key={session.id}>
                             <p className="text-caption">
-                              Asli: {formatDate(session.original.check_in_at)} —{" "}
+                              Asli: {formatDate(session.original.check_in_at)} –{" "}
                               {session.original.check_out_at
                                 ? formatDate(session.original.check_out_at)
-                                : "presensi keluar belum dicatat"}
+                                : "absen keluar belum dicatat"}
                             </p>
                             <p className="text-caption">
                               Efektif:{" "}
-                              {formatDate(session.effective.check_in_at)} —{" "}
+                              {formatDate(session.effective.check_in_at)} –{" "}
                               {session.effective.check_out_at
                                 ? formatDate(session.effective.check_out_at)
                                 : "belum ditentukan"}
                             </p>
                             {session.correction ? (
                               <p className="mt-1 text-caption text-muted-foreground">
-                                Koreksi dari keputusan #
-                                {session.correction.request_id}
+                                Sudah dikoreksi
                               </p>
                             ) : null}
                           </div>
                         ))
                       ) : (
                         <p className="mt-2 text-caption text-muted-foreground">
-                          Belum ada sesi presensi.
+                          Belum ada sesi absen.
                         </p>
                       )}
                       {day.approved_leave ? (
@@ -1042,7 +1027,7 @@ function RequestsPage() {
                         {formatDuration(day.effective_duration_seconds)} ·{" "}
                         {day.is_finalized
                           ? "hasil ditetapkan"
-                          : "hasil belum ditetapkan"}
+                          : "menunggu penetapan"}
                       </p>
                     </article>
                   ))}
@@ -1069,18 +1054,19 @@ function RequestsPage() {
       ) : null}
       {composerStep !== "closed" && data ? (
         <div
-          className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-5 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-3"
+          className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-5"
           data-request-composer="true"
         >
           <header className="grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-3">
             <Button
               aria-label="Kembali ke Permintaan"
-              className="min-h-11 min-w-11 px-2"
+              className="size-11"
               onClick={backFromComposer}
+              size="icon"
               type="button"
               variant="ghost"
             >
-              ‹
+              <ChevronLeft aria-hidden="true" />
             </Button>
             <h1
               className="min-w-0 truncate text-center text-subtitle"
@@ -1156,7 +1142,7 @@ function RequestsPage() {
                 type="button"
                 variant="outline"
               >
-                Koreksi sesi presensi
+                Koreksi absen
               </Button>
               <Button
                 className="min-h-12 w-full justify-start"
@@ -1169,11 +1155,11 @@ function RequestsPage() {
                 type="button"
                 variant="outline"
               >
-                Rekonstruksi presensi
+                Rekonstruksi absen
               </Button>
               {!data.correctionOptions ? (
                 <p className="text-caption text-muted-foreground">
-                  Opsi koreksi belum tersedia dari server.
+                  Opsi koreksi belum tersedia.
                 </p>
               ) : null}
             </section>
@@ -1184,15 +1170,9 @@ function RequestsPage() {
               aria-labelledby="correction-session-title"
               className="flex flex-col gap-3"
             >
-              <div>
-                <h2 className="text-label" id="correction-session-title">
-                  Pilih sesi presensi
-                </h2>
-                <p className="text-caption text-muted-foreground">
-                  Jenis koreksi dan batas pengajuan mengikuti evaluasi server
-                  untuk sesi ini.
-                </p>
-              </div>
+              <h2 className="text-label" id="correction-session-title">
+                Pilih sesi absen
+              </h2>
               {data.correctionOptions?.sessions.length ? (
                 <ul className="flex flex-col divide-y divide-border border-y border-border">
                   {data.correctionOptions.sessions.map((option) => {
@@ -1209,7 +1189,7 @@ function RequestsPage() {
                         key={`${option.session_id}:${option.work_date}:${option.outlet.id}`}
                       >
                         <Button
-                          aria-label={`${option.work_date}, ${option.outlet.name}, sesi ${option.session_id}, ${correctionTypeLabel(option.correction_type)}, ${option.can_start ? "dapat dipilih" : availability}`}
+                          aria-label={`${option.work_date}, ${option.outlet.name}, sesi ${option.session_id}, ${requestCorrectionTypeLabel(option.correction_type)}, ${option.can_start ? "dapat dipilih" : availability}`}
                           aria-pressed={isSelected}
                           className="min-h-16 w-full justify-between gap-3 rounded-none px-2 py-3 text-left"
                           disabled={!option.can_start || uncertainSubmission}
@@ -1226,12 +1206,12 @@ function RequestsPage() {
                             </span>
                             {session?.original.outlet?.name ? (
                               <span className="mt-0.5 block text-caption text-muted-foreground">
-                                Outlet rekaman: {session.original.outlet.name}
+                                Outlet tercatat: {session.original.outlet.name}
                               </span>
                             ) : null}
                             <span className="mt-0.5 block text-caption text-muted-foreground">
                               {option.can_start
-                                ? `${correctionTypeLabel(option.correction_type)} · batas ${formatAttendanceTime(option.deadline.exclusive_at, option.deadline.historical_timezone)}`
+                                ? `${requestCorrectionTypeLabel(option.correction_type)} · batas ${formatAttendanceTime(option.deadline.exclusive_at, option.deadline.historical_timezone)}`
                                 : availability}
                             </span>
                           </span>
@@ -1248,7 +1228,7 @@ function RequestsPage() {
                   <EmptyHeader>
                     <EmptyTitle>Koreksi sesi belum tersedia</EmptyTitle>
                     <EmptyDescription>
-                      Tidak ada opsi sesi koreksi yang dikembalikan server.
+                      Belum ada absen yang bisa dikoreksi.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -1261,7 +1241,7 @@ function RequestsPage() {
                   <p className="text-body">
                     Jenis koreksi yang tersedia:{" "}
                     <span className="font-medium">
-                      {correctionTypeLabel(
+                      {requestCorrectionTypeLabel(
                         selectedSessionOption.correction_type
                       )}
                     </span>
@@ -1291,15 +1271,9 @@ function RequestsPage() {
               aria-labelledby="reconstruction-option-title"
               className="flex flex-col gap-3"
             >
-              <div>
-                <h2 className="text-label" id="reconstruction-option-title">
-                  Pilih evaluasi tanggal dan Outlet
-                </h2>
-                <p className="text-caption text-muted-foreground">
-                  Rekonstruksi hanya tersedia untuk pasangan yang dinilai
-                  server.
-                </p>
-              </div>
+              <h2 className="text-label" id="reconstruction-option-title">
+                Pilih tanggal dan Outlet
+              </h2>
               {data.correctionOptions?.reconstructions.length ? (
                 <ul className="flex flex-col divide-y divide-border border-y border-border">
                   {data.correctionOptions.reconstructions.map((option) => {
@@ -1343,8 +1317,7 @@ function RequestsPage() {
                   <EmptyHeader>
                     <EmptyTitle>Rekonstruksi belum tersedia</EmptyTitle>
                     <EmptyDescription>
-                      Tidak ada evaluasi rekonstruksi dari server untuk tanggal
-                      yang dimuat.
+                      Belum ada tanggal tanpa absen yang bisa diajukan.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -1461,7 +1434,7 @@ function RequestsPage() {
                   </FieldGroup>
                   <Field>
                     <FieldLabel htmlFor="overtime-session">
-                      Sesi presensi (opsional)
+                      Sesi absen (opsional)
                     </FieldLabel>
                     <NativeSelect
                       disabled={busy || uncertainSubmission}
@@ -1483,8 +1456,7 @@ function RequestsPage() {
                     </NativeSelect>
                   </Field>
                   <p className="text-caption text-muted-foreground">
-                    Persetujuan lembur dicatat terpisah dan tidak menambah
-                    durasi kerja aktual.
+                    Lembur yang disetujui dicatat terpisah dari jam kerja utama.
                   </p>
                 </>
               ) : null}
@@ -1560,7 +1532,7 @@ function emptyRequestFilterDescription(filter: RequestFilter) {
     return "Permintaan yang menunggu keputusan akan muncul di sini."
   if (filter === "completed")
     return "Permintaan yang disetujui, ditolak, atau dibatalkan akan muncul di sini."
-  return "Permintaan yang Anda ajukan akan muncul di sini."
+  return "Tekan Ajukan permintaan untuk membuat pengajuan baru."
 }
 
 function correctionAvailabilityLabel(
@@ -1577,7 +1549,7 @@ function correctionAvailabilityLabel(
     evaluated >= deadline
   )
     return "Batas waktu terlewati"
-  return "Tidak tersedia menurut evaluasi server"
+  return "Tidak dapat diajukan"
 }
 
 function UncertainSubmissionNotice({
@@ -1591,9 +1563,8 @@ function UncertainSubmissionNotice({
     <Alert role="alert">
       <AlertTitle>Status pengajuan belum pasti</AlertTitle>
       <AlertDescription>
-        Sistem tidak mengirim ulang otomatis. Mencoba kembali memakai kunci
-        idempotensi yang sama meminta server mengembalikan hasil sebelumnya
-        tanpa membuat permintaan ganda.
+        Pengiriman tidak diulang otomatis. Tekan tombol di bawah untuk
+        memeriksa hasil pengajuan yang sama tanpa membuat permintaan ganda.
       </AlertDescription>
       <Button
         className="mt-3 min-h-11"
@@ -1602,7 +1573,7 @@ function UncertainSubmissionNotice({
         type="button"
         variant="outline"
       >
-        {busy ? "Memeriksa…" : "Coba lagi dengan kunci yang sama"}
+        {busy ? "Memeriksa…" : "Periksa status pengajuan"}
       </Button>
     </Alert>
   )
@@ -1638,40 +1609,40 @@ function CorrectionRequestFormFields({
 
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid gap-x-4 gap-y-3 border-y border-border py-3 sm:grid-cols-2">
+      <dl className="grid gap-x-4 gap-y-3 border-b border-border pb-4 sm:grid-cols-2">
         {session ? (
           <>
             <SummaryField
-              label="Work Date asal"
-              value={recorded?.work_date ?? "Tidak tersedia pada data sesi"}
+              label="Tanggal kerja tercatat"
+              value={recorded?.work_date ?? "Belum tercatat"}
             />
             <SummaryField
-              label="Outlet asal"
-              value={recorded?.outlet?.name ?? "Tidak tersedia pada data sesi"}
+              label="Outlet tercatat"
+              value={recorded?.outlet?.name ?? "Belum tercatat"}
             />
             <SummaryField
-              label="Work Date pada opsi"
+              label="Tanggal kerja koreksi"
               value={option.work_date}
             />
-            <SummaryField label="Outlet pada opsi" value={option.outlet.name} />
+            <SummaryField label="Outlet koreksi" value={option.outlet.name} />
             <SummaryField
-              label="Sesi presensi"
+              label="Sesi absen"
               value={`#${option.session_id}`}
             />
           </>
         ) : (
           <>
-            <SummaryField label="Work Date" value={option.work_date} />
+            <SummaryField label="Tanggal kerja" value={option.work_date} />
             <SummaryField label="Outlet" value={option.outlet.name} />
             <SummaryField
-              label="Sesi presensi"
+              label="Sesi absen"
               value="Tidak ada sesi tercatat · rekonstruksi"
             />
           </>
         )}
         <SummaryField
           label="Jenis koreksi"
-          value={correctionTypeLabel(option.correction_type)}
+          value={requestCorrectionTypeLabel(option.correction_type)}
         />
         <SummaryField
           label="Batas pengajuan"
@@ -1735,7 +1706,7 @@ function CorrectionRequestFormFields({
       ) : (
         <p className="border-y border-border py-3 text-caption text-muted-foreground">
           Catatan asli tidak tersedia karena rekonstruksi berlaku saat kedua
-          presensi terlewat.
+          absen terlewat.
         </p>
       )}
 
@@ -1779,8 +1750,8 @@ function CorrectionRequestFormFields({
         className="text-caption text-muted-foreground"
         id="correction-timezone-hint"
       >
-        Waktu usulan diisi menurut zona waktu perangkat. Batas pengajuan memakai
-        zona historis Outlet yang ditampilkan di atas.
+        Isi jam sesuai waktu di HP Anda. Batas pengajuan mengikuti zona waktu
+        Outlet.
       </p>
     </div>
   )
@@ -1848,7 +1819,7 @@ function RequestDetailOverlay({
   return (
     <Drawer open onOpenChange={(open) => !open && onClose()}>
       <DrawerContent className="max-h-[88dvh] overflow-hidden rounded-t-lg pb-0 before:rounded-lg">
-        <DrawerHeader className="px-5 pb-2 pt-1 text-left">
+        <DrawerHeader className="border-b border-border px-5 pb-3 pt-2 text-left">
           <DrawerTitle>{requestTitle(request)}</DrawerTitle>
           <DrawerDescription>{statusLabel(request)}</DrawerDescription>
         </DrawerHeader>
@@ -1882,23 +1853,20 @@ function RequestDetails({
         <SummaryField label="Status" value={statusLabel(request)} />
         <SummaryField
           label="Tanggal kerja"
-          value={
-            request.work_date ??
-            `${request.starts_on ?? ""} – ${request.ends_on ?? ""}`
-          }
+          value={formatRequestDateRange(request)}
         />
         {request.outlet ? (
           <SummaryField label="Outlet" value={request.outlet.name} />
         ) : null}
         {hasSessionId ? (
-          <SummaryField label="Sesi presensi" value={`#${sessionId}`} />
+          <SummaryField label="Sesi absen" value={`#${sessionId}`} />
         ) : null}
         <SummaryField label="Jenis permintaan" value={requestTitle(request)} />
       </dl>
       <section className="border-b border-border py-3">
         <h3 className="text-label">Alasan</h3>
         <p className="mt-1 whitespace-pre-wrap text-body">
-          {request.reason ?? "Tidak ada alasan pada data permintaan."}
+          {request.reason ?? "Tidak ada alasan."}
         </p>
       </section>
       {request.type === "attendance_correction" ? (
@@ -1908,7 +1876,6 @@ function RequestDetails({
             aria-expanded={evidenceOpen}
             className="min-h-11 self-start"
             onClick={onToggleEvidence}
-            size="sm"
             type="button"
             variant="outline"
           >
@@ -1980,7 +1947,7 @@ function requestErrorMessage(error: ApiError): string {
     return "Akses untuk tindakan ini tidak tersedia pada organisasi aktif. Periksa keanggotaan atau minta bantuan Owner."
   }
   if (error.status === 404) {
-    return "Permintaan atau sesi presensi tidak ditemukan atau tidak dapat diakses."
+    return "Permintaan atau sesi absen tidak ditemukan atau tidak dapat diakses."
   }
   if (error.status === 409) {
     return "Status permintaan berubah. Muat ulang riwayat sebelum mencoba lagi."
@@ -1994,7 +1961,7 @@ function requestErrorMessage(error: ApiError): string {
       work_date: "tanggal kerja",
       starts_at: "waktu mulai",
       ends_at: "waktu selesai",
-      attendance_session_id: "sesi presensi",
+      attendance_session_id: "sesi absen",
       effective_check_in_at: "waktu masuk efektif",
       effective_check_out_at: "waktu keluar efektif",
       effective_work_date: "tanggal kerja efektif",
@@ -2015,7 +1982,7 @@ function requestErrorMessage(error: ApiError): string {
       return message
     }
 
-    return "Data belum sesuai. Periksa jenis permintaan, tanggal, jam, sesi presensi, dan alasan."
+    return "Data belum sesuai. Periksa jenis permintaan, tanggal, jam, sesi absen, dan alasan."
   }
 
   return "Permintaan belum dapat diproses. Periksa data dan coba kembali."
@@ -2074,12 +2041,17 @@ function formatRequestInstant(value: unknown) {
   return formatDate(value)
 }
 
+function requestCorrectionTypeLabel(kind: CorrectionType) {
+  return kind === "missing_checkout"
+    ? "Absen keluar terlewat"
+    : correctionTypeLabel(kind)
+}
 function requestTitle(request: RequestRecord) {
   if (request.details.correction_target === "reconstruction")
-    return "Rekonstruksi presensi"
-  if (request.type === "attendance_correction") return "Koreksi presensi"
+    return "Rekonstruksi absen"
+  if (request.type === "attendance_correction") return "Koreksi absen"
   if (request.type === "overtime") return "Permintaan lembur"
-  if (request.type === "attendance_review") return "Tinjauan presensi"
+  if (request.type === "attendance_review") return "Tinjauan absen"
   return `Permintaan ${categoryLabel(String(request.details.category ?? "permission"))}`
 }
 function categoryLabel(category: string) {
@@ -2154,7 +2126,7 @@ function indicatorLabel(indicator: string) {
   return (
     (
       {
-        missing_checkout: "presensi keluar belum tercatat",
+        missing_checkout: "absen keluar belum tercatat",
         unscheduled_work: "kerja di luar jadwal",
         duration_unscheduled: "durasi dihitung tanpa jadwal",
         rest_day_work: "kerja pada hari libur",
@@ -2166,11 +2138,50 @@ function indicatorLabel(indicator: string) {
     )[indicator] ?? indicator.replaceAll("_", " ")
   )
 }
+function parseIsoWorkDate(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(`${value}T12:00:00`)
+  return Number.isNaN(date.valueOf()) ? null : date
+}
+function formatShortIndonesianDate(value: string) {
+  const date = parseIsoWorkDate(value)
+  if (!date) return value
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(date)
+}
+function formatRequestDateRange(request: RequestRecord) {
+  if (request.work_date) return formatShortIndonesianDate(request.work_date)
+  if (
+    request.starts_on &&
+    (!request.ends_on || request.starts_on === request.ends_on)
+  ) {
+    return formatShortIndonesianDate(request.starts_on)
+  }
+  const start = parseIsoWorkDate(request.starts_on)
+  const end = parseIsoWorkDate(request.ends_on)
+  if (start && end) {
+    const month = new Intl.DateTimeFormat("id-ID", { month: "short" })
+    if (
+      start.getFullYear() === end.getFullYear() &&
+      start.getMonth() === end.getMonth()
+    ) {
+      return `${start.getDate()}–${end.getDate()} ${month.format(end)}`
+    }
+    if (start.getFullYear() === end.getFullYear()) {
+      return `${start.getDate()} ${month.format(start)} – ${end.getDate()} ${month.format(end)}`
+    }
+    return `${start.getDate()} ${month.format(start)} ${start.getFullYear()} – ${end.getDate()} ${month.format(end)} ${end.getFullYear()}`
+  }
+  return `${request.starts_on ?? ""} – ${request.ends_on ?? ""}`
+}
 function formatDate(value: string | null) {
-  if (!value) return "—"
+  if (!value) return "-"
   const date = new Date(value)
   return Number.isNaN(date.valueOf())
-    ? "—"
+    ? "-"
     : date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
 }
 function formatDuration(seconds: number | null) {

@@ -745,17 +745,13 @@ export function SchedulingPage({
             ? result.schedule.timezone
             : null
         if (!serverTime || !timezone) {
-          setPersonalClockError(
-            "Tanggal hari ini belum dapat diverifikasi dari server."
-          )
+          setPersonalClockError("Tanggal hari ini belum dapat dimuat.")
           setPersonalClock(null)
           return
         }
         const workDate = workDateInTimezone(serverTime, timezone)
         if (!workDate) {
-          setPersonalClockError(
-            "Tanggal hari ini belum dapat diverifikasi dari server."
-          )
+          setPersonalClockError("Tanggal hari ini belum dapat dimuat.")
           setPersonalClock(null)
           return
         }
@@ -777,9 +773,7 @@ export function SchedulingPage({
           window.location.assign(recovery)
           return
         }
-        setPersonalClockError(
-          "Tanggal hari ini belum dapat diverifikasi dari server."
-        )
+        setPersonalClockError("Tanggal hari ini belum dapat dimuat.")
         setPersonalClock(null)
       } finally {
         if (!cancelled) {
@@ -1106,61 +1100,64 @@ export function SchedulingPage({
     return (
       <>
         <EmployeeChromePublisher
-          outletContext={{
-            outlets: context.outlets.map(({ id, name }) => ({ id, name })),
-            selectedOutletId: null,
-            selectedOutletName: "Semua Outlet",
-          }}
+          outletContext={
+            context.outlets.length === 1
+              ? {
+                  outlets: [
+                    {
+                      id: context.outlets[0].id,
+                      name: context.outlets[0].name,
+                    },
+                  ],
+                  selectedOutletId: context.outlets[0].id,
+                }
+              : undefined
+          }
         />
-        <header className="employee-schedule-heading flex flex-col gap-1">
-          <h1 className="text-title">Jadwal</h1>
-          <p className="text-caption text-muted-foreground">
-            {context.user.name} · {context.tenant.name}
-          </p>
-        </header>
-        <NotificationInbox
-          key={`inbox:${context.tenant.id}:${context.user.id}`}
-        />
-        {error ? (
-          <Alert variant="destructive">
-            <AlertTitle>Jadwal belum dapat dimuat</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-            <Button
-              variant="outline"
-              onClick={() => void loadPageData(context, outletId, weekStart)}
-            >
-              Coba lagi
-            </Button>
-          </Alert>
-        ) : (
-          <PersonalSchedule
-            days={personalDays}
-            organizationName={organizationName}
-            loading={loading}
-            clockLoading={personalClockLoading}
-            clockError={personalClockError}
-            todayError={personalTodayError}
-            today={personalToday}
-            todayTimezone={personalClock?.timezone ?? null}
-            todayDay={
-              personalTodayDay?.work_date === personalToday
-                ? personalTodayDay
-                : null
-            }
-            onWeekChange={changeWeek}
-            weekStart={weekStart}
-          />
-        )}
-        {context.employee_id !== null ? (
-          <ShiftChanges
-            key={`${context.tenant.id}:${context.user.id}:${context.employee_id}`}
-            employeeId={context.employee_id}
-            days={personalDays}
-            onChanged={() => {
-              void loadPageData(context, outletId, weekStart)
-            }}
-          />
-        ) : null}
+        <div className="flex flex-col gap-5">
+          <header className="employee-schedule-heading">
+            <h1 className="text-title">Jadwal</h1>
+          </header>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Jadwal belum dapat dimuat</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+              <Button
+                variant="outline"
+                onClick={() => void loadPageData(context, outletId, weekStart)}
+              >
+                Coba lagi
+              </Button>
+            </Alert>
+          ) : (
+            <PersonalSchedule
+              days={personalDays}
+              organizationName={organizationName}
+              loading={loading}
+              clockLoading={personalClockLoading}
+              clockError={personalClockError}
+              todayError={personalTodayError}
+              today={personalToday}
+              todayDay={
+                personalTodayDay?.work_date === personalToday
+                  ? personalTodayDay
+                  : null
+              }
+              onWeekChange={changeWeek}
+              weekStart={weekStart}
+            />
+          )}
+          {context.employee_id !== null ? (
+            <ShiftChanges
+              key={`${context.tenant.id}:${context.user.id}:${context.employee_id}`}
+              employeeId={context.employee_id}
+              days={personalDays}
+              onChanged={() => {
+                void loadPageData(context, outletId, weekStart)
+              }}
+            />
+          ) : null}
+        </div>
       </>
     )
   }
@@ -2390,7 +2387,6 @@ export function SchedulingPage({
                   clockError={personalClockError}
                   todayError={personalTodayError}
                   today={personalToday}
-                  todayTimezone={personalClock?.timezone ?? null}
                   todayDay={
                     personalTodayDay?.work_date === personalToday
                       ? personalTodayDay
@@ -2777,7 +2773,6 @@ function PersonalSchedule({
   clockError,
   todayError,
   today,
-  todayTimezone,
   todayDay,
   onWeekChange,
   weekStart,
@@ -2789,7 +2784,6 @@ function PersonalSchedule({
   clockError: string
   todayError: string
   today: string | null
-  todayTimezone: string | null
   todayDay: EffectiveDay | null
   onWeekChange?: (value: string) => void
   weekStart: string
@@ -2894,22 +2888,15 @@ function PersonalSchedule({
   ) : null
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <section
         aria-labelledby="personal-today-title"
-        className="rounded-lg border border-border bg-primary/5 p-4"
+        className="rounded-xl border border-border bg-primary/5 p-4"
         data-personal-today="true"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 className="text-label text-primary" id="personal-today-title">
-            Hari ini
-          </h2>
-          {todayTimezone ? (
-            <span className="text-caption text-muted-foreground">
-              {todayTimezone}
-            </span>
-          ) : null}
-        </div>
+        <h2 className="text-label text-primary" id="personal-today-title">
+          Hari ini
+        </h2>
         <p className="mt-1 text-caption text-muted-foreground">
           {today
             ? formatWorkDateLong(today)
@@ -2919,19 +2906,22 @@ function PersonalSchedule({
           {today
             ? todayError
               ? "Jadwal hari ini belum dapat dimuat"
-              : personalDaySummary(todayDay, todaySummary, clockLoading)
+              : todayDay?.status === "scheduled" &&
+                  todaySummary.kind === "scheduled"
+                ? todayDay.shift?.name || "Shift"
+                : personalDaySummary(todayDay, todaySummary, clockLoading)
             : clockLoading
-              ? "Memuat tanggal server…"
+              ? "Memuat jadwal hari ini…"
               : "Tanggal hari ini belum dapat dipastikan"}
         </p>
         {todayDay?.status === "scheduled" &&
         todaySummary.kind === "scheduled" ? (
-          <div className="mt-1">
+          <div className="mt-1 flex flex-col gap-0.5">
             <p className="text-body tabular-nums">
               {formatPersonalScheduleTime(todayDay)}
             </p>
             {todayDay.outlet?.name ? (
-              <p className="mt-1 text-caption text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 {todayDay.outlet.name}
               </p>
             ) : null}
@@ -2948,14 +2938,9 @@ function PersonalSchedule({
         aria-labelledby="personal-week-title"
         className="flex flex-col gap-3"
       >
-        <div className="flex items-center justify-between gap-3 px-1">
-          <h2 className="text-subtitle" id="personal-week-title">
-            Jadwal mingguan
-          </h2>
-          <span className="text-caption text-muted-foreground">
-            Senin–Minggu
-          </span>
-        </div>
+        <h2 className="text-subtitle" id="personal-week-title">
+          Jadwal mingguan
+        </h2>
         <div
           className="relative mx-auto flex min-h-11 w-full max-w-sm items-center justify-center"
           data-personal-week-navigation="true"
@@ -3045,17 +3030,18 @@ function PersonalSchedule({
           </Button>
         </div>
         {organizationDoesNotUseSchedules ? (
-          <div className="flex flex-col items-start gap-2">
+          <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-surface p-4">
             <p className="text-body text-muted-foreground" role="status">
               {organizationName || "Organisasi"} belum memakai jadwal di
               aplikasi. Absen tetap bisa dilakukan kapan saja.
             </p>
             <Button
+              className="min-h-11"
               nativeButton={false}
               render={<a href="/attendance" />}
               variant="outline"
             >
-              Ke halaman Absen
+              Buka halaman absen
             </Button>
           </div>
         ) : null}
@@ -3065,7 +3051,8 @@ function PersonalSchedule({
           </p>
         ) : !weekStart ? (
           <p className="text-body text-muted-foreground" role="status">
-            {clockError || "Tanggal server diperlukan untuk memuat jadwal."}
+            {clockError ||
+              "Tanggal hari ini belum tersedia untuk memuat jadwal."}
           </p>
         ) : (
           <div
@@ -3119,7 +3106,11 @@ function PersonalSchedule({
           </div>
         )}
       </section>
-      <Button className="w-full" render={<a href="/attendance" />}>
+      <Button
+        className="min-h-11 w-full"
+        nativeButton={false}
+        render={<a href="/attendance" />}
+      >
         Catat kehadiran
       </Button>
 
@@ -3143,7 +3134,7 @@ function PersonalSchedule({
         ) : (
           <Drawer open onOpenChange={(open) => !open && closeDay()}>
             <DrawerContent className="max-h-[86dvh] overflow-hidden rounded-t-lg pb-0 before:rounded-lg">
-              <DrawerHeader className="px-5 pb-2 pt-1 text-left">
+              <DrawerHeader className="border-b border-border px-5 pb-3 pt-2 text-left">
                 <DrawerTitle>{`Jadwal · ${formatWorkDateLong(selected.workDate)}`}</DrawerTitle>
               </DrawerHeader>
               {dayDetails}
@@ -3178,7 +3169,17 @@ function PersonalScheduleDayDetails({
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3"
       data-personal-day-detail-scroll="true"
     >
-      <p className="text-label">{description.label}</p>
+      <Badge
+        variant={
+          description.kind === "uncertain"
+            ? "destructive"
+            : description.kind === "scheduled"
+              ? "secondary"
+              : "outline"
+        }
+      >
+        {description.label}
+      </Badge>
       {ambiguous ? (
         <p className="mt-2 text-body text-muted-foreground">
           Ada lebih dari satu catatan untuk tanggal ini. Jadwal belum dapat
@@ -3196,7 +3197,7 @@ function PersonalScheduleDayDetails({
               ) : null}
             </div>
           ) : null}
-          <DetailValue label="Work Date" value={formatWorkDateLong(workDate)} />
+          <DetailValue label="Tanggal kerja" value={formatWorkDateLong(workDate)} />
           <DetailValue
             label="Outlet"
             value={day.outlet?.name ?? "Belum ditentukan"}
@@ -3266,7 +3267,7 @@ const scheduleProvenanceLabel: Record<string, string> = {
   date_exception: "Perubahan tanggal",
   published_roster: "Jadwal terbit",
   planner_unpublished: "Jadwal belum diterbitkan",
-  outlet_filter: "Penjadwalan difilter berdasarkan Outlet",
+  outlet_filter: "Jadwal per Outlet",
 }
 
 function personalDayDescription(
