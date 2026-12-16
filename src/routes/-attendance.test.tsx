@@ -1162,10 +1162,11 @@ describe("Employee attendance camera", () => {
       })
     )
 
+    await screen.findByText(/Server belum menerima absen ini/)
+    // Only the pending panel explains the state; the generic alert stays hidden.
     expect(
-      (await screen.findAllByText(/Hasil presensi belum dapat dipastikan/))
-        .length
-    ).toBeGreaterThan(0)
+      screen.getAllByText(/Hasil presensi belum dapat dipastikan/)
+    ).toHaveLength(1)
     expect(toast.success).not.toHaveBeenCalled()
     const retry = await screen.findByRole("button", {
       name: "Periksa lalu kirim ulang",

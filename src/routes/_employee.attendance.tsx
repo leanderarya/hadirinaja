@@ -99,6 +99,8 @@ const ATTENDANCE_REQUESTS_KEY = "employee:attendance:requests"
 const PENDING_DISCARD_AFTER_MS = 2 * 60 * 1000
 const PENDING_DISCARD_NOTICE =
   "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
+const PENDING_RESEND_COPY =
+  "Server belum menerima absen ini. Pastikan sinyal bagus, lalu tekan Periksa lalu kirim ulang."
 const PENDING_NOT_FOUND_COPY =
   "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
 const PREPARATION_NETWORK_COPY =
@@ -1170,7 +1172,7 @@ function AttendancePage() {
           )
           setError(
             resentable
-              ? "Server belum menemukan operasi ini. Periksa status lagi; pengiriman ulang hanya memakai data dan kunci yang sama."
+              ? PENDING_RESEND_COPY
               : PENDING_NOT_FOUND_COPY
           )
           return "not_found"
@@ -2559,7 +2561,12 @@ function AttendancePage() {
           </Alert>
         )}
 
-        {error && !cameraOpen && operationState !== "preparation_failed" && (
+        {/* The pending panel below already explains a pending operation;
+            showing this alert too repeated the same title twice. */}
+        {error &&
+          !cameraOpen &&
+          operationState !== "preparation_failed" &&
+          !(pending && readyAttendance) && (
           <Alert variant={pending ? "default" : "destructive"}>
             <AlertTitle>
               {pending
@@ -2666,7 +2673,9 @@ function AttendancePage() {
                       .{" "}
                     </>
                   ) : null}
-                  {operationState === "preparation_failed"
+                  {/* The specific error wins so this panel is the only place
+                      a pending operation is explained. */}
+                  {error
                     ? error
                     : operationState === "cleanup_failed"
                       ? "Status server diketahui; pembersihan foto lokal gagal. Operasi baru diblokir."
@@ -2676,7 +2685,7 @@ function AttendancePage() {
                           ? "Server belum mengonfirmasi hasil. Jangan mulai operasi baru."
                           : operationState === "not_found"
                             ? pending.photo || pending.photoSkipped
-                              ? "Belum ada catatan untuk permintaan ini. Foto dan kunci operasi tetap disimpan sementara."
+                              ? PENDING_RESEND_COPY
                               : PENDING_NOT_FOUND_COPY
                             : "Memeriksa status permintaan…"}
                 </AlertDescription>
