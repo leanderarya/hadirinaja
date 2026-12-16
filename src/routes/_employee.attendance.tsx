@@ -1,4 +1,4 @@
-import { Camera01Icon, Location01Icon } from "@hugeicons/core-free-icons"
+import { Camera01Icon, Location01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { createFileRoute } from "@tanstack/react-router"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
@@ -98,13 +98,13 @@ const ATTENDANCE_REQUESTS_KEY = "employee:attendance:requests"
  * key is unknown to the server can never be confirmed there. */
 const PENDING_DISCARD_AFTER_MS = 2 * 60 * 1000
 const PENDING_DISCARD_NOTICE =
-  "Absen sebelumnya tidak sampai ke server, jadi tidak tercatat. Silakan absen lagi bila perlu."
+  "Absen sebelumnya tidak sampai ke sistem, jadi tidak tercatat. Silakan absen lagi bila perlu."
 const PENDING_RESEND_COPY =
-  "Server belum menerima absen ini. Pastikan sinyal bagus, lalu tekan Periksa lalu kirim ulang."
+  "Catatan absen belum masuk ke sistem. Pastikan sinyal bagus, lalu tekan Periksa lalu kirim ulang."
 const PENDING_NOT_FOUND_COPY =
-  "Belum ada catatan di server. Tunggu sebentar lalu periksa status lagi."
+  "Belum ada catatan di sistem. Tunggu sebentar lalu periksa status lagi."
 const PREPARATION_NETWORK_COPY =
-  "Koneksi ke server terputus. Presensi belum dikirim."
+  "Koneksi terputus. Absen belum terkirim."
 
 const HARD_MAX_ACCURACY_METERS = 150
 const DEFAULT_MAX_ACCURACY_METERS = 50
@@ -167,7 +167,7 @@ function personalLocationAssessment(
       eligible: false,
       verdict: "unconfigured",
       message:
-        "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum melakukan presensi personal.",
+        "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum absen.",
     }
   }
   if (location?.status === "permission_denied") {
@@ -183,7 +183,7 @@ function personalLocationAssessment(
       eligible: false,
       verdict: "unavailable",
       message:
-        "Lokasi Anda belum tersedia. Perbarui lokasi untuk memeriksa kelayakan presensi.",
+        "Lokasi Anda belum tersedia. Perbarui lokasi sebelum absen.",
     }
   }
   if (
@@ -226,7 +226,7 @@ function personalLocationAssessment(
     return {
       eligible: true,
       verdict: "verified",
-      message: `Lokasi berada dalam radius ${policy.radius_meters} m. Akurasi ±${Math.ceil(location.accuracy_meters)} m. Lokasi akan diperiksa kembali saat mengirim presensi.`,
+      message: `Lokasi berada dalam radius ${policy.radius_meters} m. Akurasi ±${Math.ceil(location.accuracy_meters)} m. Lokasi diperiksa lagi saat mengirim.`,
     }
   }
   if (
@@ -246,7 +246,7 @@ function personalLocationAssessment(
     return {
       eligible: true,
       verdict: "verified_low_accuracy",
-      message: `Sinyal lokasi lemah (akurasi ±${Math.ceil(location.accuracy_meters)} m, jarak sekitar ${Math.ceil(distance)} m). Foto wajib diambil dan presensi akan ditinjau.`,
+      message: `Sinyal lokasi lemah (akurasi ±${Math.ceil(location.accuracy_meters)} m, jarak sekitar ${Math.ceil(distance)} m). Foto wajib diambil dan catatan akan ditinjau.`,
     }
   }
   if (location.accuracy_meters <= maxAccuracy) {
@@ -254,7 +254,7 @@ function personalLocationAssessment(
       eligible: false,
       verdict: "outside_range",
       message: allowLowAccuracy
-        ? `Lokasi Anda di luar radius ${policy.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Presensi ditolak.`
+        ? `Lokasi Anda di luar radius ${policy.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Absen ditolak.`
         : "Lokasi Anda belum berada di radius Outlet tujuan.",
     }
   }
@@ -304,8 +304,8 @@ function preparationFailureCopy(failureClass: string) {
   if (failureClass === "network") return PREPARATION_NETWORK_COPY
   if (failureClass === "storage") return PREPARATION_STORAGE_COPY
   if (failureClass === "unknown")
-    return "Presensi belum dikirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
-  return "Sesi berakhir. Silakan masuk kembali untuk melanjutkan presensi."
+    return "Absen belum terkirim karena terjadi kendala. Coba lagi; bila berulang, hubungi Owner."
+  return "Sesi berakhir. Silakan masuk kembali untuk melanjutkan absen."
 }
 
 /** Map placeholder with the same box as `.outlet-geofence-map`. */
@@ -728,7 +728,7 @@ function AttendancePage() {
           } catch {
             storageReady = false
             setError(
-              "Foto lokal belum dapat dibersihkan. Status operasi tetap diperiksa; presensi baru diblokir."
+              "Foto sementara belum dapat dibersihkan. Status absen tetap diperiksa; absen baru ditunda."
             )
           }
           if (metadata) {
@@ -738,7 +738,7 @@ function AttendancePage() {
             } catch {
               storageReady = false
               setError(
-                "Foto pemulihan tidak dapat dibaca. Status operasi tetap diperiksa; pengiriman ulang diblokir."
+                "Foto sementara tidak dapat dibaca. Status absen tetap diperiksa; pengiriman ulang ditunda."
               )
             }
             const matchesStoredPayload =
@@ -788,8 +788,8 @@ function AttendancePage() {
           }
           setError(
             caught instanceof ApiError && caught.status === 403
-              ? "Akses presensi tidak tersedia untuk organisasi aktif. Minta Owner organisasi memeriksa akses Anda."
-              : "Status kehadiran atau penyimpanan foto pemulihan belum dapat disiapkan. Presensi dinonaktifkan sampai dapat diperiksa dengan aman."
+              ? "Akses absen tidak tersedia untuk organisasi aktif. Minta Owner organisasi memeriksa akses Anda."
+              : "Status absen belum dapat dimuat. Periksa koneksi lalu muat ulang status."
           )
         }
       } finally {
@@ -1027,7 +1027,7 @@ function AttendancePage() {
         })
         setOperationState("cleanup_failed")
         setError(
-          "Status server sudah diketahui, tetapi data foto lokal belum dapat dibersihkan. Operasi baru diblokir sampai pembersihan berhasil."
+          "Status absen sudah diketahui, tetapi foto sementara belum dapat dibersihkan. Absen baru ditunda sampai pembersihan selesai."
         )
         notifications.warning("Foto sementara belum berhasil dibersihkan", {
           id: `attendance:${operation.tenantId}:${operation.employeeId}:${operation.key}:cleanup`,
@@ -1104,7 +1104,7 @@ function AttendancePage() {
             (current) => current && { ...current, needsRecovery: false }
           )
           setError(
-            "Tujuan atau sesi dari server berbeda. Presensi diblokir sampai status diperiksa kembali."
+            "Tujuan atau sesi dari sistem berbeda. Absen ditunda sampai status diperiksa kembali."
           )
           return "unknown"
         }
@@ -1129,7 +1129,7 @@ function AttendancePage() {
         } else if (result.state === "rejected") {
           const message =
             (result.result as { message?: string } | undefined)?.message ??
-            "Server menolak permintaan kehadiran. Periksa status sebelum memulai operasi baru."
+            "Sistem menolak catatan ini. Periksa status sebelum absen lagi."
           notifications.error(message, {
             id: `attendance:${operation.tenantId}:${operation.employeeId}:${operation.key}:rejected`,
           })
@@ -1144,7 +1144,7 @@ function AttendancePage() {
           setPending(
             (current) => current && { ...current, needsRecovery: false }
           )
-          setError("Status server masih diproses. Jangan mulai presensi lain.")
+          setError("Absen masih diproses. Jangan absen lagi dulu.")
           return "pending"
         } else if (result.state === "not_found") {
           // A genuine not_found from the server (any thrown error is handled
@@ -1177,7 +1177,7 @@ function AttendancePage() {
           )
           return "not_found"
         }
-        throw new Error("Status presensi tidak lengkap.")
+        throw new Error("Status absen tidak lengkap.")
       } catch (caught) {
         const recoveryPath = getAuthRecoveryPath(caught)
         if (recoveryPath) {
@@ -1187,7 +1187,7 @@ function AttendancePage() {
         setOperationState("pending")
         setPending((current) => current && { ...current, needsRecovery: false })
         setError(
-          "Status kehadiran belum dapat diperiksa. Hasil tetap belum pasti; periksa kembali sebelum mengirim ulang."
+          "Status absen belum dapat diperiksa. Hasil tetap belum pasti; periksa kembali sebelum mengirim ulang."
         )
         return "unknown"
       } finally {
@@ -1223,7 +1223,7 @@ function AttendancePage() {
       identityChangeInProgress.current
     ) {
       setError(
-        "Identitas atau penyimpanan foto berubah. Presensi diblokir sampai status dimuat ulang dengan aman."
+        "Akun atau data foto berubah. Muat ulang halaman sebelum absen lagi."
       )
       return
     }
@@ -1336,7 +1336,7 @@ function AttendancePage() {
       if (result.operation?.state !== "completed") {
         setOperationState("pending")
         setPending({ ...next, savedAt, needsRecovery: true })
-        setError("Status server belum pasti. Memeriksa hasil operasi…")
+        setError("Status absen belum pasti. Memeriksa hasil…")
         return
       }
 
@@ -1368,7 +1368,7 @@ function AttendancePage() {
           ? "identity_changed"
           : preparationFailureClass(caught, storageFailed)
         const message = identityChanged
-          ? "Identitas akun berubah. Presensi belum dikirim; muat ulang halaman dan periksa kembali status."
+          ? "Identitas akun berubah. Absen belum terkirim; muat ulang halaman dan periksa kembali status."
           : preparationFailureCopy(failureClass)
         console.warn("Attendance preparation failed", {
           failureClass,
@@ -1755,7 +1755,7 @@ function AttendancePage() {
       } else {
         setStateFresh(false)
         setError(
-          "Eligibility Outlet tujuan belum dapat diverifikasi. Muat ulang status sebelum melanjutkan."
+          "Kelayakan Outlet tujuan belum dapat diperiksa. Muat ulang status sebelum melanjutkan."
         )
       }
       setSelectedCrossOutletId("")
@@ -1812,7 +1812,7 @@ function AttendancePage() {
   async function retrySameOperation() {
     if (!pending?.location || (!pending.photo && !pending.photoSkipped)) {
       setError(
-        "Foto atau data lokasi sementara tidak tersedia. Periksa status server; jangan mulai operasi baru jika hasil belum pasti."
+        "Foto atau data lokasi sementara tidak tersedia. Periksa status terbaru; jangan mulai absen baru jika hasil belum pasti."
       )
       return
     }
@@ -1891,7 +1891,7 @@ function AttendancePage() {
     const width = Math.round(video.videoWidth * scale)
     const height = Math.round(video.videoHeight * scale)
     if (width < 320 || height < 240) {
-      setCameraError("Resolusi kamera terlalu kecil untuk bukti presensi.")
+      setCameraError("Resolusi kamera terlalu kecil untuk bukti absen.")
       return
     }
 
@@ -2041,7 +2041,7 @@ function AttendancePage() {
           "active_session" in result &&
             result.employee?.id === expected.employeeId &&
             result.active_session?.id === expected.sessionId
-            ? "Outlet tujuan tidak lagi memenuhi syarat checkout. Pilih Outlet lain."
+            ? "Outlet tujuan tidak lagi memenuhi syarat absen keluar. Pilih Outlet lain."
             : "Sesi aktif berubah. Muat ulang status sebelum melanjutkan."
         )
         return
@@ -2102,8 +2102,8 @@ function AttendancePage() {
       setVerificationStage("destination")
       setError(
         caught instanceof ApiError && caught.status === 403
-          ? "Outlet tujuan checkout tidak lagi tersedia. Pilih Outlet lain."
-          : "Eligibility Outlet tujuan belum dapat diverifikasi. Muat ulang status sebelum melanjutkan."
+          ? "Outlet tujuan keluar tidak lagi tersedia. Pilih Outlet lain."
+          : "Kelayakan Outlet tujuan belum dapat diperiksa. Muat ulang status sebelum melanjutkan."
       )
     } finally {
       if (attempt === verificationAttempt.current) setBusy(false)
@@ -2294,12 +2294,12 @@ function AttendancePage() {
         ? "Masuk di outlet lain"
         : "Absen masuk"
   const verificationSubmitActionLabel =
-    draft?.operation === "check_out" ? "Absen Keluar" : "Absen Masuk"
+    draft?.operation === "check_out" ? "absen keluar" : "absen masuk"
   const verificationOutletName =
     draft?.operation === "check_out"
       ? (draft.outletName ??
         checkoutDestination?.name ??
-        "Pilih Outlet tujuan checkout")
+        "Pilih Outlet tujuan keluar")
       : draft?.crossOutlet
         ? (draft.outletName ?? crossOutletTarget?.name ?? "Pilih Outlet tujuan")
         : (draft?.outletName ?? selectedOutlet)
@@ -2426,7 +2426,7 @@ function AttendancePage() {
       ? { label: "Di area absen", variant: "success" as const }
       : locationState === "verified_low_accuracy"
         ? {
-            label: "Sinyal lemah — akan ditinjau",
+            label: "Sinyal lemah · akan ditinjau",
             variant: "warning" as const,
           }
         : locationState === "outside"
@@ -2484,17 +2484,111 @@ function AttendancePage() {
           )}
         </header>
 
-        {readyAttendance && !openSession && (
+        {readyAttendance && pending ? (
+          <Alert
+            className="employee-operation-pending"
+            data-failure-class={preparationFailure ?? undefined}
+            role="status"
+          >
+            <AlertTitle>
+              {operationState === "preparation_failed"
+                ? "Absen belum terkirim"
+                : "Hasil absen belum pasti"}
+            </AlertTitle>
+            <AlertDescription>
+              {pending.checkoutSessionId !== undefined ||
+              pending.crossOutletReason !== undefined ? (
+                <>
+                  Outlet tujuan:{" "}
+                  {readyAttendance.outlets.find(
+                    (outlet) => outlet.id === pending.outletId
+                  )?.name ??
+                    crossOutletTargets.find(
+                      (target) => target.id === pending.outletId
+                    )?.name ??
+                    `#${pending.outletId}`}
+                  .{" "}
+                </>
+              ) : null}
+              {/* The specific error wins so this panel is the only place
+                  a pending operation is explained. */}
+              {error
+                ? error
+                : operationState === "cleanup_failed"
+                  ? "Status absen sudah diketahui, tetapi foto sementara gagal dibersihkan. Absen baru ditunda."
+                  : operationState === "checking"
+                    ? "Memeriksa status absen…"
+                    : operationState === "pending"
+                      ? "Sistem belum mengonfirmasi hasil. Jangan absen lagi dulu."
+                      : operationState === "not_found"
+                        ? pending.photo || pending.photoSkipped
+                          ? PENDING_RESEND_COPY
+                          : PENDING_NOT_FOUND_COPY
+                        : "Memeriksa status absen…"}
+            </AlertDescription>
+            <div className="employee-pending-actions flex w-full flex-col gap-2">
+              {operationState === "preparation_failed" ? (
+                <Button
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => {
+                    const operation = pending
+                    setPending(null)
+                    if (operation) void submitOperation(operation)
+                  }}
+                >
+                  Coba lagi
+                </Button>
+              ) : null}
+              {operationState === "not_found" &&
+              pending.location &&
+              (pending.photo || pending.photoSkipped) ? (
+                <Button
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void retrySameOperation()}
+                >
+                  Periksa lalu kirim ulang
+                </Button>
+              ) : null}
+              {operationState !== "preparation_failed" ? (
+                <Button
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void checkPendingAgain()}
+                  variant="outline"
+                >
+                  Periksa status lagi
+                </Button>
+              ) : null}
+              {operationState === "not_found" &&
+              pending.location &&
+              (pending.photo || pending.photoSkipped) &&
+              pendingDiscardableByAge ? (
+                <Button
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void discardStuckAttendance()}
+                  variant="outline"
+                >
+                  Batalkan absen ini
+                </Button>
+              ) : null}
+            </div>
+          </Alert>
+        ) : null}
+
+        {readyAttendance && !openSession && !pending && (
           <div className="w-full">
             {(selectableOutlets.length > 1 || !selectedOutletId) &&
               selectableOutlets.length > 0 && (
                 <FieldGroup className="w-full">
-                  <Field data-disabled={pending || busy ? true : undefined}>
+                  <Field data-disabled={busy ? true : undefined}>
                     <FieldLabel htmlFor="attendance-outlet">
-                      Outlet presensi
+                      Outlet absen
                     </FieldLabel>
                     <NativeSelect
-                      disabled={Boolean(pending) || busy}
+                      disabled={busy}
                       id="attendance-outlet"
                       onChange={(event) =>
                         void changeOutlet(event.target.value)
@@ -2535,10 +2629,10 @@ function AttendancePage() {
         />
         {readyAttendance && !openSession && crossOutletTargets.length > 0 && (
           <Button
-            className="min-h-11 self-center"
+            className="min-h-11 self-center text-primary"
             disabled={actionsUnavailable}
             onClick={startCrossOutletCheckIn}
-            variant="link"
+            variant="ghost"
           >
             Masuk di outlet lain
           </Button>
@@ -2569,9 +2663,7 @@ function AttendancePage() {
           !(pending && readyAttendance) && (
           <Alert variant={pending ? "default" : "destructive"}>
             <AlertTitle>
-              {pending
-                ? "Hasil presensi belum dapat dipastikan"
-                : "Status presensi"}
+              {pending ? "Hasil absen belum pasti" : "Status absen"}
             </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -2590,7 +2682,7 @@ function AttendancePage() {
             onClick={() => void reloadHome()}
             variant="outline"
           >
-            Muat Ulang Status
+            Muat ulang status
           </Button>
         )}
 
@@ -2612,7 +2704,7 @@ function AttendancePage() {
                 <span>
                   {pendingCorrection
                     ? "Koreksi menunggu keputusan. Sesi tetap terbuka."
-                    : "Jika pekerjaan masih berlangsung, selesaikan melalui alur Absen Keluar. Jika sudah berakhir, ajukan koreksi. Sesi tidak ditutup otomatis."}
+                    : "Jika masih bekerja, tekan Absen keluar. Jika sudah selesai, ajukan koreksi. Sesi tidak ditutup otomatis."}
                 </span>
               </div>
             </AlertDescription>
@@ -2640,103 +2732,13 @@ function AttendancePage() {
                 ? "Lihat koreksi yang menunggu"
                 : unresolvedCorrection
                   ? "Ajukan koreksi sesi sebelumnya"
-                  : "Buka Permintaan"}
+                  : "Buka permintaan"}
             </Button>
           </Alert>
         )}
 
         {readyAttendance && (
           <>
-            {pending ? (
-              <Alert
-                className="employee-operation-pending"
-                data-failure-class={preparationFailure ?? undefined}
-                role="status"
-              >
-                <AlertTitle>
-                  {operationState === "preparation_failed"
-                    ? "Presensi belum dikirim"
-                    : "Hasil presensi belum dapat dipastikan"}
-                </AlertTitle>
-                <AlertDescription>
-                  {pending.checkoutSessionId !== undefined ||
-                  pending.crossOutletReason !== undefined ? (
-                    <>
-                      Outlet tujuan:{" "}
-                      {readyAttendance.outlets.find(
-                        (outlet) => outlet.id === pending.outletId
-                      )?.name ??
-                        crossOutletTargets.find(
-                          (target) => target.id === pending.outletId
-                        )?.name ??
-                        `#${pending.outletId}`}
-                      .{" "}
-                    </>
-                  ) : null}
-                  {/* The specific error wins so this panel is the only place
-                      a pending operation is explained. */}
-                  {error
-                    ? error
-                    : operationState === "cleanup_failed"
-                      ? "Status server diketahui; pembersihan foto lokal gagal. Operasi baru diblokir."
-                      : operationState === "checking"
-                        ? "Memeriksa status operasi ke server…"
-                        : operationState === "pending"
-                          ? "Server belum mengonfirmasi hasil. Jangan mulai operasi baru."
-                          : operationState === "not_found"
-                            ? pending.photo || pending.photoSkipped
-                              ? PENDING_RESEND_COPY
-                              : PENDING_NOT_FOUND_COPY
-                            : "Memeriksa status permintaan…"}
-                </AlertDescription>
-                <div className="employee-pending-actions">
-                  {operationState === "preparation_failed" ? (
-                    <Button
-                      className="w-full"
-                      disabled={busy}
-                      onClick={() => {
-                        const operation = pending
-                        setPending(null)
-                        if (operation) void submitOperation(operation)
-                      }}
-                    >
-                      Coba lagi
-                    </Button>
-                  ) : null}
-                  {operationState !== "preparation_failed" ? (
-                    <Button
-                      disabled={busy}
-                      onClick={() => void checkPendingAgain()}
-                      variant="outline"
-                    >
-                      Periksa status lagi
-                    </Button>
-                  ) : null}
-                  {operationState === "not_found" &&
-                  pending.location &&
-                  (pending.photo || pending.photoSkipped) ? (
-                    <>
-                      <Button
-                        disabled={busy}
-                        onClick={() => void retrySameOperation()}
-                      >
-                        Periksa lalu kirim ulang
-                      </Button>
-                      {pendingDiscardableByAge ? (
-                        <Button
-                          disabled={busy}
-                          onClick={() => void discardStuckAttendance()}
-                          variant="outline"
-                        >
-                          Batalkan absen ini
-                        </Button>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-              </Alert>
-            ) : null}
-
             <EmployeeAttendanceHistory
               days={historyWeek}
               currentWorkDate={historyWorkDate}
@@ -2747,30 +2749,33 @@ function AttendancePage() {
               summary={weekSummary}
             />
 
-            {stateFresh && locationPolicy?.required && selectedOutletId && (
-              <p className="text-caption" role="status">
-                {locating
-                  ? verificationAccuracyMeters !== null
-                    ? `Mencari lokasi terbaik… ±${verificationAccuracyMeters} m`
-                    : "Mencari lokasi terbaik…"
-                  : currentLocation?.status === "provided"
-                    ? personalLocationAssessment(
-                        locationPolicy,
-                        currentLocation
-                      ).eligible
-                      ? "Lokasi terverifikasi di perangkat."
-                      : "Lokasi perlu diperiksa kembali."
-                    : currentLocation?.status === "permission_denied"
-                      ? "Izin lokasi ditolak."
-                      : "Lokasi diperiksa saat memulai presensi."}
-              </p>
-            )}
+            {stateFresh &&
+              locationPolicy?.required &&
+              selectedOutletId &&
+              (locating || currentLocation) && (
+                <p className="text-caption" role="status">
+                  {locating
+                    ? verificationAccuracyMeters !== null
+                      ? `Mencari lokasi terbaik… ±${verificationAccuracyMeters} m`
+                      : "Mencari lokasi terbaik…"
+                    : currentLocation?.status === "provided"
+                      ? personalLocationAssessment(
+                          locationPolicy,
+                          currentLocation
+                        ).eligible
+                        ? "Lokasi terverifikasi di perangkat."
+                        : "Lokasi perlu diperiksa kembali."
+                      : currentLocation?.status === "permission_denied"
+                        ? "Izin lokasi ditolak."
+                        : null}
+                </p>
+              )}
             {stateFresh && locationPolicy?.required && selectedOutletId && (
               <Collapsible>
                 <CollapsibleTrigger
                   render={<Button className="min-h-11" variant="outline" />}
                 >
-                  Detail lokasi presensi
+                  Detail lokasi absen
                 </CollapsibleTrigger>
                 <CollapsibleContent className="flex flex-col gap-3 pt-3">
                   <p className="text-label">
@@ -2836,11 +2841,12 @@ function AttendancePage() {
       >
         {draft?.operation === "check_in" && today ? (
           <p className="pb-2 text-center text-caption text-muted-foreground">
-            Work Date · <time dateTime={today}>{formatWorkDate(today)}</time>
+            Tanggal kerja ·{" "}
+            <time dateTime={today}>{formatWorkDate(today)}</time>
           </p>
         ) : null}
         <p className="sr-only">
-          Verifikasi Outlet, lokasi, dan foto sebelum presensi dikirim.
+          Periksa Outlet, lokasi, dan foto sebelum mengirim absen.
         </p>
       </EmployeeAttendanceVerificationHeader>
 
@@ -2849,31 +2855,38 @@ function AttendancePage() {
           {draft?.operation === "check_out" ? (
             <section
               aria-labelledby="verification-outlet-title"
-              className="py-2"
+              className="flex flex-col gap-2 py-2"
             >
-              <h2 className="text-label" id="verification-outlet-title">
-                Outlet tujuan checkout
-              </h2>
-              {openSession ? (
-                <section
-                  aria-label="Sesi asal checkout"
-                  className="mt-1 flex flex-wrap gap-x-1 text-caption text-muted-foreground"
-                >
-                  <span>Work Date asal</span>
-                  <time dateTime={openSession.work_date}>
-                    {formatWorkDate(openSession.work_date)}
-                  </time>
-                  <span>Outlet asal</span>
-                  <span>
-                    {openSession.outlet.name ?? "Outlet asal belum tersedia"}
-                  </span>
-                </section>
-              ) : null}
-              <FieldGroup className="mt-1">
+              <FieldGroup className="gap-2">
                 <Field data-disabled={busy || pending ? true : undefined}>
-                  <FieldLabel htmlFor="checkout-destination">
-                    Pilih Outlet tujuan checkout
+                  <FieldLabel
+                    className="text-label"
+                    htmlFor="checkout-destination"
+                    id="verification-outlet-title"
+                  >
+                    Outlet tujuan keluar
                   </FieldLabel>
+                  {openSession ? (
+                    <section
+                      aria-label="Sesi asal keluar"
+                      className="flex flex-wrap gap-x-1.5 text-caption text-muted-foreground"
+                    >
+                      <span>
+                        Tanggal kerja asal{" "}
+                        <time dateTime={openSession.work_date}>
+                          {formatWorkDate(openSession.work_date)}
+                        </time>
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Outlet asal{" "}
+                        <span>
+                          {openSession.outlet.name ??
+                            "Outlet asal belum tersedia"}
+                        </span>
+                      </span>
+                    </section>
+                  ) : null}
                   <NativeSelect
                     disabled={Boolean(pending) || busy}
                     id="checkout-destination"
@@ -2883,7 +2896,7 @@ function AttendancePage() {
                     value={selectedOutletId}
                   >
                     <NativeSelectOption value="" disabled>
-                      Pilih Outlet tujuan
+                      Pilih Outlet tujuan keluar
                     </NativeSelectOption>
                     {checkoutDestinations.map((destination) => (
                       <NativeSelectOption
@@ -2905,25 +2918,26 @@ function AttendancePage() {
           ) : draft?.crossOutlet ? (
             <section
               aria-labelledby="verification-cross-outlet-title"
-              className="py-2"
+              className="flex flex-col gap-2 py-2"
             >
-              <h2 className="text-label" id="verification-cross-outlet-title">
-                Outlet tujuan
-              </h2>
-              {crossOutletOriginName ? (
-                <section
-                  aria-label="Outlet asal"
-                  className="mt-1 flex flex-wrap gap-x-1 text-caption text-muted-foreground"
-                >
-                  <span>Outlet asal</span>
-                  <span>{crossOutletOriginName}</span>
-                </section>
-              ) : null}
-              <FieldGroup className="mt-2 gap-4">
+              <FieldGroup className="gap-4">
                 <Field data-disabled={busy || pending ? true : undefined}>
-                  <FieldLabel htmlFor="cross-outlet-destination">
-                    Pilih Outlet tujuan
+                  <FieldLabel
+                    className="text-label"
+                    htmlFor="cross-outlet-destination"
+                    id="verification-cross-outlet-title"
+                  >
+                    Outlet tujuan
                   </FieldLabel>
+                  {crossOutletOriginName ? (
+                    <section
+                      aria-label="Outlet asal"
+                      className="flex flex-wrap gap-x-1 text-caption text-muted-foreground"
+                    >
+                      <span>Outlet asal ·</span>
+                      <span>{crossOutletOriginName}</span>
+                    </section>
+                  ) : null}
                   <NativeSelect
                     disabled={Boolean(pending) || busy}
                     id="cross-outlet-destination"
@@ -3075,11 +3089,11 @@ function AttendancePage() {
                 </p>
               ) : cameraMode === "preview" && photoUrl ? (
                 <img
-                  alt="Pratinjau foto bukti presensi"
+                  alt="Pratinjau foto bukti absen"
                   className="mx-auto aspect-[3/4] max-h-[45dvh] w-full max-w-md rounded-md bg-black object-contain"
                   src={photoUrl}
                 />
-              ) : cameraMode === "capture" ? (
+              ) : cameraMode === "capture" && !cameraError ? (
                 <div className="relative w-full max-w-md">
                   <video
                     aria-label="Pratinjau kamera karyawan"
@@ -3138,23 +3152,23 @@ function AttendancePage() {
                   : locationState === "inside"
                     ? `Lokasi berada di area absen (${verificationDistanceMeters} m; akurasi ±${verificationAccuracyMeters} m).`
                     : locationState === "verified_low_accuracy"
-                      ? `Sinyal lokasi lemah (akurasi ±${verificationAccuracyMeters} m, jarak ${verificationDistanceMeters} m). Foto wajib diambil dan presensi akan ditinjau.`
+                      ? `Sinyal lokasi lemah (akurasi ±${verificationAccuracyMeters} m, jarak ${verificationDistanceMeters} m). Foto wajib diambil dan catatan akan ditinjau.`
                       : locationState === "outside"
                         ? draft?.crossOutlet
-                          ? `Lokasi Anda belum berada di radius Outlet tujuan (${verificationDistanceMeters} m). Datang ke Outlet tujuan, lalu mulai ulang verifikasi.`
-                          : `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan mulai ulang verifikasi.`
+                          ? `Lokasi Anda belum berada di radius Outlet tujuan (${verificationDistanceMeters} m). Datang ke Outlet tujuan, lalu ulangi absen.`
+                          : `Lokasi di luar area absen (${verificationDistanceMeters} m). Datang ke Outlet, lalu kembali dan ulangi absen.`
                         : locationState === "weak"
-                          ? `Sinyal lokasi terlalu lemah (akurasi ±${verificationAccuracyMeters} m). Pindah dekat pintu atau jendela, lalu mulai ulang verifikasi.`
+                          ? `Sinyal lokasi terlalu lemah (akurasi ±${verificationAccuracyMeters} m). Pindah dekat pintu atau jendela, lalu ulangi absen.`
                           : locationState === "denied"
-                            ? "Izin lokasi ditolak. Izinkan di setelan perangkat, lalu kembali dan mulai ulang verifikasi."
+                            ? "Izin lokasi ditolak. Izinkan di setelan perangkat, lalu kembali dan ulangi absen."
                             : verificationStage === "destination"
                               ? draft?.crossOutlet
                                 ? "Pilih Outlet tujuan."
-                                : "Pilih Outlet tujuan checkout."
+                                : "Pilih Outlet tujuan keluar."
                               : locationPolicy
                                 ? locationError ||
-                                  "Lokasi belum tersedia. Aktifkan izin lokasi, lalu kembali dan mulai ulang verifikasi."
-                                : "Outlet tujuan belum dapat diverifikasi."}
+                                  "Lokasi belum tersedia. Aktifkan izin lokasi, lalu kembali dan ulangi absen."
+                                : "Outlet tujuan belum dapat diperiksa."}
               </p>
               <div className="grid grid-cols-2 gap-3 text-body">
                 <p>
@@ -3206,10 +3220,9 @@ function AttendancePage() {
           {showRetakeAction ? (
             <div className="flex w-full items-center gap-2">
               <Button
-                className="shrink-0"
+                className="min-h-12 shrink-0 px-5"
                 disabled={busy}
                 onClick={retakePhoto}
-                size="sm"
                 variant="outline"
               >
                 Ulangi
@@ -3255,9 +3268,9 @@ function AttendancePage() {
       >
         <span
           aria-hidden="true"
-          className="text-3xl font-semibold text-primary"
+          className="grid size-12 place-items-center rounded-full bg-success-soft text-success-strong"
         >
-          ✓
+          <HugeiconsIcon icon={Tick02Icon} />
         </span>
         <h1
           className="text-display font-semibold"

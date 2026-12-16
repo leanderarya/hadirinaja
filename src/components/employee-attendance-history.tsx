@@ -2,6 +2,7 @@ import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useEffect, useId, useRef, useState } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -168,19 +169,21 @@ export function EmployeeAttendanceHistory({
       aria-labelledby={`${id}-title`}
       className="flex min-w-0 scroll-mt-4 flex-col gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <h2 className="text-body font-semibold" id={`${id}-title`}>
-        Minggu ini
-      </h2>
-      {summary ? (
-        <p className="text-body">
-          {summary.workedDays} hari ·{" "}
-          {summary.totalMinutes === null
-            ? "total belum tersedia"
-            : formatAttendanceDuration(summary.totalMinutes)}
-        </p>
-      ) : null}
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-subtitle" id={`${id}-title`}>
+          Minggu ini
+        </h2>
+        {summary ? (
+          <p className="text-body text-muted-foreground tabular-nums">
+            {summary.workedDays} hari ·{" "}
+            {summary.totalMinutes === null
+              ? "total belum tersedia"
+              : formatAttendanceDuration(summary.totalMinutes)}
+          </p>
+        ) : null}
+      </div>
       {!visibleDays?.length ? (
-        <Empty className="border">
+        <Empty className="border bg-card">
           <EmptyHeader>
             <EmptyTitle>
               {days ? "Belum ada riwayat" : "Riwayat kehadiran belum tersedia"}
@@ -195,7 +198,7 @@ export function EmployeeAttendanceHistory({
       ) : (
         <ol
           aria-label="Riwayat minggu ini, terbaru lebih dulu"
-          className="divide-y divide-border"
+          className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
         >
           {visibleDays.map((day) => (
             <li key={day.work_date}>
@@ -304,16 +307,16 @@ function HistoryDay({
   return (
     <button
       aria-label={label}
-      className="flex min-h-[68px] w-full min-w-0 items-center justify-between gap-3 px-2 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex min-h-[60px] w-full min-w-0 items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       onClick={(event) => onOpen(event.currentTarget)}
       type="button"
     >
-      <span className="min-w-0 flex-1">
-        <time className="text-body font-medium" dateTime={day.work_date}>
+      <span className="shrink-0">
+        <time className="text-label" dateTime={day.work_date}>
           {formatCompactWorkDate(day.work_date)}
         </time>
       </span>
-      <span className="min-w-0 flex-1 text-right text-body tabular-nums">
+      <span className="min-w-0 flex-1 text-right text-body text-muted-foreground tabular-nums">
         {timeSummary || attendanceOutcomeLabel(day.outcome)}
       </span>
       <HugeiconsIcon
@@ -397,7 +400,7 @@ function HistoryDayDetails({
           side="right"
         >
           <SheetHeader className="shrink-0 gap-1 px-5 pb-3 pt-5 pr-14">
-            <SheetTitle>Presensi · {formatWorkDate(day.work_date)}</SheetTitle>
+            <SheetTitle>Absen · {formatWorkDate(day.work_date)}</SheetTitle>
             <SheetDescription id={descriptionId}>
               {description}
             </SheetDescription>
@@ -421,7 +424,7 @@ function HistoryDayDetails({
         className="max-h-[85dvh] overflow-hidden pb-0"
       >
         <DrawerHeader className="shrink-0 px-5 pb-2 pt-1 text-left">
-          <DrawerTitle>Presensi · {formatWorkDate(day.work_date)}</DrawerTitle>
+          <DrawerTitle>Absen · {formatWorkDate(day.work_date)}</DrawerTitle>
           <DrawerDescription id={descriptionId}>
             {description}
           </DrawerDescription>
@@ -552,10 +555,12 @@ function ReconstructionSummary({
       className="flex flex-col gap-3 py-4"
       aria-label={`Sesi ${sessionNumber} · Rekonstruksi disetujui`}
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-label">Sesi {sessionNumber}</p>
-        <p className="text-body font-medium">Rekonstruksi disetujui</p>
-        <p className="text-caption text-muted-foreground">{outletName}</p>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-label">Sesi {sessionNumber}</p>
+          <p className="text-caption text-muted-foreground">{outletName}</p>
+        </div>
+        <Badge variant="neutral">Rekonstruksi disetujui</Badge>
       </div>
       <SessionTimes
         checkIn={entry.checkIn}
@@ -575,7 +580,7 @@ function ReconstructionSummary({
         </summary>
         <dl className="mt-2 grid gap-3 text-body sm:grid-cols-2">
           <div>
-            <dt className="text-caption">Work Date efektif</dt>
+            <dt className="text-caption">Tanggal kerja efektif</dt>
             <dd>{formatWorkDate(day.work_date)}</dd>
           </div>
           <div>
@@ -646,12 +651,20 @@ function PhysicalSessionSummary({
       className="flex flex-col gap-3 py-4"
       aria-label={`Sesi ${sessionNumber} · ${status}`}
     >
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-label">Sesi {sessionNumber}</p>
-        <p className="text-body font-medium">{status}</p>
-        <p className="truncate text-caption text-muted-foreground">
-          {originalOutlet}
-        </p>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-label">Sesi {sessionNumber}</p>
+          <p className="truncate text-caption text-muted-foreground">
+            {originalOutlet}
+          </p>
+        </div>
+        <Badge
+          variant={
+            session.recording_status === "active" ? "success" : "neutral"
+          }
+        >
+          {status}
+        </Badge>
       </div>
       <SessionTimes
         checkIn={summaryCheckIn}
@@ -673,7 +686,7 @@ function PhysicalSessionSummary({
         <div className="mt-2 flex flex-col gap-3">
           <dl className="grid gap-3 text-body sm:grid-cols-2">
             <div>
-              <dt className="text-caption">Work Date asal</dt>
+              <dt className="text-caption">Tanggal kerja asal</dt>
               <dd>
                 <time dateTime={session.original.work_date}>
                   {formatWorkDate(session.original.work_date)}
@@ -687,7 +700,7 @@ function PhysicalSessionSummary({
             {session.correction && (
               <>
                 <div>
-                  <dt className="text-caption">Work Date efektif</dt>
+                  <dt className="text-caption">Tanggal kerja efektif</dt>
                   <dd>
                     <time dateTime={session.effective.work_date}>
                       {formatWorkDate(session.effective.work_date)}
@@ -866,7 +879,7 @@ function AttendancePhoto({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Foto presensi {label}</DialogTitle>
+          <DialogTitle>Foto absen {label}</DialogTitle>
           <DialogDescription>Sesi #{sessionId}</DialogDescription>
         </DialogHeader>
         {error ? (
@@ -883,7 +896,7 @@ function AttendancePhoto({
           </Alert>
         ) : url ? (
           <img
-            alt={`Foto presensi ${label} sesi #${sessionId}`}
+            alt={`Foto absen ${label} sesi #${sessionId}`}
             src={url}
             width={640}
             height={640}
@@ -972,7 +985,7 @@ function sessionStatusLabel(status: string): string {
     case "active":
       return "Sesi masih terbuka"
     case "administratively_resolved":
-      return "Diselesaikan secara administratif"
+      return "Diselesaikan oleh pengelola"
     case "closed":
       return "Selesai"
     default:

@@ -57,10 +57,9 @@ export function EmployeeAttendanceHomeCard({
 
       {state === "not-checked-in" ? (
         <>
-          <h1 className="text-body font-semibold" id="attendance-home-title">
+          <h1 className="text-subtitle" id="attendance-home-title">
             {greeting}
           </h1>
-          <p className="text-body">Tekan tombol di bawah saat mulai kerja.</p>
           <Button
             className="min-h-12 w-full"
             disabled={!canCheckIn}
@@ -80,7 +79,7 @@ export function EmployeeAttendanceHomeCard({
           >
             {duration ?? "Durasi belum tersedia"}
           </p>
-          <p className="text-body">
+          <p className="text-body text-muted-foreground">
             Masuk <time>{checkInTime ?? "Belum tercatat"}</time>
           </p>
           <Button
@@ -99,17 +98,14 @@ export function EmployeeAttendanceHomeCard({
           <p className="text-display font-semibold tabular-nums leading-tight">
             {duration ?? "Durasi belum tersedia"}
           </p>
-          <p className="text-body tabular-nums">
+          <p className="text-body text-muted-foreground tabular-nums">
             {timeRange ?? "Waktu belum tersedia"}
           </p>
         </>
       ) : (
-        <>
-          <h1 className="text-body font-semibold" id="attendance-home-title">
-            Kehadiran hari ini
-          </h1>
-          <p className="text-body">Muat ulang status untuk mencoba lagi.</p>
-        </>
+        <h1 className="text-subtitle" id="attendance-home-title">
+          Kehadiran hari ini
+        </h1>
       )}
     </section>
   )

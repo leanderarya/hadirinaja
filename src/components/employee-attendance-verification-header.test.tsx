@@ -15,7 +15,7 @@ describe("employee attendance verification header", () => {
 
     expect(screen.getByRole("heading", { name: "Absen masuk" })).toBeTruthy()
     const back = screen.getByRole("button", {
-      name: "Kembali ke halaman presensi",
+      name: "Kembali ke halaman absen",
     })
     expect(back.textContent).toBe("")
     fireEvent.click(back)
@@ -32,7 +32,7 @@ describe("employee attendance verification header", () => {
 
     expect(
       screen
-        .getByRole("link", { name: "Kembali ke halaman presensi" })
+        .getByRole("link", { name: "Kembali ke halaman absen" })
         .getAttribute("href")
     ).toBe("/attendance")
   })
