@@ -9,6 +9,7 @@ export type PolicyConfiguration = {
   personal_location_validation: {
     required: true
     radius_meters: number
+    max_accuracy_meters?: number
     latitude?: number | null
     longitude?: number | null
   }
@@ -56,6 +57,7 @@ export const policyDefaults: PolicyConfiguration = {
   personal_location_validation: {
     required: true,
     radius_meters: 100,
+    max_accuracy_meters: 50,
     latitude: null,
     longitude: null,
   },
@@ -93,6 +95,13 @@ export const policyFields = [
     group: "location",
     min: MIN_GEOFENCE_METERS,
     max: 5000,
+  },
+  {
+    key: "personal_location_validation.max_accuracy_meters",
+    label: "Batas akurasi GPS (meter)",
+    group: "location",
+    min: 10,
+    max: 150,
   },
   {
     key: "personal_location_validation.latitude",
@@ -142,12 +151,26 @@ export function policyLeaf(object: unknown, path: string): unknown {
       object
     )
 }
+// Older saved policies may omit max_accuracy_meters; fall back to the backend default (50) for display and diffing.
+export function effectivePolicyLeaf(object: unknown, path: string): unknown {
+  const value = policyLeaf(object, path)
+  if (
+    value === undefined &&
+    path === "personal_location_validation.max_accuracy_meters"
+  ) {
+    return policyDefaults.personal_location_validation.max_accuracy_meters
+  }
+  return value
+}
 export function hasPolicyOverride(object: unknown, path: string) {
   return policyLeaf(object, path) !== undefined
 }
 export function policyDraft(config: PolicyConfiguration): PolicyDraft {
   return Object.fromEntries(
-    policyFields.map((f) => [f.key, String(policyLeaf(config, f.key) ?? "")])
+    policyFields.map((f) => [
+      f.key,
+      String(effectivePolicyLeaf(config, f.key) ?? ""),
+    ])
   ) as PolicyDraft
 }
 function fieldValue(key: PolicyKey, draft: PolicyDraft) {
@@ -162,7 +185,8 @@ export function changedPolicyFields(
   draft: PolicyDraft
 ) {
   return policyFields.filter(
-    (f) => (policyLeaf(base, f.key) ?? null) !== fieldValue(f.key, draft)
+    (f) =>
+      (effectivePolicyLeaf(base, f.key) ?? null) !== fieldValue(f.key, draft)
   )
 }
 export function validatePolicyDraft(

@@ -320,6 +320,9 @@ describe("employee attendance presentation", () => {
     expect(reviewIndicatorLabel("cross_outlet_checkin")).toBe(
       "Masuk di outlet lain"
     )
+    expect(reviewIndicatorLabel("duration_unscheduled")).toBe(
+      "Durasi dihitung tanpa jadwal"
+    )
     expect(crossOutletReasonLabel("bantu_outlet")).toBe("Bantu outlet")
     expect(crossOutletReasonLabel("dipindah_sementara")).toBe(
       "Dipindah sementara"

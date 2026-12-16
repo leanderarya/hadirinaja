@@ -136,6 +136,7 @@ const REVIEW_INDICATOR_LABEL: Record<string, string> = {
   potential_absence: "Belum ada presensi",
   approved_leave_with_recorded_attendance: "Izin tapi presensi tercatat",
   cross_outlet_checkin: "Beda outlet",
+  duration_unscheduled: "Tanpa jadwal",
   // DEV preview fixture values, kept so the preview reads the same.
   outside_radius: "Masuk di luar radius",
   photo_missing: "Foto masuk tidak ada",
