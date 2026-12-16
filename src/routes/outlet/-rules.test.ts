@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest"
 import {
+  ADVANCED_RULE_KEYS,
   changeOn,
   changeStatus,
   changeSummary,
   clampRadius,
+  countOverridesInKeys,
   effectiveRules,
+  formatPolicyRuleValue,
   formatRule,
+  FULL_POLICY_DEFAULTS,
+  fullChangeSummary,
+  hasCustomRuleOverrides,
   orgRules,
   outsideCount,
   overridesOn,
   ruleSummary,
   scheduledChange,
+  settingsRowSummary,
+  validatePolicyNumberInput,
   visibleRuleKeys,
   whenLabel,
 } from "./-rules"
@@ -133,6 +141,52 @@ describe("rule resolution", () => {
         lateToleranceMinutes: 5,
       })
     ).toBe("Radius 100 m · Foto tidak wajib · Tutup 16 j")
+    expect(settingsRowSummary(FULL_POLICY_DEFAULTS)).toBe(
+      "Radius 100 m · Toleransi 5 mnt · Dari HP karyawan"
+    )
+  })
+
+  it("validates all numeric fields against policy-editor bounds", () => {
+    expect(validatePolicyNumberInput("radiusMeters", "10")).toBe("")
+    expect(validatePolicyNumberInput("radiusMeters", "5000")).toBe("")
+    expect(validatePolicyNumberInput("radiusMeters", "9")).toContain("10–5000")
+    expect(validatePolicyNumberInput("maxAccuracyMeters", "35")).toBe("")
+    expect(validatePolicyNumberInput("maxAccuracyMeters", "151")).toContain(
+      "10–150"
+    )
+    expect(validatePolicyNumberInput("lateToleranceMinutes", "0")).toBe("")
+    expect(validatePolicyNumberInput("lateToleranceMinutes", "181")).toContain(
+      "0–180"
+    )
+    expect(validatePolicyNumberInput("earlyMinutes", "360")).toBe("")
+    expect(validatePolicyNumberInput("lateMinutes", "1.5")).toContain("0–360")
+    expect(validatePolicyNumberInput("retroactiveRequestLimitDays", "31")).toContain(
+      "0–30"
+    )
+    expect(validatePolicyNumberInput("minimumNoticeHours", "")).toContain("0–168")
+  })
+
+  it("formats and summarizes full 11-field changes and override counts", () => {
+    expect(formatPolicyRuleValue("maxAccuracyMeters", 35)).toBe("35 m")
+    expect(formatPolicyRuleValue("retroactiveRequestLimitDays", 7)).toBe("7 hari")
+    expect(formatPolicyRuleValue("minimumNoticeHours", 24)).toBe("24 jam")
+    expect(
+      fullChangeSummary({ maxAccuracyMeters: 35 }, FULL_POLICY_DEFAULTS, "a")
+    ).toBe("Batas akurasi GPS 50 m → 35 m")
+    expect(fullChangeSummary({}, FULL_POLICY_DEFAULTS, "a")).toBe(
+      "Kembali ikut semua outlet"
+    )
+    expect(fullChangeSummary(FULL_POLICY_DEFAULTS, FULL_POLICY_DEFAULTS, "org")).toBe(
+      "Radius 100 m · Toleransi 5 mnt · Dari HP karyawan"
+    )
+    expect(hasCustomRuleOverrides({ maxAccuracyMeters: 35 })).toBe(true)
+    expect(hasCustomRuleOverrides({})).toBe(false)
+    expect(
+      countOverridesInKeys(
+        { radiusMeters: 50, maxAccuracyMeters: 35, earlyMinutes: 30 },
+        ADVANCED_RULE_KEYS
+      )
+    ).toBe(2)
   })
 
   it("describes a change against the previous values", () => {
@@ -174,11 +228,9 @@ describe("rule resolution", () => {
       latitude: -6.9667,
       longitude: 110.4167,
     }
-    // ~35 m north: 0.000315 degrees of latitude ≈ 35 m.
     expect(
       changeSummary({ latitude: -6.966385, longitude: 110.4167 }, base, false)
     ).toBe("Titik outlet dipindah ±35 m")
-    // A point without a previous one reads as a first placement.
     expect(
       changeSummary(
         { latitude: -6.96, longitude: 110.41 },

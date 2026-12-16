@@ -14,6 +14,7 @@ Tanggal: 2026-12-16 · Status: menunggu Approve Owner
 | 6 | Nilai khusus | **Ubah langsung**: field menunjukkan "Ikut semua outlet"; begitu diubah dan disimpan jadi "Khusus outlet ini" + tautan "Kembalikan ke semua outlet". |
 | 7 | Field jarang | Dilipat di **"Pengaturan lanjutan"**. |
 | 8 | Kerja lama | Commit bagian logika saja (Batas akurasi + label "Tanpa jadwal"); rombakan UI Kebijakan dibuang. |
+| 9 | Absen vs presensi | **"Absen" di semua tempat** (karyawan dan backoffice): "Absen masuk", "Riwayat absen", "Aturan absen", "Koreksi absen". `docs/ux-writing-standard.md` diperbarui di slice 2. Kata "kehadiran" boleh tetap untuk hasil/rekap. |
 
 ## 2. Temuan baseline
 
@@ -63,6 +64,7 @@ File: `src/routes/outlet/-detail.tsx`, `-workspace.tsx`, `-rules.ts`, `-adapters
 - Redirect: `/scheduling#kebijakan` dan `/settings/attendance-policy` (sudah) → `/outlet`; link di `-reports-index-page.tsx` → `/outlet`.
 - Ganti copy "kebijakan" → "aturan absen" di semua file frontend di §2 dan `personal-eligibility.ts` (contoh: "Aturan absen outlet ini hanya mengizinkan absen lewat kiosk.").
 - Backend: ganti teks pesan saja di `AttendanceService.php:598,758` dan `AttendancePolicyService.php` (kode error tetap). Tidak ada migrasi.
+- Keputusan #9: ganti "presensi" → "absen" di teks UI backoffice (navigasi "PRESENSI", laporan, aktivitas, notifikasi) dan pesan backend yang tampil ke user; perbarui tabel istilah di `docs/ux-writing-standard.md`. Halaman karyawan sudah ditangani worktree `ux-karyawan-*`.
 
 ## 5. State, validasi & edge cases
 - **Loading/empty**: outlet tanpa titik → ringkasan "Titik belum diatur" + bagian Lokasi menampilkan tombol "Atur titik".

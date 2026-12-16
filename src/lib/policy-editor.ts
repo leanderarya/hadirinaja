@@ -138,6 +138,12 @@ export const policyFields = [
 export type PolicyField = (typeof policyFields)[number]
 export type PolicyKey = PolicyField["key"]
 export type PolicyGroup = PolicyField["group"]
+export type PolicyFieldMap = {
+  [K in PolicyKey]: Extract<PolicyField, { key: K }>
+}
+export const policyFieldMap = Object.fromEntries(
+  policyFields.map((field) => [field.key, field])
+) as PolicyFieldMap
 export type PolicyDraft = Record<PolicyKey, string>
 export type PolicyScope = "outlet" | "tenant"
 export function policyLeaf(object: unknown, path: string): unknown {

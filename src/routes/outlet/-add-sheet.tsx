@@ -208,7 +208,7 @@ export function AddOutletSheet({
           <SheetHeader className="border-b border-border p-5">
             <SheetTitle>Tambah outlet</SheetTitle>
             <SheetDescription>
-              Outlet baru mengikuti aturan presensi organisasi.
+              Outlet baru mengikuti aturan absen semua outlet.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -292,7 +292,7 @@ export function AddOutletSheet({
             )}
             <details className="rounded-lg border border-border p-3">
               <summary className="cursor-pointer text-label">
-                Aturan presensi
+                Aturan absen
               </summary>
               <div className="mt-3 flex flex-col gap-3">
                 <label
@@ -316,7 +316,7 @@ export function AddOutletSheet({
                     }
                   >
                     <NativeSelectOption value="organization">
-                      Ikuti organisasi
+                      Ikut semua outlet
                     </NativeSelectOption>
                     <NativeSelectOption value="custom">
                       Atur khusus
@@ -347,7 +347,7 @@ export function AddOutletSheet({
                     value={input.photoRule}
                   >
                     <NativeSelectOption value="inherit">
-                      Ikuti organisasi
+                      Ikut semua outlet
                     </NativeSelectOption>
                     <NativeSelectOption value="required">
                       Wajib
@@ -370,7 +370,7 @@ export function AddOutletSheet({
                     value={input.autoCheckoutHours}
                   >
                     <NativeSelectOption value="inherit">
-                      Ikuti organisasi
+                      Ikut semua outlet
                     </NativeSelectOption>
                     {[8, 10, 12, 14, 16].map((hours) => (
                       <NativeSelectOption key={hours} value={String(hours)}>

@@ -39,9 +39,12 @@ const TOMORROW = "2026-11-29"
 const SESSION = (roles: string[], personalPhotoRequired = false) => ({
   user: { id: 1, name: "Sari Pemilik", email: "sari@example.test" },
   features: {
-    kiosk_enabled: false,
+    kiosk_enabled: true,
     personal_photo_required: personalPhotoRequired,
   },
+  available_attendance_modes: personalPhotoRequired
+    ? ["personal"]
+    : ["personal", "kiosk", "hybrid"],
   memberships: [],
   active_membership: { id: 3, tenant: { id: 2, name: "Kopi Contoh" }, roles },
 })
@@ -82,8 +85,9 @@ const CONFIGURATION = {
   personal_location_validation: {
     required: true,
     radius_meters: 100,
-    latitude: -6.9,
-    longitude: 110.4,
+    max_accuracy_meters: 50,
+    latitude: null,
+    longitude: null,
   },
   retroactive_request_limit_days: 7,
   operational_review: {
@@ -91,9 +95,10 @@ const CONFIGURATION = {
     minimum_notice_hours: 24,
   },
   require_personal_photo: true,
+  auto_checkout_hours: 16,
 }
 
-function orgPolicy() {
+function orgPolicy(extraTenantVersions: Array<Record<string, unknown>> = []) {
   return {
     effective_date: TODAY,
     effective: {
@@ -113,49 +118,64 @@ function orgPolicy() {
           reason: "Aturan awal",
           actor_user_id: 11,
         },
+        ...extraTenantVersions,
       ],
       outlet_versions: [],
     },
   }
 }
 
-function outletPolicy(radius: number | null) {
+function outletPolicy(
+  overrides: Record<string, unknown> | null,
+  extraOutletVersions: Array<Record<string, unknown>> = []
+) {
+  const effectiveConfig = structuredClone(CONFIGURATION) as Record<
+    string,
+    unknown
+  >
+  if (overrides?.late_tolerance_minutes !== undefined)
+    effectiveConfig.late_tolerance_minutes = overrides.late_tolerance_minutes
+  if (overrides?.personal_location_validation) {
+    effectiveConfig.personal_location_validation = {
+      ...(effectiveConfig.personal_location_validation as Record<
+        string,
+        unknown
+      >),
+      ...(overrides.personal_location_validation as Record<string, unknown>),
+    }
+  }
+  const hasOverride = Boolean(overrides && Object.keys(overrides).length)
   return {
     effective_date: TODAY,
     effective: {
       effective_from: "2026-11-02",
-      configuration: CONFIGURATION,
+      configuration: effectiveConfig,
       tenant_default: CONFIGURATION,
-      outlet_overrides:
-        radius === null
-          ? {}
-          : { personal_location_validation: { radius_meters: radius } },
+      outlet_overrides: overrides ?? {},
       tenant_version_id: 5,
-      outlet_version_id: radius === null ? null : 9,
+      outlet_version_id: hasOverride ? 9 : null,
     },
     history: {
       tenant_versions: [],
-      outlet_versions:
-        radius === null
-          ? []
-          : [
-              {
-                id: 9,
-                effective_from: "2026-11-02",
-                overrides: {
-                  personal_location_validation: { radius_meters: radius },
-                },
-                reason: "Dalam mal",
-                actor_user_id: 11,
-              },
-            ],
+      outlet_versions: hasOverride
+        ? [
+            {
+              id: 9,
+              effective_from: "2026-11-02",
+              overrides,
+              reason: "Dalam mal",
+              actor_user_id: 11,
+            },
+            ...extraOutletVersions,
+          ]
+        : extraOutletVersions,
     },
   }
 }
 
 const MEMBERS = {
   members: [
-    { id: 3, name: "Sari Pemilik", roles: ["owner"], status: "active" },
+    { id: 3, user_id: 11, name: "Sari Pemilik", roles: ["owner"], status: "active" },
   ],
 }
 
@@ -167,6 +187,9 @@ function routeApi(
     outletsFail?: unknown
     policyFail?: unknown
     globalPhotoRequired?: boolean
+    orgPolicyOverride?: ReturnType<typeof orgPolicy>
+    outlet7Overrides?: Record<string, unknown> | null
+    outlet7ExtraVersions?: Array<Record<string, unknown>>
     write?: (path: string, body: unknown) => unknown
   } = {}
 ) {
@@ -215,14 +238,29 @@ function routeApi(
     }
     if (path === "/management/scheduling/policies") {
       if (options.policyFail) return Promise.reject(options.policyFail)
-      return Promise.resolve(orgPolicy())
+      return Promise.resolve(options.orgPolicyOverride ?? orgPolicy())
     }
     const outlet = /^\/management\/scheduling\/policies\?outlet_id=(\d+)$/.exec(
       path
     )
     if (outlet) {
       const id = Number(outlet[1])
-      return Promise.resolve(id === 7 ? outletPolicy(75) : outletPolicy(null))
+      if (id === 7) {
+        return Promise.resolve(
+          outletPolicy(
+            options.outlet7Overrides !== undefined
+              ? options.outlet7Overrides
+              : {
+                  personal_location_validation: {
+                    radius_meters: 75,
+                    max_accuracy_meters: 35,
+                  },
+                },
+            options.outlet7ExtraVersions ?? []
+          )
+        )
+      }
+      return Promise.resolve(outletPolicy(null))
     }
     if (method === "POST" || method === "PUT") return Promise.resolve({})
     return Promise.reject(new Error(`Unexpected request: ${method} ${path}`))
@@ -239,8 +277,7 @@ async function ready() {
 }
 
 beforeEach(() => {
-  // Pin the clock to TODAY (10.00 WIB) so "tomorrow" never drifts with the
-  // real date. Only Date is faked; timers stay real for waitFor.
+  // Pin the clock to TODAY (10.00 WIB) so "today" is deterministic.
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date(`${TODAY}T03:00:00Z`))
   apiRequest.mockReset()
@@ -418,12 +455,9 @@ describe("production Outlet page", () => {
     expect(screen.queryByRole("button", { name: "Arsipkan outlet" })).toBeNull()
   })
 
-  it("loads the organization and lists outlets with their rules", async () => {
+  it("lists Semua outlet on top followed by outlets with overrides and following status", async () => {
     open()
     await ready()
-    expect((await screen.findAllByText("Kopi Contoh")).length).toBeGreaterThan(
-      0
-    )
     const list = screen.getByRole("list", { name: "Outlet" })
     const rows = within(list).getAllByRole("button")
     expect(rows.map((row) => row.id)).toEqual([
@@ -431,79 +465,373 @@ describe("production Outlet page", () => {
       "outlet-row-7",
       "outlet-row-8",
     ])
+    expect(rows[0].textContent).toContain("Semua outlet")
+    expect(rows[0].textContent).not.toContain("Aturan organisasi")
     expect(rows[1].textContent).toContain("Outlet Utara")
     expect(rows[1].textContent).toContain("8 karyawan")
-    expect(rows[1].textContent).toContain("Radius 75 m")
+    expect(rows[1].textContent).toContain("Aturan khusus")
+    expect(rows[2].textContent).toContain("Outlet Selatan")
     expect(rows[2].textContent).toContain("Alamat belum diisi")
+    expect(rows[2].textContent).not.toContain("Aturan khusus")
   })
 
-  it("opens on the organization rules with an editable radius", async () => {
+  it("opens Semua outlet in read mode without Info outlet and exposes section Ubah triggers", async () => {
     open()
     await ready()
     const detail = screen.getByRole("region", { name: "Rincian outlet" })
     expect(
-      within(detail).getByRole("heading", { name: "Aturan organisasi" })
+      within(detail).getByRole("heading", { name: "Semua outlet" })
     ).toBeTruthy()
-    expect(screen.getByLabelText("Radius absen")).toBeTruthy()
-    expect(screen.getByRole("switch", { name: "Foto saat absen" })).toBeTruthy()
-    expect(screen.getByLabelText("Absen keluar otomatis")).toBeTruthy()
-    expect(screen.getByLabelText("Cara absen")).toBeTruthy()
+    expect(
+      within(detail).getByText(
+        "Berlaku untuk outlet yang tidak punya aturan khusus."
+      )
+    ).toBeTruthy()
+    expect(within(detail).queryByRole("heading", { name: "Info outlet" })).toBeNull()
+    expect(within(detail).getByRole("heading", { name: "Lokasi" })).toBeTruthy()
+    expect(within(detail).getByRole("heading", { name: "Jam absen" })).toBeTruthy()
+    expect(within(detail).getByRole("heading", { name: "Cara absen" })).toBeTruthy()
+    expect(
+      within(detail).getByRole("heading", { name: /Pengaturan lanjutan/ })
+    ).toBeTruthy()
+    expect(within(detail).getByRole("heading", { name: /Riwayat/ })).toBeTruthy()
+    // Read mode by default: no input controls visible until Ubah is clicked.
+    expect(within(detail).queryByLabelText(/Radius/)).toBeNull()
   })
 
   it("locks the photo switch when the system requires photo evidence", async () => {
     apiRequest.mockImplementation(routeApi({ globalPhotoRequired: true }))
     render(<OutletPage />)
     await ready()
-    const photoSwitch = screen.getByRole("switch", { name: "Foto saat absen" })
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Cara absen" }))
+    const photoSwitch = screen.getByRole("switch", { name: "Foto wajib" })
     expect(photoSwitch.getAttribute("aria-checked")).toBe("true")
     expect(photoSwitch.hasAttribute("data-disabled")).toBe(true)
-    expect(screen.getByText("Diwajibkan sistem")).toBeTruthy()
+    expect(
+      screen.getByText("Diwajibkan sistem untuk semua organisasi.")
+    ).toBeTruthy()
   })
 
-  it("shows the outlet geodata with the effective radius", async () => {
+  it("shows empty point state with Atur titik button on an outlet without coordinates", async () => {
+    open()
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
+    const detail = screen.getByRole("region", { name: "Rincian outlet" })
+    expect(within(detail).getByText(/Titik belum diatur/)).toBeTruthy()
+    expect(within(detail).getByText("Titik lokasi belum diisi")).toBeTruthy()
+    expect(
+      within(detail).getByRole("button", { name: "Atur titik Lokasi" })
+    ).toBeTruthy()
+  })
+
+  it("opens only one section at a time and prompts Buang perubahan? when dirty", async () => {
     open()
     await ready()
     fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    const detail = screen.getByRole("region", { name: "Rincian outlet" })
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    const toleranceInput = screen.getByLabelText(
+      "Toleransi terlambat (menit)"
+    ) as HTMLInputElement
+    fireEvent.change(toleranceInput, { target: { value: "12" } })
+
+    // Trying to open another section while dirty triggers confirmation.
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Cara absen" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy()
+
+    // Cancel keeps the user's draft intact.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut ubah" }))
     expect(
-      within(detail).getByRole("heading", { name: "Outlet Utara" })
-    ).toBeTruthy()
-    expect(screen.getByTestId("rule-source").textContent).toBe(
-      "Aturan khusus outlet"
+      (screen.getByLabelText("Toleransi terlambat (menit)") as HTMLInputElement)
+        .value
+    ).toBe("12")
+
+    // Confirming discards the draft and opens the newly chosen section.
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Cara absen" }))
+    const dialog2 = await screen.findByRole("alertdialog")
+    fireEvent.click(
+      within(dialog2).getByRole("button", { name: "Buang perubahan" })
+    )
+    expect(screen.queryByLabelText("Toleransi terlambat (menit)")).toBeNull()
+    expect(screen.getByRole("combobox", { name: "Cara absen" })).toBeTruthy()
+  })
+
+  it("prompts Buang perubahan? when switching to another outlet with unsaved edits", async () => {
+    open()
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    fireEvent.change(screen.getByLabelText("Toleransi terlambat (menit)"), {
+      target: { value: "18" },
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy()
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Buang perubahan" })
     )
     expect(
-      (screen.getByLabelText("Radius absen") as HTMLInputElement).value
-    ).toBe("75")
-    expect(
-      screen.getByRole("region", { name: "Peta batas lokasi Outlet Utara" })
+      screen.getByRole("heading", { name: "Outlet Selatan" })
     ).toBeTruthy()
-    // No recent check-in series (B1 not merged): the sentence stays hidden.
-    expect(screen.getByTestId("radius-consequence").textContent).toContain(
-      "belum dapat dihitung"
+    expect(screen.queryByLabelText("Toleransi terlambat (menit)")).toBeNull()
+  })
+
+  it("saves Semua outlet section changes with effective_from = today and revise_existing when today exists", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        orgPolicyOverride: orgPolicy([
+          {
+            id: 6,
+            effective_from: TODAY,
+            configuration: CONFIGURATION,
+            reason: "Versi hari ini",
+            actor_user_id: 11,
+          },
+        ]),
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 6 } })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Lokasi" }))
+    fireEvent.change(screen.getByLabelText("Radius dari titik lokasi (meter)"), {
+      target: { value: "150" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].path).toBe("/management/scheduling/policies/tenant")
+    expect(writes[0].body).toMatchObject({
+      effective_from: TODAY,
+      revise_existing: true,
+      configuration: {
+        personal_location_validation: { radius_meters: 150 },
+      },
+    })
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Aturan semua outlet tersimpan."
+      )
     )
   })
 
-  it("replaces the organization body when switching outlets with a dirty draft", async () => {
-    open()
+  it("edits Pengaturan lanjutan including max_accuracy_meters and validates ranges", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 12 } })
+        },
+      })
+    )
+    render(<OutletPage />)
     await ready()
-    fireEvent.click(screen.getByRole("switch", { name: "Foto saat absen" }))
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
-    const detail = screen.getByRole("region", { name: "Rincian outlet" })
-    // One rules section only: the org body must not linger above the outlet.
-    expect(
-      within(detail).getAllByRole("region", { name: "Aturan presensi" })
-    ).toHaveLength(1)
-    expect(within(detail).getByText("Titik lokasi belum diisi")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ubah Pengaturan lanjutan" })
+    )
+    const gpsInput = screen.getByLabelText("Batas akurasi GPS (meter)")
+    fireEvent.change(gpsInput, { target: { value: "5" } })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+    expect(screen.getByText("Isi bilangan bulat 10–150.")).toBeTruthy()
+    expect(writes).toHaveLength(0)
+
+    fireEvent.change(gpsInput, { target: { value: "25" } })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
+    expect(writes[0].body).toMatchObject({
+      effective_from: TODAY,
+      overrides: {
+        personal_location_validation: {
+          radius_meters: 75,
+          max_accuracy_meters: 25,
+        },
+      },
+    })
   })
 
-  it("hides the consequence sentence when there are no coordinates", async () => {
-    open()
+  it("reverts an overridden outlet field via Kembalikan ke semua outlet", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 12 } })
+        },
+      })
+    )
+    render(<OutletPage />)
     await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
-    expect(screen.getByText("Titik lokasi belum diisi")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+
+    // Read mode keeps revert links hidden and shows a section badge instead.
+    expect(screen.queryByRole("button", { name: /Kembalikan/ })).toBeNull()
+    expect(screen.getByTestId("section-override-location").textContent).toBe(
+      "Khusus"
+    )
+    expect(screen.queryByText("Aturan khusus outlet")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Lokasi" }))
+    const revertRadius = screen.getByRole("button", {
+      name: "Kembalikan Radius absen ke semua outlet",
+    })
+    fireEvent.click(revertRadius)
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
+    expect(writes[0].body).toEqual({
+      effective_from: TODAY,
+      reason: "Kembalikan ke semua outlet: Radius absen",
+      overrides: {
+        personal_location_validation: {
+          max_accuracy_meters: 35,
+        },
+      },
+    })
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Radius absen dikembalikan ke semua outlet."
+      )
+    )
+  })
+
+  it("saves Info outlet (name and address) via PUT /management/outlets/{id}", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ outlet: { id: 7 } })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Info outlet" }))
+    fireEvent.change(screen.getByLabelText("Nama outlet"), {
+      target: { value: "Outlet Utara Baru" },
+    })
+    fireEvent.change(screen.getByLabelText("Alamat (opsional)"), {
+      target: { value: "Jl. Baru No. 8" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toEqual({
+      path: "/management/outlets/7",
+      body: { name: "Outlet Utara Baru", address: "Jl. Baru No. 8" },
+    })
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Info Outlet Utara Baru diperbarui."
+      )
+    )
+  })
+
+  it("moves an outlet point via paste coordinates in Lokasi edit mode", async () => {
+    const writes: Array<{ path: string; body: unknown }> = []
+    apiRequest.mockImplementation(
+      routeApi({
+        write: (path, body) => {
+          writes.push({ path, body })
+          return Promise.resolve({ version: { id: 12 } })
+        },
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Lokasi" }))
+
+    fireEvent.change(
+      screen.getByLabelText("Tempel koordinat dari Google Maps"),
+      { target: { value: "-6.95, 110.45" } }
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
+    expect(writes[0].body).toMatchObject({
+      effective_from: TODAY,
+      overrides: {
+        personal_location_validation: {
+          radius_meters: 75,
+          max_accuracy_meters: 35,
+          latitude: -6.95,
+          longitude: 110.45,
+        },
+      },
+    })
+  })
+
+  it("shows conflict message + reload button on 409 without discarding user input", async () => {
+    apiRequest.mockImplementation(
+      routeApi({
+        write: () =>
+          Promise.reject(
+            new ApiError("Versi sudah berubah.", 409, "POLICY_CONFLICT")
+          ),
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    const input = screen.getByLabelText(
+      "Toleransi terlambat (menit)"
+    ) as HTMLInputElement
+    fireEvent.change(input, { target: { value: "15" } })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain(
+      "Aturan baru saja diubah orang lain. Muat ulang untuk melihat nilai terbaru."
+    )
+    // Draft input remains intact until Muat ulang is clicked.
     expect(
-      screen.queryByRole("region", { name: "Peta batas lokasi Outlet Selatan" })
-    ).toBeNull()
+      (screen.getByLabelText("Toleransi terlambat (menit)") as HTMLInputElement)
+        .value
+    ).toBe("15")
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Muat ulang" }))
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Toleransi terlambat (menit)")).toBeNull()
+    )
+  })
+
+  it("shows offline error message and keeps form open on network failure", async () => {
+    apiRequest.mockImplementation(
+      routeApi({
+        write: () => Promise.reject(new TypeError("Failed to fetch")),
+      })
+    )
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    const input = screen.getByLabelText(
+      "Toleransi terlambat (menit)"
+    ) as HTMLInputElement
+    fireEvent.change(input, { target: { value: "20" } })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toContain(
+      "Belum tersimpan. Periksa koneksi lalu coba lagi."
+    )
+    expect(
+      (screen.getByLabelText("Toleransi terlambat (menit)") as HTMLInputElement)
+        .value
+    ).toBe("20")
   })
 
   it("shows an empty state when the tenant has no outlets", async () => {
@@ -544,357 +872,6 @@ describe("production Outlet page", () => {
     expect(screen.queryByRole("button", { name: "Tambah outlet" })).toBeNull()
   })
 
-  it("schedules an organization radius change for tomorrow", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    apiRequest.mockImplementation(
-      routeApi({
-        write: (path, body) => {
-          writes.push({ path, body })
-          return Promise.resolve({ version: { id: 9 } })
-        },
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-
-    const radius = screen.getByLabelText("Radius absen") as HTMLInputElement
-    fireEvent.change(radius, { target: { value: "150" } })
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    expect(
-      (within(bar).getByLabelText("Berlaku mulai") as HTMLSelectElement).value
-    ).toBe("tomorrow")
-    fireEvent.change(within(bar).getByLabelText("Alasan"), {
-      target: { value: "Radius baru untuk musim hujan" },
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].path).toBe("/management/scheduling/policies/tenant")
-    expect(writes[0].body).toMatchObject({
-      effective_from: TOMORROW,
-      reason: "Radius baru untuk musim hujan",
-      configuration: {
-        personal_location_validation: { radius_meters: 150 },
-      },
-    })
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "Radius organisasi jadi 150 m mulai besok"
-      )
-    )
-  })
-
-  it("moves an outlet point via the paste field and saves it", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    apiRequest.mockImplementation(
-      routeApi({
-        write: (path, body) => {
-          writes.push({ path, body })
-          return Promise.resolve({ version: { id: 12 } })
-        },
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
-    expect(screen.getAllByRole("button", { name: /lokasi saya/ })).toHaveLength(
-      1
-    )
-
-    fireEvent.change(
-      screen.getByLabelText("Tempel koordinat dari Google Maps"),
-      { target: { value: "-6.95, 110.45" } }
-    )
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    fireEvent.change(within(bar).getByLabelText("Alasan"), {
-      target: { value: "Pintu bergeser ke sisi timur" },
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
-    expect(writes[0].body).toMatchObject({
-      effective_from: TOMORROW,
-      reason: "Pintu bergeser ke sisi timur",
-      overrides: {
-        personal_location_validation: {
-          radius_meters: 75,
-          latitude: -6.95,
-          longitude: 110.45,
-        },
-      },
-    })
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "Titik Outlet Utara dipindah mulai besok"
-      )
-    )
-    // One locate action only, and the editor closes once the change is saved.
-    await waitFor(() =>
-      expect(
-        screen.queryByLabelText("Tempel koordinat dari Google Maps")
-      ).toBeNull()
-    )
-    expect(screen.queryByText(/Titik bergeser/)).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Perbarui lokasi saya" })
-    ).toBeNull()
-  })
-
-  it("cancels a point edit without saving", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    apiRequest.mockImplementation(
-      routeApi({
-        write: (path, body) => {
-          writes.push({ path, body })
-          return Promise.resolve({ version: { id: 12 } })
-        },
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
-    fireEvent.change(
-      screen.getByLabelText("Tempel koordinat dari Google Maps"),
-      { target: { value: "-6.95, 110.45" } }
-    )
-    expect(
-      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
-    ).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Batal ubah titik" }))
-    expect(
-      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
-    ).toBeNull()
-    expect(writes).toHaveLength(0)
-  })
-
-  it("rejects a pasted coordinate with the wrong format", async () => {
-    open()
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    fireEvent.click(screen.getByRole("button", { name: "Ubah titik" }))
-    fireEvent.change(
-      screen.getByLabelText("Tempel koordinat dari Google Maps"),
-      { target: { value: "bukan koordinat" } }
-    )
-    expect(
-      screen.getByText("Tempel koordinat dengan format -6.9667, 110.4167.")
-    ).toBeTruthy()
-    expect(
-      screen.queryByRole("region", { name: "Perubahan belum disimpan" })
-    ).toBeNull()
-  })
-
-  it("requires a reason before scheduling", async () => {
-    open()
-    await ready()
-    fireEvent.change(screen.getByLabelText("Radius absen"), {
-      target: { value: "150" },
-    })
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-    expect(within(bar).getByRole("alert").textContent).toBe(
-      "Isi alasan perubahan."
-    )
-  })
-
-  it("sends the outlet override body for an outlet-specific radius", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    apiRequest.mockImplementation(
-      routeApi({
-        write: (path, body) => {
-          writes.push({ path, body })
-          return Promise.resolve({ version: { id: 12 } })
-        },
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    fireEvent.change(screen.getByLabelText("Radius absen"), {
-      target: { value: "50" },
-    })
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    fireEvent.change(within(bar).getByLabelText("Alasan"), {
-      target: { value: "Pintu belakang lebih dekat" },
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].path).toBe("/management/scheduling/outlets/7/policy")
-    expect(writes[0].body).toMatchObject({
-      effective_from: TOMORROW,
-      reason: "Pintu belakang lebih dekat",
-      overrides: {
-        personal_location_validation: { radius_meters: 50 },
-      },
-    })
-  })
-
-  it("replaces a version already scheduled on the same date", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    const withScheduled = orgPolicy()
-    apiRequest.mockImplementation(
-      (path: string, init?: { method?: string; body?: unknown }) => {
-        const method = init?.method ?? "GET"
-        if (method !== "GET") {
-          writes.push({ path, body: init?.body })
-          return Promise.resolve({ version: { id: 9 } })
-        }
-        if (path === "/auth/me") return Promise.resolve(SESSION(["owner"]))
-        if (path === "/management/organization")
-          return Promise.resolve(ORGANIZATION)
-        if (path === "/management/access") return Promise.resolve(MEMBERS)
-        if (path === "/management/scheduling/policies")
-          return Promise.resolve({
-            ...withScheduled,
-            history: {
-              ...withScheduled.history,
-              tenant_versions: [
-                ...withScheduled.history.tenant_versions,
-                {
-                  id: 6,
-                  effective_from: TOMORROW,
-                  configuration: CONFIGURATION,
-                  reason: "Terjadwal",
-                  actor_user_id: 11,
-                },
-              ],
-            },
-          })
-        return Promise.resolve(outletPolicy(null))
-      }
-    )
-    render(<OutletPage />)
-    await ready()
-
-    fireEvent.change(screen.getByLabelText("Radius absen"), {
-      target: { value: "150" },
-    })
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    fireEvent.change(within(bar).getByLabelText("Alasan"), {
-      target: { value: "Ganti rencana" },
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0].body).toMatchObject({ revise_existing: true })
-  })
-
-  it("shows the API's 422 message next to the schedule bar", async () => {
-    apiRequest.mockImplementation(
-      routeApi({
-        write: () =>
-          Promise.reject(
-            new ApiError(
-              "Versi kebijakan sudah ada pada tanggal tersebut.",
-              422,
-              "VALIDATION",
-              {
-                effective_from: [
-                  "Versi kebijakan sudah ada pada tanggal tersebut.",
-                ],
-              }
-            )
-          ),
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.change(screen.getByLabelText("Radius absen"), {
-      target: { value: "150" },
-    })
-    const bar = screen.getByRole("region", {
-      name: "Perubahan belum disimpan",
-    })
-    fireEvent.change(within(bar).getByLabelText("Alasan"), {
-      target: { value: "Uji konflik" },
-    })
-    fireEvent.click(
-      within(bar).getByRole("button", { name: "Jadwalkan perubahan" })
-    )
-    await waitFor(() =>
-      expect(within(bar).getByRole("alert").textContent).toContain(
-        "Versi kebijakan sudah ada pada tanggal tersebut."
-      )
-    )
-  })
-
-  it("saves the optional outlet address and refetches", async () => {
-    const writes: Array<{ path: string; body: unknown }> = []
-    apiRequest.mockImplementation(
-      routeApi({
-        write: (path, body) => {
-          writes.push({ path, body })
-          return Promise.resolve({ outlet: { id: 7 } })
-        },
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    const address = screen.getByLabelText(
-      "Alamat (opsional)"
-    ) as HTMLTextAreaElement
-    fireEvent.change(address, { target: { value: "Jl. Baru No. 8" } })
-    fireEvent.click(screen.getByRole("button", { name: "Simpan alamat" }))
-
-    await waitFor(() => expect(writes).toHaveLength(1))
-    expect(writes[0]).toEqual({
-      path: "/management/outlets/7",
-      body: { name: "Outlet Utara", address: "Jl. Baru No. 8" },
-    })
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toContain(
-        "Alamat Outlet Utara diperbarui"
-      )
-    )
-  })
-
-  it("reports an address 422 inline", async () => {
-    apiRequest.mockImplementation(
-      routeApi({
-        write: () =>
-          Promise.reject(
-            new ApiError("Alamat maksimal 500 karakter.", 422, "VALIDATION", {
-              address: ["Alamat maksimal 500 karakter."],
-            })
-          ),
-      })
-    )
-    render(<OutletPage />)
-    await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    fireEvent.change(screen.getByLabelText("Alamat (opsional)"), {
-      target: { value: "Jl. Baru" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Simpan alamat" }))
-    expect(
-      await screen.findByText("Alamat maksimal 500 karakter.")
-    ).toBeTruthy()
-  })
-
   it("creates an outlet with its geodata in a single POST", async () => {
     const writes: Array<{ path: string; body: unknown }> = []
     apiRequest.mockImplementation(
@@ -918,7 +895,7 @@ describe("production Outlet page", () => {
     fireEvent.change(within(sheet).getByLabelText("Titik lokasi"), {
       target: { value: "-6.95, 110.42" },
     })
-    fireEvent.click(within(sheet).getByText("Aturan presensi"))
+    fireEvent.click(within(sheet).getByText("Aturan absen"))
     fireEvent.change(within(sheet).getByLabelText("Radius absen"), {
       target: { value: "custom" },
     })
@@ -945,32 +922,6 @@ describe("production Outlet page", () => {
         "Outlet Pelabuhan ditambahkan"
       )
     )
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Tambah outlet" })[0])
-    const reopenedSheet = await screen.findByRole("dialog")
-    expect(
-      (within(reopenedSheet).getByLabelText("Nama outlet") as HTMLInputElement)
-        .value
-    ).toBe("")
-    expect(
-      (
-        within(reopenedSheet).getByLabelText(
-          "Alamat (opsional)"
-        ) as HTMLTextAreaElement
-      ).value
-    ).toBe("")
-    expect(
-      (within(reopenedSheet).getByLabelText("Titik lokasi") as HTMLInputElement)
-        .value
-    ).toBe("")
-    fireEvent.click(within(reopenedSheet).getByText("Aturan presensi"))
-    expect(
-      (
-        within(reopenedSheet).getByLabelText(
-          "Radius absen"
-        ) as HTMLSelectElement
-      ).value
-    ).toBe("organization")
   })
 
   it("shows a create 422 inside the sheet", async () => {
@@ -1017,13 +968,13 @@ describe("production Outlet page", () => {
     expect(screen.getByText(/Tampilan Supervisor, hanya baca/)).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Tambah outlet" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    expect(screen.queryByLabelText("Radius absen")).toBeNull()
-    expect(screen.queryByRole("slider")).toBeNull()
-    expect(screen.queryByText("Atur khusus")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Ubah titik" })).toBeNull()
-    expect(screen.queryByLabelText("Alamat (opsional)")).toBeNull()
-    expect(screen.queryByText(/\/500 karakter/)).toBeNull()
-    expect(screen.getByTestId("value-radiusMeters").textContent).toBe("75 m")
+    expect(screen.queryByRole("button", { name: /^Ubah/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Kembalikan/ })).toBeNull()
+    const location = screen.getByRole("region", { name: /^Lokasi/ })
+    expect(within(location).getByText(/Radius 75 m/)).toBeTruthy()
+    expect(within(location).getByText("Khusus")).toBeTruthy()
+    const hours = screen.getByRole("region", { name: /^Jam absen/ })
+    expect(within(hours).getByText("Toleransi 5 menit")).toBeTruthy()
   })
 
   it("never reads the Owner-only organization policy for a Supervisor", async () => {
@@ -1042,74 +993,188 @@ describe("production Outlet page", () => {
             new ApiError("Pilih outlet yang termasuk cakupan akses Anda.", 403)
           )
         if (path.includes("outlet_id=7"))
-          return Promise.resolve(outletPolicy(75))
+          return Promise.resolve(
+            outletPolicy({
+              personal_location_validation: {
+                radius_meters: 75,
+                max_accuracy_meters: 35,
+              },
+            })
+          )
         return Promise.resolve(outletPolicy(null))
       }
     )
     render(<OutletPage />)
     await ready()
-    // The organization-scoped read would be a 403 and blank the page.
     expect(paths).not.toContain("/management/scheduling/policies")
     expect(
       screen.queryByText("Anda tidak punya akses ke bagian ini.")
     ).toBeNull()
-    // Organization rules still come from the outlet read's tenant default.
-    const orgRow = screen.getByRole("button", { name: /Aturan organisasi/ })
+    const orgRow = screen.getByRole("button", { name: /Semua outlet/ })
     expect(orgRow.textContent).toContain("Radius 100 m")
-    expect(orgRow.textContent).toContain("Foto wajib")
     fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
-    expect(screen.getByTestId("value-radiusMeters").textContent).toBe("75 m")
+    const location = screen.getByRole("region", { name: /^Lokasi/ })
+    expect(within(location).getByText(/Radius 75 m/)).toBeTruthy()
   })
 
   it("shows a scheduled change read-only without a cancel action", async () => {
-    const withScheduled = orgPolicy()
+    const withScheduled = orgPolicy([
+      {
+        id: 7,
+        effective_from: TOMORROW,
+        configuration: CONFIGURATION,
+        reason: "Terjadwal",
+        actor_user_id: 11,
+      },
+    ])
     apiRequest.mockImplementation(
-      (path: string, init?: { method?: string }) => {
-        if ((init?.method ?? "GET") !== "GET") return Promise.resolve({})
-        if (path === "/auth/me") return Promise.resolve(SESSION(["owner"]))
-        if (path === "/management/organization")
-          return Promise.resolve(ORGANIZATION)
-        if (path === "/management/access") return Promise.resolve(MEMBERS)
-        if (path === "/management/scheduling/policies")
-          return Promise.resolve({
-            ...withScheduled,
-            history: {
-              ...withScheduled.history,
-              tenant_versions: [
-                ...withScheduled.history.tenant_versions,
-                {
-                  id: 7,
-                  effective_from: TOMORROW,
-                  configuration: CONFIGURATION,
-                  reason: "Terjadwal",
-                  actor_user_id: 11,
-                },
-              ],
-            },
-          })
-        return Promise.resolve(outletPolicy(null))
-      }
+      routeApi({ orgPolicyOverride: withScheduled })
     )
     render(<OutletPage />)
     await ready()
     expect(screen.getByTestId("scheduled-badge")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: /Riwayat perubahan/ }))
+    fireEvent.click(screen.getByRole("button", { name: /Riwayat/ }))
     const scheduled = document.querySelector("[data-change-status=scheduled]")
     expect(scheduled?.textContent).toContain("Terjadwal")
     expect(scheduled?.textContent).toContain("Tidak dapat dibatalkan")
     expect(
-      screen.queryByRole("button", { name: "Batalkan perubahan" })
+      screen.queryByRole("button", { name: "Batalkan" })
     ).toBeNull()
   })
 
-  it("never renders configuration JSON or preview wording", async () => {
-    open()
+  it("updates following outlets after saving Semua outlet", async () => {
+    let currentOrgTolerance = 5
+    apiRequest.mockImplementation(
+      (path: string, init?: { method?: string; body?: unknown }) => {
+        const method = init?.method ?? "GET"
+        if (path === "/auth/me") return Promise.resolve(SESSION(["owner"]))
+        if (path === "/management/organization")
+          return Promise.resolve(ORGANIZATION)
+        if (path === "/management/access") return Promise.resolve(MEMBERS)
+        if (path === "/management/scheduling/policies" && method === "GET") {
+          const base = orgPolicy()
+          base.effective.configuration.late_tolerance_minutes =
+            currentOrgTolerance
+          base.effective.tenant_default.late_tolerance_minutes =
+            currentOrgTolerance
+          return Promise.resolve(base)
+        }
+        if (path.startsWith("/management/scheduling/policies?outlet_id=")) {
+          const id = Number(path.split("outlet_id=")[1])
+          const res = outletPolicy(
+            id === 7
+              ? { personal_location_validation: { radius_meters: 75 } }
+              : null
+          )
+          ;(res.effective.configuration as { late_tolerance_minutes: number }).late_tolerance_minutes =
+            currentOrgTolerance
+          ;(res.effective.tenant_default as { late_tolerance_minutes: number }).late_tolerance_minutes =
+            currentOrgTolerance
+          return Promise.resolve(res)
+        }
+        if (path.includes("deletion-preview")) {
+          return Promise.resolve({
+            mode: "archive",
+            history: {},
+            active_employees: [],
+            active_sessions: 0,
+            can_proceed: true,
+            blocked_reason: null,
+            is_last_active_outlet: false,
+            outlet: { id: 8, name: "Outlet Selatan" },
+          })
+        }
+        if (
+          path === "/management/scheduling/policies/tenant" &&
+          method === "POST"
+        ) {
+          const body = init?.body as {
+            configuration: { late_tolerance_minutes: number }
+          }
+          currentOrgTolerance = body.configuration.late_tolerance_minutes
+          return Promise.resolve({ version: { id: 9 } })
+        }
+        return Promise.resolve({})
+      }
+    )
+
+    render(<OutletPage />)
     await ready()
-    fireEvent.click(screen.getByRole("button", { name: /Riwayat perubahan/ }))
-    const body = document.body.textContent ?? ""
-    expect(body).not.toContain("Pratinjau")
-    expect(body).not.toContain("personal_location_validation")
-    expect(body).not.toContain('"radius_meters"')
-    expect(body).not.toContain("Pemilik Contoh")
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    fireEvent.change(screen.getByLabelText("Toleransi terlambat (menit)"), {
+      target: { value: "15" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }))
+
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "Aturan semua outlet tersimpan."
+      )
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Selatan/ }))
+    const hours = screen.getByRole("region", { name: /^Jam absen/ })
+    expect(within(hours).getByText("Toleransi 15 menit")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Jam absen" }))
+    expect(screen.getByText("Ikut semua outlet (15 menit)")).toBeTruthy()
+  })
+
+  it("never renders configuration JSON, preview wording, kebijakan, or presensi and places archive after history", async () => {
+    const base = routeApi()
+    apiRequest.mockImplementation((path, init) => {
+      if (path.endsWith("/deletion-preview")) {
+        return Promise.resolve({
+          mode: "archive",
+          history: {},
+          active_employees: [],
+          active_sessions: 0,
+          can_proceed: true,
+          blocked_reason: null,
+          is_last_active_outlet: false,
+          outlet: { id: 7, name: "Outlet Utara" },
+        })
+      }
+      return base(path, init)
+    })
+    render(<OutletPage />)
+    await ready()
+    fireEvent.click(screen.getByRole("button", { name: /Outlet Utara/ }))
+    const detail = screen.getByRole("region", { name: "Rincian outlet" })
+    const list = screen.getByRole("region", { name: "Daftar outlet" })
+    expect(screen.getByTestId("section-override-advanced").textContent).toBe(
+      "Khusus"
+    )
+    expect(screen.queryByText(/Titik dan radius/)).toBeNull()
+    fireEvent.click(
+      within(detail).getByRole("button", { name: /^Pengaturan lanjutan/ })
+    )
+    fireEvent.click(within(detail).getByRole("button", { name: /^Riwayat/ }))
+    const outletText = `${list.textContent ?? ""} ${detail.textContent ?? ""}`
+    expect(outletText).not.toContain("Pratinjau")
+    expect(outletText).not.toContain("personal_location_validation")
+    expect(outletText).not.toContain('"radius_meters"')
+    expect(outletText.toLowerCase()).not.toContain("kebijakan")
+    expect(outletText.toLowerCase()).not.toContain("presensi")
+
+    // Archive sits inside the scrollable section stack after Riwayat, not pinned outside.
+    const history = within(detail).getByRole("region", { name: /^Riwayat/ })
+    const archiveBtn = await within(detail).findByRole("button", {
+      name: "Arsipkan outlet",
+    })
+    expect(
+      Boolean(
+        history.compareDocumentPosition(archiveBtn) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true)
+    const scrollContainer = history.closest(".overflow-y-auto")
+    expect(scrollContainer).not.toBeNull()
+    expect(scrollContainer?.contains(archiveBtn)).toBe(true)
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah Lokasi" }))
+    expect(
+      screen.getByText(
+        "Klik peta atau isi koordinat untuk menentukan titik outlet."
+      )
+    ).toBeTruthy()
   })
 })

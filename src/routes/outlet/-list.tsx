@@ -6,38 +6,56 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   effectiveRules,
+  fullEffectiveRules,
+  fullOverridesOn,
+  hasCustomRuleOverrides,
   overridesOn,
   ruleSummary,
   scheduledChange,
+  settingsRowSummary,
   whenLabel,
 } from "./-rules"
-import type { Outlet, PolicyChange, Scope, Simulation } from "./-types"
+import type {
+  FullPolicyChange,
+  Outlet,
+  PolicyChange,
+  Scope,
+  Simulation,
+} from "./-types"
 
 const ROW = "flex flex-col gap-1 border-b border-b-border py-3 pr-4 pl-[13px]"
 
 export function OutletList({
   canAdd,
   changes,
+  fullChanges,
   outlets,
   selectedId,
   simulation,
   today,
   tomorrow,
+  variant = "legacy",
   onAdd,
   onRetry,
   onSelect,
 }: {
   canAdd: boolean
   changes: PolicyChange[]
+  fullChanges?: FullPolicyChange[]
   outlets: Outlet[]
   selectedId: Scope
   simulation: Simulation
   today: string
   tomorrow: string
+  variant?: "legacy" | "settings"
   onAdd: () => void
   onRetry: () => void
   onSelect: (id: Scope) => void
 }) {
+  const isSettings = variant === "settings"
+  const orgTitle = isSettings ? "Semua outlet" : "Aturan organisasi"
+  const activeFullChanges = fullChanges ?? []
+
   return (
     <section
       aria-label="Daftar outlet"
@@ -76,28 +94,41 @@ export function OutletList({
                 onSelect={() => onSelect("org")}
                 selected={selectedId === "org"}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                   <Building2
                     aria-hidden="true"
                     className="size-4 shrink-0 text-muted-foreground"
                   />
-                  <span className="truncate text-label">Aturan organisasi</span>
+                  <span className="truncate text-label">{orgTitle}</span>
                   <OrgScheduled
-                    changes={changes}
+                    changes={isSettings ? activeFullChanges : changes}
                     today={today}
                     tomorrow={tomorrow}
                   />
                 </span>
                 <span className="truncate text-caption">
-                  {ruleSummary(effectiveRules(changes, "org", today))} · semua
-                  outlet
+                  {isSettings
+                    ? settingsRowSummary(
+                        fullEffectiveRules(activeFullChanges, "org", today)
+                      )
+                    : `${ruleSummary(effectiveRules(changes, "org", today))} · semua outlet`}
                 </span>
               </SelectableRow>
             </li>
             {outlets.map((outlet) => {
-              const custom =
-                Object.keys(overridesOn(changes, outlet.id, today)).length > 0
-              const scheduled = scheduledChange(changes, outlet.id, today)
+              const custom = isSettings
+                ? hasCustomRuleOverrides(
+                    fullOverridesOn(activeFullChanges, outlet.id, today)
+                  )
+                : Object.keys(overridesOn(changes, outlet.id, today)).length > 0
+              const scheduled = isSettings
+                ? scheduledChange(activeFullChanges, outlet.id, today)
+                : scheduledChange(changes, outlet.id, today)
+              const summaryText = isSettings
+                ? settingsRowSummary(
+                    fullEffectiveRules(activeFullChanges, outlet.id, today)
+                  )
+                : ruleSummary(effectiveRules(changes, outlet.id, today))
               return (
                 <li key={outlet.id}>
                   <SelectableRow
@@ -120,9 +151,7 @@ export function OutletList({
                       {outlet.address || "Alamat belum diisi"}
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge tone="neutral">
-                        {ruleSummary(effectiveRules(changes, outlet.id, today))}
-                      </StatusBadge>
+                      <StatusBadge tone="neutral">{summaryText}</StatusBadge>
                       {custom && (
                         <StatusBadge tone="info">Aturan khusus</StatusBadge>
                       )}
@@ -157,19 +186,21 @@ export function OutletList({
   )
 }
 
-function OrgScheduled({
+function OrgScheduled<
+  T extends { scope: Scope; cancelled?: boolean; effectiveFrom: string },
+>({
   changes,
   today,
   tomorrow,
 }: {
-  changes: PolicyChange[]
+  changes: T[]
   today: string
   tomorrow: string
 }) {
   const scheduled = scheduledChange(changes, "org", today)
   if (!scheduled) return null
   return (
-    <StatusBadge className="ml-auto" tone="warning">
+    <StatusBadge className="ml-auto shrink-0" tone="warning">
       Berubah {whenLabel(scheduled.effectiveFrom, tomorrow)}
     </StatusBadge>
   )
