@@ -6,7 +6,7 @@
  * Indonesian noun; unknown tables fall back to "data terkait".
  */
 export const BLOCKER_LABELS: ReadonlyArray<{ label: string; match: RegExp }> = [
-  { match: /^attendance/, label: "catatan presensi" },
+  { match: /^attendance/, label: "catatan absen" },
   { match: /^management_change_events/, label: "riwayat perubahan" },
   { match: /^employee_outlet_assignments/, label: "riwayat penempatan" },
   { match: /invitation/, label: "undangan" },

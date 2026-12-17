@@ -130,7 +130,7 @@ export function EvidenceDialog({
       >
         <div className="flex min-w-0 flex-col gap-4 p-5">
           <DialogHeader>
-            <DialogTitle>Bukti presensi</DialogTitle>
+            <DialogTitle>Bukti absen</DialogTitle>
             <DialogDescription>
               {employee.name} · {formatDay(date)} · {outlet.name}
             </DialogDescription>

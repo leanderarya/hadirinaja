@@ -139,7 +139,7 @@ export function DecisionFooter({
     return (
       <div className="flex flex-col gap-3">
         <p className="text-label">
-          Disetujui — catatan presensi belum diperbarui
+          Disetujui — catatan absen belum diperbarui
         </p>
         {item.decisionNote && (
           <p className="text-caption text-muted-foreground">
@@ -210,7 +210,7 @@ export function DecisionFooter({
             : item.status === "cancelled"
               ? "Dibatalkan"
               : item.finalized
-                ? "Catatan presensi sudah diperbarui"
+                ? "Catatan absen sudah diperbarui"
                 : "Disetujui"}
       </p>
       {item.decisionNote && (

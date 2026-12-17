@@ -129,11 +129,11 @@ export function CaseDetailPane({
               <DetailSection
                 className="shrink-0"
                 id="presensi"
-                title="Presensi pada tanggal itu"
+                title="Absen pada tanggal itu"
               >
                 <p className="text-caption text-muted-foreground">
                   {item.recordedIn === "—" && item.recordedOut === "—"
-                    ? "Tidak ada presensi"
+                    ? "Tidak ada absen"
                     : `${item.recordedIn}–${item.recordedOut}`}
                 </p>
               </DetailSection>

@@ -12,6 +12,7 @@ import {
   changesFromPolicy,
   currentFullOrganizationRules,
   currentOrganizationRules,
+  displayReason,
   fullOrganizationSubmission,
   fullOutletSubmissionOverrides,
   fullOverridesFromVersion,
@@ -716,5 +717,13 @@ describe("submission bodies", () => {
       "Lokasi: Radius 50 m"
     )
     expect(sectionChangeReason("Jam absen").length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe("displayReason", () => {
+  it("shows the seeded legacy reason in current wording", () => {
+    expect(displayReason("Kebijakan awal tenant.")).toBe("Aturan awal")
+    expect(displayReason("Musim hujan")).toBe("Musim hujan")
+    expect(displayReason(null)).toBe("")
   })
 })

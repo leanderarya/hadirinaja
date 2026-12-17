@@ -71,7 +71,7 @@ describe("activityLabel", () => {
         action: "approval.request.attendance_correction",
         context: { request_type: "attendance_correction", status: "pending" },
       })
-    ).toBe("Pengajuan koreksi presensi (menunggu)")
+    ).toBe("Pengajuan koreksi absen (menunggu)")
   })
 
   it("labels a primary placement with readable dates and 'seterusnya'", () => {
@@ -95,14 +95,14 @@ describe("activityLabel", () => {
         action: "attendance.check_in",
         context: { event_type: "check_in", origin: "personal" },
       })
-    ).toBe("Presensi masuk tercatat")
+    ).toBe("Absen masuk tercatat")
     expect(
       activityLabel({
         source_type: "attendance_event",
         action: "attendance.check_out",
         context: { event_type: "check_out", origin: "kiosk" },
       })
-    ).toBe("Presensi keluar tercatat")
+    ).toBe("Absen keluar tercatat")
   })
 
   it("never leaks snake_case for an unknown enum", () => {

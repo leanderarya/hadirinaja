@@ -1150,7 +1150,7 @@ function confirmationDescription(action: ConfirmationAction | null): string {
     return "Akses ke organisasi ini, termasuk peran dan Outlet yang ditetapkan, akan dicabut. Akun dan riwayat kehadiran tidak dihapus."
   }
   if ("member" in action) {
-    return "Akun tidak lagi dapat melakukan presensi personal melalui identitas karyawan tersebut."
+    return "Akun tidak lagi dapat melakukan absen personal melalui identitas karyawan tersebut."
   }
   if (action.type === "reissue" && action.email && action.email.trim().toLowerCase() !== action.invitation.email) {
     return `Email login akan diganti menjadi ${action.email.trim().toLowerCase()}. Undangan lama dicabut dan disimpan dalam riwayat. Bagikan hanya tautan baru kepada karyawan yang benar.`

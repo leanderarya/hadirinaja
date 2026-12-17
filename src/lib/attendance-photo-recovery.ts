@@ -147,14 +147,14 @@ export function loadPendingAttendanceMetadata(
   const scoped = parseMetadata(scopedRaw)
   if (scoped && hasSameIdentity(scoped, identity)) return scoped
   if (scopedRaw !== null) {
-    throw new Error("Status operasi tersimpan tidak valid; presensi diblokir.")
+    throw new Error("Status operasi tersimpan tidak valid; absen diblokir.")
   }
 
   const legacyKey = `${legacyMetadataPrefix}${identity.employeeId}`
   const legacyRaw = storage.getItem(legacyKey)
   const legacy = parseLegacyMetadata(legacyRaw)
   if (legacyRaw !== null && !legacy) {
-    throw new Error("Status operasi lama tidak valid; presensi diblokir.")
+    throw new Error("Status operasi lama tidak valid; absen diblokir.")
   }
   if (!legacy) return null
   if (legacy.employeeId !== identity.employeeId) return null

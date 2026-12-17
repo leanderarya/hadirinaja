@@ -57,7 +57,7 @@ function blockerLabel(reference: string): string {
     return "Riwayat undangan"
   if (reference.startsWith("employee_outlet_assignments"))
     return "Riwayat penempatan"
-  if (reference.startsWith("attendance")) return "Riwayat presensi"
+  if (reference.startsWith("attendance")) return "Riwayat absen"
   if (/schedule|shift|planner/.test(reference))
     return "Jadwal atau pergantian shift"
   if (reference === "self") return "Keanggotaan Anda sendiri"

@@ -514,7 +514,7 @@ export function ApprovalsPage() {
               description={
                 mobileSelectedOpen
                   ? "Periksa bukti, nilai asli/efektif, dan alasan sebelum memutus."
-                  : "Permintaan dan tinjauan presensi dalam organisasi aktif."
+                  : "Permintaan dan tinjauan absen dalam organisasi aktif."
               }
             />
             {isOwner ? (
@@ -582,7 +582,7 @@ export function ApprovalsPage() {
                   >
                     <TabsTrigger value="requests">Permintaan</TabsTrigger>
                     <TabsTrigger value="attendance">
-                      Tinjauan presensi
+                      Tinjauan absen
                     </TabsTrigger>
                   </TabsList>
                   <TabsContent
@@ -721,7 +721,7 @@ export function ApprovalsPage() {
                                   Koreksi
                                 </NativeSelectOption>
                                 <NativeSelectOption value="attendance_review">
-                                  Tinjauan presensi
+                                  Tinjauan absen
                                 </NativeSelectOption>
                               </NativeSelect>
                             }
@@ -1632,7 +1632,7 @@ function ProjectionPanel({
       <CardHeader>
         <CardTitle>Pratinjau hasil kehadiran</CardTitle>
         <CardDescription>
-          Hasil merangkum sesi presensi, keputusan, jadwal, dan tinjauan.
+          Hasil merangkum sesi absen, keputusan, jadwal, dan tinjauan.
           Penetapan sebelumnya tetap tercatat di riwayat.
         </CardDescription>
       </CardHeader>
@@ -1685,7 +1685,7 @@ function ProjectionPanel({
                           attendance.original.check_out_at,
                           day.schedule.timezone ?? undefined
                         )
-                      : "presensi keluar belum dicatat"}
+                      : "absen keluar belum dicatat"}
                   </p>
                   <p className="text-caption">
                     Efektif:{" "}
@@ -1740,7 +1740,7 @@ function ProjectionPanel({
               ))
             ) : (
               <p className="mt-2 text-caption text-muted-foreground">
-                Tidak ada peristiwa presensi pada tanggal ini.
+                Tidak ada peristiwa absen pada tanggal ini.
               </p>
             )}
             {day.conflicts.length ? (
@@ -2017,7 +2017,7 @@ function requestReference(id: number) {
 }
 
 function requestTitle(item: ApprovalItem) {
-  if (item.type === "attendance_correction") return "Koreksi presensi"
+  if (item.type === "attendance_correction") return "Koreksi absen"
   if (item.type === "overtime") return "Permintaan lembur"
   if (item.type === "attendance_review")
     return `Tinjauan: ${caseLabel(String(item.details.case_type ?? "kehadiran"))}`
@@ -2038,7 +2038,7 @@ function caseLabel(type: string) {
     (
       {
         potential_absence: "potensi tidak hadir",
-        missing_checkout: "presensi keluar belum tercatat",
+        missing_checkout: "absen keluar belum tercatat",
         attendance_exception: "indikator kehadiran",
         leave_attendance_conflict: "izin berbenturan dengan kehadiran",
       } as Record<string, string>
@@ -2098,7 +2098,7 @@ function indicatorLabel(indicator: string) {
     (
       {
         potential_absence: "potensi tidak hadir",
-        missing_checkout: "presensi keluar belum tercatat",
+        missing_checkout: "absen keluar belum tercatat",
         unscheduled_work: "kerja di luar jadwal",
         rest_day_work: "kerja pada hari libur",
         outlet_closed: "outlet tutup",

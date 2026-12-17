@@ -26,8 +26,8 @@ export function attendanceConfirmation(result: {
     result.event?.recorded_at ??
     (checkIn ? result.session?.check_in_at : result.session?.check_out_at)
   const title = checkIn
-    ? "Presensi masuk dikonfirmasi oleh server."
-    : "Presensi keluar dicatat oleh server."
+    ? "Absen masuk dikonfirmasi oleh server."
+    : "Absen keluar dicatat oleh server."
   return recordedAt
     ? `${title} ${formatAttendanceTime(recordedAt, result.session?.timezone)}`
     : `${title} Waktu pencatatan belum tersedia.`
@@ -62,11 +62,11 @@ export function reviewIndicatorLabel(value: string): string {
     unscheduled_work: "Kerja tanpa jadwal",
     duration_unscheduled: "Durasi dihitung tanpa jadwal",
     rest_day_work: "Kerja pada hari istirahat",
-    check_in_outside_window: "Presensi masuk di luar rentang jadwal",
+    check_in_outside_window: "Absen masuk di luar rentang jadwal",
     late_arrival: "Datang terlambat",
     early_departure: "Pulang lebih awal",
-    late_checkout: "Presensi keluar melewati jadwal",
-    missing_checkout: "Presensi keluar belum dicatat setelah jadwal",
+    late_checkout: "Absen keluar melewati jadwal",
+    missing_checkout: "Absen keluar belum dicatat setelah jadwal",
     cross_outlet_checkin: "Masuk di outlet lain",
     location_outside_range: "Lokasi di luar radius",
     location_low_accuracy: "Akurasi lokasi rendah",
@@ -76,10 +76,10 @@ export function reviewIndicatorLabel(value: string): string {
     outlet_closed: "Outlet tercatat tutup",
     schedule_conflict: "Ada konflik pada data jadwal",
     approved_leave_with_recorded_attendance:
-      "Ada presensi pada tanggal izin atau cuti yang disetujui",
+      "Ada absen pada tanggal izin atau cuti yang disetujui",
     attendance_review_required: "Kehadiran perlu ditinjau pengelola",
     pending_attendance_correction: "Koreksi masih menunggu keputusan",
-    potential_absence: "Belum ada presensi · perlu ditinjau pengelola",
+    potential_absence: "Belum ada absen · perlu ditinjau pengelola",
   }
   return labels[value] ?? value
 }
@@ -258,8 +258,8 @@ export function attendanceOutcomeLabel(outcome: string): string {
   const labels: Record<string, string> = {
     present: "Hadir",
     exceptional_attendance: "Hadir di luar jadwal",
-    no_recorded_outcome: "Belum ada presensi",
-    potential_absence: "Belum ada presensi",
+    no_recorded_outcome: "Belum ada absen",
+    potential_absence: "Belum ada absen",
     confirmed_absence_pending_finalization: "Tidak hadir · menunggu penetapan",
     absent: "Tidak hadir",
     permission: "Izin disetujui",
@@ -268,8 +268,8 @@ export function attendanceOutcomeLabel(outcome: string): string {
     pending_review: "Menunggu tinjauan",
     unscheduled: "Tanpa jadwal",
     rest: "Hari istirahat",
-    incomplete: "Presensi belum lengkap",
-    no_attendance: "Belum ada presensi",
+    incomplete: "Absen belum lengkap",
+    no_attendance: "Belum ada absen",
   }
   return labels[outcome] ?? "Status belum tersedia"
 }

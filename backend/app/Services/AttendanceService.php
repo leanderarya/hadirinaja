@@ -595,7 +595,7 @@ final class AttendanceService
             $policy = $schedule->policy;
 
             if (! is_array($policy) || ! $this->modeAllows($policy, $actor->origin)) {
-                return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh kebijakan outlet.');
+                return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh aturan absen outlet.');
             }
 
             if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired($policy)) {
@@ -755,7 +755,7 @@ final class AttendanceService
         $configuration = $policy['configuration'] ?? null;
 
         if (! is_array($configuration) || ! $this->modeAllows($configuration, $actor->origin)) {
-            return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh kebijakan outlet.');
+            return $this->reject($record, 403, 'attendance_mode_not_allowed', 'Mode kehadiran ini tidak diizinkan oleh aturan absen outlet.');
         }
 
         if ($actor->origin === 'personal' && $prepared === null && $this->personalPhotoRequired(
@@ -1370,12 +1370,12 @@ final class AttendanceService
     {
         $messages = [
             'permission_denied' => 'Izin lokasi ditolak. Aktifkan izin lokasi lalu coba kembali.',
-            'unavailable' => 'Lokasi belum tersedia. Dapatkan lokasi sebelum mengirim presensi.',
+            'unavailable' => 'Lokasi belum tersedia. Dapatkan lokasi sebelum mengirim absen.',
             'unconfigured' => 'Titik dan radius Outlet belum valid. Hubungi pengelola.',
             'low_accuracy' => 'Sinyal lokasi terlalu lemah. Pindah dekat pintu atau jendela, lalu coba lagi.',
             'outside_range' => $crossOutlet
                 ? 'Lokasi Anda belum berada di radius Outlet tujuan.'
-                : 'Lokasi Anda berada di luar radius Outlet. Presensi ditolak.',
+                : 'Lokasi Anda berada di luar radius Outlet. Absen ditolak.',
         ];
         $verdict = $location['verdict'];
         if (! isset($messages[$verdict ?? ''])) {

@@ -186,7 +186,7 @@ describe("production Lainnya page", () => {
     render(<LainnyaPage />)
 
     expect(
-      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+      await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     ).toBeTruthy()
     expect(screen.getByText("12 aktivitas")).toBeTruthy()
     expect(
@@ -202,9 +202,9 @@ describe("production Lainnya page", () => {
   it("shows the activity clock in WIB, not the UTC wall time", async () => {
     // 10:00 UTC is 17.00 WIB; the old naive parse echoed 10.00 here.
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     expect(
-      screen.getByText(/Koreksi presensi oleh Owner diterapkan · 17\.00/)
+      screen.getByText(/Koreksi absen oleh Owner diterapkan · 17\.00/)
     ).toBeTruthy()
   })
 
@@ -221,7 +221,7 @@ describe("production Lainnya page", () => {
 
   it("labels each row from the structured context, never raw enums", async () => {
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     const rows = [...document.querySelectorAll("[data-activity-row]")]
     for (const row of rows) expect(row.textContent).not.toMatch(/_[a-z]/)
   })
@@ -256,7 +256,7 @@ describe("production Lainnya page", () => {
     ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }))
     expect(
-      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+      await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     ).toBeTruthy()
   })
 
@@ -329,7 +329,7 @@ describe("production Lainnya page", () => {
 
   it("renames the organization and propagates the session name", async () => {
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     expect(screen.getAllByText("Kopi Contoh").length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }))
@@ -357,7 +357,7 @@ describe("production Lainnya page", () => {
   it("shows the organization card without edit action for supervisors", async () => {
     sessions = session(["supervisor"])
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     expect(screen.getAllByText("Kopi Contoh").length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "Ubah nama" })).toBeNull()
   })
@@ -377,7 +377,7 @@ describe("production Lainnya page", () => {
       return base?.(path, options)
     })
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }))
     const dialog = await screen.findByRole("dialog")
     fireEvent.change(within(dialog).getByLabelText("Nama organisasi"), {
@@ -394,7 +394,7 @@ describe("production Lainnya page", () => {
     render(<LainnyaPage />)
 
     expect(
-      await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+      await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     ).toBeTruthy()
     expect(screen.queryByRole("link", { name: /Akses & peran/ })).toBeNull()
     expect(screen.getByText("Dikelola Owner")).toBeTruthy()
@@ -407,7 +407,7 @@ describe("production Lainnya page", () => {
 
   it("opens the detail and shows the before/after changes", async () => {
     render(<LainnyaPage />)
-    await screen.findByText(/Koreksi presensi oleh Owner diterapkan/)
+    await screen.findByText(/Koreksi absen oleh Owner diterapkan/)
     fireEvent.click(
       document.querySelector(
         '[data-activity-row="management_change-901"]'

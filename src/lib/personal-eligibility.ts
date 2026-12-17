@@ -34,7 +34,7 @@ export function attendanceEligibilityCopy(
       return {
         title: "Identitas karyawan belum terhubung",
         description:
-          "Presensi personal memerlukan akun yang terhubung ke identitas karyawan di organisasi aktif.",
+          "Absen personal memerlukan akun yang terhubung ke identitas karyawan di organisasi aktif.",
       }
     case "employee_unavailable":
       return {
@@ -46,31 +46,31 @@ export function attendanceEligibilityCopy(
       return {
         title: "Peran karyawan diperlukan",
         description:
-          "Akun ini sudah terhubung, tetapi peran Karyawan belum tersedia untuk melihat atau mencatat presensi personal.",
+          "Akun ini sudah terhubung, tetapi peran Karyawan belum tersedia untuk melihat atau mencatat absen personal.",
       }
     case "assignment_unavailable":
       return {
         title: "Penempatan Outlet belum tersedia",
         description:
-          "Belum ada penempatan Outlet yang berlaku untuk presensi personal. Minta Owner organisasi memeriksa penempatan Anda.",
+          "Belum ada penempatan Outlet yang berlaku untuk absen personal. Minta Owner organisasi memeriksa penempatan Anda.",
       }
     case "policy_unavailable":
       return {
-        title: "Kebijakan presensi belum tersedia",
+        title: "Aturan absen belum tersedia",
         description:
-          "Kebijakan yang berlaku belum mengizinkan presensi melalui perangkat pribadi. Hubungi Owner organisasi.",
+          "Aturan absen yang berlaku belum mengizinkan absen melalui perangkat pribadi. Hubungi Owner organisasi.",
       }
     case "kiosk_only":
       return {
         title: "Pencatatan harus melalui kiosk",
         description:
-          "Kebijakan Outlet hanya mengizinkan presensi melalui kiosk.",
+          "Aturan absen Outlet hanya mengizinkan absen melalui kiosk.",
       }
     case "personal_mode_unavailable":
       return {
         title: "Mode perangkat pribadi tidak diizinkan",
         description:
-          "Kebijakan Outlet aktif tidak mengizinkan presensi melalui perangkat pribadi.",
+          "Aturan absen Outlet aktif tidak mengizinkan absen melalui perangkat pribadi.",
       }
     case "eligible":
       return null

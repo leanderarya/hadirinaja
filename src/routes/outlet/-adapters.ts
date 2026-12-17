@@ -246,6 +246,16 @@ export function memberDirectory(
   return directory
 }
 
+// The seeded first version stores this reason in the DB; show it in current wording without rewriting stored data.
+const LEGACY_REASON_LABELS: Record<string, string> = {
+  "Kebijakan awal tenant.": "Aturan awal",
+}
+
+export function displayReason(reason: string | null | undefined): string {
+  if (!reason) return ""
+  return LEGACY_REASON_LABELS[reason] ?? reason
+}
+
 /** One tenant policy version as a change row for the organization scope. */
 function tenantChange(
   version: NonNullable<PolicyResponse["history"]>["tenant_versions"][number],
@@ -257,7 +267,7 @@ function tenantChange(
     scope: "org",
     effectiveFrom: version.effective_from,
     actor: version.actor_name ?? actorName(version.actor_user_id, directory),
-    reason: version.reason ?? "",
+    reason: displayReason(version.reason),
     values: rules,
   }
 }
@@ -273,7 +283,7 @@ function outletChange(
     scope,
     effectiveFrom: version.effective_from,
     actor: version.actor_name ?? actorName(version.actor_user_id, directory),
-    reason: version.reason ?? "",
+    reason: displayReason(version.reason),
     values: overridesFromVersion(version.overrides),
   }
 }
@@ -360,7 +370,7 @@ export function fullScopeChanges(
           effectiveFrom: version.effective_from,
           actor:
             version.actor_name ?? actorName(version.actor_user_id, directory),
-          reason: version.reason ?? "",
+          reason: displayReason(version.reason),
           values: fullRulesFromConfiguration(version.configuration),
         }))
       : policy.history.outlet_versions.map((version) => ({
@@ -369,7 +379,7 @@ export function fullScopeChanges(
           effectiveFrom: version.effective_from,
           actor:
             version.actor_name ?? actorName(version.actor_user_id, directory),
-          reason: version.reason ?? "",
+          reason: displayReason(version.reason),
           values: fullOverridesFromVersion(version.overrides),
         }))
 

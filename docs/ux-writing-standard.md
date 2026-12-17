@@ -12,16 +12,17 @@ Pedoman ini menyamakan istilah, status, dan instruksi untuk Owner, Supervisor, K
 | Owner, Supervisor | Owner, Supervisor | Gunakan nama peran resmi. Sebut “pengelola yang berwenang” jika peran tertentu tidak perlu dijelaskan. |
 | Employee | Karyawan | Bedakan profil karyawan dari akun pengguna. |
 | Access scope | Outlet yang dapat Anda akses | Jelaskan hak yang berlaku dengan kata konkret. Gunakan “cakupan” hanya saat membahas konfigurasi akses itu sendiri. |
-| Attendance action/event | Presensi | Gunakan untuk tindakan dan catatan masuk/keluar, misalnya “Catat presensi masuk”. |
+| Attendance action/event | Absen | Gunakan untuk tindakan dan catatan masuk/keluar, misalnya “Catat absen masuk”. Istilah “presensi” tidak dipakai di UI. |
+| Attendance policy | Aturan absen | Gunakan untuk pengaturan aturan kehadiran organisasi dan Outlet. Istilah “kebijakan” tidak dipakai di UI. |
 | Attendance result/report | Kehadiran | Gunakan untuk hasil, ringkasan, dan laporan, misalnya “Hasil kehadiran”. |
-| Attendance session | Sesi presensi | Gunakan untuk rentang sesi dari catatan masuk sampai keluar. |
+| Attendance session | Sesi absen | Gunakan untuk rentang sesi dari catatan masuk sampai keluar. |
 | Work date | Tanggal kerja | Tanggal kerja mengikuti jadwal dan zona waktu lokal Outlet. |
 | Audit/effective date-time | Waktu audit / tanggal efektif (UTC) | Sebut UTC pada konteks audit dan perubahan bertanggal. Jangan samakan dengan tanggal kerja lokal Outlet. |
 | Request | Permintaan | Gunakan untuk pengajuan cuti/izin, lembur, atau koreksi. |
 | Approval/decision | Persetujuan / keputusan | Gunakan “Menunggu persetujuan” sebelum ada keputusan, lalu “Disetujui” atau “Ditolak”. |
-| Attendance review case | Tinjauan presensi | Bedakan pemeriksaan kasus dari persetujuan permintaan. Gunakan “Menunggu tinjauan” atau “Sudah ditinjau”. |
+| Attendance review case | Tinjauan absen | Bedakan pemeriksaan kasus dari persetujuan permintaan. Gunakan “Menunggu tinjauan” atau “Sudah ditinjau”. |
 | Local unsaved edits | Draf | Draf berada di editor dan belum dikirim atau disimpan ke server. |
-| Computed attendance result | Pratinjau hasil kehadiran | Hasil yang dihitung dari presensi, jadwal, koreksi, dan tinjauan sebelum ditetapkan. Hindari istilah internal “proyeksi”. |
+| Computed attendance result | Pratinjau hasil kehadiran | Hasil yang dihitung dari absen, jadwal, koreksi, dan tinjauan sebelum ditetapkan. Hindari istilah internal “proyeksi”. |
 | Audited attendance finalization | Penetapan hasil kehadiran | Gunakan “Tetapkan hasil” untuk tindakan dan “Hasil ditetapkan” setelah berhasil. Penetapan menyimpan hasil, alasan, dan revisi audit; koreksi independen yang disetujui dapat menghasilkan penetapan berikutnya. Hindari istilah internal “finalisasi”. |
 | Calendar version | Perubahan kalender | Gunakan “Jadwalkan perubahan” dan “Riwayat perubahan”. Tampilkan tanggal mulai efektif dalam UTC dan ID perubahan bila diperlukan untuk audit. Jangan menyebut perubahan sebagai “versi” di UI. |
 | Calendar date exception | Status Outlet untuk tanggal tertentu | Gunakan “Atur status” atau “Terapkan status”. Status hanya berlaku pada tanggal yang dipilih. |
@@ -79,9 +80,9 @@ Rute `/dashboard-1`–`/dashboard-3` dan `/ui-kit` adalah showcase pengembangan,
 | Konsep | Makna yang dipertahankan pada UI |
 | --- | --- |
 | Kalender Outlet | Perubahan terjadwal berlaku mulai tanggal UTC. Status untuk satu tanggal mengikuti tanggal lokal Outlet. Referensi hari libur hanya catatan dan tidak otomatis menutup Outlet. |
-| Kebijakan presensi | Kebijakan organisasi menjadi nilai dasar. Pengaturan Outlet mengganti nilai terkait; nilai lain tetap mengikuti organisasi. Tanggal efektif menggunakan UTC. |
+| Aturan absen | Aturan absen organisasi (“Semua outlet”) menjadi nilai dasar. Pengaturan khusus Outlet mengganti nilai terkait; nilai lain tetap mengikuti aturan umum. |
 | Tanggal kerja | Tanggal kerja mengikuti jadwal dan zona waktu Outlet, bukan waktu audit UTC. |
-| Koreksi presensi | Waktu asli tetap tersimpan sebagai catatan sumber. Koreksi yang disetujui mengubah hasil efektif dan tidak menghapus sesi asli. |
+| Koreksi absen | Waktu asli tetap tersimpan sebagai catatan sumber. Koreksi yang disetujui mengubah hasil efektif dan tidak menghapus sesi asli. |
 | Penetapan hasil kehadiran | Keputusan disimpan sebagai revisi audit. Riwayat lama tetap tersedia; tindakan baru mengikuti syarat peninjauan dan persetujuan yang berlaku. |
 | Nama zona waktu | Identitas seperti `Asia/Jakarta` ditampilkan persis pada konteks waktunya. |
 

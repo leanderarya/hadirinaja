@@ -284,7 +284,7 @@ describe("production Rekap page", () => {
     routeApi([], OWNER)
     render(<RekapPage />)
     expect(
-      await screen.findByText("Belum ada presensi di periode ini")
+      await screen.findByText("Belum ada absen di periode ini")
     ).toBeTruthy()
   })
 

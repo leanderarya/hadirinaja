@@ -1107,7 +1107,7 @@ export function LinkDialog({
           <DialogTitle>Hubungkan akun ke {employee.name}</DialogTitle>
           <DialogDescription>
             Pilih akun di Organisasi ini yang belum terhubung ke profil
-            karyawan. Presensi akun tersebut tercatat atas profil ini.
+            karyawan. Absen akun tersebut tercatat atas profil ini.
           </DialogDescription>
         </DialogHeader>
         <Labeled htmlFor="link-member" label="Akun">

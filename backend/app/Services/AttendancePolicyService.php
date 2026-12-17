@@ -30,7 +30,7 @@ final class AttendancePolicyService
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
 
             if (TenantAttendancePolicyVersion::query()->forTenant($tenantId)->where('effective_from', $effectiveFrom)->exists()) {
-                throw ValidationException::withMessages(['effective_from' => 'Versi kebijakan sudah ada pada tanggal tersebut.']);
+                throw ValidationException::withMessages(['effective_from' => 'Versi aturan absen sudah ada pada tanggal tersebut.']);
             }
             $version = TenantAttendancePolicyVersion::query()->create([
                 'tenant_id' => $tenantId,
@@ -66,7 +66,7 @@ final class AttendancePolicyService
                 ->where('effective_from', $effectiveFrom)->lockForUpdate()->first();
 
             if (! $version) {
-                throw ValidationException::withMessages(['effective_from' => 'Tidak ada versi kebijakan pada tanggal tersebut untuk direvisi.']);
+                throw ValidationException::withMessages(['effective_from' => 'Tidak ada versi aturan absen pada tanggal tersebut untuk direvisi.']);
             }
 
             $previous = [
@@ -108,7 +108,7 @@ final class AttendancePolicyService
 
             if (OutletAttendancePolicyVersion::query()->forTenant($tenantId)->where('outlet_id', $tenantOutlet->getKey())
                 ->where('effective_from', $effectiveFrom)->exists()) {
-                throw ValidationException::withMessages(['effective_from' => 'Versi kebijakan outlet sudah ada pada tanggal tersebut.']);
+                throw ValidationException::withMessages(['effective_from' => 'Versi aturan absen outlet sudah ada pada tanggal tersebut.']);
             }
 
             $version = OutletAttendancePolicyVersion::query()->create([
@@ -148,7 +148,7 @@ final class AttendancePolicyService
                 ->where('effective_from', $effectiveFrom)->lockForUpdate()->first();
 
             if (! $version) {
-                throw ValidationException::withMessages(['effective_from' => 'Tidak ada versi kebijakan outlet pada tanggal tersebut untuk direvisi.']);
+                throw ValidationException::withMessages(['effective_from' => 'Tidak ada versi aturan absen outlet pada tanggal tersebut untuk direvisi.']);
             }
 
             $previous = [
@@ -253,7 +253,7 @@ final class AttendancePolicyService
 
         if ($active) {
             throw ValidationException::withMessages([
-                'attendance_mode' => 'Tutup sesi presensi yang masih aktif sebelum mengubah mode presensi.',
+                'attendance_mode' => 'Tutup sesi absen yang masih aktif sebelum mengubah mode absen.',
             ]);
         }
     }
@@ -271,7 +271,7 @@ final class AttendancePolicyService
         $localToday = CarbonImmutable::now(SchedulingDefaults::TIMEZONE)->toDateString();
 
         if ($parsed->toDateString() < $localToday) {
-            throw ValidationException::withMessages(['effective_from' => 'Perubahan kebijakan tidak boleh berlaku surut.']);
+            throw ValidationException::withMessages(['effective_from' => 'Perubahan aturan absen tidak boleh berlaku surut.']);
         }
     }
 }

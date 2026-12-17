@@ -53,7 +53,6 @@ vi.mock("@/components/ui/sidebar", () => ({
   ),
 }))
 vi.mock("./-shift-templates", () => ({ ShiftTemplatesExperience: () => null }))
-vi.mock("./-attendance-policy", () => ({ AttendancePolicy: () => null }))
 
 import { SchedulingPage } from "./-scheduling-page"
 
@@ -252,7 +251,7 @@ describe("Outlet calendar loading and draft context", () => {
       (screen.getByLabelText("Alasan perubahan") as HTMLInputElement).value
     ).toBe("Draft must survive")
     expect(
-      screen.queryByText(/Jadwal dan kebijakan belum dapat dimuat/)
+      screen.queryByText(/Jadwal dan aturan absen belum dapat dimuat/)
     ).toBeNull()
     expect(mutations()).toHaveLength(0)
   })
@@ -301,7 +300,7 @@ describe("Outlet calendar loading and draft context", () => {
         pending.reject(new Error("Calendar unavailable"))
       else pending.resolve(calendar(1, "Asia/Jakarta"))
     })
-    await screen.findByText(/Jadwal dan kebijakan belum dapat dimuat/)
+    await screen.findByText(/Jadwal dan aturan absen belum dapat dimuat/)
     expect(editorButton().matches(":disabled")).toBe(true)
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(mutations()).toHaveLength(0)

@@ -1,9 +1,9 @@
 const labels: Record<string, string> = {
   late_tolerance_minutes: "Toleransi keterlambatan",
-  check_in_window: "Rentang presensi masuk",
+  check_in_window: "Rentang absen masuk",
   early_minutes: "Sebelum mulai (menit)",
   late_minutes: "Setelah mulai (menit)",
-  attendance_mode: "Mode presensi",
+  attendance_mode: "Mode absen",
   personal_location_validation: "Validasi lokasi",
   required: "Wajib",
   radius_meters: "Jarak (meter)",

@@ -242,7 +242,7 @@ export function OutletGeofenceMap({
         {description ??
           (editable
             ? "Klik peta atau isi koordinat untuk menentukan titik outlet."
-            : "Marker menunjukkan Outlet, lingkaran ungu menunjukkan batas presensi. Titik biru dan lingkaran biru menunjukkan lokasi serta akurasi Anda setelah lokasi diperbarui.")}
+            : "Marker menunjukkan Outlet, lingkaran ungu menunjukkan batas absen. Titik biru dan lingkaran biru menunjukkan lokasi serta akurasi Anda setelah lokasi diperbarui.")}
       </p>
       {onLocate ? (
         <Button

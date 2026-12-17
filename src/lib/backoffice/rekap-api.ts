@@ -266,7 +266,7 @@ export function createRekapApiSource(session: AuthSession): RekapSource {
       if (range.status) params.set("status", range.status)
       await downloadApiFile(
         `/management/reports/attendance.csv?${params.toString()}`,
-        `rekap-presensi-${range.from}-${range.to}.csv`
+        `rekap-absen-${range.from}-${range.to}.csv`
       )
     },
     async correct(request) {

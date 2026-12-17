@@ -112,8 +112,8 @@ describe("presence and filters", () => {
 describe("review indicators", () => {
   it.each([
     ["missing_checkout", "Lupa absen keluar"],
-    ["potential_absence", "Belum ada presensi"],
-    ["approved_leave_with_recorded_attendance", "Izin tapi presensi tercatat"],
+    ["potential_absence", "Belum ada absen"],
+    ["approved_leave_with_recorded_attendance", "Izin tapi absen tercatat"],
     ["duration_unscheduled", "Tanpa jadwal"],
     ["something_new", "Perlu dicek"],
   ])("labels %s as %s", (value, label) => {

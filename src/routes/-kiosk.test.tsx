@@ -95,7 +95,7 @@ it.each([
   const Page = Route.options.component as ComponentType
   render(<Page />)
   expect(
-    await screen.findByText(/Presensi keluar dikonfirmasi oleh server/)
+    await screen.findByText(/Absen keluar dikonfirmasi oleh server/)
   ).toBeTruthy()
   expect(window.sessionStorage.getItem(storageKey)).toBeNull()
   expect(apiRequest).toHaveBeenCalledWith(statusPath)
@@ -212,7 +212,7 @@ it("requires GPS before the kiosk camera, submits the session without an Outlet 
   reloaded = true
   render(<Page />)
   expect(
-    await screen.findByText(/Presensi keluar dikonfirmasi oleh server/)
+    await screen.findByText(/Absen keluar dikonfirmasi oleh server/)
   ).toBeTruthy()
   expect(
     apiRequest.mock.calls.filter(

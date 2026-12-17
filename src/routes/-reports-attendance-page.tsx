@@ -1016,7 +1016,7 @@ export function AttendanceReportPage() {
                   {selected.reconstructions?.map(({ source_id, effective }) => (
                     <div key={source_id}>
                       <p className="text-label">
-                        Rekonstruksi presensi #{source_id}
+                        Rekonstruksi absen #{source_id}
                       </p>
                       <p className="text-caption text-muted-foreground">
                         {
@@ -1123,7 +1123,7 @@ export function AttendanceReportPage() {
                     ))
                   ) : (
                     <p className="text-body text-muted-foreground">
-                      Belum ada sesi presensi.
+                      Belum ada sesi absen.
                     </p>
                   )}
                   {selected.leave_requests.length ? (

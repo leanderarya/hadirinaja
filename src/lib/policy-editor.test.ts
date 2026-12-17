@@ -184,7 +184,7 @@ describe("policy version snapshot editing", () => {
         changedPolicyFields(policyDefaults, draft),
         draft
       )
-    ).toThrow("Kebijakan organisasi harus tersedia")
+    ).toThrow("Aturan absen organisasi harus tersedia")
   })
   it("validates range boundaries, integers, modes and business-local dates", () => {
     const draft = policyDraft(policyDefaults)

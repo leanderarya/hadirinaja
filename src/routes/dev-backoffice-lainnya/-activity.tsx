@@ -165,7 +165,7 @@ export function ActivityPanel({
         />
       ) : entries.length === 0 ? (
         <PanelMessage
-          description="Perubahan presensi, persetujuan, dan pengaturan akan tercatat di sini."
+          description="Perubahan absen, persetujuan, dan pengaturan akan tercatat di sini."
           title="Belum ada aktivitas dalam 7 hari terakhir"
         />
       ) : visible.length === 0 ? (

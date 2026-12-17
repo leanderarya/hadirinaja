@@ -37,7 +37,7 @@ function toAuditEntry(event: PreviewActivityEvent): AuditEntry {
       : event.actorName
   const summary =
     event.type === "owner-correction"
-      ? `${actor} mengoreksi presensi ${event.employeeName}${event.date ? ` · ${event.date}` : ""}`
+      ? `${actor} mengoreksi absen ${event.employeeName}${event.date ? ` · ${event.date}` : ""}`
       : event.type === "email-link-created"
         ? `${actor} membuat tautan ubah email untuk ${event.employeeName}`
         : event.type === "email-link-revoked"

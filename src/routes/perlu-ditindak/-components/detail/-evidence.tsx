@@ -69,7 +69,7 @@ export function EvidenceRow({
       <DetailSection
         className="shrink-0"
         id="bukti"
-        title="Bukti presensi tercatat"
+        title="Bukti absen tercatat"
       >
         {sessionPhotos.length ? (
           <div className="flex flex-wrap items-start gap-3">
@@ -79,7 +79,7 @@ export function EvidenceRow({
                 key={`${photo.eventId}-${photo.type}`}
               >
                 <a
-                  aria-label={`Buka foto presensi ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")} · ${photo.time}`}
+                  aria-label={`Buka foto absen ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")} · ${photo.time}`}
                   className="block rounded-[6px] focus-visible:outline-2 focus-visible:outline-primary"
                   href={apiUrl(
                     `/management/attendance/events/${photo.eventId}/evidence`
@@ -89,7 +89,7 @@ export function EvidenceRow({
                   target="_blank"
                 >
                   <img
-                    alt={`Foto presensi ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")}`}
+                    alt={`Foto absen ${EVIDENCE_LABEL[photo.type].toLocaleLowerCase("id-ID")}`}
                     className="size-20 rounded-[6px] border border-border object-cover"
                     loading="lazy"
                     src={apiUrl(
@@ -106,8 +106,8 @@ export function EvidenceRow({
         ) : (
           <p className="text-caption text-muted-foreground">
             {item.photoUnavailable
-              ? "Foto presensi tidak dapat dimuat untuk kasus ini."
-              : "Tidak ada foto presensi tersimpan untuk tanggal ini."}
+              ? "Foto absen tidak dapat dimuat untuk kasus ini."
+              : "Tidak ada foto absen tersimpan untuk tanggal ini."}
           </p>
         )}
       </DetailSection>

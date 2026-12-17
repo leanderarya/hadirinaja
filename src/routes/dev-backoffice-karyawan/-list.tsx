@@ -224,7 +224,7 @@ export function EmployeeList({
               <p className="text-subtitle">Belum ada karyawan</p>
               <p className="text-caption">
                 Tambahkan profil karyawan, lalu bagikan tautan undangan agar
-                mereka bisa presensi lewat aplikasi.
+                mereka bisa absen lewat aplikasi.
               </p>
               {canAdd && (
                 <Button className="mt-1" onClick={onAdd} type="button">

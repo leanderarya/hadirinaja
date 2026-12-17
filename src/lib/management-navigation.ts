@@ -86,7 +86,7 @@ export function getManagementNavigationGroups(
 
   return [
     {
-      label: "Presensi",
+      label: "Absen",
       items: [
         { id: "hari-ini", label: "Hari ini", href: "/hari-ini", icon: Clock3 },
         {
@@ -128,9 +128,7 @@ export function getManagementNavigation(
 
 export function getSchedulingSection(hash: string) {
   const section = hash.replace(/^#/, "")
-  return ["jadwal", "shift", "kebijakan", "kalender"].includes(section)
-    ? section
-    : "jadwal"
+  return ["jadwal", "shift", "kalender"].includes(section) ? section : "jadwal"
 }
 
 /**

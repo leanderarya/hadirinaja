@@ -133,8 +133,8 @@ export function groupByOutlet(
 const REVIEW_INDICATOR_LABEL: Record<string, string> = {
   // Backend values (`ApprovalWorkflowService` / attendance review).
   missing_checkout: "Lupa absen keluar",
-  potential_absence: "Belum ada presensi",
-  approved_leave_with_recorded_attendance: "Izin tapi presensi tercatat",
+  potential_absence: "Belum ada absen",
+  approved_leave_with_recorded_attendance: "Izin tapi absen tercatat",
   cross_outlet_checkin: "Beda outlet",
   duration_unscheduled: "Tanpa jadwal",
   // DEV preview fixture values, kept so the preview reads the same.

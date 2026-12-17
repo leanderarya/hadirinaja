@@ -11,8 +11,8 @@ export type ActivityLabelInput = {
 const REQUEST_TYPE: Record<string, string> = {
   leave: "izin",
   overtime: "lembur",
-  attendance_correction: "koreksi presensi",
-  attendance_review: "tinjauan presensi",
+  attendance_correction: "koreksi absen",
+  attendance_review: "tinjauan absen",
 }
 
 const REQUEST_STATUS: Record<string, string> = {
@@ -49,9 +49,9 @@ const MANAGEMENT_SUBJECT: Record<string, string> = {
   outlet: "Outlet",
   kiosk_device: "perangkat kiosk",
   kiosk_pairing: "kode pemasangan kiosk",
-  attendance_correction: "koreksi presensi",
+  attendance_correction: "koreksi absen",
   password_reset: "kata sandi",
-  tenant_policy: "kebijakan presensi",
+  tenant_policy: "aturan absen",
   outlet_policy: "aturan Outlet",
   weekly_schedule_rule: "jadwal karyawan",
   shift_template_version: "template shift",
@@ -68,9 +68,9 @@ const MANAGEMENT_SENTENCE: Record<string, string> = {
   email_change_link_issued: "Tautan ubah email dibuat",
   email_change_completed: "Email masuk diubah",
   owner_administrative_correction_applied:
-    "Koreksi presensi oleh Owner diterapkan",
+    "Koreksi absen oleh Owner diterapkan",
   owner_administrative_reconstruction_applied:
-    "Rekonstruksi presensi oleh Owner diterapkan",
+    "Rekonstruksi absen oleh Owner diterapkan",
 }
 
 const MANAGEMENT_ACTION: Record<string, string> = {
@@ -101,7 +101,7 @@ const ASSIGNMENT_TYPE: Record<string, string> = {
 
 const SCHEDULE_RESOURCE: Record<string, string> = {
   outlet_policy: "aturan absen Outlet",
-  tenant_policy: "kebijakan presensi",
+  tenant_policy: "aturan absen",
   weekly_schedule_rule: "jadwal karyawan",
   schedule_exception: "pengecualian tanggal",
   schedule_week: "jadwal mingguan",
@@ -198,9 +198,9 @@ const DETAIL_FIELD: Record<string, string> = {
   kiosk_device_id: "ID perangkat kiosk",
   pairing_id: "ID kode pemasangan",
   outcome: "Hasil",
-  session_id: "ID sesi presensi",
-  event_type: "Jenis presensi",
-  origin: "Sumber presensi",
+  session_id: "ID sesi absen",
+  event_type: "Jenis absen",
+  origin: "Sumber absen",
   recorded_at: "Waktu tercatat",
   request_type: "Jenis pengajuan",
   status: "Status",
@@ -234,7 +234,7 @@ const DETAIL_VALUE: Record<string, Record<string, string>> = {
     temporary: "Sementara",
   },
   report_type: {
-    attendance_detail_csv: "Rekap presensi (CSV)",
+    attendance_detail_csv: "Rekap absen (CSV)",
   },
   subject_type: MANAGEMENT_SUBJECT,
   action: {
@@ -277,7 +277,7 @@ export function activityLabel(input: ActivityLabelInput): string {
   switch (source) {
     case "attendance_event": {
       const kind = text(context, "event_type") ?? head
-      return `Presensi ${kind === "check_out" ? "keluar" : "masuk"} tercatat`
+      return `Absen ${kind === "check_out" ? "keluar" : "masuk"} tercatat`
     }
     case "approval_request": {
       const type =
@@ -295,8 +295,8 @@ export function activityLabel(input: ActivityLabelInput): string {
     }
     case "attendance_finalization": {
       const outcome =
-        known(FINALIZATION_OUTCOME, text(context, "outcome")) ?? "presensi"
-      return `Finalisasi presensi: ${outcome}`
+        known(FINALIZATION_OUTCOME, text(context, "outcome")) ?? "absen"
+      return `Finalisasi absen: ${outcome}`
     }
     case "schedule_change": {
       const resourceType =

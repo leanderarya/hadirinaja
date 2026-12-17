@@ -240,7 +240,7 @@ export function RekapDetail({
             <Lock aria-hidden="true" className="size-3.5 shrink-0" />
             {employee.identityDeleted
               ? "Identitas karyawan telah dihapus. Rincian ini hanya dapat dilihat."
-              : "Mode Supervisor: hanya melihat. Koreksi presensi dilakukan Owner."}
+              : "Mode Supervisor: hanya melihat. Koreksi absen dilakukan Owner."}
           </p>
         )}
       </CardHeader>
@@ -373,7 +373,7 @@ export function RekapDetail({
                       <span />
                       {canEdit && status === "empty" && (
                         <Button
-                          aria-label="Catat presensi"
+                          aria-label="Catat absen"
                           onClick={() => onEdit(date, "record")}
                           size="icon-xs"
                           type="button"
@@ -444,7 +444,7 @@ export function RekapDetail({
                       data-testid="pending-correction"
                     >
                       <p className="text-caption text-brand-700 tabular-nums">
-                        {proposal || "Koreksi presensi menunggu ditetapkan"}
+                        {proposal || "Koreksi absen menunggu ditetapkan"}
                         {" · menunggu ditetapkan"}
                       </p>
                       <span className="-ml-2 flex flex-wrap items-center gap-1">
