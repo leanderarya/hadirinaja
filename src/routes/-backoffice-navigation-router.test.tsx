@@ -171,6 +171,6 @@ describe("backoffice navigation keeps the shell and caches page data", () => {
       within(
         screen.getByRole("navigation", { name: "Navigasi Backoffice" })
       ).getAllByRole("link").length
-    ).toBe(6)
+    ).toBe(7)
   })
 })

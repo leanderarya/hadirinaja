@@ -3,7 +3,7 @@ import { documentTitle } from "./document-title"
 
 describe("document titles", () => {
   it("distinguishes operational pages and normalizes trailing slashes", () => {
-    const pages = ["/attendance", "/requests", "/approvals", "/kiosk", "/reports", "/reports/attendance", "/reports/audit", "/settings"]
+    const pages = ["/attendance", "/requests", "/approvals", "/kiosk", "/reports", "/reports/attendance", "/reports/audit", "/settings", "/jadwal"]
     const titles = pages.map(documentTitle)
     expect(new Set(titles).size).toBe(pages.length)
     expect(documentTitle("/reports/")).toBe(documentTitle("/reports"))

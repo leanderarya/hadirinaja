@@ -23,6 +23,7 @@ describe("themeForPath", () => {
     "/reports/attendance",
     "/reports/audit",
     "/scheduling",
+    "/jadwal",
     "/approvals",
     "/access",
     "/settings",

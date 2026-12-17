@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { shiftSearch } from "@/lib/shift-templates"
-import { ShiftTemplatesExperience } from "./-shift-templates"
+import { createFileRoute, redirect } from "@tanstack/react-router"
+
+/** Retired: shift templates moved into `/jadwal`. */
 export const Route = createFileRoute("/settings_/shift-templates")({
-  validateSearch: shiftSearch,
-  component: ShiftTemplatesExperience,
+  beforeLoad: () => {
+    throw redirect({ to: "/jadwal", replace: true })
+  },
 })

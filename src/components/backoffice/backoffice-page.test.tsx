@@ -70,6 +70,7 @@ describe("BackofficePage", () => {
         .map((link) => link.getAttribute("href"))
     ).toEqual([
       "/hari-ini",
+      "/jadwal",
       "/perlu-ditindak",
       "/rekap",
       "/karyawan",

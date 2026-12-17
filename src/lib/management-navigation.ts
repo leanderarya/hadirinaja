@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CalendarDays,
   CalendarRange,
   Clock3,
   LayoutGrid,
@@ -31,6 +32,7 @@ export type ManagementPage =
 
 export type ManagementDestination =
   | "hari-ini"
+  | "jadwal"
   | "perlu-ditindak"
   | "rekap"
   | "karyawan"
@@ -89,6 +91,7 @@ export function getManagementNavigationGroups(
       label: "Absen",
       items: [
         { id: "hari-ini", label: "Hari ini", href: "/hari-ini", icon: Clock3 },
+        { id: "jadwal", label: "Jadwal", href: "/jadwal", icon: CalendarDays },
         {
           id: "perlu-ditindak",
           label: "Perlu ditindak",
@@ -160,8 +163,9 @@ export function getActiveManagementDestination(
     case "lainnya":
     case "audit":
     case "settings":
-    case "scheduling":
       return "lainnya"
+    case "scheduling":
+      return "jadwal"
     default:
       return "hari-ini"
   }

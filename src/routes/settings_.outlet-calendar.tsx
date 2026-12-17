@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { configurationSearch } from "@/lib/configuration-navigation"
-import { SchedulingPage } from "./-scheduling-page"
+import { createFileRoute, redirect } from "@tanstack/react-router"
+
+/** Retired: outlet calendar moved into `/jadwal`. */
 export const Route = createFileRoute("/settings_/outlet-calendar")({
-  validateSearch: configurationSearch,
-  component: () => <SchedulingPage configuration="kalender" />,
+  beforeLoad: () => {
+    throw redirect({ to: "/jadwal", replace: true })
+  },
 })

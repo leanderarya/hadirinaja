@@ -1,10 +1,23 @@
 import { configurationSearch } from "./configuration-navigation"
-import { shiftSearch } from "./shift-templates"
+
+function isoWeekDate(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined
+  }
+  const match = value.match(/^\d{4}-\d{2}-\d{2}$/)
+  return match ? match[0] : undefined
+}
 
 export function schedulingSearch(search: Record<string, unknown>) {
   const date = configurationSearch({ date: search.week }).date
+  const weekStart = isoWeekDate(search.weekStart)
+  const shiftOutletId =
+    typeof search.shiftOutletId === "string" || typeof search.shiftOutletId === "number"
+      ? String(search.shiftOutletId)
+      : undefined
   return {
-    ...shiftSearch(search),
+    ...(weekStart ? { weekStart } : {}),
+    ...(shiftOutletId ? { shiftOutletId } : {}),
     ...(Object.keys(search).some((key) =>
       ["scope", "date", "outletId", "days"].includes(key)
     )

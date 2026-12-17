@@ -5,6 +5,7 @@
 
 export type BackofficeDestinationPath =
   | "/hari-ini"
+  | "/jadwal"
   | "/perlu-ditindak"
   | "/rekap"
   | "/karyawan"
@@ -27,6 +28,8 @@ export const LEGACY_REDIRECTS: Record<string, LegacyRedirect> = {
   "/settings": { to: "/outlet" },
   "/settings/organization": { to: "/outlet" },
   "/settings/attendance-policy": { to: "/outlet" },
+  "/settings/shift-templates": { to: "/jadwal" },
+  "/settings/outlet-calendar": { to: "/jadwal" },
   "/settings/kiosk-devices": { to: "/lainnya" },
 }
 

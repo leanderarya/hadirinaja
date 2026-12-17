@@ -65,77 +65,15 @@ export const catalogCategories: CatalogCategory[] = [
         label: "Hari ini board, detail sheet and side panels",
         importPath: "@/components/backoffice/hari-ini/panel",
       },
-    ],
-  },
-  {
-    id: "r2c-operations",
-    label: "R2C · Slice 02B",
-    items: [
       {
-        id: "weekly-planner-board",
-        label: "Weekly planner board",
-        importPath: "@/components/weekly-planner-board",
+        id: "backoffice-week-status-chip",
+        label: "Week schedule status chip",
+        importPath: "@/components/backoffice/jadwal/week-status-chip",
       },
       {
-        id: "r2c-work-week",
-        label: "Work-week control",
-        importPath: "@/components/r2c/operational-blocks",
-      },
-      {
-        id: "r2c-schedule-matrix",
-        label: "Weekly schedule matrix",
-        importPath: "@/components/r2c/operational-blocks",
-      },
-      {
-        id: "r2c-operation-summary",
-        label: "Read-first operational summary",
-        importPath: "@/components/r2c/operational-blocks",
-      },
-    ],
-  },
-  {
-    id: "r2c-screens",
-    label: "R2C · Slice 02A",
-    items: [
-      {
-        id: "r2c-shift-template-explorer",
-        label: "Shift Template Explorer",
-        importPath: "@/components/r2c/shift-template-explorer",
-      },
-      {
-        id: "r2c-page-heading-minimal",
-        label: "Minimal Settings heading",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-page-heading",
-        label: "Page heading",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-report-navigation",
-        label: "Report section navigation",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-scope-banner",
-        label: "Scope banner",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-work-date-range",
-        label: "Work-date range",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-followup-card",
-        label: "Operational follow-up",
-        importPath: "@/components/r2c/screen-blocks",
-      },
-      {
-        id: "r2c-context-drawer",
-        label: "Context drawer",
-        importPath: "@/components/r2c/screen-blocks",
+        id: "backoffice-schedule-cell",
+        label: "Weekly schedule cell",
+        importPath: "@/components/backoffice/jadwal/schedule-cell",
       },
     ],
   },

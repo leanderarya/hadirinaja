@@ -196,6 +196,7 @@ describe("production backoffice routes", () => {
         .map((link) => link.getAttribute("href"))
     ).toEqual([
       "/hari-ini",
+      "/jadwal",
       "/perlu-ditindak",
       "/rekap",
       "/karyawan",

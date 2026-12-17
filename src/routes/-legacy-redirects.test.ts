@@ -30,6 +30,8 @@ const CASES: Array<[() => Promise<unknown>, string]> = [
   [() => import("./settings"), "/outlet"],
   [() => import("./settings_.organization"), "/outlet"],
   [() => import("./settings_.attendance-policy"), "/outlet"],
+  [() => import("./settings_.shift-templates"), "/jadwal"],
+  [() => import("./settings_.outlet-calendar"), "/jadwal"],
   [() => import("./settings_.kiosk-devices"), "/lainnya"],
 ]
 
@@ -67,9 +69,8 @@ describe("legacy route entry points", () => {
       import("./select-tenant"),
       import("./kiosk"),
       import("./_employee.scheduling"),
-      import("./settings_.shift-templates"),
-      import("./settings_.outlet-calendar"),
       import("./hari-ini"),
+      import("./jadwal"),
       import("./perlu-ditindak"),
       import("./rekap"),
       import("./karyawan"),
