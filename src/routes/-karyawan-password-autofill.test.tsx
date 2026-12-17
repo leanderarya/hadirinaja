@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PasswordConfirmDialog } from "@/routes/dev-backoffice-karyawan/-access-dialogs"
+import { PasswordConfirmDialog } from "@/routes/karyawan/-access-dialogs"
 
 afterEach(cleanup)
 

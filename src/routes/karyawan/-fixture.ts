@@ -8,7 +8,7 @@ import { parseInstant, toInstantDate } from "@/lib/instant"
 import {
   employeeTotals,
   INITIAL_EMPLOYEES as REKAP_EMPLOYEES,
-} from "../dev-backoffice-rekap/-data"
+} from "../rekap/-data"
 import type { KaryawanSnapshot } from "./-data"
 import type {
   AccountStatus,

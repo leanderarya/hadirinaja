@@ -270,7 +270,7 @@ describe("employee attendance history", () => {
       })
     ).toBeTruthy()
     const correction = within(dialog).getByRole("link", {
-      name: "Koreksi presensi keluar terlewat",
+      name: "Koreksi absen keluar terlewat",
     })
     expect(correction.getAttribute("href")).toBe(
       "/requests?correction=missing_checkout&workDate=2026-11-05&outletId=3&tenantId=12&employeeId=34&sessionId=55"

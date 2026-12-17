@@ -67,7 +67,7 @@ export function EntryCards({
   loading,
   readOnly,
   roleSummary,
-  accessHref = "/dev-backoffice-karyawan?tab=pending",
+  accessHref = "/karyawan?tab=pending",
   scheduleMode = "explain",
   organizationName = "Organisasi Contoh",
   onRenameOrganization,
@@ -300,7 +300,7 @@ function ScheduleCard({
         </p>
         <a
           className="inline-flex items-center gap-1 text-label text-primary underline-offset-4 hover:underline"
-          href="/dev-backoffice-jadwal"
+          href="/scheduling"
         >
           Lihat cara kerja Jadwal
           <ArrowUpRight aria-hidden="true" className="size-4" />

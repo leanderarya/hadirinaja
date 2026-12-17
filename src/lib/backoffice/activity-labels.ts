@@ -1,4 +1,4 @@
-import type { ActivityContext } from "@/routes/dev-backoffice-lainnya/-types"
+import type { ActivityContext } from "@/routes/lainnya/-types"
 
 /** A raw audit row's identifying tuple: source, subject, and action enums. */
 export type ActivityLabelInput = {

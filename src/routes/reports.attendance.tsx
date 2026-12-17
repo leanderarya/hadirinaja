@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { AttendanceReportPage } from "./-reports-attendance-page"
 import { validateAttendanceSearch } from "./-reports-attendance-search"
 import { rekapSearchFromLegacy } from "@/lib/legacy-redirects"
 
@@ -15,5 +14,4 @@ export const Route = createFileRoute("/reports/attendance")({
       replace: true,
     })
   },
-  component: AttendanceReportPage,
 })

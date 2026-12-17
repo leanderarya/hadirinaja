@@ -167,34 +167,6 @@ final class SchedulingController extends Controller
         return response()->json(['week_start' => $date->toDateString(), 'days' => array_map(fn ($item): array => $item->toArray(), $resolved)]);
     }
 
-    public function resolve(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'min:1'],
-            'work_date' => ['required', 'date_format:Y-m-d'],
-            'outlet_id' => ['nullable', 'integer', 'min:1'],
-        ]);
-        $membership = $this->activeMembership($request);
-        $tenantId = (int) $membership->tenant_id;
-        $employeeId = (int) $validated['employee_id'];
-        $outletId = isset($validated['outlet_id']) ? (int) $validated['outlet_id'] : null;
-        $employee = Employee::query()->forTenant($tenantId)->whereKey($employeeId)->first();
-
-        if (! $employee) {
-            return response()->json(['message' => 'Karyawan tidak tersedia.'], 404);
-        }
-
-        if ($outletId !== null) {
-            $outlet = $this->tenantOutlet($tenantId, $outletId);
-            $this->requireManager($membership);
-            $this->requireOutletScope($membership, $outlet);
-        } elseif ($this->linkedEmployeeId($membership) !== $employeeId) {
-            throw new AuthorizationException('Resolver tanpa outlet hanya tersedia untuk jadwal pribadi.');
-        }
-
-        return response()->json(['schedule' => $this->resolver->resolve($tenantId, $employeeId, $validated['work_date'], $outletId)->toArray()]);
-    }
-
     public function policy(Request $request): JsonResponse
     {
         $validated = $request->validate([

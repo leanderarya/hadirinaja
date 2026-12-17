@@ -24,8 +24,8 @@ function backofficeFiles(): string[] {
       files.push(path)
     }
   }
-  for (const name of readdirSync(ROUTES)) {
-    if (name.startsWith("dev-backoffice-")) walk(join(ROUTES, name))
+  for (const name of ["rekap", "karyawan", "lainnya", "perlu-ditindak"]) {
+    walk(join(ROUTES, name))
   }
   return files
 }

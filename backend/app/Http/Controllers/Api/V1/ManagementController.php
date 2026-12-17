@@ -382,24 +382,6 @@ final class ManagementController extends Controller
         return response()->json(['employee' => $this->employeePayload($record)]);
     }
 
-    public function updateBusinessUnit(Request $request, int $businessUnit): JsonResponse
-    {
-        $validated = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $unit = BusinessUnit::query()->forTenant((int) $actor->tenant_id)->whereKey($businessUnit)->first();
-        abort_if(! $unit, 404);
-        $name = trim($validated['name']);
-        DB::transaction(function () use ($actor, $unit, $name, $businessUnit): void {
-            if ($unit->name !== $name) {
-                $unit->name = $name;
-                $unit->save();
-                $this->recordManagementChange($actor, 'business_unit', $businessUnit, 'updated', ['name']);
-            }
-        });
-
-        return response()->json(['business_unit' => ['id' => $businessUnit, 'name' => $unit->name]]);
-    }
-
     public function updateOutlet(Request $request, int $outlet): JsonResponse
     {
         $validated = $request->validate([
@@ -547,20 +529,6 @@ final class ManagementController extends Controller
         abort_if($units->isEmpty(), 422, 'Organisasi belum memiliki Business Unit. Buat Business Unit terlebih dahulu.');
 
         return $units->first();
-    }
-
-    public function createBusinessUnit(Request $request): JsonResponse
-    {
-        $validated = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        $actor = $this->authorization->requireOwner($this->activeMembership($request));
-        $unit = DB::transaction(function () use ($actor, $validated): BusinessUnit {
-            $unit = $this->organization->createBusinessUnit($actor, $validated['name']);
-            $this->recordManagementChange($actor, 'business_unit', (int) $unit->getKey(), 'created', ['name']);
-
-            return $unit;
-        });
-
-        return response()->json(['business_unit' => ['id' => (int) $unit->getKey(), 'name' => $unit->name]], 201);
     }
 
     public function createOutlet(Request $request): JsonResponse

@@ -5,7 +5,7 @@ import {
   formatDay,
   formatTime,
   localDate,
-} from "@/routes/dev-backoffice-lainnya/-fixture"
+} from "@/routes/lainnya/-fixture"
 
 describe("Lainnya activity time formatting", () => {
   it("shows a UTC instant on the WIB clock: 01:00Z is 08.00", () => {

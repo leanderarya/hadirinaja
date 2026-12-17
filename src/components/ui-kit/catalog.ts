@@ -1,5 +1,3 @@
-import { r2cComponents } from "@/components/r2c/catalog"
-
 export type CatalogItem = {
   id: string
   label: string
@@ -17,16 +15,6 @@ export const catalogCategories: CatalogCategory[] = [
     id: "backoffice-nexus",
     label: "Backoffice · Nexus",
     items: [
-      {
-        id: "backoffice-preview-shell",
-        label: "DEV preview shell",
-        importPath: "@/components/backoffice/backoffice-preview-shell",
-      },
-      {
-        id: "backoffice-dev-state-popover",
-        label: "DEV state popover",
-        importPath: "@/components/backoffice/dev-state-popover",
-      },
       {
         id: "backoffice-reduced-motion",
         label: "Reduced motion",
@@ -68,16 +56,6 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/backoffice/page-header",
       },
       {
-        id: "backoffice-filter-bar",
-        label: "Filter bar · search and chips",
-        importPath: "@/components/backoffice/filter-bar",
-      },
-      {
-        id: "backoffice-data-table",
-        label: "Data table · selection and pagination",
-        importPath: "@/components/backoffice/data-table",
-      },
-      {
         id: "backoffice-empty-state",
         label: "Empty, error and no-access state",
         importPath: "@/components/backoffice/empty-state",
@@ -93,11 +71,6 @@ export const catalogCategories: CatalogCategory[] = [
     id: "r2c-operations",
     label: "R2C · Slice 02B",
     items: [
-      {
-        id: "scheduling-toolbar",
-        label: "Scheduling toolbar and actions",
-        importPath: "@/components/scheduling-toolbar",
-      },
       {
         id: "weekly-planner-board",
         label: "Weekly planner board",
@@ -128,11 +101,6 @@ export const catalogCategories: CatalogCategory[] = [
         id: "r2c-shift-template-explorer",
         label: "Shift Template Explorer",
         importPath: "@/components/r2c/shift-template-explorer",
-      },
-      {
-        id: "r2c-organization-explorer",
-        label: "Organization Explorer",
-        importPath: "@/components/r2c/organization-explorer",
       },
       {
         id: "r2c-page-heading-minimal",
@@ -174,14 +142,30 @@ export const catalogCategories: CatalogCategory[] = [
   {
     id: "r2c",
     label: "R2C · Slice 01",
-    items: r2cComponents.map(({ id, label, importPath }) => ({
-      id,
-      label:
-        id === "r2c-settings"
-          ? "Read-first settings section · optional icon (B1)"
-          : label,
-      importPath,
-    })),
+    items: [
+      { id: "r2c-button", label: "Action · 44 px", importPath: "@/components/ui/button" },
+      { id: "r2c-field", label: "Labeled control", importPath: "@/components/r2c/components" },
+      { id: "r2c-badge", label: "Status with text", importPath: "@/components/r2c/components" },
+      { id: "r2c-tab", label: "Navigation tab", importPath: "@/components/ui/tabs" },
+      { id: "r2c-alert", label: "Context and recovery alert", importPath: "@/components/r2c/components" },
+      { id: "r2c-metric", label: "Operational KPI", importPath: "@/components/r2c/components" },
+      { id: "r2c-record", label: "Entity and result card", importPath: "@/components/r2c/components" },
+      { id: "r2c-filter", label: "Filter bar · work date / UTC", importPath: "@/components/r2c/components" },
+      { id: "r2c-employee-header", label: "Employee tenant and profile", importPath: "@/components/r2c/components" },
+      { id: "r2c-employee-dock", label: "Employee dock", importPath: "@/components/employee-shell" },
+      { id: "r2c-membership", label: "Membership capability context", importPath: "@/components/r2c/components" },
+      { id: "r2c-roster-row", label: "Roster row", importPath: "@/components/r2c/components" },
+      { id: "r2c-roster-card", label: "Mobile roster card", importPath: "@/components/r2c/components" },
+      { id: "r2c-queue", label: "Approval queue item", importPath: "@/components/r2c/components" },
+      { id: "r2c-evidence", label: "Evidence audit disclosure", importPath: "@/components/r2c/components" },
+      { id: "r2c-recovery", label: "Attendance operation recovery", importPath: "@/components/r2c/components" },
+      { id: "r2c-settings", label: "Read-first settings section · optional icon (B1)", importPath: "@/components/r2c/components" },
+      { id: "r2c-drawer", label: "Dated placement drawer", importPath: "@/components/r2c/components" },
+      { id: "r2c-confirmation", label: "Consequence confirmation", importPath: "@/components/r2c/components" },
+      { id: "r2c-table-head", label: "Table header cell", importPath: "@/components/ui/table" },
+      { id: "r2c-table-cell", label: "Table body cell", importPath: "@/components/ui/table" },
+      { id: "r2c-projection", label: "Original / effective / proposed", importPath: "@/components/r2c/components" },
+    ],
   },
   {
     id: "tokens",
@@ -229,21 +213,6 @@ export const catalogCategories: CatalogCategory[] = [
     label: "App Components",
     items: [
       {
-        id: "backoffice-stat-card",
-        label: "Stat card · Nexus KPI",
-        importPath: "@/components/backoffice-blocks",
-      },
-      {
-        id: "backoffice-panel-card",
-        label: "Panel card · Nexus bento header",
-        importPath: "@/components/backoffice-blocks",
-      },
-      {
-        id: "backoffice-rate-bar",
-        label: "Rate bar · Nexus table ratio",
-        importPath: "@/components/backoffice-blocks",
-      },
-      {
         id: "outlet-geofence-map",
         label: "Outlet Geofence Map · 44px zoom controls",
         importPath: "@/components/outlet-geofence-map",
@@ -264,24 +233,6 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/management-sidebar",
       },
       { id: "logo", label: "Logo", importPath: "@/components/logo" },
-      { id: "header", label: "Header", importPath: "@/components/header" },
-      {
-        id: "header-menu",
-        label: "Header Menu",
-        importPath: "@/components/header-menu",
-      },
-      { id: "hero", label: "Hero", importPath: "@/components/hero" },
-      {
-        id: "logos-section",
-        label: "Logos Section",
-        importPath: "@/components/logos-section",
-      },
-      {
-        id: "logo-cloud",
-        label: "Logo Cloud",
-        importPath: "@/components/logo-cloud",
-      },
-      { id: "portal", label: "Portal", importPath: "@/components/portal" },
       {
         id: "employee-navigation",
         label: "Employee Navigation",
@@ -313,11 +264,6 @@ export const catalogCategories: CatalogCategory[] = [
         importPath: "@/components/employee-attendance-history",
       },
       {
-        id: "employee-attendance-clock",
-        label: "Employee Attendance Clock · Outlet timezone",
-        importPath: "@/components/employee-attendance-clock",
-      },
-      {
         id: "management-sidebar",
         label: "Management Sidebar · navigasi dan akun",
         importPath: "@/components/management-sidebar",
@@ -326,51 +272,6 @@ export const catalogCategories: CatalogCategory[] = [
         id: "owner-mobile-navigation",
         label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
-      },
-      {
-        id: "social-icons",
-        label: "Social Icons",
-        importPath: "@/components/*-icon",
-      },
-      {
-        id: "metrics-section",
-        label: "Metrics Section",
-        importPath: "@/components/metrics-section",
-      },
-      {
-        id: "team-section",
-        label: "Team Section",
-        importPath: "@/components/team-section",
-      },
-      {
-        id: "news-section",
-        label: "News Section",
-        importPath: "@/components/news-section",
-      },
-      {
-        id: "pricing-section",
-        label: "Pricing Section",
-        importPath: "@/components/pricing-section",
-      },
-      {
-        id: "cta-section",
-        label: "CTA Section",
-        importPath: "@/components/cta-section",
-      },
-      {
-        id: "support-section",
-        label: "Support Section",
-        importPath: "@/components/support-section",
-      },
-      {
-        id: "infrastructure-section",
-        label: "Infrastructure Section",
-        importPath: "@/components/infrastructure-section",
-      },
-      {
-        id: "footer",
-        label: "Footer",
-        importPath: "@/components/footer",
       },
     ],
   },

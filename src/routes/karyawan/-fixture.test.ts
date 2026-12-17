@@ -5,7 +5,7 @@ import {
   emailChangeExpiry,
   lastAttendanceLabel,
   relativeFuture,
-} from "@/routes/dev-backoffice-karyawan/-fixture"
+} from "@/routes/karyawan/-fixture"
 
 /**
  * The Karyawan cards render API timestamps. A legacy naive UTC string must be

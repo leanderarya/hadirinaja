@@ -95,8 +95,6 @@ Route::prefix('/v1/management')
         Route::put('/access/members/{membership}/outlet-scope', [AccessManagementController::class, 'replaceSupervisorScope'])->whereNumber('membership')->name('access.members.scope');
         Route::post('/access/members/{membership}/employee-link', [AccessManagementController::class, 'linkMemberToEmployee'])->whereNumber('membership')->name('access.members.employee-link');
         Route::delete('/access/members/{membership}/employee-link', [AccessManagementController::class, 'unlinkMemberEmployee'])->whereNumber('membership')->name('access.members.employee-unlink');
-        Route::post('/business-units', [ManagementController::class, 'createBusinessUnit'])->name('business-units.store');
-        Route::put('/business-units/{businessUnit}', [ManagementController::class, 'updateBusinessUnit'])->whereNumber('businessUnit')->name('business-units.update');
         Route::post('/outlets', [ManagementController::class, 'createOutlet'])->name('outlets.store');
         Route::get('/outlets/{outlet}', [ManagementController::class, 'outlet'])->whereNumber('outlet')->name('outlets.show');
         Route::put('/outlets/{outlet}', [ManagementController::class, 'updateOutlet'])->whereNumber('outlet')->name('outlets.update');
@@ -114,7 +112,6 @@ Route::prefix('/v1/management')
             Route::get('/context', 'context')->name('context');
             Route::get('/week', 'week')->name('week');
             Route::get('/me/week', 'personalWeek')->name('week.personal');
-            Route::post('/resolve', 'resolve')->name('resolve');
             Route::get('/policies', 'policy')->name('policies.show');
             Route::post('/policies/tenant', 'createTenantPolicy')->name('policies.tenant.store');
             Route::post('/outlets/{outlet}/policy', 'createOutletPolicy')->whereNumber('outlet')->name('policies.outlet.store');

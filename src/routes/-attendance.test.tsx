@@ -767,7 +767,7 @@ describe("Employee attendance camera", () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText(/Presensi masuk dikonfirmasi oleh server/)
+        screen.getByText(/Absen masuk dikonfirmasi oleh server/)
       ).toBeTruthy()
     )
     const mutation = apiRequest.mock.calls.find(
@@ -842,7 +842,7 @@ describe("Employee attendance camera", () => {
     expect(await photo.photo.text()).toBe("synthetic-camera-frame")
 
     fireEvent.click(within(status).getByRole("button", { name: "Coba lagi" }))
-    await screen.findByText(/Presensi masuk dikonfirmasi oleh server/)
+    await screen.findByText(/Absen masuk dikonfirmasi oleh server/)
     const mutation = apiRequest.mock.calls.find(
       ([path]) => path === "/attendance/me/check-in"
     )
@@ -1015,7 +1015,7 @@ describe("Employee attendance camera", () => {
     fireEvent.click(await enabledButton("Absen masuk"))
     await screen.findByText(/Izin kamera ditolak/)
     fireEvent.click(screen.getByRole("button", { name: "Kirim absen masuk" }))
-    await screen.findByText(/Presensi masuk dikonfirmasi oleh server/)
+    await screen.findByText(/Absen masuk dikonfirmasi oleh server/)
     expect(toast.success).toHaveBeenCalledWith(
       "Absen tercatat",
       expect.objectContaining({

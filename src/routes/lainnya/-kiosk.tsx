@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sheet"
 import { ApiError } from "@/lib/api"
 import { parseInstant, toInstantDate } from "@/lib/instant"
-import type { KioskRow } from "@/routes/dev-backoffice-lainnya/-types"
+import type { KioskRow } from "@/routes/lainnya/-types"
 
 function statusOf(device: KioskRow): string {
   if (device.revokedAt) return "Dicabut"
