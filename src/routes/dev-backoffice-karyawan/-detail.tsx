@@ -209,7 +209,7 @@ export function EmployeeDetail({
           </div>
         </DetailSection>
 
-        <DetailSection id="presensi" title="Presensi bulan ini">
+        <DetailSection id="presensi" title="Absen bulan ini">
           <div className="flex items-end gap-6">
             {employee.monthDays > 0 ? (
               <>
@@ -223,7 +223,7 @@ export function EmployeeDetail({
                 />
               </>
             ) : (
-              <p className="text-caption">Belum ada presensi bulan ini</p>
+              <p className="text-caption">Belum ada absen bulan ini</p>
             )}
             <a
               className={`${buttonVariants({ size: "xs", variant: "link" })} ml-auto text-primary`}

@@ -556,7 +556,7 @@ export function AccessSection({
           />
           <ConfirmAlert
             confirmLabel="Cabut akses"
-            description="Peran, Outlet, dan hubungan ke profil dihapus. Riwayat presensi tetap tersimpan. Akses hanya bisa dipulihkan lewat undangan baru."
+            description="Peran, Outlet, dan hubungan ke profil dihapus. Riwayat absen tetap tersimpan. Akses hanya bisa dipulihkan lewat undangan baru."
             onOpenChange={close}
             onSubmit={() =>
               client
@@ -570,7 +570,7 @@ export function AccessSection({
           />
           <ConfirmAlert
             confirmLabel="Lepas akun"
-            description="Akun tetap ada di Organisasi ini, tetapi tidak lagi terhubung ke profil ini. Riwayat presensi profil tetap tersimpan."
+            description="Akun tetap ada di Organisasi ini, tetapi tidak lagi terhubung ke profil ini. Riwayat absen profil tetap tersimpan."
             onOpenChange={close}
             onSubmit={() =>
               client
@@ -698,10 +698,10 @@ function statusLine(employee: Employee): ReactNode {
       </>
     )
   if (status === "deactivated")
-    return `Akses dinonaktifkan${employee.deactivatedReason ? ` · ${employee.deactivatedReason.replace(/\.$/, "")}` : ""}. Riwayat presensi tetap tersimpan.`
+    return `Akses dinonaktifkan${employee.deactivatedReason ? ` · ${employee.deactivatedReason.replace(/\.$/, "")}` : ""}. Riwayat absen tetap tersimpan.`
   if (employee.accessRevoked)
-    return "Akses dicabut. Riwayat presensi tetap tersimpan. Buat tautan undangan baru untuk memberi akses lagi."
+    return "Akses dicabut. Riwayat absen tetap tersimpan. Buat tautan undangan baru untuk memberi akses lagi."
   return employee.email
-    ? `Belum punya akun. Buat tautan undangan ke ${email} agar bisa presensi lewat aplikasi.`
+    ? `Belum punya akun. Buat tautan undangan ke ${email} agar bisa absen lewat aplikasi.`
     : "Belum punya akun. Tambahkan email untuk membuat tautan undangan."
 }

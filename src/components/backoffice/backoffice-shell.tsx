@@ -59,7 +59,7 @@ export function backofficeNavSections(
 ): BackofficeNavSection[] {
   return [
     {
-      label: "Presensi",
+      label: "Absen",
       items: [
         {
           label: "Hari ini",

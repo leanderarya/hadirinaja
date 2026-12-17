@@ -657,8 +657,8 @@ final class SchedulingController extends Controller
 
         if ($latitude === null && ($location['required'] ?? false) && $requiresPersonalLocation) {
             throw ValidationException::withMessages([
-                $field.'.latitude' => 'Isi titik lokasi Outlet di peta agar karyawan dapat presensi dari perangkat pribadi.',
-                $field.'.longitude' => 'Isi titik lokasi Outlet di peta agar karyawan dapat presensi dari perangkat pribadi.',
+                $field.'.latitude' => 'Isi titik lokasi Outlet di peta agar karyawan dapat absen dari perangkat pribadi.',
+                $field.'.longitude' => 'Isi titik lokasi Outlet di peta agar karyawan dapat absen dari perangkat pribadi.',
             ]);
         }
     }

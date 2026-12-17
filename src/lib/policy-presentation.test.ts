@@ -9,7 +9,7 @@ describe("policy source presentation", () => {
   })
   it("labels nested partial overrides without inventing omitted values", () => {
     expect(policyValueText({ check_in_window: { early_minutes: 0 } })).toBe(
-      "Rentang presensi masuk: Sebelum mulai (menit): 0"
+      "Rentang absen masuk: Sebelum mulai (menit): 0"
     )
     expect(policyValueText("hybrid")).toBe("Kiosk dan perangkat pribadi")
     expect(policyFieldLabel("max_accuracy_meters")).toBe(

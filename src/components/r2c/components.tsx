@@ -569,7 +569,7 @@ export function AttendanceRecovery({
       className="flex flex-col items-start gap-3 rounded-[16px] bg-warning-soft p-4"
     >
       <h3 className="text-subtitle text-warning-strong">
-        Hasil presensi belum dapat dipastikan
+        Hasil absen belum dapat dipastikan
       </h3>
       <p className="text-body">
         Operasi ini mungkin sudah diterima. Periksa statusnya sebelum memulai
@@ -580,7 +580,7 @@ export function AttendanceRecovery({
         {busy ? "Memeriksa status…" : "Periksa status"}
       </Button>
       <p className="text-caption">
-        Presensi berikutnya dikunci sampai status ini dipastikan.
+        Absen berikutnya dikunci sampai status ini dipastikan.
       </p>
       {children}
     </section>
@@ -758,7 +758,7 @@ export function AttendanceProjection({
   return (
     <Card data-pen-origin="dexBR">
       <CardHeader>
-        <CardTitle className="text-subtitle">Waktu presensi</CardTitle>
+        <CardTitle className="text-subtitle">Waktu absen</CardTitle>
       </CardHeader>
       <CardContent>
         <dl className="grid gap-3 sm:grid-cols-3">

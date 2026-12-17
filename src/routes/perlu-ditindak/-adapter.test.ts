@@ -115,7 +115,7 @@ describe("caseTypeOf / caseTitle", () => {
   })
 
   it("names the case from type and case_type", () => {
-    expect(caseTitle(row())).toBe("Koreksi presensi keluar")
+    expect(caseTitle(row())).toBe("Koreksi absen keluar")
     expect(
       caseTitle(
         row({
@@ -126,7 +126,7 @@ describe("caseTypeOf / caseTitle", () => {
           },
         })
       )
-    ).toBe("Koreksi presensi masuk")
+    ).toBe("Koreksi absen masuk")
     expect(
       caseTitle(row({ type: "leave", details: { category: "sick" } }))
     ).toBe("Permintaan sakit")
@@ -134,7 +134,7 @@ describe("caseTypeOf / caseTitle", () => {
       caseTitle(
         row({ type: "attendance_review", case_type: "missing_checkout" })
       )
-    ).toBe("Lupa presensi keluar")
+    ).toBe("Lupa absen keluar")
   })
 })
 

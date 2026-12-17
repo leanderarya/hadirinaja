@@ -544,7 +544,7 @@ describe("Perlu ditindak production page", () => {
     render(<PerluDitindakPage />)
     await screen.findByRole("tab", { name: /Menunggu penetapan 1/ })
     const photo = await screen.findByRole("link", {
-      name: /Buka foto presensi masuk/,
+      name: /Buka foto absen masuk/,
     })
     expect(photo.getAttribute("href")).toContain(
       "/management/attendance/events/501/evidence"
@@ -582,9 +582,9 @@ describe("Perlu ditindak production page", () => {
     window.history.replaceState({}, "", "/perlu-ditindak?stage=finalization")
     render(<PerluDitindakPage />)
     await screen.findByRole("tab", { name: /Menunggu penetapan 1/ })
-    await screen.findByText("Foto presensi tidak dapat dimuat untuk kasus ini.")
+    await screen.findByText("Foto absen tidak dapat dimuat untuk kasus ini.")
     expect(
-      screen.queryByRole("link", { name: /Buka foto presensi/ })
+      screen.queryByRole("link", { name: /Buka foto absen/ })
     ).toBeNull()
   })
 
@@ -605,7 +605,7 @@ describe("Perlu ditindak production page", () => {
     await renderPage()
     // "Riwayat karyawan" is collapsed by default; open it.
     fireEvent.click(screen.getByRole("button", { name: /Riwayat karyawan/ }))
-    const history = await screen.findByText(/Lupa presensi keluar/)
+    const history = await screen.findByText(/Sel 10 Nov · Lupa absen keluar/)
     expect(history).toBeTruthy()
     expect(
       within(history.closest("li") as HTMLElement).getByText("Ditolak")

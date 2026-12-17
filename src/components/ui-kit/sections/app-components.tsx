@@ -74,7 +74,7 @@ export function AppComponentsSection() {
             badge={<Badge variant="success">Sesuai target</Badge>}
             hint="96 dari 120 hari kerja tercatat"
             icon={CalendarCheck}
-            info="Hari kerja dengan presensi sah dibagi hari kerja terjadwal."
+            info="Hari kerja dengan absen sah dibagi hari kerja terjadwal."
             label="Tingkat kehadiran"
             value="80%"
           />

@@ -1400,8 +1400,8 @@ export function WorkspacePage({ kioskSettings = false }: { kioskSettings?: boole
         consequence={
           <>
             <span>
-              Perangkat tidak dapat dipakai untuk presensi setelah akses
-              dicabut. Catatan presensi yang sudah tersimpan tetap
+              Perangkat tidak dapat dipakai untuk absen setelah akses
+              dicabut. Catatan absen yang sudah tersimpan tetap
               dipertahankan.
             </span>
             {error ? (

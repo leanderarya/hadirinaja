@@ -47,8 +47,8 @@ export function DeactivateDialog({
           <AlertDialogTitle>Nonaktifkan akses {name}?</AlertDialogTitle>
           <AlertDialogDescription>
             {requireReason
-              ? "Tidak bisa masuk aplikasi. Riwayat presensi tetap tersimpan."
-              : "Akun tidak bisa masuk lagi. Riwayat presensi tetap tersimpan."}
+              ? "Tidak bisa masuk aplikasi. Riwayat absen tetap tersimpan."
+              : "Akun tidak bisa masuk lagi. Riwayat absen tetap tersimpan."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {requireReason ? (

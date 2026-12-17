@@ -5,7 +5,6 @@ import {
   CalendarDays,
   Layers,
   Monitor,
-  Shield,
   ShieldCheck,
   Users,
 } from "lucide-react"
@@ -47,13 +46,6 @@ const categories = [
       "Template dan revisi bertanggal berlaku. Penugasan mingguan tetap di Jadwal.",
     href: "/settings/shift-templates",
     icon: Layers,
-  },
-  {
-    title: "Kebijakan presensi",
-    summary:
-      "Kebijakan organisasi dan pengaturan khusus Outlet. Periksa nilai yang berlaku sebelum mengubahnya.",
-    href: "/settings/attendance-policy",
-    icon: Shield,
   },
   {
     title: "Kalender Outlet",
@@ -177,7 +169,7 @@ export function SettingsPage() {
                 "Menyiapkan akses yang sesuai dengan keanggotaan Anda."
               ) : state === "denied" ? (
                 <a href="/attendance" className="underline">
-                  Kembali ke Presensi
+                  Kembali ke Absen
                 </a>
               ) : state === "tenant" ? (
                 <a href="/select-tenant" className="underline">
@@ -203,7 +195,7 @@ export function SettingsPage() {
               >
                 {owner
                   ? "Buka bagian terlebih dahulu. Perubahan tersedia pada halaman pengelolaan."
-                  : "Kebijakan dan kalender tersedia untuk dibaca. Untuk perubahan, hubungi Owner."}
+                  : "Aturan absen dan kalender tersedia untuk dibaca. Untuk perubahan, hubungi Owner."}
               </ScopeBanner>
               <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_304px]">
                 <section
@@ -285,8 +277,8 @@ export function SettingsPage() {
                     ) : null}
                   </div>
                   {owner && session?.features.kiosk_enabled ? (
-                    <ScopeBanner title="Presensi di perangkat">
-                      Kiosk presensi digunakan pada perangkat Outlet. Karyawan
+                    <ScopeBanner title="Absen di perangkat">
+                      Kiosk absen digunakan pada perangkat Outlet. Karyawan
                       mengatur PIN di perangkat tersebut.
                     </ScopeBanner>
                   ) : null}

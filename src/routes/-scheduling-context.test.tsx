@@ -32,7 +32,6 @@ vi.mock("@/components/ui/sidebar", () => ({
   ),
 }))
 vi.mock("./-shift-templates", () => ({ ShiftTemplatesExperience: () => null }))
-vi.mock("./-attendance-policy", () => ({ AttendancePolicy: () => null }))
 
 import { SchedulingPage } from "./-scheduling-page"
 
@@ -144,9 +143,14 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
     validateSearch: schedulingSearch,
     component: SchedulingPage,
   })
+  const outletRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/outlet",
+    component: () => <p>Halaman Outlet</p>,
+  })
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createRouter({
-    routeTree: root.addChildren([route]),
+    routeTree: root.addChildren([route, outletRoute]),
     history,
     defaultPendingMinMs: 0,
   })
@@ -557,4 +561,10 @@ it.each([
   "2026-11-09T00:00:00Z",
 ])("rejects invalid/non-Monday week %s", (week) => {
   expect(schedulingSearch({ week }).week).toBeUndefined()
+})
+it("redirects /scheduling#kebijakan to /outlet with replace", async () => {
+  const { history } = mount("/scheduling#kebijakan")
+  await screen.findByText("Halaman Outlet")
+  expect(history.location.pathname).toBe("/outlet")
+  expect(history.length).toBe(1)
 })

@@ -379,7 +379,7 @@ export function OrganizationPickerDialog({
               className="flex flex-col gap-3 rounded-lg border border-border p-4"
             >
               <h3 className="text-label" id="organization-attendance-rules">
-                Aturan presensi
+                Aturan absen
               </h3>
               <FieldGroup className="gap-3">
                 <Field>

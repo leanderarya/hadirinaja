@@ -198,7 +198,7 @@ export function R2cSection() {
           context="Angka contoh · 41 dari 50 hari kerja tercatat"
           action={
             <Button variant="outline" onClick={fixtureAction}>
-              Buka laporan presensi
+              Buka laporan absen
             </Button>
           }
         />
@@ -349,9 +349,9 @@ export function R2cSection() {
       >
         <SettingsSection
           icon={<ShieldCheck size={20} />}
-          title="Kebijakan presensi"
+          title="Aturan absen"
           summary="Tenant dan override Outlet"
-          href="/scheduling#kebijakan"
+          href="/outlet"
         />
         <SettingsSection
           title="Kalender Outlet"

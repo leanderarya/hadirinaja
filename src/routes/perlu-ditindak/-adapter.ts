@@ -136,9 +136,9 @@ export function caseTitle(row: ApprovalApiRow): string {
       proposed?.check_in_at !== undefined &&
       proposed.check_in_at !== original?.check_in_at
     )
-      return "Koreksi presensi masuk"
-    if (proposed?.check_out_at !== undefined) return "Koreksi presensi keluar"
-    return "Koreksi presensi"
+      return "Koreksi absen masuk"
+    if (proposed?.check_out_at !== undefined) return "Koreksi absen keluar"
+    return "Koreksi absen"
   }
   if (row.type === "leave")
     return (
@@ -149,8 +149,8 @@ export function caseTitle(row: ApprovalApiRow): string {
   return (
     {
       potential_absence: "Potensi tidak hadir",
-      missing_checkout: "Lupa presensi keluar",
-      leave_attendance_conflict: "Izin berbenturan dengan presensi",
+      missing_checkout: "Lupa absen keluar",
+      leave_attendance_conflict: "Izin berbenturan dengan absen",
       attendance_exception: "Kehadiran perlu ditinjau",
     }[row.case_type ?? ""] ?? "Kehadiran perlu ditinjau"
   )

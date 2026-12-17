@@ -1,10 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import {
-  CalendarRange,
-  ClipboardCheck,
-  MoreHorizontal,
-  Timer,
-} from "lucide-react"
+import { CalendarRange, MoreHorizontal, Timer } from "lucide-react"
 import type { ReactNode } from "react"
 import { WorkWeekControl } from "@/components/r2c/operational-blocks"
 import { Button } from "@/components/ui/button"
@@ -120,28 +115,6 @@ export function SchedulingToolbar({
               <Timer aria-hidden="true" />
             </Button>
           ) : null}
-          <Button
-            className="size-11 nexus:size-8"
-            size="icon"
-            variant="outline"
-            aria-label="Kebijakan presensi"
-            title="Kebijakan presensi"
-            render={
-              <Link
-                to="/settings/attendance-policy"
-                search={{
-                  outletId: Number(outletId) || undefined,
-                  deviceId: undefined,
-                  scope: "outlet",
-                  date: weekStart,
-                  days: 7,
-                  from: undefined,
-                }}
-              />
-            }
-          >
-            <ClipboardCheck aria-hidden="true" />
-          </Button>
           <Button
             className="size-11 nexus:size-8"
             size="icon"

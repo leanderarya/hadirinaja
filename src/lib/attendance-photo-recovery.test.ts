@@ -64,7 +64,7 @@ describe("attendance photo recovery metadata", () => {
     )
 
     expect(() => loadPendingAttendanceMetadata(identity)).toThrow(
-      "Status operasi tersimpan tidak valid; presensi diblokir."
+      "Status operasi tersimpan tidak valid; absen diblokir."
     )
   })
 })

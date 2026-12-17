@@ -406,7 +406,7 @@ describe("Karyawan production page", () => {
     const dialog = await screen.findByRole("alertdialog")
     expect(
       within(dialog).getByText(
-        "Akun tidak bisa masuk lagi. Riwayat presensi tetap tersimpan."
+        "Akun tidak bisa masuk lagi. Riwayat absen tetap tersimpan."
       )
     ).toBeTruthy()
     expect(within(dialog).queryByLabelText("Alasan")).toBeNull()

@@ -69,7 +69,7 @@ export const KIND_LABEL: Record<ActivityKind, string> = {
   koreksi: "Koreksi oleh Owner",
   outlet: "Outlet & aturan",
   karyawan: "Karyawan & akses",
-  presensi: "Presensi tercatat",
+  presensi: "Absen tercatat",
   lainnya: "Lainnya",
 }
 

@@ -71,14 +71,14 @@ beforeEach(() => stubViewport(true))
 afterEach(() => vi.unstubAllGlobals())
 
 describe("BackofficeShell", () => {
-  it("follows the final menu: Presensi, Organisasi, Lainnya", () => {
+  it("follows the final menu: Absen, Organisasi, Lainnya", () => {
     expect(
       backofficeNavSections().map((section) => [
         section.label ?? null,
         section.items.map((item) => item.label),
       ])
     ).toEqual([
-      ["Presensi", ["Hari ini", "Perlu ditindak", "Rekap"]],
+      ["Absen", ["Hari ini", "Perlu ditindak", "Rekap"]],
       ["Organisasi", ["Karyawan", "Outlet"]],
       [null, ["Lainnya"]],
     ])

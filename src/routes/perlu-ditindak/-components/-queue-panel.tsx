@@ -290,7 +290,7 @@ export function QueuePanel({
                       : ROW_HEIGHT
                     const caption = item.supervisorCorrection
                       ? item.supervisorCorrectionKind === "record"
-                        ? "Catat presensi"
+                        ? "Catat absen"
                         : "Ubah jam"
                       : `${TYPE_LABELS[item.type]}${item.mixedUnscheduled ? " + tanpa jadwal" : ""}`
                     const badge = item.supervisorCorrection

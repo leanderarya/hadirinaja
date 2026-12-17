@@ -5,10 +5,10 @@ import { blockerCounts, blockerNoun, blockerSentence } from "./-deletion-copy"
 describe("blockerNoun", () => {
   it("maps the known backend blocker tables to Indonesian nouns", () => {
     expect(blockerNoun("attendance_events.employee_id")).toBe(
-      "catatan presensi"
+      "catatan absen"
     )
     expect(blockerNoun("attendance_records.employee_id")).toBe(
-      "catatan presensi"
+      "catatan absen"
     )
     expect(blockerNoun("management_change_events.subject")).toBe(
       "riwayat perubahan"
@@ -41,7 +41,7 @@ describe("blockerCounts", () => {
         "attendance_evidence.attendance_event_id": 2,
       })
     ).toEqual([
-      { count: 142, label: "catatan presensi" },
+      { count: 142, label: "catatan absen" },
       { count: 3, label: "riwayat perubahan" },
     ])
   })
@@ -55,7 +55,7 @@ describe("blockerSentence", () => {
         "management_change_events.subject": 3,
       })
     ).toBe(
-      "QA Budi masih punya 142 catatan presensi dan 3 riwayat perubahan, jadi tidak bisa dihapus permanen. Gunakan Nonaktifkan akses atau Cabut akses; riwayatnya tetap aman."
+      "QA Budi masih punya 142 catatan absen dan 3 riwayat perubahan, jadi tidak bisa dihapus permanen. Gunakan Nonaktifkan akses atau Cabut akses; riwayatnya tetap aman."
     )
   })
 
@@ -66,7 +66,7 @@ describe("blockerSentence", () => {
       "tenant_access_invitations.recipient": 3,
     })
     expect(sentence).toContain(
-      "1 catatan presensi, 2 riwayat perubahan dan 3 undangan"
+      "1 catatan absen, 2 riwayat perubahan dan 3 undangan"
     )
   })
 

@@ -28,7 +28,7 @@ export function AttendanceTimeline({ item }: { item: QueueItem }) {
   return (
     <DetailSection className="shrink-0" id="timeline" title="Timeline">
       <div
-        aria-label={`Timeline presensi. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut, item.proposedOutNextDay)}.${continuesNextDay ? " Lanjutan: → besok 06.00." : ""}`}
+        aria-label={`Timeline absen. Tercatat ${rangeLabel(item.recordedIn, item.recordedOut)}; usulan ${rangeLabel(item.proposedIn, item.proposedOut, item.proposedOutNextDay)}.${continuesNextDay ? " Lanjutan: → besok 06.00." : ""}`}
         className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5"
         role="img"
       >

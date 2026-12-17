@@ -70,14 +70,14 @@ export const policyDefaults: PolicyConfiguration = {
 export const policyFields = [
   {
     key: "check_in_window.early_minutes",
-    label: "Presensi masuk sebelum mulai (menit)",
+    label: "Absen masuk sebelum mulai (menit)",
     group: "time",
     min: 0,
     max: 360,
   },
   {
     key: "check_in_window.late_minutes",
-    label: "Batas presensi masuk setelah mulai (menit)",
+    label: "Batas absen masuk setelah mulai (menit)",
     group: "time",
     min: 0,
     max: 360,
@@ -119,7 +119,7 @@ export const policyFields = [
     max: 180,
     coordinate: true,
   },
-  { key: "attendance_mode", label: "Mode presensi", group: "other" },
+  { key: "attendance_mode", label: "Mode absen", group: "other" },
   {
     key: "retroactive_request_limit_days",
     label: "Batas pengajuan retrospektif (hari)",
@@ -203,7 +203,7 @@ export function validatePolicyDraft(
     const value = fieldValue(f.key, draft)
     if (f.key === "attendance_mode") {
       if (!["kiosk", "personal", "hybrid"].includes(String(value)))
-        errors[f.key] = "Pilih mode presensi yang tersedia."
+        errors[f.key] = "Pilih mode absen yang tersedia."
     } else if (
       !("coordinate" in f && value === null) &&
       (typeof value !== "number" ||
@@ -281,11 +281,11 @@ function assertSupportedOverrides(
       assertSupportedOverrides(value as Record<string, unknown>, path)
     else if (!policyFields.some((f) => f.key === path) && !fixed.includes(path))
       throw new Error(
-        "Data kebijakan memuat bagian yang belum didukung editor. Penyimpanan dihentikan agar data tidak hilang."
+        "Data aturan absen memuat bagian yang belum didukung editor. Penyimpanan dihentikan agar data tidak hilang."
       )
     if (fixed.includes(path) && value !== true)
       throw new Error(
-        "Aturan wajib pada data kebijakan tidak valid. Muat ulang kebijakan."
+        "Aturan wajib pada data aturan absen tidak valid. Muat ulang aturan absen."
       )
   }
 }
@@ -296,12 +296,12 @@ export function buildPolicySnapshot(
   draft: PolicyDraft
 ) {
   if (Object.keys(validatePolicyDraft(draft)).length)
-    throw new Error("Periksa nilai kebijakan sebelum menyimpan.")
+    throw new Error("Periksa nilai aturan absen sebelum menyimpan.")
   if (!changed.length && target.effective.tenant_default)
     throw new Error("Belum ada perubahan untuk disimpan.")
   if (scope === "outlet" && !target.effective.configuration)
     throw new Error(
-      "Kebijakan organisasi harus tersedia sebelum kebijakan Outlet diubah."
+      "Aturan absen organisasi harus tersedia sebelum aturan absen Outlet diubah."
     )
   const rawOverrides = target.effective.outlet_overrides
   if (Array.isArray(rawOverrides) && rawOverrides.length)

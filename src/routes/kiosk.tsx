@@ -132,7 +132,7 @@ function KioskPage() {
       setSelectedEmployeeId(null)
       setOperation(null)
       setMessage(
-        `${action === "check_in" ? "Presensi masuk" : "Presensi keluar"} dikonfirmasi oleh server${recordedAt ? ` · ${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(recordedAt))}` : ""}.`
+        `${action === "check_in" ? "Absen masuk" : "Absen keluar"} dikonfirmasi oleh server${recordedAt ? ` · ${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(recordedAt))}` : ""}.`
       )
       setError("")
       setWorkflow("success")
@@ -176,7 +176,7 @@ function KioskPage() {
           setWorkflow("select")
           setError(
             result.result?.message ??
-              "Presensi ditolak. Periksa status sebelum mencoba lagi."
+              "Absen ditolak. Periksa status sebelum mencoba lagi."
           )
         } else {
           setRecoveryState(
@@ -374,8 +374,8 @@ function KioskPage() {
         setAttendancePin("")
         setError(
           next.reason === "location_geofence_unconfigured"
-            ? "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum mencatat presensi keluar."
-            : "Presensi belum dapat dilakukan untuk karyawan ini di Outlet ini."
+            ? "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum mencatat absen keluar."
+            : "Absen belum dapat dilakukan untuk karyawan ini di Outlet ini."
         )
         return
       }
@@ -406,7 +406,7 @@ function KioskPage() {
       setError(
         caught instanceof ApiError && caught.status === 403
           ? "Akses kiosk tidak tersedia atau telah dicabut."
-          : "Status presensi belum dapat diperiksa."
+          : "Status absen belum dapat diperiksa."
       )
     } finally {
       setBusy(false)
@@ -431,7 +431,7 @@ function KioskPage() {
     const width = Math.round(video.videoWidth * scale)
     const height = Math.round(video.videoHeight * scale)
     if (width < 320 || height < 240) {
-      setCameraError("Resolusi kamera terlalu kecil untuk bukti presensi.")
+      setCameraError("Resolusi kamera terlalu kecil untuk bukti absen.")
       return
     }
 
@@ -506,7 +506,7 @@ function KioskPage() {
     try {
       window.sessionStorage.setItem(pendingStorageKey, JSON.stringify(nextPending))
     } catch {
-      setError("Status pemulihan tidak dapat disimpan. Presensi belum dikirim.")
+      setError("Status pemulihan tidak dapat disimpan. Absen belum dikirim.")
       return
     }
 
@@ -608,9 +608,9 @@ function KioskPage() {
     <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-5 bg-muted/20 px-4 py-6 sm:px-8 sm:py-10">
       <header className="space-y-2 text-center">
         <p className="text-label text-muted-foreground">HadirinAja · Kiosk</p>
-        <h1 className="text-title">Presensi di Outlet</h1>
+        <h1 className="text-title">Absen di Outlet</h1>
         <p className="text-body text-muted-foreground">
-          Waktu dicatat oleh server. Setiap presensi memerlukan PIN karyawan dan
+          Waktu dicatat oleh server. Setiap absen memerlukan PIN karyawan dan
           foto baru.
         </p>
       </header>
@@ -801,7 +801,7 @@ function KioskPage() {
                         size="lg"
                         type="submit"
                       >
-                        {busy ? "Memeriksa presensi…" : "Lanjutkan ke kamera"}
+                        {busy ? "Memeriksa absen…" : "Lanjutkan ke kamera"}
                       </Button>
                     </form>
                   ) : null}
@@ -813,8 +813,8 @@ function KioskPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-label">
                       {operation === "check_in"
-                        ? "Foto baru untuk presensi masuk"
-                        : "Foto baru untuk presensi keluar"}
+                        ? "Foto baru untuk absen masuk"
+                        : "Foto baru untuk absen keluar"}
                     </p>
                     <Badge>{selectedEmployee?.name ?? "Karyawan"}</Badge>
                   </div>
@@ -860,13 +860,13 @@ function KioskPage() {
                 <div className="mx-auto w-full max-w-2xl space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-label">
-                      Konfirmasi presensi{" "}
+                      Konfirmasi absen{" "}
                       {operation === "check_in" ? "masuk" : "keluar"}
                     </p>
                     <Badge>{selectedEmployee?.name ?? "Karyawan"}</Badge>
                   </div>
                   <img
-                    alt="Foto baru sebagai bukti presensi"
+                    alt="Foto baru sebagai bukti absen"
                     className="aspect-[4/3] w-full rounded-2xl bg-black object-contain"
                     src={photoUrl}
                   />
@@ -910,8 +910,8 @@ function KioskPage() {
                   <p className="text-label">
                     Status{" "}
                     {pending.operation === "check_in"
-                      ? "presensi masuk"
-                      : "presensi keluar"}{" "}
+                      ? "absen masuk"
+                      : "absen keluar"}{" "}
                     belum pasti
                   </p>
                   <p className="text-body text-muted-foreground">
@@ -921,7 +921,7 @@ function KioskPage() {
                         ? "Server masih memproses operasi ini. Jangan mulai operasi baru."
                         : photoBlob
                           ? "Belum ada hasil tersimpan. Anda dapat mengirim ulang operasi yang sama dengan foto yang sama."
-                          : "Belum ada hasil tersimpan. Foto percobaan sebelumnya tidak tersedia setelah halaman dibuka ulang. Periksa status lagi sebelum melakukan presensi baru."}
+                          : "Belum ada hasil tersimpan. Foto percobaan sebelumnya tidak tersedia setelah halaman dibuka ulang. Periksa status lagi sebelum melakukan absen baru."}
                   </p>
                   {pending.checkout && matchesPairedKiosk(pending, status) ? (
                     <p className="text-caption text-muted-foreground">Outlet tujuan: {status?.outlet.name}</p>

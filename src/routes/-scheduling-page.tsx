@@ -107,7 +107,6 @@ import { cn } from "@/lib/utils"
 
 const SCHEDULING_CONTEXT_KEY = "employee:scheduling:context"
 
-import { AttendancePolicy } from "./-attendance-policy"
 import { NotificationInbox } from "./-notification-inbox"
 import { ShiftChanges } from "./-shift-changes"
 import { ShiftTemplatesExperience } from "./-shift-templates"
@@ -201,7 +200,7 @@ const weekdays = [
 export function SchedulingPage({
   configuration,
 }: {
-  configuration?: "kebijakan" | "kalender"
+  configuration?: "kalender"
 } = {}) {
   const location = useLocation()
   const navigate = useNavigate()
@@ -334,10 +333,6 @@ export function SchedulingPage({
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [activeTab, setActiveTab] = useState(configuration ?? "jadwal")
-  const activeTabRef = useRef("jadwal")
-  useEffect(() => {
-    activeTabRef.current = activeTab
-  }, [activeTab])
   const [operation, setOperation] = useState("planner")
   const [plannerBusy, setPlannerBusy] = useState(false)
   const [configurationOpen, setConfigurationOpen] = useState(false)
@@ -351,38 +346,18 @@ export function SchedulingPage({
   const scheduleTrigger = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const update = (hash = window.location.hash) => {
+      if (!configuration && hash.replace(/^#/, "") === "kebijakan") {
+        void navigate({ to: "/outlet", replace: true })
+        return
+      }
       const section = configuration ?? getSchedulingSection(hash)
-      const apply = () => {
-        activeTabRef.current = section
-        setActiveTab(section)
-        window.history.replaceState(
-          window.history.state,
-          "",
-          `${window.location.pathname}${window.location.search}${section === "jadwal" ? "" : `#${section}`}`
-        )
-      }
-      if (activeTabRef.current === "kebijakan" && section !== "kebijakan") {
-        const leave = new CustomEvent("hadirinaja:leave-policy", {
-          cancelable: true,
-          detail: apply,
-        })
-        if (!window.dispatchEvent(leave)) {
-          window.history.replaceState(
-            window.history.state,
-            "",
-            `${window.location.pathname}${window.location.search}#kebijakan`
-          )
-          return
-        }
-      }
-      activeTabRef.current = section
       setActiveTab(section)
     }
     update(currentHash)
     const onHashChange = () => update()
     window.addEventListener("hashchange", onHashChange)
     return () => window.removeEventListener("hashchange", onHashChange)
-  }, [currentHash, configuration])
+  }, [currentHash, configuration, navigate])
 
   const [ruleEmployeeId, setRuleEmployeeId] = useState("")
   const [ruleWeekday, setRuleWeekday] = useState("1")
@@ -608,7 +583,7 @@ export function SchedulingPage({
             ? "Perubahan tersimpan, tetapi data terbaru belum dapat dimuat. Muat ulang data tanpa mengirim ulang perubahan."
             : caught instanceof ApiError
               ? caught.message
-              : "Jadwal dan kebijakan belum dapat dimuat. Coba muat ulang halaman."
+              : "Jadwal dan aturan absen belum dapat dimuat. Coba muat ulang halaman."
         )
       } finally {
         if (isCurrent()) setLoading(false)
@@ -809,9 +784,8 @@ export function SchedulingPage({
     if (
       !context ||
       currentHash === "shift" ||
-      (isPersonalSchedule && (!personalToday || !weekStart)) ||
-      (context.capabilities.manage_schedules &&
-        (activeTab === "kebijakan" || window.location.hash === "#kebijakan"))
+      currentHash === "kebijakan" ||
+      (isPersonalSchedule && (!personalToday || !weekStart))
     )
       return
     void loadPageData(context, outletId, weekStart)
@@ -1275,16 +1249,13 @@ export function SchedulingPage({
             </AlertDialog>
             <main
               data-b3-compact={configuration ? "true" : undefined}
-              data-policy-page={activeTab === "kebijakan" ? "true" : undefined}
               data-b3-config={activeTab !== "jadwal" ? "true" : undefined}
               className="flex min-w-0 flex-col gap-[14px] wrap-anywhere p-4 md:gap-4 md:p-6"
               data-r2c-screen="scheduling"
             >
               {!configuration && settingsContext && navigationContext ? (
                 <Button
-                  className={
-                    activeTab === "kebijakan" ? "w-full bg-surface" : "w-fit"
-                  }
+                  className="w-fit"
                   variant="ghost"
                   render={<a href="/settings" />}
                 >
@@ -1304,16 +1275,12 @@ export function SchedulingPage({
                       <BreadcrumbPage>
                         {activeTab === "shift"
                           ? "Template shift"
-                          : activeTab === "kebijakan"
-                            ? "Kebijakan presensi"
-                            : "Kalender Outlet"}
+                          : "Kalender Outlet"}
                       </BreadcrumbPage>
                     </BreadcrumbItem>
                   </BreadcrumbList>
                 </Breadcrumb>
               ) : null}
-              {activeTab !== "kebijakan" ? (
-                <>
                   {!configuration ? (
                     <NotificationInbox
                       key={`inbox:${context.tenant.id}:${context.user.id}`}
@@ -1326,9 +1293,7 @@ export function SchedulingPage({
                         ? "Jadwal"
                         : activeTab === "shift"
                           ? "Template shift"
-                          : activeTab === "kebijakan"
-                            ? "Kebijakan presensi"
-                            : "Kalender Outlet"
+                          : "Kalender Outlet"
                     }
                     role={
                       context.roles.includes("owner") ? "Owner" : "Supervisor"
@@ -1336,11 +1301,9 @@ export function SchedulingPage({
                     description={
                       activeTab === "shift"
                         ? "Template shift organisasi dan revisi bertanggal berlaku."
-                        : activeTab === "kebijakan"
-                          ? "Nilai yang berlaku, sumbernya, dan perubahan mendatang."
-                          : activeTab === "kalender"
-                            ? "Hari buka/tutup dan zona waktu Outlet."
-                            : "Jadwal mingguan, penugasan shift, dan pengecualian tanggal."
+                        : activeTab === "kalender"
+                          ? "Hari buka/tutup dan zona waktu Outlet."
+                          : "Jadwal mingguan, penugasan shift, dan pengecualian tanggal."
                     }
                   />
                   {!configuration ? (
@@ -1349,7 +1312,7 @@ export function SchedulingPage({
                     >
                       {context.roles.includes("owner")
                         ? activeTab === "jadwal"
-                          ? "Kelola jadwal organisasi aktif. Template shift, kebijakan presensi, dan kalender tersedia di Pengaturan."
+                          ? "Kelola jadwal organisasi aktif. Template shift dan kalender ada di Pengaturan; aturan absen ada di Outlet."
                           : "Perubahan disimpan sebagai versi baru. Penugasan mingguan dan jadwal lama tetap mengikuti versi yang dipilih."
                         : "Jadwal hanya menampilkan Outlet yang dapat Anda akses. Izin untuk mengubah konfigurasi tersedia di Pengaturan."}
                     </ContextAlert>
@@ -1534,31 +1497,11 @@ export function SchedulingPage({
                       </div>
                     </details>
                   ) : null}
-                </>
-              ) : null}
               {canManage ? (
                 <Tabs
                   onValueChange={(value) =>
                     calendarDraft.attempt(() => {
                       const section = String(value)
-                      const changeSection = () => {
-                        setActiveTab(section)
-                        window.history.replaceState(
-                          window.history.state,
-                          "",
-                          `${window.location.pathname}${window.location.search}${section === "jadwal" ? "" : `#${section}`}`
-                        )
-                      }
-                      if (activeTab === "kebijakan") {
-                        const leave = new CustomEvent(
-                          "hadirinaja:leave-policy",
-                          {
-                            cancelable: true,
-                            detail: changeSection,
-                          }
-                        )
-                        if (!window.dispatchEvent(leave)) return
-                      }
                       setActiveTab(section)
                       window.history.replaceState(
                         window.history.state,
@@ -1680,17 +1623,6 @@ export function SchedulingPage({
                         {exceptionSummary}
                       </TabsContent>
                     </Tabs>
-                  </TabsContent>
-
-                  <TabsContent value="kebijakan" className="pt-0">
-                    {activeTab === "kebijakan" ? (
-                      <AttendancePolicy
-                        key={`${context.tenant.id}-${isOwner}`}
-                        context={context}
-                        settingsContext={settingsContext}
-                        compact={Boolean(configuration)}
-                      />
-                    ) : null}
                   </TabsContent>
                   <TabsContent
                     className="b3-calendar-pane flex flex-col gap-3 pt-3"
@@ -2333,14 +2265,14 @@ export function SchedulingPage({
                       </Dialog>
                     </fieldset>
                   </TabsContent>
-                  {!configuration && activeTab !== "kebijakan" ? (
+                  {!configuration ? (
                     <section className="flex min-w-0 flex-wrap items-center gap-3 rounded-[16px] bg-brand-50 p-4">
                       <p className="min-w-0 flex-1 text-body [font-size:13px] text-muted-foreground">
                         Konfigurasi ada di Pengaturan
                         <br />
                         {isOwner
-                          ? "Template shift, kebijakan presensi dan kalender Outlet."
-                          : "Supervisor dapat melihat konfigurasi sesuai izin, tetapi tidak dapat mengubah template shift, kebijakan presensi, atau kalender Outlet."}
+                          ? "Template shift dan kalender Outlet."
+                          : "Supervisor dapat melihat konfigurasi sesuai izin, tetapi tidak dapat mengubah template shift atau kalender Outlet."}
                       </p>
                       <Button
                         variant="outline"
@@ -2369,7 +2301,6 @@ export function SchedulingPage({
                           <TabsTrigger value="shift">
                             Template shift
                           </TabsTrigger>
-                          <TabsTrigger value="kebijakan">Kebijakan</TabsTrigger>
                           <TabsTrigger value="kalender">
                             Kalender Outlet
                           </TabsTrigger>
@@ -2702,7 +2633,7 @@ export function SchedulingPage({
                       </div>
                       <div>
                         <dt className="text-caption">
-                          Versi kebijakan organisasi dan Outlet
+                          Versi aturan absen organisasi dan Outlet
                         </dt>
                         <dd>
                           #{selectedDay.day.policy.tenant_version_id ?? "—"} / #
@@ -2714,8 +2645,8 @@ export function SchedulingPage({
                 ) : null}
                 <p className="text-caption">
                   Rincian menampilkan sumber jadwal, revisi shift, zona waktu,
-                  kebijakan, dan konflik yang tersedia. Riwayat lengkap aturan
-                  belum ditampilkan di sini.
+                  aturan absen, dan konflik yang tersedia. Riwayat lengkap
+                  aturan belum ditampilkan di sini.
                 </p>
               </ContextDrawer>
             </main>
@@ -3434,7 +3365,7 @@ function conflictLabel(value: string): string {
     invalid_shift_interval: "Rentang shift tidak valid",
     employee_not_assigned_to_outlet: "Penugasan outlet tidak mencakup shift",
     outlet_closed: "Shift bertabrakan dengan outlet tutup",
-    attendance_policy_missing: "Kebijakan efektif belum tersedia",
+    attendance_policy_missing: "Aturan absen efektif belum tersedia",
     invalid_local_time: "Jam lokal ambigu pada perubahan zona waktu",
   }
   return labels[value] ?? "Konflik jadwal"

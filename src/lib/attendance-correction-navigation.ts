@@ -121,7 +121,7 @@ export function matchingCorrection(
 export function correctionTypeLabel(kind: CorrectionType): string {
   return {
     check_in: "Waktu masuk",
-    missing_checkout: "Presensi keluar terlewat",
+    missing_checkout: "Absen keluar terlewat",
     session: "Waktu masuk dan keluar",
     reconstruction: "Sesi terlewat",
   }[kind]

@@ -122,8 +122,8 @@ function outcomeLabel(value: string) {
 
 function approvalTypeLabel(value: string) {
   const labels: Record<string, string> = {
-    attendance_correction: "Koreksi presensi",
-    attendance_review: "Tinjauan presensi",
+    attendance_correction: "Koreksi absen",
+    attendance_review: "Tinjauan absen",
     leave: "Cuti atau izin",
     overtime: "Lembur",
   }
@@ -275,7 +275,7 @@ export function ReportsPage() {
     ],
     ["Karyawan dengan kehadiran", metrics.recorded_attendance_unique_employees],
     ["Hari kerja karyawan", metrics.employee_workdays],
-    ["Sesi presensi", metrics.attendance_sessions],
+    ["Sesi absen", metrics.attendance_sessions],
     ["Kasus tinjauan tertunda", metrics.pending_review_requests],
     [
       "Hari kerja dengan tinjauan",
@@ -652,7 +652,7 @@ export function ReportsPage() {
             >
               {[
                 {
-                  title: "Tinjauan presensi",
+                  title: "Tinjauan absen",
                   description: data
                     ? `${formatCount(pendingReviewCount)} kasus menunggu tinjauan`
                     : "Data belum tersedia",
@@ -742,7 +742,7 @@ export function ReportsPage() {
                         "owner"
                       )
                         ? "/workspace#organization"
-                        : "/scheduling#kebijakan"
+                        : "/outlet"
                     }
                   />
                 }
@@ -790,7 +790,7 @@ export function ReportsPage() {
                     <CardTitle>Status kehadiran</CardTitle>
                     <CardDescription>
                       Status dihitung per karyawan dan tanggal kerja dari
-                      jadwal, presensi, permintaan, serta penetapan hasil.
+                      jadwal, absen, permintaan, serta penetapan hasil.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap gap-2">

@@ -1549,7 +1549,7 @@ function identityBlockedText(reason: string) {
   if (reason.includes("Owner/Supervisor"))
     return "Cabut peran Owner/Supervisor dulu di Akun & akses."
   if (reason.includes("absen keluar"))
-    return "Selesaikan absen keluar dulu di Presensi."
+    return "Selesaikan absen keluar dulu di Absen."
   return reason
 }
 

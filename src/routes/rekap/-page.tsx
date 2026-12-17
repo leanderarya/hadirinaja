@@ -67,8 +67,8 @@ import {
   RekapHeader,
 } from "@/routes/dev-backoffice-rekap/-toolbar"
 
-export const OWNER_UPDATED = "Catatan presensi diperbarui oleh Owner"
-export const SUPERVISOR_UPDATED = "Catatan presensi diperbarui oleh Supervisor"
+export const OWNER_UPDATED = "Catatan absen diperbarui oleh Owner"
+export const SUPERVISOR_UPDATED = "Catatan absen diperbarui oleh Supervisor"
 export const CORRECTION_PENDING = "Koreksi dikirim ke Owner untuk disetujui."
 export const CORRECTION_REVERSED = "Koreksi dibatalkan"
 
@@ -552,7 +552,7 @@ export function RekapWorkspace({
               <div className="grid flex-1 place-items-center p-6 text-center">
                 <div className="flex flex-col items-center gap-2">
                   <p className="text-subtitle">
-                    Belum ada presensi di periode ini
+                    Belum ada absen di periode ini
                   </p>
                   <p className="text-caption">
                     Hari masuk dan total jam muncul setelah karyawan absen.

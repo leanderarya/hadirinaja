@@ -69,7 +69,7 @@ describe("Lainnya API adapter", () => {
     ])
     expect(entry.details).toBeNull()
     // The adapter replaces the raw backend summary with a human label.
-    expect(entry.summary).toBe("Koreksi presensi oleh Owner diterapkan")
+    expect(entry.summary).toBe("Koreksi absen oleh Owner diterapkan")
   })
 
   it("labels a raw audit summary instead of echoing backend enums", () => {

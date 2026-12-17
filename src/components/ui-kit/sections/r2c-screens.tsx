@@ -228,7 +228,7 @@ export function R2cScreensSection() {
           <FollowupCard
             items={[
               {
-                title: "Tinjauan presensi",
+                title: "Tinjauan absen",
                 description: "Contoh komponen dengan konten demo.",
                 href: "/approvals",
                 action: "Buka Persetujuan",

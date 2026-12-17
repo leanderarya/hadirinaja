@@ -97,7 +97,7 @@ function formatAuditRange(from: string, to: string) {
 }
 function sourceLabel(value: string) {
   const labels: Record<string, string> = {
-    attendance_event: "Peristiwa presensi",
+    attendance_event: "Peristiwa absen",
     approval_request: "Permintaan",
     approval_decision: "Keputusan persetujuan",
     attendance_finalization: "Penetapan hasil kehadiran",
@@ -112,14 +112,14 @@ function sourceLabel(value: string) {
 function resourceLabel(value: string | null) {
   if (!value) return "Catatan"
   const labels: Record<string, string> = {
-    attendance_session: "Sesi presensi",
+    attendance_session: "Sesi absen",
     attendance_finalization: "Penetapan hasil kehadiran",
-    approval_attendance_correction: "Permintaan koreksi presensi",
+    approval_attendance_correction: "Permintaan koreksi absen",
     approval_leave: "Permintaan cuti atau izin",
     approval_overtime: "Permintaan lembur",
     weekly_schedule_rule: "Aturan jadwal mingguan",
     schedule_exception: "Pengecualian jadwal",
-    outlet_policy: "Kebijakan presensi Outlet",
+    outlet_policy: "Aturan absen Outlet",
     outlet_calendar: "Kalender Outlet",
     calendar_exception: "Pengecualian kalender Outlet",
     employee_outlet_assignment: "Penempatan karyawan di Outlet",

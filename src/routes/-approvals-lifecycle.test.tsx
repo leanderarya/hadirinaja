@@ -158,7 +158,7 @@ describe("Owner correction evidence lifecycle", () => {
     render(<Page />)
     fireEvent.click(
       await screen.findByRole("button", {
-        name: /Employee 1.*Koreksi presensi/,
+        name: /Employee 1.*Koreksi absen/,
       })
     )
     await waitFor(() =>
@@ -200,14 +200,14 @@ describe("Owner correction evidence lifecycle", () => {
     const view = render(<Page />)
     fireEvent.click(
       await screen.findByRole("button", {
-        name: /Employee 1.*Koreksi presensi/,
+        name: /Employee 1.*Koreksi absen/,
       })
     )
     await waitFor(() =>
       expect(pendingEvidence.has("/correction-evidence/1")).toBe(true)
     )
     fireEvent.click(
-      screen.getByRole("button", { name: /Employee 2Koreksi presensi/ })
+      screen.getByRole("button", { name: /Employee 2Koreksi absen/ })
     )
     await waitFor(() =>
       expect(pendingEvidence.has("/correction-evidence/2")).toBe(true)
@@ -228,7 +228,7 @@ describe("Owner correction evidence lifecycle", () => {
     render(<Page />)
     fireEvent.click(
       await screen.findByRole("button", {
-        name: /Employee 1.*Koreksi presensi/,
+        name: /Employee 1.*Koreksi absen/,
       })
     )
     await waitFor(() =>

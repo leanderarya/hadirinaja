@@ -496,7 +496,7 @@ export function createApiDataSource(): KaryawanDataSource {
       call<SummaryResponse>(
         `/management/employees/${employee.apiId}/summary?month=${monthKeyWib(new Date())}`,
         { method: "GET" },
-        "Ringkasan presensi belum dapat dimuat."
+        "Ringkasan absen belum dapat dimuat."
       ).then(
         (result): MutationResult<MonthSummary> =>
           result.ok

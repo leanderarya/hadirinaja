@@ -56,7 +56,7 @@ export function locationEligibility(
     return {
       eligible: false,
       message:
-        "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum melakukan presensi personal.",
+        "Titik atau radius Outlet belum valid. Hubungi pengelola sebelum melakukan absen personal.",
     }
   }
   if (location?.status === "permission_denied")
@@ -69,7 +69,7 @@ export function locationEligibility(
     return {
       eligible: false,
       message:
-        "Lokasi Anda belum tersedia. Perbarui lokasi untuk memeriksa kelayakan presensi.",
+        "Lokasi Anda belum tersedia. Perbarui lokasi untuk memeriksa kelayakan absen.",
     }
   if (
     location.latitude == null ||
@@ -100,10 +100,10 @@ export function locationEligibility(
   if (distance - outlet.radius_meters > 0.0000001)
     return {
       eligible: false,
-      message: `Lokasi Anda di luar radius ${outlet.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Presensi ditolak.`,
+      message: `Lokasi Anda di luar radius ${outlet.radius_meters} m (jarak sekitar ${Math.ceil(distance)} m). Absen ditolak.`,
     }
   return {
     eligible: true,
-    message: `Lokasi berada dalam radius ${outlet.radius_meters} m. Akurasi ±${Math.ceil(location.accuracy_meters)} m. Lokasi akan diperiksa kembali saat mengirim presensi.`,
+    message: `Lokasi berada dalam radius ${outlet.radius_meters} m. Akurasi ±${Math.ceil(location.accuracy_meters)} m. Lokasi akan diperiksa kembali saat mengirim absen.`,
   }
 }

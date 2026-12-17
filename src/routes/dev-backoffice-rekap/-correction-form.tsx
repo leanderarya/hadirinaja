@@ -35,7 +35,7 @@ export const REASON_CHIPS = [
 
 const TITLES: Record<CorrectionKind, string> = {
   close: "Tutup absen keluar",
-  record: "Catat presensi",
+  record: "Catat absen",
   adjust: "Ubah jam",
 }
 
@@ -234,14 +234,14 @@ export function CorrectionForm({
         >
           <p className="text-caption">
             {actor === "owner"
-              ? "Koreksi administratif oleh Owner. Catatan presensi langsung diperbarui."
+              ? "Koreksi administratif oleh Owner. Catatan absen langsung diperbarui."
               : actor === "supervisor"
                 ? reviewExpected
                   ? "Koreksi Supervisor. Koreksi rutin langsung berlaku; koreksi sensitif menunggu keputusan Owner di Perlu ditindak."
                   : appliesImmediately
-                    ? "Koreksi rutin oleh Supervisor. Catatan presensi langsung diperbarui."
-                    : "Koreksi sensitif oleh Supervisor. Catatan presensi tetap sampai keputusan Owner di Perlu ditindak."
-                : "Koreksi administratif. Catatan presensi langsung diperbarui."}
+                    ? "Koreksi rutin oleh Supervisor. Catatan absen langsung diperbarui."
+                    : "Koreksi sensitif oleh Supervisor. Catatan absen tetap sampai keputusan Owner di Perlu ditindak."
+                : "Koreksi administratif. Catatan absen langsung diperbarui."}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {checkInEditable ? (
@@ -436,7 +436,7 @@ export function CorrectionForm({
               {busy
                 ? "Menyimpan…"
                 : actor === "owner" && kind === "record"
-                  ? "Catat presensi"
+                  ? "Catat absen"
                   : actor === "owner" || appliesImmediately || reviewExpected
                     ? "Simpan koreksi"
                     : "Kirim koreksi"}

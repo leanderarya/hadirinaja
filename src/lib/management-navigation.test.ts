@@ -8,7 +8,7 @@ import {
 } from "@/lib/management-navigation"
 
 const FINAL_MENU = {
-  Presensi: ["Hari ini", "Perlu ditindak", "Rekap"],
+  Absen: ["Hari ini", "Perlu ditindak", "Rekap"],
   Organisasi: ["Karyawan", "Outlet"],
   Lainnya: ["Lainnya"],
 }
