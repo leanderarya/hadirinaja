@@ -23,9 +23,9 @@ vi.mock("@/lib/api", async (original) => ({
 vi.mock("@/components/management-sidebar", () => ({
   useLogout: () => ({ busy: false, error: "", logout }),
 }))
-vi.mock("@/routes/dev-backoffice-rekap/-data", async (importOriginal) => ({
+vi.mock("@/routes/rekap/-data", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@/routes/dev-backoffice-rekap/-data")
+    typeof import("@/routes/rekap/-data")
   >()),
   wibToday: () => "2026-11-30",
 }))

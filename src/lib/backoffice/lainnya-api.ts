@@ -16,7 +16,7 @@ import type {
   LainnyaData,
   LainnyaDataSource,
   RoleSummary,
-} from "@/routes/dev-backoffice-lainnya/-types"
+} from "@/routes/lainnya/-types"
 
 type ApiAuditChange = {
   field: string

@@ -1,60 +1,22 @@
 "use client"
 
-import {
-  CalendarCheck,
-  ClipboardList,
-  ListFilter,
-  MoreHorizontal,
-  Users,
-} from "lucide-react"
 import { useState } from "react"
-import { PanelCard, RateBar, StatCard } from "@/components/backoffice-blocks"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
-import { CtaSection } from "@/components/cta-section"
-import { EmployeeAttendanceClock } from "@/components/employee-attendance-clock"
 import { EmployeeAttendanceHistory } from "@/components/employee-attendance-history"
 import { EmployeeAttendanceHomeCard } from "@/components/employee-attendance-home-card"
 import { EmployeeAttendanceVerificationHeader } from "@/components/employee-attendance-verification-header"
 import { EmployeeNavigation, EmployeeTopbar } from "@/components/employee-shell"
-import { FacebookIcon } from "@/components/facebook-icon"
-import { Footer } from "@/components/footer"
-import { Header } from "@/components/header"
-import { HeaderMenu } from "@/components/header-menu"
-import { HeroSection } from "@/components/hero"
-import { InfrastructureSection } from "@/components/infrastructure-section"
-import { LinkedinIcon } from "@/components/linkedin-icon"
 import { Logo, LogoIcon } from "@/components/logo"
-import { LogoCloud } from "@/components/logo-cloud"
-import { LogosSection } from "@/components/logos-section"
 import {
   ManagementSidebar,
   ManagementTopbar,
   OrganizationSwitcher,
 } from "@/components/management-sidebar"
-import { MetricsSection } from "@/components/metrics-section"
-import { NewsSection } from "@/components/news-section"
 import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
-import { Portal, PortalBackdrop } from "@/components/portal"
-import { PricingSection } from "@/components/pricing-section"
-import { SupportSection } from "@/components/support-section"
-import { TeamSection } from "@/components/team-section"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { SidebarProvider } from "@/components/ui/sidebar"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
-import { XIcon } from "@/components/x-icon"
-import { YoutubeIcon } from "@/components/youtube-icon"
 
 export function AppComponentsSection() {
-  const [portalOpen, setPortalOpen] = useState(false)
   const [mapPoint, setMapPoint] = useState({
     latitude: -6.2,
     longitude: 106.816666,
@@ -63,123 +25,6 @@ export function AppComponentsSection() {
 
   return (
     <div className="flex flex-col gap-6">
-      <UiKitSection
-        description="Nexus KPI card. Sample data, not tenant figures."
-        id="backoffice-stat-card"
-        importPath="@/components/backoffice-blocks"
-        title="Stat card"
-      >
-        <div className="grid gap-4 md:grid-cols-3">
-          <StatCard
-            badge={<Badge variant="success">Sesuai target</Badge>}
-            hint="96 dari 120 hari kerja tercatat"
-            icon={CalendarCheck}
-            info="Hari kerja dengan absen sah dibagi hari kerja terjadwal."
-            label="Tingkat kehadiran"
-            value="80%"
-          />
-          <StatCard
-            badge={<Badge variant="warning">Perlu ditinjau</Badge>}
-            icon={ClipboardList}
-            label="Tinjauan tertunda"
-            value={3}
-          />
-          <StatCard
-            badge={<Badge variant="destructive">6 hari kerja</Badge>}
-            icon={Users}
-            label="Potensi tidak hadir"
-            value="5%"
-          />
-        </div>
-      </UiKitSection>
-
-      <UiKitSection
-        description="Bento panel with icon title and compact header actions. Sample data."
-        id="backoffice-panel-card"
-        importPath="@/components/backoffice-blocks"
-        title="Panel card"
-      >
-        <PanelCard
-          actions={
-            <>
-              <Button size="sm" variant="outline">
-                <ListFilter data-icon="inline-start" />
-                Filter
-              </Button>
-              <Button aria-label="Aksi lain" size="icon-sm" variant="outline">
-                <MoreHorizontal />
-              </Button>
-            </>
-          }
-          description="Keterisian shift minggu ini, data contoh."
-          icon={CalendarCheck}
-          title="Keterisian shift"
-        >
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Shift</TableHead>
-                <TableHead>Outlet</TableHead>
-                <TableHead>Terisi</TableHead>
-                <TableHead className="text-right">Kurang</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[
-                {
-                  shift: "Pagi contoh",
-                  outlet: "Outlet Contoh",
-                  filled: 2,
-                  target: 2,
-                },
-                {
-                  shift: "Sore contoh",
-                  outlet: "Outlet Contoh",
-                  filled: 0,
-                  target: 1,
-                },
-                {
-                  shift: "Weekend contoh",
-                  outlet: "Outlet Contoh",
-                  filled: 1,
-                  target: 3,
-                },
-              ].map((row) => (
-                <TableRow key={row.shift}>
-                  <TableCell className="font-medium">{row.shift}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {row.outlet}
-                  </TableCell>
-                  <TableCell>
-                    <RateBar
-                      label={`Keterisian ${row.shift}`}
-                      value={(row.filled / row.target) * 100}
-                      valueText={`${row.filled} dari ${row.target}`}
-                    />
-                  </TableCell>
-                  <TableCell className="text-right font-medium">
-                    {Math.max(0, row.target - row.filled)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </PanelCard>
-      </UiKitSection>
-
-      <UiKitSection
-        description="Ratio bar used inside tables and summaries."
-        id="backoffice-rate-bar"
-        importPath="@/components/backoffice-blocks"
-        title="Rate bar"
-      >
-        <div className="flex flex-col gap-3">
-          <RateBar label="Contoh 20 persen" value={20} />
-          <RateBar label="Contoh 60 persen" value={60} />
-          <RateBar label="Contoh penuh" value={100} valueText="2 dari 2" />
-        </div>
-      </UiKitSection>
-
       <UiKitSection
         id="outlet-geofence-map"
         importPath="@/components/outlet-geofence-map"
@@ -397,17 +242,6 @@ export function AppComponentsSection() {
           currentWorkDate="2026-11-05"
         />
       </UiKitSection>
-      <UiKitSection
-        id="employee-attendance-clock"
-        importPath="@/components/employee-attendance-clock"
-        title="Employee Attendance Clock"
-      >
-        <p className="text-body">
-          Jam berjalan mengikuti zona waktu Outlet yang diberikan; zona waktu
-          perangkat ditampilkan sebagai fallback.
-        </p>
-        <EmployeeAttendanceClock outletTimeZone="Asia/Jakarta" />
-      </UiKitSection>
       <UiKitSection id="logo" importPath="@/components/logo" title="Logo">
         <div className="flex flex-wrap items-end gap-8">
           <div className="flex flex-col gap-2">
@@ -418,67 +252,6 @@ export function AppComponentsSection() {
             <LogoIcon className="size-8" />
             <p className="text-muted-foreground text-xs">LogoIcon</p>
           </div>
-        </div>
-      </UiKitSection>
-
-      <UiKitSection id="header" importPath="@/components/header" title="Header">
-        <div className="relative overflow-hidden rounded-xl border bg-muted/30 py-4">
-          <Header />
-        </div>
-      </UiKitSection>
-
-      <UiKitSection
-        id="header-menu"
-        importPath="@/components/header-menu"
-        title="Header Menu"
-      >
-        <div className="flex justify-end">
-          <HeaderMenu />
-        </div>
-      </UiKitSection>
-
-      <UiKitSection
-        className="overflow-hidden p-0"
-        id="hero"
-        importPath="@/components/hero"
-        title="Hero"
-      >
-        <div className="max-h-[600px] overflow-y-auto">
-          <HeroSection />
-        </div>
-      </UiKitSection>
-
-      <UiKitSection
-        id="logos-section"
-        importPath="@/components/logos-section"
-        title="Logos Section"
-      >
-        <LogosSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="logo-cloud"
-        importPath="@/components/logo-cloud"
-        title="Logo Cloud"
-      >
-        <LogoCloud />
-      </UiKitSection>
-
-      <UiKitSection id="portal" importPath="@/components/portal" title="Portal">
-        <div className="flex flex-col gap-3">
-          <p className="text-muted-foreground text-sm">
-            Opens a full-screen portal and locks body scroll while mounted.
-          </p>
-          <Button onClick={() => setPortalOpen(true)}>Open portal</Button>
-          {portalOpen ? (
-            <Portal>
-              <PortalBackdrop />
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
-                <p className="font-medium text-lg">Portal content</p>
-                <Button onClick={() => setPortalOpen(false)}>Close</Button>
-              </div>
-            </Portal>
-          ) : null}
         </div>
       </UiKitSection>
 
@@ -519,79 +292,6 @@ export function AppComponentsSection() {
             </div>
           </div>
         </SidebarProvider>
-      </UiKitSection>
-
-      <UiKitSection
-        id="social-icons"
-        importPath="@/components/*-icon"
-        title="Social Icons"
-      >
-        <div className="flex flex-wrap gap-4">
-          <FacebookIcon className="size-6" />
-          <LinkedinIcon className="size-6" />
-          <XIcon className="size-6" />
-          <YoutubeIcon className="size-6" />
-        </div>
-      </UiKitSection>
-
-      <UiKitSection
-        id="metrics-section"
-        importPath="@/components/metrics-section"
-        title="Metrics Section"
-      >
-        <MetricsSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="team-section"
-        importPath="@/components/team-section"
-        title="Team Section"
-      >
-        <TeamSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="news-section"
-        importPath="@/components/news-section"
-        title="News Section"
-      >
-        <NewsSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="pricing-section"
-        importPath="@/components/pricing-section"
-        title="Pricing Section"
-      >
-        <PricingSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="cta-section"
-        importPath="@/components/cta-section"
-        title="CTA Section"
-      >
-        <CtaSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="support-section"
-        importPath="@/components/support-section"
-        title="Support Section"
-      >
-        <SupportSection />
-      </UiKitSection>
-
-      <UiKitSection
-        id="infrastructure-section"
-        importPath="@/components/infrastructure-section"
-        title="Infrastructure Section"
-      >
-        <InfrastructureSection />
-      </UiKitSection>
-
-      <UiKitSection id="footer" importPath="@/components/footer" title="Footer">
-        <Footer />
       </UiKitSection>
     </div>
   )

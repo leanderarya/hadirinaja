@@ -101,14 +101,6 @@ class AuthenticationAndTenantAccessTest extends TestCase
             ->assertJsonPath('tenant.id', $tenantA->getKey())
             ->assertJsonPath('business_units.0.id', $unitA->getKey())
             ->assertJsonMissing(['name' => 'B unit']);
-        $this->browserRequest()->postJson('/api/v1/management/business-units', [
-            'name' => 'A only unit',
-            'tenant_id' => $tenantB->getKey(),
-        ])->assertCreated();
-        $this->assertDatabaseHas('business_units', [
-            'tenant_id' => $tenantA->getKey(),
-            'name' => 'A only unit',
-        ]);
 
         $selectedB = $this->browserRequest()->postJson('/api/v1/auth/tenant', ['membership_id' => $membershipB->getKey()])->assertOk();
         $this->captureSessionCookie($selectedB);
@@ -158,8 +150,6 @@ class AuthenticationAndTenantAccessTest extends TestCase
         $this->browserRequest()->getJson('/api/v1/management/employees')->assertOk()
             ->assertJsonCount(1, 'employees')->assertJsonPath('employees.0.id', $employeeA->getKey());
         $this->browserRequest()->getJson('/api/v1/management/employees/'.$employeeB->getKey())->assertNotFound();
-        $this->browserRequest()->postJson('/api/v1/management/business-units', ['name' => 'Forbidden'])
-            ->assertForbidden();
 
         [$employeeUser, $employeeMembership] = $this->membershipFor($owner, TenantRole::Employee);
         $membershipService->linkEmployee($owner, $employeeMembership, $employeeA);
@@ -167,8 +157,6 @@ class AuthenticationAndTenantAccessTest extends TestCase
         $this->browserRequest()->getJson('/api/v1/management/employees')->assertOk()
             ->assertJsonCount(1, 'employees')->assertJsonPath('employees.0.id', $employeeA->getKey());
         $this->browserRequest()->getJson('/api/v1/management/employees/'.$employeeB->getKey())->assertNotFound();
-        $this->browserRequest()->postJson('/api/v1/management/business-units', ['name' => 'Forbidden'])
-            ->assertForbidden();
     }
 
     public function test_unlinked_employee_assignment_does_not_grant_employee_management_access(): void

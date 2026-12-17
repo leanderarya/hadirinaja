@@ -34,7 +34,7 @@ export function OutletList({
   simulation,
   today,
   tomorrow,
-  variant = "legacy",
+  variant = "settings",
   onAdd,
   onRetry,
   onSelect,
@@ -47,7 +47,7 @@ export function OutletList({
   simulation: Simulation
   today: string
   tomorrow: string
-  variant?: "legacy" | "settings"
+  variant?: "settings"
   onAdd: () => void
   onRetry: () => void
   onSelect: (id: Scope) => void

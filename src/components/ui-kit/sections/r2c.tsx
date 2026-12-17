@@ -7,7 +7,6 @@ import {
   UserX,
 } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import { r2cComponents } from "@/components/r2c/catalog"
 import {
   ApprovalQueueItem,
   AttendanceProjection,
@@ -46,6 +45,31 @@ import {
   demoOutletLabel,
 } from "@/components/ui-kit/organization-fixtures"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
+
+const r2cComponents = [
+  { id: "r2c-button", penId: "JS9jS", label: "Action · 44 px", importPath: "@/components/ui/button" },
+  { id: "r2c-field", penId: "jr3jc", label: "Labeled control", importPath: "@/components/r2c/components" },
+  { id: "r2c-badge", penId: "Y3PHCj", label: "Status with text", importPath: "@/components/r2c/components" },
+  { id: "r2c-tab", penId: "dbQJp", label: "Navigation tab", importPath: "@/components/ui/tabs" },
+  { id: "r2c-alert", penId: "zsZmf", label: "Context and recovery alert", importPath: "@/components/r2c/components" },
+  { id: "r2c-metric", penId: "lTQMf", label: "Operational KPI", importPath: "@/components/r2c/components" },
+  { id: "r2c-record", penId: "a4hb0r", label: "Entity and result card", importPath: "@/components/r2c/components" },
+  { id: "r2c-filter", penId: "fDh72", label: "Filter bar · work date / UTC", importPath: "@/components/r2c/components" },
+  { id: "r2c-employee-header", penId: "NHK6a", label: "Employee tenant and profile", importPath: "@/components/r2c/components" },
+  { id: "r2c-employee-dock", penId: "Hy9HX", label: "Employee dock", importPath: "@/components/employee-shell" },
+  { id: "r2c-membership", penId: "C8qqXO", label: "Membership capability context", importPath: "@/components/r2c/components" },
+  { id: "r2c-roster-row", penId: "QLaDT", label: "Roster row", importPath: "@/components/r2c/components" },
+  { id: "r2c-roster-card", penId: "A4gpGf", label: "Mobile roster card", importPath: "@/components/r2c/components" },
+  { id: "r2c-queue", penId: "g50DaL", label: "Approval queue item", importPath: "@/components/r2c/components" },
+  { id: "r2c-evidence", penId: "Qo03c", label: "Evidence audit disclosure", importPath: "@/components/r2c/components" },
+  { id: "r2c-recovery", penId: "I7nVX", label: "Attendance operation recovery", importPath: "@/components/r2c/components" },
+  { id: "r2c-settings", penId: "WnmUr", label: "Read-first settings section", importPath: "@/components/r2c/components" },
+  { id: "r2c-drawer", penId: "H0W8gW", label: "Dated placement drawer", importPath: "@/components/r2c/components" },
+  { id: "r2c-confirmation", penId: "L4B4w", label: "Consequence confirmation", importPath: "@/components/r2c/components" },
+  { id: "r2c-table-head", penId: "Oqwrx", label: "Table header cell", importPath: "@/components/ui/table" },
+  { id: "r2c-table-cell", penId: "L4oSG9", label: "Table body cell", importPath: "@/components/ui/table" },
+  { id: "r2c-projection", penId: "dexBR", label: "Original / effective / proposed", importPath: "@/components/r2c/components" },
+] as const
 
 export function R2cSection() {
   const [notice, setNotice] = useState("")

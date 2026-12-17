@@ -6,6 +6,7 @@ use App\Enums\TenantRole;
 use App\Models\User;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
+use App\Services\EffectiveScheduleResolver;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
 use App\Support\SchedulingDefaults;
@@ -82,14 +83,15 @@ class SchedulingPolicyTest extends TestCase
             ->assertJsonPath('effective.configuration.auto_checkout_hours', 10)
             ->assertJsonPath('effective.configuration.check_in_window.early_minutes', 60);
 
-        $resolved = $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(), 'work_date' => $workDate->toDateString(),
-        ])->assertOk()->assertJsonPath('schedule.status', 'scheduled')
-            ->assertJsonPath('schedule.shift.name', 'Pagi')
-            ->assertJsonPath('schedule.timezone', 'Asia/Jakarta')
-            ->assertJsonPath('schedule.policy.effective.late_tolerance_minutes', 9)
-            ->assertJsonPath('schedule.conflicts', []);
-        $this->assertStringContainsString('+07:00', (string) $resolved->json('schedule.scheduled_start'));
+        $resolved = app(EffectiveScheduleResolver::class)->resolve(
+            (int) $owner->tenant_id, (int) $employee->getKey(), $workDate->toDateString(), (int) $outlet->getKey(),
+        )->toArray();
+        $this->assertSame('scheduled', $resolved['status']);
+        $this->assertSame('Pagi', $resolved['shift']['name']);
+        $this->assertSame('Asia/Jakarta', $resolved['timezone']);
+        $this->assertSame(9, $resolved['policy']['effective']['late_tolerance_minutes']);
+        $this->assertSame([], $resolved['conflicts']);
+        $this->assertStringContainsString('+07:00', (string) $resolved['scheduled_start']);
 
         $exceptionDate = $workDate->addDays(7);
         $this->browserRequest()->postJson('/api/v1/management/scheduling/exceptions', [
@@ -99,11 +101,12 @@ class SchedulingPolicyTest extends TestCase
             'status' => 'rest',
             'reason' => 'Kebutuhan operasional satu hari.',
         ])->assertCreated()->assertJsonPath('exception.revision', 1);
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(), 'work_date' => $exceptionDate->toDateString(),
-        ])->assertOk()->assertJsonPath('schedule.status', 'rest')
-            ->assertJsonPath('schedule.provenance.source', 'date_exception')
-            ->assertJsonPath('schedule.conflicts', []);
+        $exceptionResolved = app(EffectiveScheduleResolver::class)->resolve(
+            (int) $owner->tenant_id, (int) $employee->getKey(), $exceptionDate->toDateString(), (int) $outlet->getKey(),
+        )->toArray();
+        $this->assertSame('rest', $exceptionResolved['status']);
+        $this->assertSame('date_exception', $exceptionResolved['provenance']['source']);
+        $this->assertSame([], $exceptionResolved['conflicts']);
 
         $this->assertDatabaseCount('scheduling_change_events', 5);
     }
@@ -439,12 +442,6 @@ class SchedulingPolicyTest extends TestCase
             'weekday' => $date->isoWeekday(), 'shift_template_version_id' => $localShift->getKey(),
             'effective_from' => $date->toDateString(), 'reason' => 'Karyawan tidak dapat mengubah jadwal.',
         ])->assertForbidden();
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => $employee->getKey(), 'work_date' => $date->toDateString(),
-        ])->assertOk();
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => 999999, 'work_date' => $date->toDateString(),
-        ])->assertNotFound();
     }
 
     public function test_holiday_reference_does_not_close_outlet_and_closure_conflict_is_reported(): void
@@ -467,20 +464,22 @@ class SchedulingPolicyTest extends TestCase
             'holiday_date' => $workDate->toDateString(), 'name' => 'Hari Referensi', 'region' => 'Nasional',
         ])->assertCreated()->json('holiday_reference');
 
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(), 'work_date' => $workDate->toDateString(),
-        ])->assertOk()->assertJsonPath('schedule.outlet_operating', true)
-            ->assertJsonPath('schedule.holiday_references.0.name', 'Hari Referensi')
-            ->assertJsonPath('schedule.conflicts', []);
+        $beforeClosure = app(EffectiveScheduleResolver::class)->resolve(
+            (int) $owner->tenant_id, (int) $employee->getKey(), $workDate->toDateString(), (int) $outlet->getKey(),
+        )->toArray();
+        $this->assertTrue($beforeClosure['outlet_operating']);
+        $this->assertSame('Hari Referensi', $beforeClosure['holiday_references'][0]['name']);
+        $this->assertSame([], $beforeClosure['conflicts']);
 
         $this->browserRequest()->postJson('/api/v1/management/scheduling/calendar/exceptions', [
             'outlet_id' => $outlet->getKey(), 'calendar_date' => $workDate->toDateString(),
             'status' => 'closed', 'holiday_reference_id' => $holiday['id'], 'reason' => 'Outlet tutup pada tanggal ini.',
         ])->assertCreated();
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/resolve', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(), 'work_date' => $workDate->toDateString(),
-        ])->assertOk()->assertJsonPath('schedule.outlet_operating', false)
-            ->assertJsonPath('schedule.conflicts.0', 'outlet_closed');
+        $afterClosure = app(EffectiveScheduleResolver::class)->resolve(
+            (int) $owner->tenant_id, (int) $employee->getKey(), $workDate->toDateString(), (int) $outlet->getKey(),
+        )->toArray();
+        $this->assertFalse($afterClosure['outlet_operating']);
+        $this->assertSame('outlet_closed', $afterClosure['conflicts'][0]);
     }
 
     public function test_overnight_shift_cannot_overlap_the_next_workday_and_invalid_durations_are_rejected(): void

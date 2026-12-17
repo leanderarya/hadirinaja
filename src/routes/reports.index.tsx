@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { ReportsPage } from "./-reports-index-page"
 
 export const Route = createFileRoute("/reports/")({
   // Retired: the Ringkasan dashboard is gone and Hari ini is the landing page.
@@ -8,5 +7,4 @@ export const Route = createFileRoute("/reports/")({
   beforeLoad: () => {
     throw redirect({ to: "/hari-ini", replace: true })
   },
-  component: ReportsPage,
 })

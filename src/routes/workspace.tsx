@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { WorkspaceEntry } from "./-workspace-page"
 import { organizationSearch } from "@/lib/organization-explorer"
 
 export const Route = createFileRoute("/workspace")({
@@ -10,5 +9,4 @@ export const Route = createFileRoute("/workspace")({
   beforeLoad: () => {
     throw redirect({ to: "/karyawan", replace: true })
   },
-  component: WorkspaceEntry,
 })

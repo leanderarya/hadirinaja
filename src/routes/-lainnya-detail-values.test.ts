@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { plainDetailValue } from "./dev-backoffice-lainnya/-activity"
+import { plainDetailValue } from "./lainnya/-activity"
 
 describe("activity detail values", () => {
   it("shows a bare UTC datetime as a WIB moment", () => {

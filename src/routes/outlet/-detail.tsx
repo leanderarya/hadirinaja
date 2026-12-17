@@ -26,9 +26,6 @@ import type {
   SectionId,
 } from "./-types"
 
-// Re-export legacy detail symbols used by the frozen DEV preview route.
-export { baseValues, type DetailActions, OutletDetail } from "./-legacy-detail"
-
 export type SettingsDetailError = {
   section: SectionId
   message: string

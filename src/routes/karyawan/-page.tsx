@@ -11,15 +11,15 @@ import {
   revalidate,
 } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
-import { createApiDataSource } from "@/routes/dev-backoffice-karyawan/-api-data"
+import { createApiDataSource } from "@/routes/karyawan/-api-data"
 import type {
   AccessClient,
   KaryawanDataSource,
   KaryawanSnapshot,
   MutationFailure,
   MutationResult,
-} from "@/routes/dev-backoffice-karyawan/-data"
-import { KaryawanWorkspaceShell } from "@/routes/dev-backoffice-karyawan/-workspace"
+} from "@/routes/karyawan/-data"
+import { KaryawanWorkspaceShell } from "@/routes/karyawan/-workspace"
 
 /** The cache key is scoped by role: the server returns a different roster. */
 function rosterKey(viewerRole: "owner" | "supervisor") {

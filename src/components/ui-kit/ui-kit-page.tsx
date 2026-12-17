@@ -64,27 +64,6 @@ function UiKitPageContent() {
             <UiKitThemeSwitch />
             <Button
               nativeButton={false}
-              render={<Link to="/dashboard-1" />}
-              variant="outline"
-            >
-              Dashboard 1
-            </Button>
-            <Button
-              nativeButton={false}
-              render={<Link to="/dashboard-2" />}
-              variant="outline"
-            >
-              Dashboard 2
-            </Button>
-            <Button
-              nativeButton={false}
-              render={<Link to="/dashboard-3" />}
-              variant="outline"
-            >
-              Dashboard 3
-            </Button>
-            <Button
-              nativeButton={false}
               render={<Link to="/" />}
               variant="outline"
             >

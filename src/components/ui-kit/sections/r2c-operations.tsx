@@ -6,10 +6,6 @@ import {
   WorkWeekControl,
 } from "@/components/r2c/operational-blocks"
 import { ContextDrawer } from "@/components/r2c/screen-blocks"
-import {
-  SchedulingActionsMenu,
-  SchedulingToolbar,
-} from "@/components/scheduling-toolbar"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 import { WeeklyPlannerBoard } from "@/components/weekly-planner-board"
 
@@ -42,8 +38,6 @@ const days: ScheduleDaySummary[] = [
 }))
 export function R2cOperationsSection() {
   const [week, setWeek] = useState("2026-10-26"),
-    [outletId, setOutletId] = useState("1"),
-    [businessUnitId, setBusinessUnitId] = useState("1"),
     [open, setOpen] = useState(false)
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -69,33 +63,6 @@ export function R2cOperationsSection() {
           }}
           shiftLabels={{}}
         />
-      </UiKitSection>
-      <UiKitSection
-        id="scheduling-toolbar"
-        title="Scheduling toolbar and actions"
-        importPath="@/components/scheduling-toolbar"
-        description="Compact week, outlet and navigation controls with the shared action menu."
-      >
-        <div className="flex flex-col gap-3">
-          <SchedulingToolbar
-            weekStart={week}
-            outletId={outletId}
-            outlets={[{ id: 1, name: "Outlet contoh" }]}
-            units={[{ id: 1, name: "Operasional" }]}
-            businessUnitId={businessUnitId}
-            onBusinessUnitChange={setBusinessUnitId}
-            onWeekChange={setWeek}
-            onOutletChange={setOutletId}
-            actions={
-              <SchedulingActionsMenu
-                isOwner
-                onManageAssignments={() => setOpen(true)}
-                onViewExceptions={() => setOpen(true)}
-                onAddShift={() => setOpen(true)}
-              />
-            }
-          />
-        </div>
       </UiKitSection>
       <UiKitSection
         id="r2c-work-week"

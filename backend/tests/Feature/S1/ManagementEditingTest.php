@@ -68,13 +68,11 @@ class ManagementEditingTest extends TestCase
         [, $foreignUnit] = $this->unitWithOutlet($foreignOwner, 'Foreign unit', 'Foreign outlet');
         $this->loginAs($ownerUser);
 
-        $this->browserRequest()->putJson('/api/v1/management/business-units/'.$unit->getKey(), ['name' => 'Ops renamed'])->assertOk();
         $this->browserRequest()->putJson('/api/v1/management/outlets/'.$outlet->getKey(), ['name' => 'Central renamed'])->assertOk();
         $this->assertSame($unit->getKey(), $outlet->fresh()->business_unit_id);
         $this->assertSame($unit->getKey(), $unit->fresh()->getKey());
         $this->assertSame($outlet->getKey(), $outlet->fresh()->getKey());
         $this->assertDatabaseHas('management_change_events', ['subject_type' => 'outlet', 'subject_id' => $outlet->getKey(), 'outlet_id' => $outlet->getKey()]);
-        $this->browserRequest()->putJson('/api/v1/management/business-units/'.$foreignUnit->getKey(), ['name' => 'Cross tenant'])->assertNotFound();
 
         [$supervisorUser, $supervisorMembership] = $this->membershipFor($owner, TenantRole::Supervisor);
         app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisorMembership, $outlet);

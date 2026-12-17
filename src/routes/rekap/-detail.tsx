@@ -83,7 +83,7 @@ export function RekapDetail({
   onUndoPending,
   onOpenEvidence,
   onOpenQueue,
-  queueHref = `/dev-backoffice-perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`,
+  queueHref = `/perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`,
   onClose,
 }: {
   employee: Employee

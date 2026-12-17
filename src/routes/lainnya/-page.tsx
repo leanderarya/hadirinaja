@@ -29,8 +29,8 @@ import type {
   LainnyaData,
   RoleSummary,
   Simulation,
-} from "@/routes/dev-backoffice-lainnya/-types"
-import { LainnyaWorkspace } from "@/routes/dev-backoffice-lainnya/-workspace"
+} from "@/routes/lainnya/-types"
+import { LainnyaWorkspace } from "@/routes/lainnya/-workspace"
 import { KioskSheet } from "./-kiosk"
 import { RenameOrganizationDialog } from "./-rename-organization-dialog"
 

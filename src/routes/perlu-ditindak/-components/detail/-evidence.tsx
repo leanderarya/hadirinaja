@@ -5,7 +5,7 @@ import {
   EVIDENCE_LABEL,
   EvidencePhoto,
   type EvidenceType,
-} from "@/routes/dev-backoffice-rekap/-photo"
+} from "@/routes/rekap/-photo"
 import type { QueueItem } from "../-types"
 
 type EvidenceItem = {

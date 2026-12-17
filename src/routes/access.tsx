@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { AccessManagementPage } from "./-access-page"
 import { settingsOrigin } from "@/lib/settings-navigation"
 
 export const Route = createFileRoute("/access")({
@@ -19,5 +18,4 @@ export const Route = createFileRoute("/access")({
   beforeLoad: () => {
     throw redirect({ to: "/karyawan", replace: true })
   },
-  component: AccessManagementPage,
 })

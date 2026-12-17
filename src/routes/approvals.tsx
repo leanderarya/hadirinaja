@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { ApprovalsPage } from "./-approvals-page"
 import { validateApprovalsSearch } from "./-approvals-search"
 
 export const Route = createFileRoute("/approvals")({
@@ -10,5 +9,4 @@ export const Route = createFileRoute("/approvals")({
   beforeLoad: () => {
     throw redirect({ to: "/perlu-ditindak", replace: true })
   },
-  component: ApprovalsPage,
 })

@@ -4,7 +4,7 @@ import {
   apiUrl,
   downloadApiFile,
 } from "@/lib/api"
-import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-form"
+import type { CorrectionInput } from "@/routes/rekap/-correction-form"
 import {
   type CorrectionKind,
   type Employee,
@@ -12,7 +12,7 @@ import {
   type Session,
   toInputTime,
   toOutletIso,
-} from "@/routes/dev-backoffice-rekap/-data"
+} from "@/routes/rekap/-data"
 import { groupEmployees, type ReportPage, type ReportRow } from "./rekap-report"
 
 export type RekapRange = { from: string; to: string; status?: string }

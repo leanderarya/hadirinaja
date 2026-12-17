@@ -27,7 +27,7 @@ import {
 } from "@/lib/backoffice/rekap-search"
 import { isError, isForbidden, useSwr } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
-import type { CorrectionInput } from "@/routes/dev-backoffice-rekap/-correction-form"
+import type { CorrectionInput } from "@/routes/rekap/-correction-form"
 import {
   type CorrectionActor,
   type CorrectionKind,
@@ -45,27 +45,27 @@ import {
   rangeDays,
   teamTotals,
   wibToday,
-} from "@/routes/dev-backoffice-rekap/-data"
+} from "@/routes/rekap/-data"
 import {
   type Editing,
   RekapDetail,
-} from "@/routes/dev-backoffice-rekap/-detail"
+} from "@/routes/rekap/-detail"
 import {
   EvidenceDialog,
   type EvidenceTarget,
-} from "@/routes/dev-backoffice-rekap/-evidence-dialog"
-import { RekapKpis } from "@/routes/dev-backoffice-rekap/-kpi"
+} from "@/routes/rekap/-evidence-dialog"
+import { RekapKpis } from "@/routes/rekap/-kpi"
 import {
   nextSort,
   RekapTable,
   type SortState,
   StripLegend,
   sortEmployees,
-} from "@/routes/dev-backoffice-rekap/-table"
+} from "@/routes/rekap/-table"
 import {
   RekapFilters,
   RekapHeader,
-} from "@/routes/dev-backoffice-rekap/-toolbar"
+} from "@/routes/rekap/-toolbar"
 
 export const OWNER_UPDATED = "Catatan absen diperbarui oleh Owner"
 export const SUPERVISOR_UPDATED = "Catatan absen diperbarui oleh Supervisor"

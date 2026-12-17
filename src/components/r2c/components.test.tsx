@@ -8,7 +8,6 @@ import {
   LabeledControl,
   MembershipContext,
 } from "@/components/r2c/components"
-import { r2cComponents } from "@/components/r2c/catalog"
 import { Input } from "@/components/ui/input"
 
 afterEach(cleanup)
@@ -82,10 +81,5 @@ describe("R2C native patterns", () => {
     expect(screen.getByText("Owner · Employee")).toBeTruthy()
     expect(screen.queryByRole("combobox")).toBeNull()
     expect(screen.queryByRole("switch")).toBeNull()
-  })
-
-  it("accounts for exactly the approved 22 native origins", () => {
-    expect(r2cComponents).toHaveLength(22)
-    expect(new Set(r2cComponents.map((item) => item.penId)).size).toBe(22)
   })
 })

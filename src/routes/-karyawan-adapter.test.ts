@@ -11,8 +11,8 @@ import {
   latestInvitationByEmployee,
   monthKeyWib,
   type ProfileRaw,
-} from "./dev-backoffice-karyawan/-adapter"
-import { buildSnapshot } from "./dev-backoffice-karyawan/-api-data"
+} from "./karyawan/-adapter"
+import { buildSnapshot } from "./karyawan/-api-data"
 
 const profile: ProfileRaw = {
   id: 4,

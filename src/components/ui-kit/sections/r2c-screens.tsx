@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { ContextFilterBar } from "@/components/r2c/components"
-import { OrganizationExplorer } from "@/components/r2c/organization-explorer"
 import {
   ContextDrawer,
   FollowupCard,
@@ -11,10 +10,7 @@ import {
 } from "@/components/r2c/screen-blocks"
 import { ShiftTemplateExplorer } from "@/components/r2c/shift-template-explorer"
 import { Button } from "@/components/ui/button"
-import { demoOrganization } from "@/components/ui-kit/organization-fixtures"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
-import type { OrganizationSummary } from "@/lib/api"
-import type { OrganizationSelection } from "@/lib/organization-explorer"
 import type { ShiftSelection, ShiftTemplate } from "@/lib/shift-templates"
 
 export function R2cScreensSection() {
@@ -38,20 +34,6 @@ export function R2cScreensSection() {
       ],
     },
   ])
-  const [selection, setSelection] = useState<OrganizationSelection>({})
-  const [query, setQuery] = useState("")
-  const [organization, setOrganization] = useState<OrganizationSummary>({
-    tenant: demoOrganization.tenant,
-    roles: ["owner"],
-    employee_count: 0,
-    business_units: demoOrganization.businessUnits.map((unit) => ({ ...unit })),
-    outlets: demoOrganization.outlets.map((outlet) => ({
-      id: outlet.id,
-      name: outlet.name,
-      address: outlet.address,
-      business_unit_id: outlet.businessUnitId,
-    })),
-  })
   const [open, setOpen] = useState(false)
   const [range, setRange] = useState({ from: "2026-10-26", to: "2026-10-30" })
   return (
@@ -105,69 +87,6 @@ export function R2cScreensSection() {
               },
             ])
             return { templateId: id, versionId }
-          }}
-        />
-      </UiKitSection>
-      <UiKitSection
-        id="r2c-organization-explorer"
-        title="R2C · Organization Explorer"
-        importPath="@/components/r2c/organization-explorer"
-      >
-        <OrganizationExplorer
-          organization={organization}
-          canManage
-          selection={selection}
-          query={query}
-          onSelect={setSelection}
-          onQuery={setQuery}
-          onDirtyChange={() => {}}
-          onSave={async (command) => {
-            if (
-              command.kind === "create-unit" ||
-              command.kind === "rename-unit"
-            ) {
-              const id =
-                command.kind === "rename-unit"
-                  ? command.id
-                  : Math.max(
-                      0,
-                      ...organization.business_units.map((unit) => unit.id)
-                    ) + 1
-              setOrganization((current) => ({
-                ...current,
-                business_units: [
-                  ...current.business_units.filter((unit) => unit.id !== id),
-                  { id, name: command.name },
-                ],
-              }))
-              return { unitId: id }
-            }
-            const id =
-              command.kind === "rename-outlet"
-                ? command.id
-                : Math.max(
-                    0,
-                    ...organization.outlets.map((outlet) => outlet.id)
-                  ) + 1
-            const unitId =
-              command.kind === "create-outlet"
-                ? command.unitId
-                : organization.outlets.find((outlet) => outlet.id === id)
-                    ?.business_unit_id
-            if (!unitId) throw new Error("Synthetic parent unavailable")
-            setOrganization((current) => ({
-              ...current,
-              outlets: [
-                ...current.outlets.filter((outlet) => outlet.id !== id),
-                {
-                  id,
-                  name: command.name,
-                  address: command.address,
-                  business_unit_id: unitId,
-                },
-              ],
-            }))
-            return { unitId, outletId: id }
           }}
         />
       </UiKitSection>

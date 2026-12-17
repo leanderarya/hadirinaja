@@ -10,7 +10,7 @@ import {
   REKAP_TIMEZONE,
   type Session,
   type SessionEvidence,
-} from "@/routes/dev-backoffice-rekap/-data"
+} from "@/routes/rekap/-data"
 
 /** One `sessions[].events[]` entry of an attendance report row. */
 export type ReportEvent = {
