@@ -110,19 +110,22 @@ Route::prefix('/v1/management')
 
         Route::prefix('/scheduling')->name('scheduling.')->controller(SchedulingController::class)->group(function (): void {
             Route::get('/context', 'context')->name('context');
+            Route::get('/health', 'health')->name('health');
             Route::get('/week', 'week')->name('week');
             Route::get('/me/week', 'personalWeek')->name('week.personal');
             Route::get('/policies', 'policy')->name('policies.show');
             Route::post('/policies/tenant', 'createTenantPolicy')->name('policies.tenant.store');
             Route::post('/outlets/{outlet}/policy', 'createOutletPolicy')->whereNumber('outlet')->name('policies.outlet.store');
+            Route::put('/outlets/{outlet}/min-staff', 'updateMinStaff')->whereNumber('outlet')->name('outlets.min-staff.update');
             Route::get('/shifts', 'shifts')->name('shifts.index');
             Route::post('/shifts', 'createShift')->name('shifts.store');
+            Route::put('/shifts/{template}', 'renameShift')->whereNumber('template')->name('shifts.update');
+            Route::post('/shifts/{template}/archive', 'archiveShift')->whereNumber('template')->name('shifts.archive');
             Route::post('/shifts/{template}/versions', 'reviseShift')->whereNumber('template')->name('shifts.versions.store');
-            Route::post('/weekly-rules', 'createWeeklyRule')->name('weekly-rules.store');
-            Route::post('/exceptions', 'createException')->name('exceptions.store');
             Route::get('/calendar', 'calendar')->name('calendar.show');
             Route::post('/calendar/versions', 'createCalendarVersion')->name('calendar.versions.store');
             Route::post('/calendar/exceptions', 'createCalendarException')->name('calendar.exceptions.store');
+            Route::get('/holidays', 'holidays')->name('holidays.index');
             Route::post('/holidays', 'createHoliday')->name('holidays.store');
         });
 

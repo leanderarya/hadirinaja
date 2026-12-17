@@ -300,7 +300,7 @@ function ScheduleCard({
         </p>
         <a
           className="inline-flex items-center gap-1 text-label text-primary underline-offset-4 hover:underline"
-          href="/scheduling"
+          href="/jadwal"
         >
           Lihat cara kerja Jadwal
           <ArrowUpRight aria-hidden="true" className="size-4" />

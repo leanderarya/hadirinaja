@@ -6,6 +6,7 @@ const pageTitles: Record<string, string> = {
   "/approvals": "Persetujuan",
   "/attendance": "Absen saya",
   "/hari-ini": "Hari ini",
+  "/jadwal": "Jadwal",
   "/kiosk": "Absen kiosk",
   "/karyawan": "Karyawan",
   "/lainnya": "Lainnya",

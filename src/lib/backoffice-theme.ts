@@ -8,6 +8,7 @@ export const BACKOFFICE_THEME = "nexus"
 
 const BACKOFFICE_PREFIXES = [
   "/hari-ini",
+  "/jadwal",
   "/perlu-ditindak",
   "/rekap",
   "/karyawan",

@@ -380,6 +380,7 @@ function RequiredOrganizationShell({
           <nav aria-label="Navigasi Backoffice" className="flex flex-col gap-2">
             {[
               "Hari ini",
+              "Jadwal",
               "Perlu ditindak",
               "Rekap",
               "Karyawan",

@@ -16,6 +16,8 @@ const REDIRECT_CASES: Array<[string, string]> = [
   ["/settings", "/outlet"],
   ["/settings/organization", "/outlet"],
   ["/settings/attendance-policy", "/outlet"],
+  ["/settings/shift-templates", "/jadwal"],
+  ["/settings/outlet-calendar", "/jadwal"],
   ["/settings/kiosk-devices", "/lainnya"],
 ]
 
@@ -40,15 +42,12 @@ describe("legacy redirect map", () => {
       "/ubah-email",
       "/kiosk",
       "/scheduling",
-      "/settings/shift-templates",
-      "/settings/outlet-calendar",
       "/hari-ini",
+      "/jadwal",
       "/rekap",
     ])
       expect(legacyRedirectFor(path)).toBeNull()
-    expect(Object.keys(LEGACY_REDIRECTS)).not.toContain(
-      "/settings/shift-templates"
-    )
+    expect(Object.keys(LEGACY_REDIRECTS)).toContain("/settings/shift-templates")
   })
 })
 

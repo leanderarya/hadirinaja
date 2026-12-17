@@ -4,7 +4,6 @@ namespace Tests\Feature\S3;
 
 use App\Enums\TenantRole;
 use App\Services\EffectiveScheduleResolver;
-use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
 use App\Services\ShiftChangeService;
 use App\Services\ShiftTemplateService;
@@ -75,7 +74,7 @@ class ShiftChangeTest extends TestCase
     public function test_existing_supervisor_draft_is_preserved_without_becoming_unpublishable(): void
     {
         $f = $this->shiftFixture();
-        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, $f['date'], ['expected_version' => 2, 'entries' => $f['entries'], 'staffing' => $f['staffing'], 'reason' => 'Existing Supervisor draft'], 'existingdraft');
+        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, $f['date'], ['expected_version' => 2, 'entries' => $f['entries'], 'reason' => 'Existing Supervisor draft'], 'existingdraft');
         $before = DB::table('schedule_weeks')->first();
         $entries = DB::table('schedule_entries')->get()->toJson();
         $request = $this->request($f, 'replacement');
@@ -121,7 +120,7 @@ class ShiftChangeTest extends TestCase
     {
         $f = $this->shiftFixture();
         $r = $this->request($f);
-        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, $f['date'], ['expected_version' => 2, 'entries' => $f['entries'], 'staffing' => $f['staffing'], 'reason' => 'Supervisor draft'], 'newdraft');
+        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, $f['date'], ['expected_version' => 2, 'entries' => $f['entries'], 'reason' => 'Supervisor draft'], 'newdraft');
         $this->failsWith(409, fn () => app(ShiftChangeService::class)->respond($f['members'][1], $r['id'], 'accept'));
         $this->assertDatabaseCount('schedule_revisions', 2);
         $this->assertDatabaseHas('shift_change_requests', ['id' => $r['id'], 'status' => 'pending']);

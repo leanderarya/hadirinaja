@@ -27,6 +27,7 @@ const SESSION: BackofficeShellSession = {
 
 const EXPECTED = [
   ["hari-ini", "Hari ini", "/hari-ini"],
+  ["jadwal", "Jadwal", "/jadwal"],
   ["perlu-ditindak", "Perlu ditindak", "/perlu-ditindak"],
   ["rekap", "Rekap", "/rekap"],
   ["karyawan", "Karyawan", "/karyawan"],
@@ -78,7 +79,7 @@ describe("BackofficeShell", () => {
         section.items.map((item) => item.label),
       ])
     ).toEqual([
-      ["Absen", ["Hari ini", "Perlu ditindak", "Rekap"]],
+      ["Absen", ["Hari ini", "Jadwal", "Perlu ditindak", "Rekap"]],
       ["Organisasi", ["Karyawan", "Outlet"]],
       [null, ["Lainnya"]],
     ])

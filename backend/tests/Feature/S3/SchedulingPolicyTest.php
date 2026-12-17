@@ -4,9 +4,9 @@ namespace Tests\Feature\S3;
 
 use App\Enums\TenantRole;
 use App\Models\User;
+use App\Services\EffectiveScheduleResolver;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
-use App\Services\EffectiveScheduleResolver;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
 use App\Support\SchedulingDefaults;
@@ -28,7 +28,7 @@ class SchedulingPolicyTest extends TestCase
         config(['features.kiosk_enabled' => true]);
     }
 
-    public function test_owner_can_resolve_weekly_and_exception_schedules_with_effective_policy_overrides(): void
+    public function test_owner_can_resolve_published_planner_schedules_with_effective_policy_overrides(): void
     {
         [$user, , $owner] = $this->tenantWithOwner('Schedule tenant');
         [, $outlet] = $this->unitWithOutlet($owner, 'Operations', 'Central');
@@ -38,17 +38,13 @@ class SchedulingPolicyTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Pagi', '09:00:00', '17:00:00', false, $workDate->toDateString(), 'Shift awal',
         )->versions->first();
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $workDate->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
         $this->loginAs($user);
-
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(),
-            'outlet_id' => $outlet->getKey(),
-            'weekday' => $workDate->isoWeekday(),
-            'shift_template_version_id' => $shift->getKey(),
-            'effective_from' => $workDate->toDateString(),
-            'effective_until' => null,
-            'reason' => 'Pola kerja mingguan dimulai.',
-        ])->assertCreated()->assertJsonPath('schedule_rule.employee_id', $employee->getKey());
 
         $futurePolicyDate = $workDate->addDay()->toDateString();
         $this->browserRequest()->postJson('/api/v1/management/scheduling/policies/tenant', [
@@ -94,21 +90,19 @@ class SchedulingPolicyTest extends TestCase
         $this->assertStringContainsString('+07:00', (string) $resolved['scheduled_start']);
 
         $exceptionDate = $workDate->addDays(7);
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/exceptions', [
-            'employee_id' => $employee->getKey(),
-            'outlet_id' => $outlet->getKey(),
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
             'work_date' => $exceptionDate->toDateString(),
             'status' => 'rest',
-            'reason' => 'Kebutuhan operasional satu hari.',
-        ])->assertCreated()->assertJsonPath('exception.revision', 1);
+        ]]);
         $exceptionResolved = app(EffectiveScheduleResolver::class)->resolve(
             (int) $owner->tenant_id, (int) $employee->getKey(), $exceptionDate->toDateString(), (int) $outlet->getKey(),
         )->toArray();
         $this->assertSame('rest', $exceptionResolved['status']);
-        $this->assertSame('date_exception', $exceptionResolved['provenance']['source']);
+        $this->assertSame('published_roster', $exceptionResolved['provenance']['source']);
         $this->assertSame([], $exceptionResolved['conflicts']);
 
-        $this->assertDatabaseCount('scheduling_change_events', 5);
+        $this->assertDatabaseCount('scheduling_change_events', 3);
     }
 
     public function test_owner_can_revise_effective_policy_versions_without_creating_duplicate_rows(): void
@@ -419,10 +413,13 @@ class SchedulingPolicyTest extends TestCase
         $this->loginAs($supervisorUser);
         $this->browserRequest()->getJson('/api/v1/management/scheduling/context')->assertOk()
             ->assertJsonCount(1, 'outlets')->assertJsonPath('outlets.0.id', $outletA->getKey());
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outletB->getKey(),
-            'weekday' => $date->isoWeekday(), 'shift_template_version_id' => $localShift->getKey(),
-            'effective_from' => $date->toDateString(), 'reason' => 'Tidak berwenang.',
+        $weekStart = $date->startOfWeek()->toDateString();
+        $this->browserRequest()->withHeader('Idempotency-Key', 'sup-unscoped')->putJson(
+            '/api/v1/management/scheduling/planner/outlets/'.$outletB->getKey().'/weeks/'.$weekStart.'/draft',
+            ['expected_version' => 0, 'entries' => [], 'reason' => 'Tidak berwenang.'],
+        )->assertForbidden();
+        $this->browserRequest()->putJson('/api/v1/management/scheduling/outlets/'.$outletA->getKey().'/min-staff', [
+            'min_staff' => ['1' => 2], 'reason' => 'Tidak berwenang.',
         ])->assertForbidden();
         $this->browserRequest()->postJson('/api/v1/management/scheduling/policies/tenant', [
             'effective_from' => $date->toDateString(), 'reason' => 'Tidak berwenang.',
@@ -435,12 +432,14 @@ class SchedulingPolicyTest extends TestCase
         [$employeeUser, $employeeMembership] = $this->membershipFor($ownerA, TenantRole::Employee);
         app(TenantMembershipService::class)->linkEmployee($ownerA, $employeeMembership, $employee);
         $this->loginAs($employeeUser);
-        $this->browserRequest()->getJson('/api/v1/management/scheduling/me/week?week_start='.$date->startOfWeek()->toDateString())
+        $this->browserRequest()->getJson('/api/v1/management/scheduling/me/week?week_start='.$weekStart)
             ->assertOk()->assertJsonPath('days.0.employee_id', $employee->getKey());
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outletA->getKey(),
-            'weekday' => $date->isoWeekday(), 'shift_template_version_id' => $localShift->getKey(),
-            'effective_from' => $date->toDateString(), 'reason' => 'Karyawan tidak dapat mengubah jadwal.',
+        $this->browserRequest()->withHeader('Idempotency-Key', 'emp-draft')->putJson(
+            '/api/v1/management/scheduling/planner/outlets/'.$outletA->getKey().'/weeks/'.$weekStart.'/draft',
+            ['expected_version' => 0, 'entries' => [], 'reason' => 'Karyawan tidak dapat mengubah jadwal.'],
+        )->assertForbidden();
+        $this->browserRequest()->putJson('/api/v1/management/scheduling/outlets/'.$outletA->getKey().'/min-staff', [
+            'min_staff' => ['1' => 2], 'reason' => 'Karyawan tidak dapat mengubah target.',
         ])->assertForbidden();
     }
 
@@ -454,15 +453,20 @@ class SchedulingPolicyTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Siang', '10:00:00', '18:00:00', false, $workDate->toDateString(), 'Shift kalender',
         )->versions->first();
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $workDate->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
         $this->loginAs($user);
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(),
-            'weekday' => $workDate->isoWeekday(), 'shift_template_version_id' => $shift->getKey(),
-            'effective_from' => $workDate->toDateString(), 'reason' => 'Jadwal outlet.',
-        ])->assertCreated();
         $holiday = $this->browserRequest()->postJson('/api/v1/management/scheduling/holidays', [
             'holiday_date' => $workDate->toDateString(), 'name' => 'Hari Referensi', 'region' => 'Nasional',
         ])->assertCreated()->json('holiday_reference');
+        $this->browserRequest()->getJson('/api/v1/management/scheduling/holidays?from='.$workDate->toDateString().'&to='.$workDate->toDateString())
+            ->assertOk()
+            ->assertJsonCount(1, 'holidays')
+            ->assertJsonPath('holidays.0.name', 'Hari Referensi');
 
         $beforeClosure = app(EffectiveScheduleResolver::class)->resolve(
             (int) $owner->tenant_id, (int) $employee->getKey(), $workDate->toDateString(), (int) $outlet->getKey(),
@@ -499,16 +503,29 @@ class SchedulingPolicyTest extends TestCase
             $owner, 'Dini hari', '03:30:00', '09:00:00', false, $sunday->toDateString(), 'Shift pagi',
         )->versions->first();
         $this->loginAs($user);
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(),
-            'weekday' => 7, 'shift_template_version_id' => $nightShift->getKey(),
-            'effective_from' => $sunday->toDateString(), 'reason' => 'Shift Minggu malam.',
-        ])->assertCreated();
-        $this->browserRequest()->postJson('/api/v1/management/scheduling/weekly-rules', [
-            'employee_id' => $employee->getKey(), 'outlet_id' => $outlet->getKey(),
-            'weekday' => 1, 'shift_template_version_id' => $morningShift->getKey(),
-            'effective_from' => $sunday->toDateString(), 'reason' => 'Shift Senin dini hari.',
-        ])->assertUnprocessable()->assertJsonValidationErrors('shift_template_version_id');
+        $nextMonday = $sunday->addDay();
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $sunday->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $nightShift->getKey(),
+        ]]);
+        $url = '/api/v1/management/scheduling/planner/outlets/'.$outlet->getKey().'/weeks/'.$nextMonday->toDateString();
+        $this->browserRequest()->withHeader('Idempotency-Key', 'overnight-draft')->putJson($url.'/draft', [
+            'expected_version' => 0,
+            'entries' => [[
+                'employee_id' => $employee->getKey(),
+                'work_date' => $nextMonday->toDateString(),
+                'status' => 'work',
+                'shift_template_version_id' => $morningShift->getKey(),
+            ]],
+            'reason' => 'Shift Senin dini hari.',
+        ])->assertOk();
+        $this->browserRequest()->withHeader('Idempotency-Key', 'overnight-publish')->postJson($url.'/publish', [
+            'expected_version' => 1,
+            'expected_published_revision_id' => null,
+            'reason' => 'Tolak tabrakan lintas malam.',
+        ])->assertUnprocessable()->assertJsonValidationErrors('entries');
         $this->browserRequest()->postJson('/api/v1/management/scheduling/shifts', [
             'name' => 'Durasi nol', 'start_time' => '09:00', 'end_time' => '09:00',
             'crosses_midnight' => false, 'effective_from' => $sunday->toDateString(), 'reason' => 'Uji batas durasi.',

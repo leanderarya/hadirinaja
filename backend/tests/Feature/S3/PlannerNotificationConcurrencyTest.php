@@ -86,8 +86,10 @@ class PlannerNotificationConcurrencyTest extends TestCase
             ];
             $this->assertEqualsCanonicalizing(['created', 'created'], array_column($results, 'status'));
             $this->assertGreaterThanOrEqual(500, min(array_column($results, 'elapsed_ms')));
-            $this->assertSame(1, DB::table('planner_notifications')->where('kind', 'roster_reminder')->count());
-            $this->assertSame(3, DB::table('planner_notifications')->whereNotNull('delivered_at')->count());
+            $this->assertSame(2, DB::table('planner_notifications')->where('kind', 'roster_reminder')->count());
+            $this->assertSame(1, DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $f['owner']->id)->count());
+            $this->assertSame(1, DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $owner->id)->count());
+            $this->assertSame(4, DB::table('planner_notifications')->whereNotNull('delivered_at')->count());
             $this->assertSame(0, DB::table('planner_notifications')->whereNull('delivered_at')->count());
         } finally {
             if (DB::transactionLevel() > 0) {

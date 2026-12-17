@@ -16,22 +16,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { resetEmployeeCache } from "@/components/employee/employee-session-store"
 import { schedulingSearch } from "@/lib/scheduling-search"
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }))
 vi.mock("@/lib/api", () => ({ apiRequest, ApiError: class extends Error {} }))
-vi.mock("@/components/management-sidebar", () => ({
-  ManagementSidebar: () => null,
-  ManagementTopbar: () => null,
-}))
-vi.mock("@/components/ui/sidebar", () => ({
-  SidebarProvider: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-}))
-vi.mock("./-shift-templates", () => ({ ShiftTemplatesExperience: () => null }))
 
 import { SchedulingPage } from "./-scheduling-page"
 
@@ -57,23 +47,10 @@ const context = {
   shift_templates: [],
 }
 let employee = false
-let delayed: Promise<unknown> | undefined
 let serverTime = "2026-11-11T12:00:00Z"
 let duplicateToday = false
 let noScheduleWeek = false
 let scheduledWeek = false
-function roster(id: number, week: string) {
-  return {
-    outlet: { id, name: `Outlet QA ${id}`, weekly_planner_start_on: null },
-    week_start: week,
-    version: 1,
-    draft: null,
-    published: null,
-    staffing_report: { enabled: false, days: [], deficits: [], conflicts: [] },
-    employees: [],
-    published_weeks: [],
-  }
-}
 function personalWeek(week: string) {
   const start = new Date(`${week}T12:00:00Z`)
   const days = Array.from({ length: 7 }, (_, index) => {
@@ -148,28 +125,24 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
     path: "/outlet",
     component: () => <p>Halaman Outlet</p>,
   })
+  const jadwalRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/jadwal",
+    component: () => <p>Halaman Jadwal</p>,
+  })
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createRouter({
-    routeTree: root.addChildren([route, outletRoute]),
+    routeTree: root.addChildren([route, outletRoute, jadwalRoute]),
     history,
     defaultPendingMinMs: 0,
   })
   const view = render(<RouterProvider router={router} />)
   return { router, history, ...view }
 }
-async function ready(id: number) {
-  await screen.findByRole("region", { name: `Planner Outlet QA ${id}` })
-  await screen.findByRole("button", { name: "Siapkan shift staffing" })
-}
-function selected() {
-  return (
-    screen.getByLabelText("Outlet", { selector: "select" }) as HTMLSelectElement
-  ).value
-}
 beforeEach(() => {
   vi.clearAllMocks()
+  resetEmployeeCache()
   employee = false
-  delayed = undefined
   serverTime = "2026-11-11T12:00:00Z"
   duplicateToday = false
   noScheduleWeek = false
@@ -201,13 +174,6 @@ beforeEach(() => {
         employee: { id: 1, name: "Employee QA" },
         schedule: { work_date: "2026-11-07", timezone: "Asia/Jakarta" },
       }
-    if (path.includes("/planner/")) {
-      const m = path.match(/outlets\/(\d+)\/weeks\/([^/]+)/)
-      if (!m) throw new Error("Invalid planner test path")
-      return Number(m[1]) === 1 && delayed
-        ? delayed
-        : roster(Number(m[1]), m[2])
-    }
     if (path.includes("/me/week")) {
       const week = new URLSearchParams(path.split("?")[1]).get("week_start")
       if (!week) throw new Error("Missing personal week start")
@@ -234,110 +200,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("restores the same URL on direct navigation and a fresh mount (refresh)", async () => {
-  const first = mount()
-  await ready(2)
-  expect(selected()).toBe("2")
-  expect(apiRequest).toHaveBeenCalledWith(
-    expect.stringContaining("/outlets/2/weeks/2026-11-09")
-  )
-  const href = first.history.location.href
-  first.unmount()
-  mount(href)
-  await ready(2)
-  expect(selected()).toBe("2")
-})
-it("pushes outlet/week changes and restores both on back/forward", async () => {
-  const { router, history } = mount()
-  await ready(2)
-  fireEvent.change(screen.getByLabelText("Outlet", { selector: "select" }), {
-    target: { value: "1" },
-  })
-  await ready(1)
+it("redirects managers on /scheduling to /jadwal with replace and preserves query params", async () => {
+  employee = false
+  const { history, router } = mount("/scheduling?outletId=2&week=2026-11-09")
+  await screen.findByText("Halaman Jadwal")
+  expect(history.location.pathname).toBe("/jadwal")
   expect(router.state.location.search).toMatchObject({
-    outletId: 1,
+    outlet: 2,
     week: "2026-11-09",
   })
-  await act(() =>
-    router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 2, week: "2026-11-16" }),
-    })
-  )
-  await ready(2)
-  await act(() => history.back())
-  await ready(1)
-  expect(router.state.location.search.week).toBe("2026-11-09")
-  await act(() => history.forward())
-  await ready(2)
-  expect(router.state.location.search.week).toBe("2026-11-16")
-})
-it.each([
-  "999",
-  "-1",
-  "wat",
-])("never requests an inaccessible/stale/invalid outlet %s", async (id) => {
-  mount(`/scheduling?outletId=${id}&week=2026-11-09`)
-  await ready(1)
-  expect(selected()).toBe("1")
-  expect(
-    apiRequest.mock.calls.some(
-      ([path]) =>
-        path.includes(`outlets/${id}/`) || path.includes(`outlet_id=${id}`)
-    )
-  ).toBe(false)
-})
-it("ignores a late response after rapid history outlet switching", async () => {
-  let resolve!: (value: unknown) => void
-  delayed = new Promise((done) => {
-    resolve = done
-  })
-  const { router } = mount("/scheduling?outletId=1&week=2026-11-09")
-  await waitFor(() =>
-    expect(apiRequest).toHaveBeenCalledWith(
-      expect.stringContaining("/outlets/1/weeks/")
-    )
-  )
-  await act(() =>
-    router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 2, week: "2026-11-09" }),
-    })
-  )
-  await ready(2)
-  await act(async () => resolve(roster(1, "2026-11-09")))
-  expect(selected()).toBe("2")
-  expect(
-    screen.queryByRole("region", { name: "Planner Outlet QA 1" })
-  ).toBeNull()
-})
-it("blocks search navigation while the planner editor is dirty", async () => {
-  const { router } = mount()
-  await ready(2)
-  await act(() =>
-    router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 1, week: "2026-11-16" }),
-    })
-  )
-  await ready(1)
-  fireEvent.click(
-    screen.getByRole("button", { name: "Siapkan shift staffing" })
-  )
-  fireEvent.change(screen.getByLabelText("Alasan perubahan"), {
-    target: { value: "Unsaved QA" },
-  })
-  act(() => {
-    void router.navigate({
-      to: "/scheduling",
-      search: schedulingSearch({ outletId: 2, week: "2026-11-09" }),
-    })
-  })
-  await screen.findByRole("alertdialog")
-  expect(router.state.location.search.outletId).toBe(1)
-  fireEvent.click(screen.getByRole("button", { name: "Buang dan lanjutkan" }))
-  await ready(2)
-  expect(router.state.location.search.week).toBe("2026-11-09")
+  expect(history.length).toBe(1)
 })
 it("opens the notified week for Employee without granting manager outlet access", async () => {
   employee = true

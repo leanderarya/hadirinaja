@@ -2,7 +2,6 @@
 
 use App\Models\Employee;
 use App\Models\TenantMembership;
-use App\Services\EmployeeScheduleService;
 use App\Services\PlannerNotificationService;
 use App\Services\ShiftChangeService;
 use App\Services\WeeklyPlannerService;
@@ -68,25 +67,10 @@ try {
     } elseif (getenv('S3_OPERATION') === 'shift_change_accept') {
         app(ShiftChangeService::class)->respond($membership, (int) getenv('S3_REQUEST_ID'), 'accept');
     } elseif (getenv('S3_OPERATION') === 'planner_publish') {
+        $checksum = getenv('S3_WARNINGS_CHECKSUM');
         app(WeeklyPlannerService::class)->publish($membership, (int) getenv('S3_OUTLET_ID'), (string) getenv('S3_EFFECTIVE_FROM'), [
-            'expected_version' => 1, 'expected_published_revision_id' => null, 'activate_cutover' => true, 'reason' => 'Concurrent publication', 'warnings_checksum' => (string) getenv('S3_WARNINGS_CHECKSUM'),
+            'expected_version' => 1, 'expected_published_revision_id' => null, 'activate_cutover' => true, 'reason' => 'Concurrent publication', 'warnings_checksum' => $checksum === false || $checksum === '' ? null : (string) $checksum,
         ], (string) getenv('S3_KEY'));
-    } elseif (getenv('S3_OPERATION') === 'exception') {
-        app(EmployeeScheduleService::class)->createException(
-            $membership, (int) $employee->getKey(), (int) getenv('S3_OUTLET_ID'),
-            (string) getenv('S3_WORK_DATE'), 'work', (int) getenv('S3_SHIFT_VERSION_ID'), 'Concurrent exception test.',
-        );
-    } else {
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $membership,
-            (int) $employee->getKey(),
-            (int) getenv('S3_OUTLET_ID'),
-            (int) getenv('S3_WEEKDAY'),
-            (int) getenv('S3_SHIFT_VERSION_ID'),
-            (string) getenv('S3_EFFECTIVE_FROM'),
-            null,
-            'Concurrent schedule test.',
-        );
     }
     $status = 'created';
 } catch (ValidationException) {

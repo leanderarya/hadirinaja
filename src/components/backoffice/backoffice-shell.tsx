@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CalendarDays,
   CalendarRange,
   Clock3,
   LayoutGrid,
@@ -19,6 +20,7 @@ import { BackofficeReducedMotion } from "./reduced-motion"
 /** Every backoffice module the shell can mark as current. */
 export type BackofficeRoute =
   | "hari-ini"
+  | "jadwal"
   | "perlu-ditindak"
   | "rekap"
   | "karyawan"
@@ -28,6 +30,7 @@ export type BackofficeRoute =
 /** The production URL for each module. */
 export const BACKOFFICE_ROUTE_HREF: Record<BackofficeRoute, string> = {
   "hari-ini": "/hari-ini",
+  jadwal: "/jadwal",
   "perlu-ditindak": "/perlu-ditindak",
   rekap: "/rekap",
   karyawan: "/karyawan",
@@ -66,6 +69,13 @@ export function backofficeNavSections(
           route: "hari-ini",
           href: hrefFor("hari-ini"),
           icon: Clock3,
+          enabled: true,
+        },
+        {
+          label: "Jadwal",
+          route: "jadwal",
+          href: hrefFor("jadwal"),
+          icon: CalendarDays,
           enabled: true,
         },
         {

@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
-use App\Services\EmployeeScheduleService;
 use App\Services\OrganizationService;
 use App\Services\OwnerPasswordResetService;
 use App\Services\ShiftTemplateService;
@@ -230,10 +229,12 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $decShift = app(ShiftTemplateService::class)->create(
             $owner, 'S1 Dec Early', '00:00:00', '08:00:00', false, '2026-12-01', 'Shift dini hari Desember',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createException(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(), '2026-12-01',
-            'work', (int) $decShift->getKey(), 'Shift batas bulan Desember',
-        );
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => '2026-12-01',
+            'status' => 'work',
+            'shift_template_version_id' => (int) $decShift->getKey(),
+        ]]);
 
         $actor = AttendanceActor::personal($employeeMembership);
         $location = ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.8, 'accuracy_meters' => 15];
@@ -441,12 +442,17 @@ class OutletGeodataAndEmployeeSummaryTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'S1 '.$employee->getKey(), '08:00:00', '16:00:00', false, $from, 'Jadwal uji ringkasan',
         )->versions->firstOrFail();
-        for ($weekday = 1; $weekday <= 7; $weekday++) {
-            app(EmployeeScheduleService::class)->createWeeklyRule(
-                $owner, (int) $employee->getKey(), (int) $outlet->getKey(), $weekday,
-                (int) $shift->getKey(), $from, null, 'Jadwal uji ringkasan',
-            );
+        $start = CarbonImmutable::parse($from, 'UTC');
+        $entries = [];
+        for ($offset = 0; $offset < 68; $offset++) {
+            $entries[] = [
+                'employee_id' => (int) $employee->getKey(),
+                'work_date' => $start->addDays($offset)->toDateString(),
+                'status' => 'work',
+                'shift_template_version_id' => (int) $shift->getKey(),
+            ];
         }
+        $this->publishTestSchedule($owner, $outlet, $entries);
     }
 
     /** @param array<string, mixed> $location */

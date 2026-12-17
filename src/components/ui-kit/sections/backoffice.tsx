@@ -6,6 +6,8 @@ import { DetailSection } from "@/components/backoffice/detail-section"
 import { DirtySaveBar } from "@/components/backoffice/dirty-save-bar"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import { HariIniPanel } from "@/components/backoffice/hari-ini/panel"
+import { ScheduleCell } from "@/components/backoffice/jadwal/schedule-cell"
+import { WeekStatusChip } from "@/components/backoffice/jadwal/week-status-chip"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { BACKOFFICE_REDUCED_MOTION_CSS } from "@/components/backoffice/reduced-motion"
@@ -219,6 +221,82 @@ export function BackofficeSection() {
         title="Hari ini board"
       >
         <HariIniBoardDemo />
+      </UiKitSection>
+
+      <UiKitSection
+        description="Publication status chip for an outlet week in /jadwal."
+        id="backoffice-week-status-chip"
+        importPath="@/components/backoffice/jadwal/week-status-chip"
+        title="Week schedule status chip"
+      >
+        <div className="flex flex-wrap gap-2">
+          <WeekStatusChip status="belum_aktif" />
+          <WeekStatusChip status="draf" />
+          <WeekStatusChip status="terbit" />
+          <WeekStatusChip status="ada_perubahan" />
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        description="Weekly planner matrix cell with work shift, rest day, empty slot, selected range, unsaved warning, locked tooltip, and unassigned states."
+        id="backoffice-schedule-cell"
+        importPath="@/components/backoffice/jadwal/schedule-cell"
+        title="Weekly schedule cell"
+      >
+        <div className="grid max-w-4xl grid-cols-2 gap-2 sm:grid-cols-4">
+          <ScheduleCell
+            dateLabel="Sen 21 Des"
+            employeeName="Rina"
+            kind="work"
+            shiftName="Pagi"
+            shiftTime="08:00–16:00"
+          />
+          <ScheduleCell
+            dateLabel="Sel 22 Des"
+            employeeName="Rina"
+            kind="rest"
+          />
+          <ScheduleCell
+            dateLabel="Rab 23 Des"
+            employeeName="Rina"
+            kind="empty"
+          />
+          <ScheduleCell
+            dateLabel="Kam 24 Des"
+            employeeName="Rina"
+            kind="work"
+            selected
+            shiftName="Siang"
+            shiftTime="12:00–20:00"
+          />
+          <ScheduleCell
+            dateLabel="Jum 25 Des"
+            employeeName="Rina"
+            kind="work"
+            shiftName="Malam"
+            shiftTime="20:00–04:00 (+1)"
+            unsaved
+          />
+          <ScheduleCell
+            dateLabel="Sab 26 Des"
+            employeeName="Rina"
+            kind="work"
+            locked
+            shiftName="Pagi"
+            shiftTime="08:00–16:00"
+          />
+          <ScheduleCell
+            closedDay
+            dateLabel="Min 27 Des"
+            employeeName="Rina"
+            kind="empty"
+          />
+          <ScheduleCell
+            dateLabel="Min 27 Des"
+            employeeName="Rina"
+            kind="unassigned"
+          />
+        </div>
       </UiKitSection>
     </div>
   )

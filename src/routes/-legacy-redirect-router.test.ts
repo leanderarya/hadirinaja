@@ -23,6 +23,8 @@ describe("legacy manager URLs through the real router", () => {
     ["/approvals", "/perlu-ditindak"],
     ["/settings", "/outlet"],
     ["/settings/organization", "/outlet"],
+    ["/settings/shift-templates", "/jadwal"],
+    ["/settings/outlet-calendar", "/jadwal"],
     ["/settings/kiosk-devices", "/lainnya"],
   ])("%s lands on %s", async (from, to) => {
     expect(await resolve(from)).toBe(to)

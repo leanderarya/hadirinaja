@@ -15,7 +15,6 @@ use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EffectiveAttendanceProjectionService;
 use App\Services\EmployeeOutletAssignmentService;
-use App\Services\EmployeeScheduleService;
 use App\Services\KioskPairingService;
 use App\Services\OrganizationService;
 use App\Services\ShiftTemplateService;
@@ -438,10 +437,12 @@ class ApprovalWorkflowTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $fixture['owner'], 'Shift S5 reversal', '15:00:00', '23:00:00', false, $today->toDateString(), 'Jadwal uji pembalikan.',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-            $today->isoWeekday(), (int) $shift->getKey(), $today->toDateString(), null, 'Jadwal uji pembalikan.',
-        );
+        $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+            'employee_id' => (int) $fixture['employee']->getKey(),
+            'work_date' => $today->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
         $session = $this->recordSession($fixture, true);
         $recorded = $session->getAttributes();
         Carbon::setTestNow($today->setTime(16, 10));
@@ -607,10 +608,12 @@ class ApprovalWorkflowTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $fixture['owner'], 'Shift S5 rutin', '16:00:00', '20:00:00', false, $today->toDateString(), 'Jadwal uji koreksi rutin.',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-            $weekday, (int) $shift->getKey(), $today->toDateString(), null, 'Jadwal uji koreksi rutin.',
-        );
+        $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+            'employee_id' => (int) $fixture['employee']->getKey(),
+            'work_date' => $today->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
         $session = $this->recordSession($fixture, true, 4);
         Carbon::setTestNow($today->setTime(13, 5));
         [$supervisorUser, $supervisor] = $this->membershipFor($fixture['owner'], TenantRole::Supervisor);
@@ -631,10 +634,12 @@ class ApprovalWorkflowTest extends TestCase
         $absenceShift = app(ShiftTemplateService::class)->create(
             $fixture['owner'], 'Shift S5 absence', '22:00:00', '06:00:00', true, $absenceDate->toDateString(), 'Jadwal uji potensi absen lintas tengah malam.',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-            $absenceDate->isoWeekday(), (int) $absenceShift->getKey(), $absenceDate->toDateString(), null, 'Jadwal uji potensi absen.',
-        );
+        $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+            'employee_id' => (int) $fixture['employee']->getKey(),
+            'work_date' => $absenceDate->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $absenceShift->getKey(),
+        ]]);
         Carbon::setTestNow($absenceDate->setTime(22, 30));
         $this->loginAs($fixture['ownerUser']);
         $discoverPayload = ['from' => $absenceDate->toDateString(), 'to' => $absenceDate->toDateString()];

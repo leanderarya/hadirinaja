@@ -166,7 +166,7 @@ final class CepatKopiUatSeeder extends Seeder
         $this->expect($unit->name === self::TENANT, 'business unit');
         $tenantPolicies = $rows('tenant_attendance_policy_versions')->get();
         $default = SchedulingDefaults::attendancePolicy();
-        $approved = [...$default, 'require_personal_photo' => true, 'planner_weekend_starts_on' => 5, 'planner_shift_profile' => 'cepat_kopi'];
+        $approved = [...$default, 'require_personal_photo' => true];
         $this->expect($tenantPolicies->isNotEmpty() && $tenantPolicies->every(function ($row) use ($default, $approved): bool {
             $value = json_decode($row->configuration, true, flags: JSON_THROW_ON_ERROR);
 

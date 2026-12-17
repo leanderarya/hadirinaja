@@ -13,7 +13,6 @@ use App\Services\AttendanceService;
 use App\Services\EffectiveAttendanceProjectionService;
 use App\Services\EffectiveAttendanceReader;
 use App\Services\EmployeeOutletAssignmentService;
-use App\Services\EmployeeScheduleService;
 use App\Services\OrganizationService;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
@@ -201,10 +200,12 @@ class EffectiveAttendanceReaderTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Shift 11-19', '11:00:00', '19:00:00', false, $date, 'Shift fixture',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-            CarbonImmutable::parse($date, 'Asia/Jakarta')->isoWeekday(), (int) $shift->getKey(), $date, null, 'Weekly fixture',
-        );
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $date,
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
 
         $location = ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.816666, 'accuracy_meters' => 15];
         $actor = AttendanceActor::personal($membership);
@@ -316,10 +317,12 @@ class EffectiveAttendanceReaderTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $f['owner'], 'Shift retro overlap', '09:00:00', '11:00:00', false, $date, 'Jadwal retro overlap',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $f['owner'], (int) $f['employee']->getKey(), (int) $f['outlet']->getKey(),
-            CarbonImmutable::parse($date, 'UTC')->isoWeekday(), (int) $shift->getKey(), $date, null, 'Jadwal retro overlap',
-        );
+        $this->publishTestSchedule($f['owner'], $f['outlet'], [[
+            'employee_id' => (int) $f['employee']->getKey(),
+            'work_date' => $date,
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
 
         $withProjectionSchedule = $reader->project((int) $f['tenant']->getKey(), (int) $f['employee']->getKey(), $date);
         $this->assertSame(2 * 3600, $withProjectionSchedule['effective_duration_seconds']);
@@ -342,10 +345,12 @@ class EffectiveAttendanceReaderTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Shift 11-19', '11:00:00', '19:00:00', false, $date, 'Shift recon',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-            CarbonImmutable::parse($date, 'Asia/Jakarta')->isoWeekday(), (int) $shift->getKey(), $date, null, 'Weekly recon',
-        );
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $date,
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
 
         $workflow = app(ApprovalWorkflowService::class);
         $workflow->submitManagedReconstruction($owner, $owner->user, (int) $employee->getKey(), [

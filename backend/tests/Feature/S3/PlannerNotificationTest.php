@@ -4,7 +4,6 @@ namespace Tests\Feature\S3;
 
 use App\Enums\TenantRole;
 use App\Models\EmployeeUserLink;
-use App\Services\EmployeeScheduleService;
 use App\Services\PlannerNotificationService;
 use App\Services\ShiftChangeService;
 use App\Services\TenantMembershipService;
@@ -25,6 +24,8 @@ class PlannerNotificationTest extends TestCase
         [$user, $member] = $this->membershipFor($f['owner'], TenantRole::Supervisor);
         app(TenantMembershipService::class)->assignSupervisorOutletScope($f['owner'], $member, $f['outlet']);
         [, $second] = $this->unitWithOutlet($f['owner'], 'Second QA unit', 'Second QA outlet');
+        DB::table('outlets')->where('id', $second->id)->update(['weekly_planner_start_on' => $f['date']]);
+        $second->refresh();
         app(TenantMembershipService::class)->assignSupervisorOutletScope($f['owner'], $member, $second);
 
         return [$user, $member, $second];
@@ -81,19 +82,28 @@ class PlannerNotificationTest extends TestCase
     {
         $f = $this->shiftFixture();
         [, $supervisor, $second] = $this->supervisor($f);
+        [, $inactive] = $this->unitWithOutlet($f['owner'], 'Inactive QA unit', 'Inactive QA outlet');
+        app(TenantMembershipService::class)->assignSupervisorOutletScope($f['owner'], $supervisor, $inactive);
         $s = app(PlannerNotificationService::class);
         // Fixture week may already be published; use a separate fixed reminder week.
         $this->assertSame(0, $s->remindDue(CarbonImmutable::parse('2030-01-04T01:59:59Z')));
-        $this->assertSame(1, $s->remindDue(CarbonImmutable::parse('2030-01-04T02:00:00Z')));
+        $this->assertSame(2, $s->remindDue(CarbonImmutable::parse('2030-01-04T02:00:00Z')));
         $this->assertSame(0, $s->remindDue(CarbonImmutable::parse('2030-01-04T16:59:59Z')));
         $this->assertSame(0, $s->remindDue(CarbonImmutable::parse('2030-01-04T17:00:00Z')));
-        $row = DB::table('planner_notifications')->where('kind', 'roster_reminder')->first();
-        $this->assertSame('2030-01-07', json_decode($row->data, true)['week_start']);
-        $this->assertCount(2, json_decode($row->data, true)['outlet_ids']);
+        $ownerRow = DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $f['owner']->id)->first();
+        $supervisorRow = DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $supervisor->id)->first();
+        $this->assertSame('2030-01-07', json_decode($ownerRow->data, true)['week_start']);
+        $this->assertSame([$f['outlet']->id, $second->id], json_decode($ownerRow->data, true)['outlet_ids']);
+        $this->assertSame([$f['outlet']->id, $second->id], json_decode($supervisorRow->data, true)['outlet_ids']);
         $s->dispatch();
+        $ownerBody = $s->inbox($f['owner'])['notifications'][0]['body'];
+        $this->assertStringContainsString($f['outlet']->name, $ownerBody);
+        $this->assertStringContainsString($second->name, $ownerBody);
+        $this->assertStringNotContainsString($inactive->name, $ownerBody);
         $body = $s->inbox($supervisor)['notifications'][0]['body'];
         $this->assertStringContainsString($f['outlet']->name, $body);
         $this->assertStringContainsString($second->name, $body);
+        $this->assertStringNotContainsString($inactive->name, $body);
         DB::table('supervisor_outlet_scopes')->where('tenant_membership_id', $supervisor->id)->where('outlet_id', $second->id)->delete();
         $this->assertStringNotContainsString($second->name, $s->inbox($supervisor)['notifications'][0]['body']);
         DB::table('supervisor_outlet_scopes')->where('tenant_membership_id', $supervisor->id)->delete();
@@ -105,12 +115,26 @@ class PlannerNotificationTest extends TestCase
         $f = $this->shiftFixture();
         [, $supervisor, $second] = $this->supervisor($f);
         $at = CarbonImmutable::parse($f['date'], 'Asia/Jakarta')->subDays(3)->setTime(9, 0);
-        $this->assertSame(1, app(PlannerNotificationService::class)->remindDue($at));
-        $data = json_decode(DB::table('planner_notifications')->where('kind', 'roster_reminder')->value('data'), true);
-        $this->assertSame([$second->id], $data['outlet_ids']);
+        $this->assertSame(2, app(PlannerNotificationService::class)->remindDue($at));
+        $supervisorData = json_decode(DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $supervisor->id)->value('data'), true);
+        $ownerData = json_decode(DB::table('planner_notifications')->where('kind', 'roster_reminder')->where('membership_id', $f['owner']->id)->value('data'), true);
+        $this->assertSame([$second->id], $supervisorData['outlet_ids']);
+        $this->assertSame([$second->id], $ownerData['outlet_ids']);
         [, $unscoped] = $this->membershipFor($f['owner'], TenantRole::Supervisor);
         app(PlannerNotificationService::class)->remindDue($at);
         $this->assertFalse(DB::table('planner_notifications')->where('membership_id', $unscoped->id)->exists());
+    }
+
+    public function test_inactive_outlets_without_cutover_do_not_trigger_reminders(): void
+    {
+        [, , $owner] = $this->tenantWithOwner('Inactive reminder tenant');
+        [, $outlet] = $this->unitWithOutlet($owner);
+        [, $supervisor] = $this->membershipFor($owner, TenantRole::Supervisor);
+        app(TenantMembershipService::class)->assignSupervisorOutletScope($owner, $supervisor, $outlet);
+
+        $at = CarbonImmutable::parse('2030-01-04T02:00:00Z');
+        $this->assertSame(0, app(PlannerNotificationService::class)->remindDue($at));
+        $this->assertDatabaseMissing('planner_notifications', ['kind' => 'roster_reminder']);
     }
 
     public function test_request_outcomes_and_expiry_are_deduplicated_and_cannot_be_accepted(): void
@@ -156,7 +180,7 @@ class PlannerNotificationTest extends TestCase
         $f = $this->shiftFixture();
         $changes = app(ShiftChangeService::class);
         $request = $changes->create($f['members'][0], ['kind' => 'replacement', 'source_entry_id' => $f['rows'][0]->id, 'recipient_id' => $f['people'][2]->id, 'reason' => 'Other week draft'], 'unrelated');
-        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, CarbonImmutable::parse($f['date'])->addWeek()->toDateString(), ['expected_version' => 0, 'entries' => [], 'staffing' => $f['staffing'], 'reason' => 'Unrelated draft'], 'unrelated-draft');
+        app(WeeklyPlannerService::class)->save($f['owner'], $f['outlet']->id, CarbonImmutable::parse($f['date'])->addWeek()->toDateString(), ['expected_version' => 0, 'entries' => [], 'reason' => 'Unrelated draft'], 'unrelated-draft');
         $this->assertSame('accepted', $changes->respond($f['members'][2], $request['id'], 'accept')['status']);
         $this->assertSame(1, DB::table('schedule_weeks')->whereNotNull('draft_revision_id')->count());
         $this->assertSame(2, DB::table('planner_notifications')->where('kind', 'shift_outcome')->count());
@@ -187,13 +211,5 @@ class PlannerNotificationTest extends TestCase
         $this->assertSame(0, DB::table('planner_notifications')->whereNotNull('delivered_at')->count());
         $this->assertSame(2, $service->dispatch());
         $this->assertSame(0, $service->dispatch());
-    }
-
-    public function test_legacy_assignment_exception_notifies_the_linked_employee_before_cutover(): void
-    {
-        $f = $this->shiftFixture();
-        $date = CarbonImmutable::today('Asia/Jakarta')->toDateString();
-        app(EmployeeScheduleService::class)->createException($f['owner'], $f['people'][0]->id, $f['outlet']->id, $date, 'rest', null, 'Legacy exception notice');
-        $this->assertSame(1, DB::table('planner_notifications')->where('kind', 'assignment_changed')->count());
     }
 }

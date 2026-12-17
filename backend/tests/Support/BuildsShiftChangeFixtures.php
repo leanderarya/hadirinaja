@@ -49,7 +49,7 @@ trait BuildsShiftChangeFixtures
     {
         $planner = app(WeeklyPlannerService::class);
         $current = $planner->read($owner, $outlet->id, $week);
-        $draft = $planner->save($owner, $outlet->id, $week, ['expected_version' => $current['version'], 'reason' => 'Fixture draft', 'staffing' => $staffing, 'entries' => $entries], 'save-'.Str::uuid());
+        $draft = $planner->save($owner, $outlet->id, $week, ['expected_version' => $current['version'], 'reason' => 'Fixture draft', 'entries' => $entries], 'save-'.Str::uuid());
 
         return $planner->publish($owner, $outlet->id, $week, ['expected_version' => $draft['version'], 'expected_published_revision_id' => $current['published']['revision_id'] ?? null, 'activate_cutover' => $cutover, 'reason' => 'Fixture publish', 'warnings_checksum' => $draft['staffing_report']['checksum']], 'publish-'.Str::uuid());
     }

@@ -8,13 +8,14 @@ import {
 } from "@/lib/management-navigation"
 
 const FINAL_MENU = {
-  Absen: ["Hari ini", "Perlu ditindak", "Rekap"],
+  Absen: ["Hari ini", "Jadwal", "Perlu ditindak", "Rekap"],
   Organisasi: ["Karyawan", "Outlet"],
   Lainnya: ["Lainnya"],
 }
 
 const FINAL_HREFS: Record<string, string> = {
   "Hari ini": "/hari-ini",
+  Jadwal: "/jadwal",
   "Perlu ditindak": "/perlu-ditindak",
   Rekap: "/rekap",
   Karyawan: "/karyawan",
@@ -86,7 +87,7 @@ describe("active destination", () => {
     expect(getActiveManagementDestination("attendance-report")).toBe("rekap")
     expect(getActiveManagementDestination("audit")).toBe("lainnya")
     expect(getActiveManagementDestination("settings")).toBe("lainnya")
-    expect(getActiveManagementDestination("scheduling")).toBe("lainnya")
+    expect(getActiveManagementDestination("scheduling")).toBe("jadwal")
     expect(getActiveManagementDestination("access")).toBe("karyawan")
     expect(getActiveManagementDestination("workspace")).toBe("karyawan")
     expect(getActiveManagementDestination("workspace", "#organization")).toBe(

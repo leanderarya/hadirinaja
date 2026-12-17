@@ -344,10 +344,6 @@ final class CepatKopiProductionBootstrap
             ];
         }
 
-        $tenantConfiguration = $tenantId === null
-            ? $this->tenantPolicy()
-            : ($policies->effective($tenantId, null, $today)['configuration'] ?? []);
-        $plannerSettings = app(PlannerStaffingService::class)->settings($tenantConfiguration);
         $shiftVersions = [];
         $countForTenant = static fn (string $table): int => $tenantId === null
             ? 0
@@ -390,7 +386,6 @@ final class CepatKopiProductionBootstrap
                 'attendance_events' => $countForTenant('attendance_events'),
             ],
             'outlets' => $outlets,
-            'planner_settings' => $plannerSettings,
             'shift_versions' => $shiftVersions,
             'staging_environment' => ['ATTENDANCE_EVIDENCE_REQUIRE_PERSONAL_PHOTO' => 'true'],
         ];
@@ -538,8 +533,6 @@ final class CepatKopiProductionBootstrap
             'attendance_mode' => 'personal',
             'personal_location_validation' => ['required' => true, 'radius_meters' => 25],
             'require_personal_photo' => true,
-            'planner_weekend_starts_on' => 5,
-            'planner_shift_profile' => 'cepat_kopi',
         ];
     }
 
