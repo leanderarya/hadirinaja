@@ -36,7 +36,7 @@ class WeeklyPlannerAcceptanceTest extends TestCase
         $url = '/api/v1/management/scheduling/planner/outlets/'.$f['outlet']->id.'/weeks/'.$f['date'];
         $entries = $f['entries'];
         $entries[0]['shift_template_version_id'] = $f['staffing']['middle'];
-        $draft = $this->withHeader('Idempotency-Key', 'acceptance-draft')->putJson($url.'/draft', ['expected_version' => 2, 'entries' => $entries, 'staffing' => $f['staffing'], 'reason' => 'Supervisor acceptance revision'])->assertOk();
+        $draft = $this->withHeader('Idempotency-Key', 'acceptance-draft')->putJson($url.'/draft', ['expected_version' => 2, 'entries' => $entries, 'reason' => 'Supervisor acceptance revision'])->assertOk();
         $published = $this->withHeader('Idempotency-Key', 'acceptance-publish')->postJson($url.'/publish', ['expected_version' => 3, 'expected_published_revision_id' => $f['rows'][0]->revision_id, 'warnings_checksum' => $draft->json('staffing_report.checksum'), 'reason' => 'Publish acceptance'])->assertOk()->json('published.revision_id');
         $this->artisan('planner:notifications-dispatch')->assertExitCode(0);
         $login($f['users'][0], $f['members'][0]);

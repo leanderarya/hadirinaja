@@ -9,11 +9,8 @@ use App\Models\Outlet;
 use App\Models\OutletAttendancePolicyVersion;
 use App\Models\OutletCalendarException;
 use App\Models\OutletCalendarVersion;
-use App\Models\ScheduleException;
-use App\Models\ShiftTemplateVersion;
 use App\Models\TenantAttendancePolicyVersion;
 use App\Models\TenantHolidayReference;
-use App\Models\WeeklyScheduleRule;
 use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
 use DateTimeImmutable;
@@ -22,8 +19,6 @@ use Illuminate\Validation\ValidationException;
 
 final class EffectiveScheduleResolver
 {
-    public function __construct(private readonly LocalTimeResolver $localTime) {}
-
     public function resolve(
         int $tenantId,
         int $employeeId,
@@ -69,25 +64,6 @@ final class EffectiveScheduleResolver
         $firstDate = $start->toDateString();
         $lastDate = $end->toDateString();
         $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds)->get()->keyBy('id');
-        $rulesQuery = WeeklyScheduleRule::query()->forTenant($tenantId)
-            ->whereIn('employee_id', $employees->keys())
-            ->where('effective_from', '<=', $lastDate)
-            ->where(fn ($query) => $query->whereNull('effective_until')->orWhere('effective_until', '>', $firstDate))
-            ->with(['outlet', 'shiftVersion.template']);
-        if ($outletScopeIds !== null) {
-            $rulesQuery->whereIn('outlet_id', $outletScopeIds);
-        }
-        $rules = $rulesQuery->get()->groupBy('employee_id');
-        $exceptionsQuery = ScheduleException::query()->forTenant($tenantId)
-            ->whereIn('employee_id', $employees->keys())
-            ->whereBetween('work_date', [$firstDate, $lastDate])
-            ->whereNull('superseded_at')
-            ->with(['shiftVersion.template']);
-        if ($outletScopeIds !== null) {
-            $exceptionsQuery->whereIn('outlet_id', $outletScopeIds);
-        }
-        $exceptions = $exceptionsQuery->get()
-            ->groupBy(fn (ScheduleException $exception): string => $exception->employee_id.'|'.$exception->work_date->toDateString());
         $assignments = EmployeeOutletAssignment::query()->forTenant($tenantId)
             ->whereIn('employee_id', $employees->keys())
             ->where('effective_from', '<', $end->addDays(2)->endOfDay()->utc())
@@ -107,8 +83,6 @@ final class EffectiveScheduleResolver
             ->groupBy(fn ($entry) => $entry->employee_id.'|'.$entry->work_date);
         $outletIds = collect([$outletContext])
             ->merge($outletScopeIds ?? [])
-            ->merge($rules->flatten()->pluck('outlet_id'))
-            ->merge($exceptions->flatten()->pluck('outlet_id'))
             ->merge($plannerEntries->flatten()->pluck('outlet_id'))
             ->filter()->map(fn ($id): int => (int) $id)->unique()->values();
         $outlets = Outlet::query()->forTenant($tenantId)->whereIn('id', $outletIds)->get()->keyBy('id');
@@ -128,7 +102,7 @@ final class EffectiveScheduleResolver
             ->groupBy(fn (TenantHolidayReference $holiday): string => $holiday->holiday_date->toDateString());
 
         $context = compact(
-            'tenantId', 'dates', 'employees', 'rules', 'exceptions', 'assignments', 'outlets',
+            'tenantId', 'dates', 'employees', 'assignments', 'outlets',
             'calendarVersions', 'calendarExceptions', 'tenantPolicies', 'outletPolicies', 'holidays', 'outletContext', 'plannerEntries'
         );
         $results = [];
@@ -148,57 +122,31 @@ final class EffectiveScheduleResolver
         $tenantId = (int) $context['tenantId'];
         $dateKey = $date->toDateString();
         $weekday = (int) $date->isoWeekday();
-        $legacyAllowed = fn ($row): bool => ! ($context['outlets']->get($row->outlet_id)?->weekly_planner_start_on)
-            || $dateKey < $context['outlets']->get($row->outlet_id)->weekly_planner_start_on;
-        $workRules = ($context['rules']->get($employee->getKey()) ?? collect())
-            ->filter(fn (WeeklyScheduleRule $rule): bool => $legacyAllowed($rule) && (int) $rule->weekday === $weekday
-                && $rule->effective_from->toDateString() <= $dateKey
-                && ($rule->effective_until === null || $rule->effective_until->toDateString() > $dateKey));
-        $activeExceptions = ($context['exceptions']->get($employee->getKey().'|'.$dateKey) ?? collect())->filter($legacyAllowed);
         $published = $context['plannerEntries']->get($employee->getKey().'|'.$dateKey) ?? collect();
         $plannerEntry = null;
         $conflicts = [];
         $provenance = ['source' => 'none', 'schedule_rule_id' => null, 'exception_id' => null, 'exception_revision' => null];
         $status = 'unscheduled';
         $outletId = null;
-        $shiftVersion = null;
-
-        if ($activeExceptions->count() > 1 || $workRules->count() > 1) {
-            $conflicts[] = 'contradictory_schedule_rules';
-        } elseif ($activeExceptions->isNotEmpty()) {
-            /** @var ScheduleException $exception */
-            $exception = $activeExceptions->first();
-            $provenance = [
-                'source' => 'date_exception',
-                'schedule_rule_id' => null,
-                'exception_id' => (int) $exception->getKey(),
-                'exception_revision' => (int) $exception->revision,
-            ];
-            $status = $exception->status === 'rest' ? 'rest' : 'scheduled';
-            $outletId = $exception->outlet_id === null ? null : (int) $exception->outlet_id;
-            $shiftVersion = $exception->shiftVersion;
-        } elseif ($workRules->isNotEmpty()) {
-            /** @var WeeklyScheduleRule $rule */
-            $rule = $workRules->first();
-            $provenance = ['source' => 'weekly_rule', 'schedule_rule_id' => (int) $rule->getKey(), 'exception_id' => null, 'exception_revision' => null];
-            $status = $rule->shift_template_version_id === null ? 'rest' : 'scheduled';
-            $outletId = (int) $rule->outlet_id;
-            $shiftVersion = $rule->shiftVersion;
-        }
 
         $publishedWork = $published->where('status', 'work');
-        if ($published->isNotEmpty() && ($publishedWork->isNotEmpty() || $status !== 'scheduled')) {
-            if ($publishedWork->count() > 1 || ($publishedWork->isNotEmpty() && $status === 'scheduled') || $conflicts !== []) {
+        if ($published->isNotEmpty()) {
+            if ($publishedWork->count() > 1) {
                 $status = 'unscheduled';
-                $shiftVersion = null;
                 $conflicts[] = 'contradictory_schedule_rules';
             } else {
                 $plannerEntry = $publishedWork->first() ?? $published->firstWhere('outlet_id', $context['outletContext']) ?? $published->first();
                 $status = $plannerEntry->status === 'work' ? 'scheduled' : $plannerEntry->status;
                 $outletId = (int) $plannerEntry->outlet_id;
-                $shiftVersion = null;
-                $provenance = ['source' => 'published_roster', 'schedule_rule_id' => null, 'exception_id' => null, 'exception_revision' => null,
-                    'schedule_week_id' => (int) $plannerEntry->week_id, 'published_revision_id' => (int) $plannerEntry->revision_id, 'entry_id' => (int) $plannerEntry->id];
+                $provenance = [
+                    'source' => 'published_roster',
+                    'schedule_rule_id' => null,
+                    'exception_id' => null,
+                    'exception_revision' => null,
+                    'schedule_week_id' => (int) $plannerEntry->week_id,
+                    'published_revision_id' => (int) $plannerEntry->revision_id,
+                    'entry_id' => (int) $plannerEntry->id,
+                ];
             }
         }
 
@@ -207,7 +155,6 @@ final class EffectiveScheduleResolver
         if ($selectedOutlet !== null && $outletId !== null && $outletId !== (int) $selectedOutlet) {
             $status = 'unscheduled';
             $outletId = (int) $selectedOutlet;
-            $shiftVersion = null;
             $plannerEntry = null;
             $conflicts = [];
             $provenance = ['source' => 'outlet_filter', 'schedule_rule_id' => null, 'exception_id' => null, 'exception_revision' => null];
@@ -228,40 +175,6 @@ final class EffectiveScheduleResolver
         $scheduledStart = null;
         $scheduledEnd = null;
         $outletOperating = null;
-
-        if ($status === 'scheduled' && $shiftVersion instanceof ShiftTemplateVersion) {
-            $shift = [
-                'template_id' => (int) $shiftVersion->shift_template_id,
-                'version_id' => (int) $shiftVersion->getKey(),
-                'revision' => (int) $shiftVersion->revision,
-                'name' => $shiftVersion->template?->name,
-                'start_time' => substr((string) $shiftVersion->start_time, 0, 8),
-                'end_time' => substr((string) $shiftVersion->end_time, 0, 8),
-                'crosses_midnight' => (bool) $shiftVersion->crosses_midnight,
-            ];
-
-            if ($shiftVersion->effective_from->toDateString() > $dateKey) {
-                $conflicts[] = 'shift_template_not_effective';
-            } else {
-                try {
-                    $endDate = $shiftVersion->crosses_midnight ? $date->addDay()->toDateString() : $dateKey;
-                    $startInstant = $this->localTime->instant($dateKey, $shift['start_time'], $timezone);
-                    $endInstant = $this->localTime->instant($endDate, $shift['end_time'], $timezone);
-
-                    if ($endInstant <= $startInstant) {
-                        $conflicts[] = 'invalid_shift_interval';
-                    } else {
-                        $scheduledStart = $startInstant->format(DateTimeImmutable::ATOM);
-                        $scheduledEnd = $endInstant->format(DateTimeImmutable::ATOM);
-                        if (! $this->hasAssignment($context['assignments']->get($employee->getKey()) ?? collect(), $outletId, $startInstant, $endInstant)) {
-                            $conflicts[] = 'employee_not_assigned_to_outlet';
-                        }
-                    }
-                } catch (ValidationException) {
-                    $conflicts[] = 'invalid_local_time';
-                }
-            }
-        }
 
         if ($plannerEntry !== null) {
             $snapshot = json_decode($plannerEntry->schedule_snapshot, true, flags: JSON_THROW_ON_ERROR);

@@ -186,12 +186,6 @@ final class BootstrapCepatKopiProduction extends Command
             ));
         }
 
-        $settings = $report['planner_settings'];
-        $this->line(sprintf(
-            'Planner: weekend_starts_on=%s profile=%s',
-            $settings['weekend_starts_on'] === 5 ? 'Friday' : 'Saturday',
-            $settings['custom'] ? 'cepat_kopi' : 'standard',
-        ));
         foreach ($report['shift_versions'] as $key => $version) {
             $this->line(sprintf(
                 'Shift %s: %s–%s version=%s',

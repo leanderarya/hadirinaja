@@ -15,7 +15,10 @@ class Outlet extends Model
 
     protected function casts(): array
     {
-        return ['archived_at' => 'immutable_datetime'];
+        return [
+            'archived_at' => 'immutable_datetime',
+            'planner_min_staff' => 'array',
+        ];
     }
 
     public function businessUnit(): BelongsTo

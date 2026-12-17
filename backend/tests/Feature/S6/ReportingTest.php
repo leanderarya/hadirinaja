@@ -11,12 +11,13 @@ use App\Models\User;
 use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
-use App\Services\EmployeeScheduleService;
 use App\Services\OrganizationService;
+use App\Services\SchedulingChangeRecorder;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -189,16 +190,20 @@ class ReportingTest extends TestCase
             $owner, 'Shift CSV row limit', '08:00:00', '16:00:00', false, $from->toDateString(), 'Fixture batas CSV',
         )->versions->firstOrFail();
 
+        $scheduleEntries = [];
         for ($index = 1; $index <= 17; $index++) {
             $employee = app(OrganizationService::class)->registerEmployee($owner, 'Karyawan batas '.$index);
             app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, $from->subDay());
-            for ($weekday = 1; $weekday <= 7; $weekday++) {
-                app(EmployeeScheduleService::class)->createWeeklyRule(
-                    $owner, (int) $employee->getKey(), (int) $outlet->getKey(), $weekday,
-                    (int) $shift->getKey(), $from->toDateString(), null, 'Fixture batas CSV',
-                );
+            for ($dayOffset = 0; $dayOffset <= 30; $dayOffset++) {
+                $scheduleEntries[] = [
+                    'employee_id' => (int) $employee->getKey(),
+                    'work_date' => $from->addDays($dayOffset)->toDateString(),
+                    'status' => 'work',
+                    'shift_template_version_id' => (int) $shift->getKey(),
+                ];
             }
         }
+        $this->publishTestSchedule($owner, $outlet, $scheduleEntries);
 
         $this->loginAs($ownerUser);
         $this->browserRequest()->get($this->reportUrl('attendance.csv', $from->toDateString(), [
@@ -389,10 +394,12 @@ class ReportingTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Shift aktor', '16:00:00', '20:00:00', false, $today->toDateString(), 'Jadwal uji aktor.',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-            $today->isoWeekday(), (int) $shift->getKey(), $today->toDateString(), null, 'Jadwal uji aktor.',
-        );
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $today->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
 
         $actor = AttendanceActor::personal($employeeMembership);
         $checkIn = app(AttendanceService::class)->checkIn(
@@ -456,19 +463,23 @@ class ReportingTest extends TestCase
         )->versions->firstOrFail();
 
         $employees = [];
+        $scheduleEntries = [];
         for ($index = 1; $index <= 4; $index++) {
             $employee = app(OrganizationService::class)->registerEmployee($owner, 'Karyawan Rekap '.$index);
             app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, $from->subDay());
             [, $membership] = $this->membershipFor($owner, TenantRole::Employee);
             app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
-            for ($weekday = 1; $weekday <= 7; $weekday++) {
-                app(EmployeeScheduleService::class)->createWeeklyRule(
-                    $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-                    $weekday, (int) $shift->getKey(), '2026-11-01', null, 'Jadwal 1 bulan',
-                );
+            for ($dayOffset = 0; $dayOffset < 30; $dayOffset++) {
+                $scheduleEntries[] = [
+                    'employee_id' => (int) $employee->getKey(),
+                    'work_date' => $from->addDays($dayOffset)->toDateString(),
+                    'status' => 'work',
+                    'shift_template_version_id' => (int) $shift->getKey(),
+                ];
             }
             $employees[] = ['employee' => $employee, 'membership' => $membership];
         }
+        $this->publishTestSchedule($owner, $outlet, $scheduleEntries);
 
         $location = ['status' => 'provided', 'latitude' => -6.2, 'longitude' => 106.816666, 'accuracy_meters' => 15];
         foreach ($employees as $empIndex => $item) {
@@ -577,9 +588,27 @@ class ReportingTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'S6 '.$employee->getKey(), '08:00:00', '16:00:00', false, $workDate, 'Jadwal uji laporan',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-            CarbonImmutable::parse($workDate, 'UTC')->isoWeekday(), (int) $shift->getKey(), $workDate, null, 'Jadwal uji laporan',
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $workDate,
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
+        $weekStart = CarbonImmutable::parse($workDate)->startOfWeek(CarbonInterface::MONDAY)->toDateString();
+        $weekId = (int) DB::table('schedule_weeks')
+            ->where('tenant_id', $owner->tenant_id)
+            ->where('outlet_id', $outlet->getKey())
+            ->where('week_start', $weekStart)
+            ->value('id');
+        app(SchedulingChangeRecorder::class)->record(
+            (int) $owner->tenant_id,
+            'schedule_week',
+            $weekId,
+            'published',
+            (int) $owner->user_id,
+            'Jadwal uji laporan',
+            null,
+            ['week_start' => $weekStart],
         );
     }
 

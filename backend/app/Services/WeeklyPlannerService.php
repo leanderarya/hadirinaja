@@ -25,7 +25,6 @@ final class WeeklyPlannerService
         private readonly SchedulingChangeRecorder $audit,
         private readonly PlannerStaffingService $staffing,
         private readonly PlannerNotificationService $notifications,
-        private readonly AttendancePolicyService $policies,
     ) {}
 
     public function read(TenantMembership $actor, int $outletId, string $start): array
@@ -34,19 +33,7 @@ final class WeeklyPlannerService
         $this->monday($start);
         $week = $this->weekQuery($actor->tenant_id, $outletId, $start)->first();
 
-        $result = $this->result($week);
-        $timezone = $this->timezone($actor->tenant_id, $outletId, $start);
-        $from = CarbonImmutable::parse($start, $timezone)->utc();
-        $until = CarbonImmutable::parse($start, $timezone)->addDays(7)->utc();
-        $employees = Employee::query()->forTenant($actor->tenant_id)->whereHas('assignments', fn ($query) => $query->where('tenant_id', $actor->tenant_id)->where('outlet_id', $outletId)
-            ->where('effective_from', '<', $until)->where('effective_until', '>', $from))->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get(['id', 'name']);
-
-        return $result + [
-            'outlet' => ['id' => $outlet->id, 'name' => $outlet->name, 'weekly_planner_start_on' => $outlet->weekly_planner_start_on],
-            'week_start' => $start, 'employees' => $employees->toArray(),
-            'planner_settings' => $this->plannerSettings($actor->tenant_id, $start),
-            'published_weeks' => $this->publishedWeeks($actor->tenant_id, $outletId, $start),
-        ];
+        return $this->weekPayload($actor, $outlet, $week, $start);
     }
 
     public function save(TenantMembership $actor, int $outletId, string $start, array $data, string $key): array
@@ -57,7 +44,6 @@ final class WeeklyPlannerService
         $data = Validator::make($data, [
             'expected_version' => ['required', 'integer', 'min:0'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'staffing' => ['sometimes', 'array:morning,middle,evening'],
             'entries' => ['present', 'array', 'max:3500'],
             'entries.*' => ['required', 'array:employee_id,work_date,status,shift_template_version_id'],
             'entries.*.employee_id' => ['required', 'integer', 'min:1'],
@@ -73,11 +59,6 @@ final class WeeklyPlannerService
                 $id = DB::table('schedule_weeks')->insertGetId(['tenant_id' => $actor->tenant_id, 'outlet_id' => $outlet->id, 'week_start' => $start]);
                 $week = DB::table('schedule_weeks')->where('id', $id)->first();
             }
-            $sourceRevision = $week->draft_revision_id ?? $week->published_revision_id;
-            $inherited = $sourceRevision ? DB::table('schedule_revisions')->where('id', $sourceRevision)->value('staffing') : null;
-            $configuration = array_key_exists('staffing', $data)
-                ? $this->staffing->normalize($actor->tenant_id, $data['staffing'], $this->plannerSettings($actor->tenant_id, $start))
-                : ($inherited ? json_decode($inherited, true, flags: JSON_THROW_ON_ERROR) : null);
             $revisionId = $week->draft_revision_id;
             if (! $revisionId) {
                 $revisionId = DB::table('schedule_revisions')->insertGetId([
@@ -88,7 +69,6 @@ final class WeeklyPlannerService
                 ]);
             }
             abort_unless(DB::table('schedule_revisions')->where('id', $revisionId)->whereNull('published_at')->exists(), 409, 'Revisi sudah dipublikasikan.');
-            DB::table('schedule_revisions')->where('id', $revisionId)->whereNull('published_at')->update(['staffing' => $configuration ? json_encode($configuration, JSON_THROW_ON_ERROR) : null]);
             DB::table('schedule_entries')->where('revision_id', $revisionId)->delete();
             foreach ($rows as $row) {
                 DB::table('schedule_entries')->insert($row + ['tenant_id' => $actor->tenant_id, 'revision_id' => $revisionId]);
@@ -96,7 +76,7 @@ final class WeeklyPlannerService
             DB::table('schedule_weeks')->where('id', $week->id)->update(['draft_revision_id' => $revisionId, 'lock_version' => $week->lock_version + 1]);
             $this->record($actor, $week->id, 'draft_saved', $data['reason'], ['revision_id' => $revisionId, 'base_revision_id' => $week->published_revision_id]);
 
-            return $this->result(DB::table('schedule_weeks')->where('id', $week->id)->first());
+            return $this->weekPayload($actor, $outlet, DB::table('schedule_weeks')->where('id', $week->id)->first(), $start);
         });
     }
 
@@ -107,7 +87,7 @@ final class WeeklyPlannerService
             $this->version($week, $version);
             $rows = $this->publicationRows($actor, $outlet, $week);
 
-            return ['valid' => true, 'version' => $week->lock_version, 'entry_count' => count($rows), 'staffing_report' => $this->staffingReport($week)];
+            return ['valid' => true, 'version' => $week->lock_version, 'entry_count' => count($rows), 'staffing_report' => $this->staffingReport($outlet, $week, $start)];
         });
     }
 
@@ -133,8 +113,8 @@ final class WeeklyPlannerService
                 abort_if($outlet->weekly_planner_start_on !== null || $start <= CarbonImmutable::today($timezone)->toDateString(), 409, 'Cutover harus pada Senin mendatang dan belum pernah diaktifkan.');
             }
             $rows = $this->publicationRows($actor, $outlet, $week);
-            $staffing = $this->staffingReport($week);
-            abort_if($staffing['deficits'] !== [] && (! isset($data['warnings_checksum']) || ! hash_equals($staffing['checksum'], $data['warnings_checksum'])), 409, 'Tinjau dan akui peringatan kekurangan staf pada versi terbaru.');
+            $staffing = $this->staffingReport($outlet, $week, $start);
+            abort_if($staffing['deficits'] !== [] && (! isset($data['warnings_checksum']) || ! hash_equals((string) $staffing['checksum'], (string) $data['warnings_checksum'])), 409, 'Tinjau dan akui peringatan kekurangan staf pada versi terbaru.');
             foreach ($rows as $id => $snapshot) {
                 DB::table('schedule_entries')->where('revision_id', $week->draft_revision_id)->where('id', $id)->update(['schedule_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
             }
@@ -145,12 +125,13 @@ final class WeeklyPlannerService
             ]);
             if ($data['activate_cutover'] ?? false) {
                 DB::table('outlets')->where('id', $outlet->id)->where('tenant_id', $actor->tenant_id)->update(['weekly_planner_start_on' => $start]);
+                $outlet->weekly_planner_start_on = $start;
                 $this->record($actor, $week->id, 'cutover_activated', $data['reason'], ['start_on' => $start]);
             }
             $this->notifications->published($actor->tenant_id, $week, $week->draft_revision_id, $week->published_revision_id ? 'assignment_changed' : 'schedule_published');
             $this->record($actor, $week->id, 'published', $data['reason'], ['revision_id' => $week->draft_revision_id, 'previous_revision_id' => $week->published_revision_id, 'understaffing' => $staffing['deficits'], 'warnings_checksum' => $staffing['checksum']]);
 
-            return $this->result(DB::table('schedule_weeks')->where('id', $week->id)->first());
+            return $this->weekPayload($actor, $outlet, DB::table('schedule_weeks')->where('id', $week->id)->first(), $start);
         });
     }
 
@@ -161,7 +142,6 @@ final class WeeklyPlannerService
             'source_revision_id' => ['required', 'integer', 'min:1'],
             'expected_version' => ['required', 'integer', 'min:0'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'staffing' => ['sometimes', 'array:morning,middle,evening'],
         ])->validate();
 
         return $this->mutate($actor, $outletId, $start, $data, $key, 'copy', function ($outlet, $week) use ($actor, $outletId, $start, $data, $key): array {
@@ -170,7 +150,7 @@ final class WeeklyPlannerService
             abort_unless($data['source_week_start'] < $start, 422, 'Pilih minggu published sebelum minggu tujuan.');
             $source = $this->weekQuery($actor->tenant_id, $outletId, $data['source_week_start'])->first();
             abort_unless($source && $source->published_revision_id === (int) $data['source_revision_id'], 409, 'Revisi sumber berubah atau tidak tersedia.');
-            $sourceData = $this->result($source)['published'];
+            $sourceData = $this->result($outlet, $source, $data['source_week_start'])['published'];
             $entries = array_map(function ($entry) use ($start, $data): array {
                 $offset = (int) CarbonImmutable::parse($data['source_week_start'])->diffInDays(CarbonImmutable::parse($entry['work_date']));
                 $entry['work_date'] = CarbonImmutable::parse($start)->addDays($offset)->toDateString();
@@ -178,9 +158,6 @@ final class WeeklyPlannerService
                 return $entry;
             }, $sourceData['entries']);
             $payload = ['expected_version' => $data['expected_version'], 'reason' => $data['reason'], 'entries' => $entries];
-            if ($configuration = ($data['staffing'] ?? $sourceData['staffing'])) {
-                $payload['staffing'] = $configuration;
-            }
             // The nested save shares this transaction; a copy is a draft, never a publication.
             $result = $this->save($actor, $outletId, $start, $payload, 'copy-save:'.substr(hash('sha256', $key), 0, 64));
             $this->record($actor, $result['week_id'], 'draft_copied', $data['reason'], ['source_week_start' => $data['source_week_start'], 'source_revision_id' => $data['source_revision_id']]);
@@ -197,11 +174,10 @@ final class WeeklyPlannerService
         foreach ($weeks as $week) {
             // ponytail: A published change must not strand an existing Supervisor draft on an unrecoverable old base.
             abort_if($week->draft_revision_id !== null, 409, 'Selesaikan draf roster sebelum menerima perubahan shift.');
-            $prior = DB::table('schedule_revisions')->where('id', $week->published_revision_id)->first();
             $revision = DB::table('schedule_revisions')->insertGetId([
                 'tenant_id' => $actor->tenant_id, 'week_id' => $week->id,
                 'revision' => (int) DB::table('schedule_revisions')->where('week_id', $week->id)->max('revision') + 1,
-                'base_published_revision_id' => $week->published_revision_id, 'actor_membership_id' => $actor->id, 'staffing' => $prior->staffing,
+                'base_published_revision_id' => $week->published_revision_id, 'actor_membership_id' => $actor->id,
             ]);
             $entries = DB::table('schedule_entries')->where('revision_id', $week->published_revision_id)->get();
             $keyed = [];
@@ -222,7 +198,7 @@ final class WeeklyPlannerService
             foreach ($rows as $id => $snapshot) {
                 DB::table('schedule_entries')->where('id', $id)->update(['schedule_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR)]);
             }
-            $report = $this->staffingReport($candidate);
+            $report = $this->staffingReport($outlet, $candidate, $week->week_start);
             DB::table('schedule_revisions')->where('id', $revision)->update(['published_at' => CarbonImmutable::now('UTC'), 'publication_warnings' => json_encode($report['deficits'], JSON_THROW_ON_ERROR)]);
             DB::table('schedule_weeks')->where('id', $week->id)->update(['published_revision_id' => $revision, 'lock_version' => $week->lock_version + 1]);
             $prepared[] = ['week' => $week, 'revision' => $revision, 'rows' => $rows];
@@ -238,28 +214,135 @@ final class WeeklyPlannerService
         return array_map(fn ($item) => ['week_id' => $item['week']->id, 'revision_id' => $item['revision']], $prepared);
     }
 
-    private function publishedWeeks(int $tenant, int $outlet, string $start): array
+    private function weekPayload(TenantMembership $actor, Outlet $outlet, ?object $week, string $start): array
     {
-        return DB::table('schedule_weeks')->where('tenant_id', $tenant)->where('outlet_id', $outlet)->where('week_start', '<', $start)
-            ->whereNotNull('published_revision_id')->orderByDesc('week_start')->limit(12)->get(['week_start', 'published_revision_id'])->toArray();
+        return $this->result($outlet, $week, $start) + [
+            'outlet' => [
+                'id' => $outlet->id,
+                'name' => $outlet->name,
+                'weekly_planner_start_on' => $outlet->weekly_planner_start_on,
+                'min_staff' => $this->outletMinStaff($outlet),
+            ],
+            'week_start' => $start,
+            'employees' => $this->employeesForWeek($actor->tenant_id, $outlet->id, $start),
+            'published_weeks' => $this->publishedWeeks($actor->tenant_id, $outlet->id, $start),
+        ];
     }
 
-    private function staffingReport(object $week): array
+    /** @return list<array<string, mixed>> */
+    private function employeesForWeek(int $tenantId, int $outletId, string $start): array
     {
-        $revisionId = $week->draft_revision_id ?? $week->published_revision_id;
-        $configuration = $revisionId ? DB::table('schedule_revisions')->where('id', $revisionId)->value('staffing') : null;
+        $endDate = CarbonImmutable::parse($start)->addDays(6)->toDateString();
+        $calendars = OutletCalendarVersion::query()
+            ->forTenant($tenantId)
+            ->where('outlet_id', $outletId)
+            ->where('effective_from', '<=', $endDate)
+            ->orderBy('effective_from')
+            ->get();
+
+        $dayBounds = [];
+        for ($offset = 0; $offset < 7; $offset++) {
+            $date = CarbonImmutable::parse($start)->addDays($offset)->toDateString();
+            $nextDate = CarbonImmutable::parse($date)->addDay()->toDateString();
+            $timezone = $calendars->last(fn (OutletCalendarVersion $version): bool => $version->effective_from->toDateString() <= $date)?->timezone
+                ?? SchedulingDefaults::TIMEZONE;
+            $dayBounds[$date] = [
+                'start' => $this->localTime->instant($date, '00:00:00', $timezone)->setTimezone(new \DateTimeZone('UTC')),
+                'end' => $this->localTime->instant($nextDate, '00:00:00', $timezone)->setTimezone(new \DateTimeZone('UTC')),
+            ];
+        }
+
+        $from = $dayBounds[$start]['start'];
+        $until = $dayBounds[$endDate]['end'];
+
+        $employees = Employee::query()
+            ->forTenant($tenantId)
+            ->whereHas('assignments', fn ($query) => $query->where('tenant_id', $tenantId)
+                ->where('outlet_id', $outletId)
+                ->where('effective_from', '<', $until)
+                ->where('effective_until', '>', $from))
+            ->whereNull('archived_at')
+            ->whereNull('identity_deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        if ($employees->isEmpty()) {
+            return [];
+        }
+
+        $assignments = EmployeeOutletAssignment::query()
+            ->forTenant($tenantId)
+            ->where('outlet_id', $outletId)
+            ->whereIn('employee_id', $employees->pluck('id'))
+            ->where('effective_from', '<', $until)
+            ->where('effective_until', '>', $from)
+            ->get()
+            ->groupBy('employee_id');
+
+        return $employees->map(function (Employee $employee) use ($assignments, $dayBounds): array {
+            $employeeAssignments = $assignments->get($employee->getKey()) ?? collect();
+            $assignedDates = [];
+            foreach ($dayBounds as $date => $bounds) {
+                $covered = $employeeAssignments->contains(
+                    fn (EmployeeOutletAssignment $assignment): bool => $assignment->effective_from->utc() < $bounds['end']
+                        && $assignment->effective_until->utc() > $bounds['start'],
+                );
+                if ($covered) {
+                    $assignedDates[] = $date;
+                }
+            }
+
+            return [
+                'id' => (int) $employee->getKey(),
+                'name' => $employee->name,
+                'assigned_dates' => $assignedDates,
+            ];
+        })->values()->all();
+    }
+
+    /** @return array<int|string, int|null>|null */
+    private function outletMinStaff(Outlet $outlet): ?array
+    {
+        $minStaff = $outlet->planner_min_staff;
+        if (! is_array($minStaff) || $minStaff === []) {
+            return null;
+        }
+
+        ksort($minStaff);
+
+        return $minStaff;
+    }
+
+    private function publishedWeeks(int $tenant, int $outlet, string $start): array
+    {
+        return DB::table('schedule_weeks')
+            ->where('tenant_id', $tenant)
+            ->where('outlet_id', $outlet)
+            ->where('week_start', '<', $start)
+            ->whereNotNull('published_revision_id')
+            ->orderByDesc('week_start')
+            ->limit(12)
+            ->get(['week_start', 'published_revision_id'])
+            ->map(fn ($row): array => [
+                'week_start' => $row->week_start,
+                'published_revision_id' => $row->published_revision_id,
+            ])
+            ->all();
+    }
+
+    private function staffingReport(Outlet $outlet, ?object $week, string $weekStart): array
+    {
+        $revisionId = $week?->draft_revision_id ?? $week?->published_revision_id;
         $entries = $revisionId ? DB::table('schedule_entries')->where('revision_id', $revisionId)->orderBy('employee_id')->orderBy('work_date')
             ->get(['employee_id', 'work_date', 'status', 'shift_template_version_id'])->map(fn ($entry) => (array) $entry)->all() : [];
 
-        return $this->staffing->report($configuration ? json_decode($configuration, true, flags: JSON_THROW_ON_ERROR) : null, $entries, $week->week_start, $week->lock_version, $revisionId,
-            $week->tenant_id, $this->plannerSettings($week->tenant_id, $week->week_start));
-    }
-
-    private function plannerSettings(int $tenantId, string $weekStart): array
-    {
-        $weekEnd = CarbonImmutable::parse($weekStart)->addDays(6)->toDateString();
-
-        return $this->staffing->settings($this->policies->effective($tenantId, null, $weekEnd)['configuration'] ?? []);
+        return $this->staffing->report(
+            $this->outletMinStaff($outlet),
+            $entries,
+            $week->week_start ?? $weekStart,
+            (int) ($week->lock_version ?? 0),
+            $revisionId,
+        );
     }
 
     private function mutate(TenantMembership $actor, int $outletId, string $start, array $data, string $key, string $operation, callable $write): array
@@ -325,17 +408,21 @@ final class WeeklyPlannerService
         abort_unless((int) ($week?->lock_version ?? 0) === $expected, 409, 'Versi roster berubah. Muat ulang data.');
     }
 
-    private function result(?object $week): array
+    private function result(Outlet $outlet, ?object $week, string $start): array
     {
         if (! $week) {
-            return ['version' => 0, 'draft' => null, 'published' => null];
+            return [
+                'version' => 0,
+                'draft' => null,
+                'published' => null,
+                'staffing_report' => $this->staffingReport($outlet, null, $start),
+            ];
         }
         $result = ['week_id' => $week->id, 'week_start' => $week->week_start, 'version' => $week->lock_version];
         foreach (['draft', 'published'] as $kind) {
             $id = $week->{$kind.'_revision_id'};
             $revision = $id ? DB::table('schedule_revisions')->where('id', $id)->first() : null;
             $result[$kind] = $id ? [
-                'staffing' => $revision->staffing ? json_decode($revision->staffing, true, flags: JSON_THROW_ON_ERROR) : null,
                 'publication_warnings' => $revision->publication_warnings ? json_decode($revision->publication_warnings, true, flags: JSON_THROW_ON_ERROR) : [],
                 'revision_id' => $id,
                 'entries' => DB::table('schedule_entries')->where('tenant_id', $week->tenant_id)->where('revision_id', $id)
@@ -346,7 +433,7 @@ final class WeeklyPlannerService
             ] : null;
         }
 
-        $result['staffing_report'] = $this->staffingReport($week);
+        $result['staffing_report'] = $this->staffingReport($outlet, $week, $start);
 
         return $result;
     }
@@ -384,7 +471,6 @@ final class WeeklyPlannerService
         $entries = DB::table('schedule_entries')->where('revision_id', $revision->id)->get();
         $prior = DB::table('schedule_entries')->where('revision_id', $week->published_revision_id)->get()->keyBy(fn ($row) => $row->employee_id.'|'.$row->work_date);
         $now = CarbonImmutable::now('UTC');
-        $settings = $this->plannerSettings($actor->tenant_id, $week->week_start);
         $rows = [];
         foreach ($entries as $entry) {
             $timezone = $this->timezone($actor->tenant_id, $outlet->id, $entry->work_date);
@@ -413,15 +499,6 @@ final class WeeklyPlannerService
                 if (! $shift || $shift->effective_from->toDateString() > $entry->work_date) {
                     throw ValidationException::withMessages(['entries' => 'Versi shift belum berlaku.']);
                 }
-                $times = [$shift->start_time, $shift->end_time];
-                if ($this->staffing->isWeekend($entry->work_date, $settings)
-                    && ($settings['custom']
-                        ? ($shift->crosses_midnight || ! in_array($times, [$settings['weekday_shifts']['morning'], $settings['weekend_evening']], true))
-                        : $times === $settings['weekday_shifts']['middle'])) {
-                    throw ValidationException::withMessages(['entries' => $settings['custom']
-                        ? 'Gunakan shift pagi atau sore akhir pekan pada Jumat sampai Minggu.'
-                        : 'Shift tengah tidak diperbolehkan pada akhir pekan.']);
-                }
                 $endDate = $shift->crosses_midnight ? CarbonImmutable::parse($entry->work_date)->addDay()->toDateString() : $entry->work_date;
                 $start = $this->localTime->instant($entry->work_date, $shift->start_time, $timezone);
                 $end = $this->localTime->instant($endDate, $shift->end_time, $timezone);
@@ -446,10 +523,7 @@ final class WeeklyPlannerService
                 abort_unless($entries->contains(fn ($entry) => $entry->employee_id === $old->employee_id && $entry->work_date === $old->work_date), 409, 'Entri historis tidak boleh dihapus.');
             }
         }
-        $staffing = $this->staffingReport($week);
-        if (! $staffing['enabled']) {
-            throw ValidationException::withMessages(['staffing' => 'Konfigurasikan shift pagi, tengah, dan sore sebelum publikasi.']);
-        }
+        $staffing = $this->staffingReport($outlet, $week, $week->week_start);
         if ($staffing['conflicts'] !== []) {
             throw ValidationException::withMessages(['entries' => $staffing['conflicts']]);
         }

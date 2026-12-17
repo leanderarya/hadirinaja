@@ -12,6 +12,11 @@ class ShiftTemplate extends Model
 {
     use BelongsToTenant;
 
+    protected function casts(): array
+    {
+        return ['archived_at' => 'immutable_datetime'];
+    }
+
     public function versions(): HasMany
     {
         return $this->hasMany(ShiftTemplateVersion::class);

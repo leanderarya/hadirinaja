@@ -81,6 +81,7 @@ final class ShiftTemplateService
             if (! $template) {
                 throw ValidationException::withMessages(['template_id' => 'Template shift tidak tersedia pada organisasi aktif.']);
             }
+            abort_if($template->archived_at !== null, 409, 'Template shift sudah diarsipkan.');
 
             if ($template->versions()->where('effective_from', $effectiveFrom)->exists()) {
                 throw ValidationException::withMessages(['effective_from' => 'Revisi shift sudah ada pada tanggal tersebut.']);
@@ -113,6 +114,60 @@ final class ShiftTemplateService
             ]);
 
             return $version;
+        });
+    }
+
+    public function rename(TenantMembership $actor, int $templateId, string $name, string $reason): ShiftTemplate
+    {
+        $actor = $this->authorization->requireOwner($actor);
+        $tenantId = (int) $actor->tenant_id;
+        $name = trim($name);
+
+        return DB::transaction(function () use ($actor, $tenantId, $templateId, $name, $reason): ShiftTemplate {
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $template = ShiftTemplate::query()->forTenant($tenantId)->whereKey($templateId)->lockForUpdate()->first();
+            abort_unless($template !== null, 404, 'Template shift tidak tersedia.');
+            abort_if($template->archived_at !== null, 409, 'Template shift sudah diarsipkan.');
+
+            if (ShiftTemplate::query()->forTenant($tenantId)->where('name', $name)->whereKeyNot($templateId)->exists()) {
+                throw ValidationException::withMessages(['name' => 'Nama shift tersebut sudah digunakan pada organisasi ini.']);
+            }
+
+            $previousName = $template->name;
+            $template->name = $name;
+            $template->save();
+
+            $this->changes->record($tenantId, 'shift_template', (int) $template->getKey(), 'renamed', (int) $actor->user_id, $reason, [
+                'name' => $previousName,
+            ], [
+                'name' => $template->name,
+            ]);
+
+            return $template->load(['versions' => fn ($query) => $query->orderBy('revision')]);
+        });
+    }
+
+    public function archive(TenantMembership $actor, int $templateId, string $reason): ShiftTemplate
+    {
+        $actor = $this->authorization->requireOwner($actor);
+        $tenantId = (int) $actor->tenant_id;
+
+        return DB::transaction(function () use ($actor, $tenantId, $templateId, $reason): ShiftTemplate {
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $template = ShiftTemplate::query()->forTenant($tenantId)->whereKey($templateId)->lockForUpdate()->first();
+            abort_unless($template !== null, 404, 'Template shift tidak tersedia.');
+            abort_if($template->archived_at !== null, 409, 'Template shift sudah diarsipkan.');
+
+            $template->archived_at = CarbonImmutable::now('UTC');
+            $template->save();
+
+            $this->changes->record($tenantId, 'shift_template', (int) $template->getKey(), 'archived', (int) $actor->user_id, $reason, [
+                'archived_at' => null,
+            ], [
+                'archived_at' => $template->archived_at->toIso8601String(),
+            ]);
+
+            return $template->load(['versions' => fn ($query) => $query->orderBy('revision')]);
         });
     }
 

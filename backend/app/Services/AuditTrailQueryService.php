@@ -410,7 +410,7 @@ final class AuditTrailQueryService
             ->leftJoin('outlet_calendar_versions as cv', fn (JoinClause $join) => $join->on('e.resource_type', '=', DB::raw("'outlet_calendar'"))->on('cv.id', '=', 'e.resource_id')->on('cv.tenant_id', '=', 'e.tenant_id'))
             ->leftJoin('outlet_calendar_exceptions as ce', fn (JoinClause $join) => $join->on('e.resource_type', '=', DB::raw("'calendar_exception'"))->on('ce.id', '=', 'e.resource_id')->on('ce.tenant_id', '=', 'e.tenant_id'))
             ->leftJoin('employees as emp', fn (JoinClause $join) => $join->on('emp.id', '=', DB::raw('COALESCE(wr.employee_id, se.employee_id, scr.requester_id)'))->on('emp.tenant_id', '=', 'e.tenant_id'))
-            ->leftJoin('outlets as o', fn (JoinClause $join) => $join->on('o.id', '=', DB::raw('COALESCE(wr.outlet_id, se.outlet_id, op.outlet_id, cv.outlet_id, ce.outlet_id, sw.outlet_id, scr.outlet_id)'))->on('o.tenant_id', '=', 'e.tenant_id'))
+            ->leftJoin('outlets as o', fn (JoinClause $join) => $join->on('o.id', '=', DB::raw("COALESCE(wr.outlet_id, se.outlet_id, op.outlet_id, cv.outlet_id, ce.outlet_id, sw.outlet_id, scr.outlet_id, CASE WHEN e.resource_type = 'outlet_min_staff' THEN e.resource_id END)"))->on('o.tenant_id', '=', 'e.tenant_id'))
             ->join('users as u', 'u.id', '=', 'e.actor_user_id')
             ->where('e.tenant_id', $scope->tenantId)->whereBetween('e.created_at', $this->utcRange($filters))
             ->when($filters['employee_id'] !== null, fn (Builder $q) => $q->whereRaw('COALESCE(wr.employee_id, se.employee_id, scr.requester_id) = ?', [$filters['employee_id']]))

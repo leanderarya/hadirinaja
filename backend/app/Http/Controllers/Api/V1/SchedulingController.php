@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\TenantRole;
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceSession;
 use App\Models\BusinessUnit;
 use App\Models\Employee;
 use App\Models\EmployeeOutletAssignment;
@@ -12,26 +13,29 @@ use App\Models\Outlet;
 use App\Models\OutletAttendancePolicyVersion;
 use App\Models\OutletCalendarException;
 use App\Models\OutletCalendarVersion;
-use App\Models\ScheduleException;
 use App\Models\ShiftTemplate;
 use App\Models\ShiftTemplateVersion;
+use App\Models\Tenant;
 use App\Models\TenantAttendancePolicyVersion;
 use App\Models\TenantHolidayReference;
 use App\Models\TenantMembership;
 use App\Models\User;
-use App\Models\WeeklyScheduleRule;
 use App\Services\AttendancePolicyService;
 use App\Services\EffectiveScheduleResolver;
-use App\Services\EmployeeScheduleService;
 use App\Services\LocalTimeResolver;
 use App\Services\OutletCalendarService;
+use App\Services\PlannerStaffingService;
+use App\Services\SchedulingChangeRecorder;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantAuthorization;
 use App\Support\SchedulingDefaults;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -41,10 +45,11 @@ final class SchedulingController extends Controller
         private readonly TenantAuthorization $authorization,
         private readonly AttendancePolicyService $policies,
         private readonly ShiftTemplateService $shifts,
-        private readonly EmployeeScheduleService $schedules,
         private readonly OutletCalendarService $calendars,
         private readonly EffectiveScheduleResolver $resolver,
         private readonly LocalTimeResolver $localTime,
+        private readonly PlannerStaffingService $staffing,
+        private readonly SchedulingChangeRecorder $changes,
     ) {}
 
     public function context(Request $request): JsonResponse
@@ -65,13 +70,13 @@ final class SchedulingController extends Controller
         } elseif ($supervisor) {
             $outletIds = $membership->supervisorScopes()->where('tenant_id', $tenantId)->pluck('outlet_id');
             $employeeIds = EmployeeOutletAssignment::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
-            $ruleEmployeeIds = WeeklyScheduleRule::query()->forTenant($tenantId)->whereIn('outlet_id', $outletIds)->distinct()->pluck('employee_id');
-            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->merge($ruleEmployeeIds)->unique())->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get();
+            $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds->unique())->whereNull('archived_at')->whereNull('identity_deleted_at')->orderBy('name')->get();
         } else {
             $employees = $employeeId === null ? collect() : Employee::query()->forTenant($tenantId)->whereKey($employeeId)->get();
         }
 
-        $shiftTemplates = $manager ? ShiftTemplate::query()->forTenant($tenantId)->with(['versions' => fn ($query) => $query->orderBy('revision')])
+        $shiftTemplates = $manager ? ShiftTemplate::query()->forTenant($tenantId)->whereNull('archived_at')
+            ->with(['versions' => fn ($query) => $query->orderBy('revision')])
             ->orderBy('name')->get()->map(fn (ShiftTemplate $template): array => $this->templateData($template))->values() : collect();
 
         return response()->json([
@@ -94,6 +99,204 @@ final class SchedulingController extends Controller
             ])->values(),
             'employees' => $employees->map(fn (Employee $employee): array => ['id' => (int) $employee->getKey(), 'name' => $employee->name])->values(),
             'shift_templates' => $shiftTemplates,
+        ]);
+    }
+
+    public function health(Request $request): JsonResponse
+    {
+        $membership = $this->activeMembership($request);
+        $this->requireManager($membership);
+        $tenantId = (int) $membership->tenant_id;
+        /** @var User $user */
+        $user = $request->user();
+        $outlets = $this->authorization->outletsFor($user, $tenantId);
+
+        $nowLocal = CarbonImmutable::now(SchedulingDefaults::TIMEZONE);
+        $thisWeekMonday = $nowLocal->startOfWeek(CarbonInterface::MONDAY);
+        $nextWeekMonday = $thisWeekMonday->addWeek();
+        $thisWeekStart = $thisWeekMonday->toDateString();
+        $thisWeekEnd = $thisWeekMonday->addDays(6)->toDateString();
+        $nextWeekStart = $nextWeekMonday->toDateString();
+        $nextWeekEnd = $nextWeekMonday->addDays(6)->toDateString();
+
+        if ($outlets->isEmpty()) {
+            return response()->json([
+                'generated_at' => CarbonImmutable::now('UTC')->toIso8601String(),
+                'timezone' => SchedulingDefaults::TIMEZONE,
+                'outlets' => [],
+            ]);
+        }
+
+        $outletIds = $outlets->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $weeks = DB::table('schedule_weeks')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('outlet_id', $outletIds)
+            ->whereIn('week_start', [$thisWeekStart, $nextWeekStart])
+            ->get()
+            ->keyBy(fn (object $week): string => $week->outlet_id.'|'.$week->week_start);
+
+        $revisionIds = $weeks->flatMap(fn (object $week): array => array_filter([
+            $week->draft_revision_id,
+            $week->published_revision_id,
+        ]))->unique()->values()->all();
+
+        $entriesByRevision = $revisionIds === []
+            ? collect()
+            : DB::table('schedule_entries')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('revision_id', $revisionIds)
+                ->orderBy('employee_id')
+                ->orderBy('work_date')
+                ->get(['revision_id', 'employee_id', 'work_date', 'status', 'shift_template_version_id'])
+                ->groupBy('revision_id');
+
+        $calendarsByOutlet = OutletCalendarVersion::query()
+            ->forTenant($tenantId)
+            ->whereIn('outlet_id', $outletIds)
+            ->where('effective_from', '<=', $nextWeekEnd)
+            ->orderBy('effective_from')
+            ->get()
+            ->groupBy('outlet_id');
+
+        $rangeFromUtc = CarbonImmutable::parse($thisWeekStart, SchedulingDefaults::TIMEZONE)->subDay()->utc();
+        $rangeUntilUtc = CarbonImmutable::parse($nextWeekEnd, SchedulingDefaults::TIMEZONE)->addDays(2)->utc();
+
+        $assignments = EmployeeOutletAssignment::query()
+            ->forTenant($tenantId)
+            ->whereIn('outlet_id', $outletIds)
+            ->where('effective_from', '<', $rangeUntilUtc)
+            ->where('effective_until', '>', $rangeFromUtc)
+            ->whereHas('employee', fn ($query) => $query->whereNull('archived_at')->whereNull('identity_deleted_at'))
+            ->with(['employee' => fn ($query) => $query->select(['id', 'name'])])
+            ->get()
+            ->groupBy('outlet_id');
+
+        $unscheduledSessionCounts = AttendanceSession::query()
+            ->forTenant($tenantId)
+            ->whereIn('outlet_id', $outletIds)
+            ->whereBetween('work_date', [$thisWeekStart, $thisWeekEnd])
+            ->where('schedule_snapshot->status', 'unscheduled')
+            ->selectRaw('outlet_id, COUNT(*) as session_count')
+            ->groupBy('outlet_id')
+            ->pluck('session_count', 'outlet_id');
+
+        $allDates = [];
+        for ($offset = 0; $offset < 14; $offset++) {
+            $allDates[] = $thisWeekMonday->addDays($offset)->toDateString();
+        }
+
+        $outletsPayload = $outlets->map(function (Outlet $outlet) use (
+            $weeks,
+            $entriesByRevision,
+            $calendarsByOutlet,
+            $assignments,
+            $unscheduledSessionCounts,
+            $thisWeekStart,
+            $nextWeekStart,
+            $allDates,
+        ): array {
+            $outletId = (int) $outlet->getKey();
+            $thisWeek = $weeks->get($outletId.'|'.$thisWeekStart);
+            $nextWeek = $weeks->get($outletId.'|'.$nextWeekStart);
+            $nextRevisionId = $nextWeek?->draft_revision_id ?? $nextWeek?->published_revision_id;
+            $nextEntries = $nextRevisionId
+                ? ($entriesByRevision->get($nextRevisionId) ?? collect())->map(fn (object $entry): array => (array) $entry)->all()
+                : [];
+            $nextReport = $this->staffing->report(
+                $this->normalizedMinStaff($outlet->planner_min_staff),
+                $nextEntries,
+                $nextWeekStart,
+                (int) ($nextWeek->lock_version ?? 0),
+                $nextRevisionId,
+            );
+
+            $unscheduledEmployees = [];
+            if ($outlet->weekly_planner_start_on !== null) {
+                $outletCalendars = $calendarsByOutlet->get($outletId) ?? collect();
+                $outletAssignments = ($assignments->get($outletId) ?? collect())->groupBy('employee_id');
+
+                $publishedByWeek = [
+                    $thisWeekStart => $thisWeek?->published_revision_id,
+                    $nextWeekStart => $nextWeek?->published_revision_id,
+                ];
+                $publishedEntryLookup = [];
+                foreach ($publishedByWeek as $weekKey => $publishedRevisionId) {
+                    if ($publishedRevisionId === null) {
+                        continue;
+                    }
+                    foreach ($entriesByRevision->get($publishedRevisionId) ?? collect() as $entry) {
+                        $publishedEntryLookup[$weekKey][$entry->employee_id.'|'.$entry->work_date] = true;
+                    }
+                }
+
+                if ($publishedEntryLookup !== [] || array_filter($publishedByWeek) !== []) {
+                    $dayBounds = [];
+                    foreach ($allDates as $date) {
+                        $weekKey = $date < $nextWeekStart ? $thisWeekStart : $nextWeekStart;
+                        if ($publishedByWeek[$weekKey] === null || $date < $outlet->weekly_planner_start_on) {
+                            continue;
+                        }
+                        $nextDate = CarbonImmutable::parse($date)->addDay()->toDateString();
+                        $timezone = $outletCalendars->last(fn (OutletCalendarVersion $version): bool => $version->effective_from->toDateString() <= $date)?->timezone
+                            ?? SchedulingDefaults::TIMEZONE;
+                        $dayBounds[$date] = [
+                            'week' => $weekKey,
+                            'start' => $this->localTime->instant($date, '00:00:00', $timezone)->setTimezone(new \DateTimeZone('UTC')),
+                            'end' => $this->localTime->instant($nextDate, '00:00:00', $timezone)->setTimezone(new \DateTimeZone('UTC')),
+                        ];
+                    }
+
+                    foreach ($outletAssignments as $employeeId => $employeeAssignments) {
+                        $employee = $employeeAssignments->first()?->employee;
+                        if (! $employee) {
+                            continue;
+                        }
+                        $missingDates = [];
+                        foreach ($dayBounds as $date => $bounds) {
+                            $covered = $employeeAssignments->contains(
+                                fn (EmployeeOutletAssignment $assignment): bool => $assignment->effective_from->utc() < $bounds['end']
+                                    && $assignment->effective_until->utc() > $bounds['start'],
+                            );
+                            if ($covered && ! isset($publishedEntryLookup[$bounds['week']][$employeeId.'|'.$date])) {
+                                $missingDates[] = $date;
+                            }
+                        }
+                        if ($missingDates !== []) {
+                            $unscheduledEmployees[] = [
+                                'employee_id' => (int) $employeeId,
+                                'name' => $employee->name,
+                                'dates' => $missingDates,
+                            ];
+                        }
+                    }
+
+                    usort($unscheduledEmployees, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']) ?: ($a['employee_id'] <=> $b['employee_id']));
+                }
+            }
+
+            return [
+                'outlet_id' => $outletId,
+                'name' => $outlet->name,
+                'active' => $outlet->weekly_planner_start_on !== null,
+                'planner_start_on' => $outlet->weekly_planner_start_on,
+                'this_week' => [
+                    'week_start' => $thisWeekStart,
+                    'status' => $this->weekStatus($thisWeek),
+                ],
+                'next_week' => [
+                    'week_start' => $nextWeekStart,
+                    'status' => $this->weekStatus($nextWeek),
+                    'deficits' => $nextReport['deficits'],
+                ],
+                'unscheduled_employees' => $unscheduledEmployees,
+                'unscheduled_sessions_this_week' => (int) ($unscheduledSessionCounts->get($outletId) ?? 0),
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'generated_at' => CarbonImmutable::now('UTC')->toIso8601String(),
+            'timezone' => SchedulingDefaults::TIMEZONE,
+            'outlets' => $outletsPayload,
         ]);
     }
 
@@ -121,14 +324,14 @@ final class SchedulingController extends Controller
             ->where('outlet_id', $outlet->getKey())
             ->where('effective_from', '<', $end)->where('effective_until', '>', $start)
             ->distinct()->pluck('employee_id');
-        $ruleEmployeeIds = WeeklyScheduleRule::query()->forTenant($tenantId)->where('outlet_id', $outlet->getKey())
-            ->where('effective_from', '<', $date->addDays(7)->toDateString())
-            ->where(fn ($query) => $query->whereNull('effective_until')->orWhere('effective_until', '>', $date->toDateString()))
-            ->distinct()->pluck('employee_id');
-        $exceptionEmployeeIds = ScheduleException::query()->forTenant($tenantId)->where('outlet_id', $outlet->getKey())
-            ->whereBetween('work_date', [$date->toDateString(), $date->addDays(6)->toDateString()])
-            ->whereNull('superseded_at')->distinct()->pluck('employee_id');
-        $employeeIds = $assignedEmployeeIds->merge($ruleEmployeeIds)->merge($exceptionEmployeeIds)->unique()->map(fn ($id): int => (int) $id)->values();
+        $plannerEmployeeIds = DB::table('schedule_entries as pe')
+            ->join('schedule_weeks as pw', fn ($join) => $join->on('pw.tenant_id', '=', 'pe.tenant_id')->on('pw.published_revision_id', '=', 'pe.revision_id'))
+            ->where('pe.tenant_id', $tenantId)
+            ->where('pw.outlet_id', $outlet->getKey())
+            ->whereBetween('pe.work_date', [$date->toDateString(), $date->addDays(6)->toDateString()])
+            ->distinct()
+            ->pluck('pe.employee_id');
+        $employeeIds = $assignedEmployeeIds->merge($plannerEmployeeIds)->unique()->map(fn ($id): int => (int) $id)->values();
         $employees = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds)->orderBy('name')->get()->keyBy('id');
         $resolved = $this->resolver->resolveWeek($tenantId, $employeeIds->all(), $date->toDateString(), 7, (int) $outlet->getKey());
         $daysByEmployee = collect($resolved)->groupBy('employeeId');
@@ -355,11 +558,65 @@ final class SchedulingController extends Controller
         return response()->json(['version' => ['id' => (int) $version->getKey(), 'effective_from' => $version->effective_from->toDateString()]], 201);
     }
 
+    public function updateMinStaff(Request $request, int $outlet): JsonResponse
+    {
+        $actor = $this->authorization->requireOwner($this->activeMembership($request));
+        $tenantId = (int) $actor->tenant_id;
+
+        $input = $request->all();
+        if (isset($input['reason']) && is_string($input['reason'])) {
+            $input['reason'] = trim($input['reason']);
+        }
+
+        $validated = Validator::make($input, [
+            'min_staff' => ['present', 'nullable', 'array:1,2,3,4,5,6,7'],
+            'min_staff.*' => ['nullable', 'integer', 'min:0'],
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ])->validate();
+
+        $normalized = $this->normalizedMinStaff($validated['min_staff']);
+
+        $result = DB::transaction(function () use ($actor, $tenantId, $outlet, $normalized, $validated): array {
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $lockedOutlet = Outlet::query()
+                ->forTenant($tenantId)
+                ->whereKey($outlet)
+                ->whereNull('archived_at')
+                ->lockForUpdate()
+                ->first();
+            abort_unless($lockedOutlet !== null, 404, 'Outlet tidak tersedia.');
+
+            $previous = $this->normalizedMinStaff($lockedOutlet->planner_min_staff);
+            $lockedOutlet->forceFill(['planner_min_staff' => $normalized])->save();
+
+            $this->changes->record(
+                $tenantId,
+                'outlet_min_staff',
+                (int) $lockedOutlet->getKey(),
+                'updated',
+                (int) $actor->user_id,
+                $validated['reason'],
+                ['min_staff' => $previous],
+                ['min_staff' => $normalized],
+            );
+
+            return [
+                'outlet_id' => (int) $lockedOutlet->getKey(),
+                'min_staff' => $normalized,
+            ];
+        });
+
+        return response()->json($result);
+    }
+
     public function shifts(Request $request): JsonResponse
     {
         $membership = $this->activeMembership($request);
         $this->requireManager($membership);
-        $templates = ShiftTemplate::query()->forTenant((int) $membership->tenant_id)->with(['versions' => fn ($query) => $query->orderBy('revision')])
+        $includeArchived = $request->boolean('include_archived');
+        $templates = ShiftTemplate::query()->forTenant((int) $membership->tenant_id)
+            ->when(! $includeArchived, fn ($query) => $query->whereNull('archived_at'))
+            ->with(['versions' => fn ($query) => $query->orderBy('revision')])
             ->orderBy('name')->get()->map(fn (ShiftTemplate $template): array => $this->templateData($template))->values();
 
         return response()->json(['shift_templates' => $templates]);
@@ -385,6 +642,44 @@ final class SchedulingController extends Controller
         return response()->json(['shift_template' => $this->templateData($template)], 201);
     }
 
+    public function renameShift(Request $request, int $template): JsonResponse
+    {
+        $actor = $this->authorization->requireOwner($this->activeMembership($request));
+        $input = $request->all();
+        if (isset($input['name']) && is_string($input['name'])) {
+            $input['name'] = trim($input['name']);
+        }
+        if (isset($input['reason']) && is_string($input['reason'])) {
+            $input['reason'] = trim($input['reason']);
+        }
+
+        $validated = Validator::make($input, [
+            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ])->validate();
+
+        $renamed = $this->shifts->rename($actor, $template, $validated['name'], $validated['reason']);
+
+        return response()->json(['shift_template' => $this->templateData($renamed)]);
+    }
+
+    public function archiveShift(Request $request, int $template): JsonResponse
+    {
+        $actor = $this->authorization->requireOwner($this->activeMembership($request));
+        $input = $request->all();
+        if (isset($input['reason']) && is_string($input['reason'])) {
+            $input['reason'] = trim($input['reason']);
+        }
+
+        $validated = Validator::make($input, [
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ])->validate();
+
+        $archived = $this->shifts->archive($actor, $template, $validated['reason']);
+
+        return response()->json(['shift_template' => $this->templateData($archived)]);
+    }
+
     public function reviseShift(Request $request, int $template): JsonResponse
     {
         $this->authorization->requireOwner($this->activeMembership($request));
@@ -402,49 +697,6 @@ final class SchedulingController extends Controller
         );
 
         return response()->json(['version' => $this->versionData($version->load('template'))], 201);
-    }
-
-    public function createWeeklyRule(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'min:1'],
-            'outlet_id' => ['required', 'integer', 'min:1'],
-            'weekday' => ['required', 'integer', 'between:1,7'],
-            'shift_template_version_id' => ['nullable', 'integer', 'min:1'],
-            'effective_from' => ['required', 'date_format:Y-m-d'],
-            'effective_until' => ['nullable', 'date_format:Y-m-d'],
-            'reason' => ['required', 'string', 'min:3', 'max:1000'],
-        ]);
-        $rule = $this->schedules->createWeeklyRule(
-            $this->activeMembership($request), (int) $validated['employee_id'], (int) $validated['outlet_id'],
-            (int) $validated['weekday'], isset($validated['shift_template_version_id']) ? (int) $validated['shift_template_version_id'] : null,
-            $validated['effective_from'], $validated['effective_until'] ?? null, $validated['reason'],
-        );
-
-        return response()->json(['schedule_rule' => $this->weeklyRuleData($rule)], 201);
-    }
-
-    public function createException(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'min:1'],
-            'outlet_id' => ['required', 'integer', 'min:1'],
-            'work_date' => ['required', 'date_format:Y-m-d'],
-            'status' => ['required', Rule::in(['work', 'rest'])],
-            'shift_template_version_id' => ['nullable', 'required_if:status,work', 'prohibited_if:status,rest', 'integer', 'min:1'],
-            'reason' => ['required', 'string', 'min:3', 'max:1000'],
-        ]);
-        $exception = $this->schedules->createException(
-            $this->activeMembership($request), (int) $validated['employee_id'], (int) $validated['outlet_id'],
-            $validated['work_date'], $validated['status'], isset($validated['shift_template_version_id']) ? (int) $validated['shift_template_version_id'] : null,
-            $validated['reason'],
-        );
-
-        return response()->json(['exception' => [
-            'id' => (int) $exception->getKey(), 'revision' => (int) $exception->revision,
-            'employee_id' => (int) $exception->employee_id, 'outlet_id' => (int) $exception->outlet_id,
-            'work_date' => $exception->work_date->toDateString(), 'status' => $exception->status,
-        ]], 201);
     }
 
     public function calendar(Request $request): JsonResponse
@@ -540,6 +792,36 @@ final class SchedulingController extends Controller
         return response()->json(['exception' => ['id' => (int) $exception->getKey(), 'revision' => (int) $exception->revision]], 201);
     }
 
+    public function holidays(Request $request): JsonResponse
+    {
+        $membership = $this->activeMembership($request);
+        $this->requireManager($membership);
+
+        $validated = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        if (isset($validated['from'], $validated['to']) && $validated['to'] < $validated['from']) {
+            throw ValidationException::withMessages(['to' => 'Tanggal akhir tidak boleh sebelum tanggal mulai.']);
+        }
+
+        $holidays = TenantHolidayReference::query()
+            ->forTenant((int) $membership->tenant_id)
+            ->when(isset($validated['from']), fn ($query) => $query->where('holiday_date', '>=', $validated['from']))
+            ->when(isset($validated['to']), fn ($query) => $query->where('holiday_date', '<=', $validated['to']))
+            ->orderBy('holiday_date')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (TenantHolidayReference $holiday): array => [
+                'id' => (int) $holiday->getKey(),
+                'holiday_date' => $holiday->holiday_date->toDateString(),
+                'name' => $holiday->name,
+            ])
+            ->values();
+
+        return response()->json(['holidays' => $holidays]);
+    }
+
     public function createHoliday(Request $request): JsonResponse
     {
         $this->authorization->requireOwner($this->activeMembership($request));
@@ -565,16 +847,6 @@ final class SchedulingController extends Controller
         return $membership;
     }
 
-    /**
-     * Personal attendance needs a complete Outlet point; kiosk-only policies may omit it.
-     *
-     * @param  array<string, mixed>  $location
-     * @param  string|null  $attendanceMode  the effective mode for this policy scope
-     */
-    /**
-     * Reject an organization rule that would leave an active Outlet without any
-     * point for personal attendance, naming the Outlets that need one.
-     */
     /**
      * Indonesian messages for the `accepted` flags: the app ships no lang files,
      * so without these the client would show the raw `validation.accepted` key.
@@ -699,12 +971,46 @@ final class SchedulingController extends Controller
             ->where('effective_from', '<=', $date)->orderByDesc('effective_from')->value('timezone') ?? SchedulingDefaults::TIMEZONE;
     }
 
+    private function weekStatus(?object $week): string
+    {
+        if (! $week || ($week->draft_revision_id === null && $week->published_revision_id === null)) {
+            return 'none';
+        }
+        if ($week->draft_revision_id !== null && $week->published_revision_id !== null) {
+            return 'published_with_draft';
+        }
+
+        return $week->draft_revision_id !== null ? 'draft' : 'published';
+    }
+
+    /**
+     * @param  array<int|string, mixed>|null  $minStaff
+     * @return array<string, int>|null
+     */
+    private function normalizedMinStaff(?array $minStaff): ?array
+    {
+        if ($minStaff === null) {
+            return null;
+        }
+
+        $days = [];
+        foreach ([1, 2, 3, 4, 5, 6, 7] as $day) {
+            $raw = $minStaff[(string) $day] ?? $minStaff[$day] ?? null;
+            if ($raw !== null && (int) $raw > 0) {
+                $days[(string) $day] = (int) $raw;
+            }
+        }
+
+        return $days === [] ? null : $days;
+    }
+
     /** @return array<string, mixed> */
     private function templateData(ShiftTemplate $template): array
     {
         return [
             'id' => (int) $template->getKey(),
             'name' => $template->name,
+            'archived_at' => $template->archived_at?->toIso8601String(),
             'versions' => $template->versions->map(fn (ShiftTemplateVersion $version): array => $this->versionData($version))->values(),
         ];
     }
@@ -720,22 +1026,6 @@ final class SchedulingController extends Controller
             'crosses_midnight' => (bool) $version->crosses_midnight,
             'effective_from' => $version->effective_from->toDateString(),
             'template_name' => $version->template?->name,
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function weeklyRuleData(WeeklyScheduleRule $rule): array
-    {
-        return [
-            'id' => (int) $rule->getKey(),
-            'employee_id' => (int) $rule->employee_id,
-            'employee_name' => $rule->employee->name,
-            'outlet_id' => (int) $rule->outlet_id,
-            'weekday' => (int) $rule->weekday,
-            'shift_template_version_id' => $rule->shift_template_version_id === null ? null : (int) $rule->shift_template_version_id,
-            'shift_name' => $rule->shiftVersion?->template?->name,
-            'effective_from' => $rule->effective_from->toDateString(),
-            'effective_until' => $rule->effective_until?->toDateString(),
         ];
     }
 }

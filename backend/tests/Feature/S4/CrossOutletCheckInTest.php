@@ -17,7 +17,6 @@ use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\EmployeePinService;
-use App\Services\EmployeeScheduleService;
 use App\Services\KioskPairingService;
 use App\Services\OrganizationService;
 use App\Services\ShiftTemplateService;
@@ -135,11 +134,12 @@ class CrossOutletCheckInTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $f['owner'], 'Shift Pagi Asal', '08:00:00', '17:00:00', false, $date, 'Jadwal outlet asal',
         )->versions->firstOrFail();
-        $weekday = CarbonImmutable::parse($date, 'Asia/Jakarta')->isoWeekday();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $f['owner'], (int) $f['employee']->getKey(), (int) $f['homeOutlet']->getKey(),
-            $weekday, (int) $shift->getKey(), $date, null, 'Jadwal kerja reguler',
-        );
+        $this->publishTestSchedule($f['owner'], $f['homeOutlet'], [[
+            'employee_id' => (int) $f['employee']->getKey(),
+            'work_date' => $date,
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
 
         $this->loginAs($f['employeeUser']);
         $checkInResponse = $this->browserRequest()

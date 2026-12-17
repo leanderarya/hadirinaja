@@ -8,8 +8,6 @@ use App\Models\AttendanceCorrection;
 use App\Models\AttendanceEvent;
 use App\Models\AttendanceFinalization;
 use App\Models\AttendanceSession;
-use App\Models\ScheduleException;
-use App\Models\WeeklyScheduleRule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -525,33 +523,24 @@ final class AttendanceReportingService
             }
         };
 
-        $rules = WeeklyScheduleRule::query()->forTenant($scope->tenantId)
-            ->whereIn('outlet_id', $filters['outlet_ids'])
-            ->where('effective_from', '<=', $filters['to'])
-            ->where(fn ($query) => $query->whereNull('effective_until')->orWhere('effective_until', '>', $filters['from']))
-            ->when($filters['employee_id'] !== null, $employeeConstraint)->get();
-        $dates = [];
-        $start = CarbonImmutable::createFromFormat('!Y-m-d', $filters['from'], 'UTC');
-        $end = CarbonImmutable::createFromFormat('!Y-m-d', $filters['to'], 'UTC');
-        for ($date = $start; $date->lessThanOrEqualTo($end); $date = $date->addDay()) {
-            $dates[] = $date;
-            $dateKey = $date->toDateString();
-            foreach ($rules as $rule) {
-                if ((int) $rule->weekday === $date->isoWeekday()
-                    && $rule->effective_from->toDateString() <= $dateKey
-                    && ($rule->effective_until === null || $rule->effective_until->toDateString() > $dateKey)) {
-                    $add((int) $rule->employee_id, $dateKey);
-                }
-            }
-        }
-
-        $exceptions = ScheduleException::query()->forTenant($scope->tenantId)
-            ->whereIn('outlet_id', $filters['outlet_ids'])
-            ->whereBetween('work_date', [$filters['from'], $filters['to']])
-            ->whereNull('superseded_at')
-            ->when($filters['employee_id'] !== null, $employeeConstraint)->get();
-        foreach ($exceptions as $exception) {
-            $add((int) $exception->employee_id, $exception->work_date->toDateString());
+        $plannerEntries = DB::table('schedule_entries as pe')
+            ->join('schedule_weeks as pw', function ($join): void {
+                $join->on('pw.tenant_id', '=', 'pe.tenant_id')
+                    ->on('pw.published_revision_id', '=', 'pe.revision_id');
+            })
+            ->join('outlets as po', function ($join): void {
+                $join->on('po.tenant_id', '=', 'pw.tenant_id')
+                    ->on('po.id', '=', 'pw.outlet_id');
+            })
+            ->where('pe.tenant_id', $scope->tenantId)
+            ->whereIn('pw.outlet_id', $filters['outlet_ids'])
+            ->whereBetween('pe.work_date', [$filters['from'], $filters['to']])
+            ->whereNotNull('po.weekly_planner_start_on')
+            ->whereColumn('pe.work_date', '>=', 'po.weekly_planner_start_on')
+            ->when($filters['employee_id'] !== null, fn ($query) => $query->where('pe.employee_id', $filters['employee_id']))
+            ->get(['pe.employee_id', 'pe.work_date']);
+        foreach ($plannerEntries as $entry) {
+            $add((int) $entry->employee_id, (string) $entry->work_date);
         }
 
         $sessions = AttendanceSession::query()->forTenant($scope->tenantId)

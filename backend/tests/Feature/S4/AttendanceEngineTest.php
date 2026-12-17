@@ -23,7 +23,6 @@ use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\EmployeePinService;
-use App\Services\EmployeeScheduleService;
 use App\Services\KioskPairingService;
 use App\Services\OrganizationService;
 use App\Services\OutletCalendarService;
@@ -700,10 +699,12 @@ class AttendanceEngineTest extends TestCase
             $shift = app(ShiftTemplateService::class)->create(
                 $fixture['owner'], 'Shift malam S4', '20:00:00', '04:00:00', true, $workDate, 'Uji lintas tengah malam',
             )->versions->firstOrFail();
-            app(EmployeeScheduleService::class)->createWeeklyRule(
-                $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-                7, (int) $shift->getKey(), $workDate, null, 'Jadwal malam Minggu.',
-            );
+            $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+                'employee_id' => (int) $fixture['employee']->getKey(),
+                'work_date' => $workDate,
+                'status' => 'work',
+                'shift_template_version_id' => (int) $shift->getKey(),
+            ]]);
             $this->loginAs($fixture['employeeUser']);
 
             $checkIn = $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
@@ -746,10 +747,11 @@ class AttendanceEngineTest extends TestCase
         try {
             $fixture = $this->attendanceFixture();
             $workDate = '2026-10-26';
-            $exception = app(EmployeeScheduleService::class)->createException(
-                $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-                $workDate, 'rest', null, 'Uji pengecualian libur S4.',
-            );
+            $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+                'employee_id' => (int) $fixture['employee']->getKey(),
+                'work_date' => $workDate,
+                'status' => 'rest',
+            ]]);
             $this->loginAs($fixture['employeeUser']);
 
             $response = $this->browserRequest()->withHeader('Idempotency-Key', (string) Str::uuid())
@@ -761,8 +763,8 @@ class AttendanceEngineTest extends TestCase
 
             $session = AttendanceSession::query()->findOrFail($response->json('session.id'));
             $this->assertSame('rest', $session->schedule_snapshot['status']);
-            $this->assertSame('date_exception', $session->schedule_snapshot['provenance']['source']);
-            $this->assertSame((int) $exception->getKey(), $session->schedule_snapshot['provenance']['exception_id']);
+            $this->assertSame('published_roster', $session->schedule_snapshot['provenance']['source']);
+            $this->assertNotNull($session->schedule_snapshot['provenance']['published_revision_id']);
             $this->assertContains('rest_day_work', $session->review_indicators);
             $this->assertSame(1, AttendanceEvent::query()->where('attendance_session_id', $session->getKey())->count());
         } finally {
@@ -780,10 +782,12 @@ class AttendanceEngineTest extends TestCase
             $shift = app(ShiftTemplateService::class)->create(
                 $fixture['owner'], 'Shift saat tutup S4', '19:00:00', '23:00:00', false, $workDate, 'Uji outlet tutup',
             )->versions->firstOrFail();
-            app(EmployeeScheduleService::class)->createWeeklyRule(
-                $fixture['owner'], (int) $fixture['employee']->getKey(), (int) $fixture['outlet']->getKey(),
-                7, (int) $shift->getKey(), $workDate, null, 'Jadwal pada tanggal outlet tutup.',
-            );
+            $this->publishTestSchedule($fixture['owner'], $fixture['outlet'], [[
+                'employee_id' => (int) $fixture['employee']->getKey(),
+                'work_date' => $workDate,
+                'status' => 'work',
+                'shift_template_version_id' => (int) $shift->getKey(),
+            ]]);
             app(OutletCalendarService::class)->createDateException(
                 $fixture['owner'], $fixture['outlet'], $workDate, 'closed', null, 'Uji pencatatan saat outlet tutup.',
             );

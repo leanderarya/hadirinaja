@@ -14,7 +14,6 @@ use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
-use App\Services\PlannerStaffingService;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
 use App\Services\WeeklyPlannerService;
@@ -120,7 +119,7 @@ final class EmployeeUatSeeder extends Seeder
                 'Current-time Employee UAT eligibility window.',
             )->versions->firstOrFail();
             $staffingShifts = [];
-            foreach (PlannerStaffingService::SHIFTS as $role => [$start, $end]) {
+            foreach (['morning' => ['08:00', '16:00'], 'middle' => ['11:00', '19:00'], 'evening' => ['16:00', '22:00']] as $role => [$start, $end]) {
                 $staffingShifts[$role] = $shiftTemplates->create(
                     $owner,
                     'UAT Staffing '.ucfirst($role),
@@ -132,18 +131,54 @@ final class EmployeeUatSeeder extends Seeder
                 )->versions->firstOrFail()->getKey();
             }
 
+            $thisWeekStart = $today->startOfWeek()->toDateString();
+            $weekId = DB::table('schedule_weeks')->insertGetId([
+                'tenant_id' => $tenant->getKey(),
+                'outlet_id' => $primaryOutlet->getKey(),
+                'week_start' => $thisWeekStart,
+                'lock_version' => 1,
+            ]);
+            $revisionId = DB::table('schedule_revisions')->insertGetId([
+                'tenant_id' => $tenant->getKey(),
+                'week_id' => $weekId,
+                'revision' => 1,
+                'actor_membership_id' => $owner->getKey(),
+                'published_at' => CarbonImmutable::now('UTC'),
+                'publication_warnings' => json_encode([], JSON_THROW_ON_ERROR),
+            ]);
+            DB::table('schedule_weeks')->where('id', $weekId)->update(['published_revision_id' => $revisionId]);
+            DB::table('outlets')->where('id', $primaryOutlet->getKey())->update(['weekly_planner_start_on' => $thisWeekStart]);
+            $calendarVersionId = DB::table('outlet_calendar_versions')
+                ->where('tenant_id', $tenant->getKey())
+                ->where('outlet_id', $primaryOutlet->getKey())
+                ->orderByDesc('effective_from')
+                ->value('id');
+            $shiftTemplateModel = $shift->template;
+            $snapshot = json_encode([
+                'timezone' => 'Asia/Jakarta',
+                'status' => 'work',
+                'calendar_version_id' => $calendarVersionId,
+                'scheduled_start' => $shiftStart->format(DATE_ATOM),
+                'scheduled_end' => $shiftEnd->format(DATE_ATOM),
+                'shift' => [
+                    'template_id' => (int) $shift->shift_template_id,
+                    'version_id' => (int) $shift->getKey(),
+                    'revision' => (int) $shift->revision,
+                    'name' => $shiftTemplateModel->name,
+                    'start_time' => $shift->start_time,
+                    'end_time' => $shift->end_time,
+                    'crosses_midnight' => (bool) $shift->crosses_midnight,
+                ],
+            ], JSON_THROW_ON_ERROR);
             foreach ([$checkIn, $checkOut] as $fixture) {
-                DB::table('weekly_schedule_rules')->insert([
+                DB::table('schedule_entries')->insert([
                     'tenant_id' => $tenant->getKey(),
+                    'revision_id' => $revisionId,
                     'employee_id' => $fixture['employee']->getKey(),
-                    'outlet_id' => $primaryOutlet->getKey(),
-                    'weekday' => $today->isoWeekday(),
+                    'work_date' => $todayString,
+                    'status' => 'work',
                     'shift_template_version_id' => $shift->getKey(),
-                    'effective_from' => $todayString,
-                    'effective_until' => null,
-                    'created_by_user_id' => $ownerUser->getKey(),
-                    'created_at' => CarbonImmutable::now('UTC'),
-                    'updated_at' => CarbonImmutable::now('UTC'),
+                    'schedule_snapshot' => $snapshot,
                 ]);
             }
 
@@ -322,15 +357,13 @@ final class EmployeeUatSeeder extends Seeder
         $draft = $planner->save($owner, $outletId, $weekStart, [
             'expected_version' => (int) $current['version'],
             'reason' => 'Deterministic Employee UAT published schedule.',
-            'staffing' => $staffingShifts,
             'entries' => $entries,
         ], 'employee-uat-roster-save');
 
         $planner->publish($owner, $outletId, $weekStart, [
             'expected_version' => (int) $draft['version'],
             'expected_published_revision_id' => null,
-            'activate_cutover' => true,
-            'warnings_checksum' => $draft['staffing_report']['checksum'],
+            'activate_cutover' => false,
             'reason' => 'Activate deterministic Employee UAT schedule.',
         ], 'employee-uat-roster-publish');
     }

@@ -94,8 +94,6 @@ final class CepatKopiProductionBootstrapTest extends TestCase
         self::assertSame('personal', $effectiveTenantPolicy['configuration']['attendance_mode']);
         self::assertSame(15, $effectiveTenantPolicy['configuration']['late_tolerance_minutes']);
         self::assertTrue($effectiveTenantPolicy['configuration']['require_personal_photo']);
-        self::assertSame(5, $effectiveTenantPolicy['configuration']['planner_weekend_starts_on']);
-        self::assertSame('cepat_kopi', $effectiveTenantPolicy['configuration']['planner_shift_profile']);
 
         $expectedOutlets = [
             'Cepat Kopi Kaliceret' => [-7.1080958195341, 110.65293870057619],
@@ -164,13 +162,9 @@ final class CepatKopiProductionBootstrapTest extends TestCase
         $planner = $this->browserRequest()->getJson(
             '/api/v1/management/scheduling/planner/outlets/'.$outlets['Cepat Kopi Kaliceret']->id.'/weeks/'.$weekStart,
         )->assertOk();
-        $planner->assertJsonPath('planner_settings.weekend_starts_on', 5)
-            ->assertJsonPath('planner_settings.custom', true)
-            ->assertJsonPath('planner_settings.weekday_shifts.middle.0', '11:00:00')
-            ->assertJsonPath('planner_settings.weekday_shifts.middle.1', '18:00:00')
-            ->assertJsonPath('planner_settings.weekend_evening.0', '16:00:00')
-            ->assertJsonPath('planner_settings.weekend_evening.1', '23:00:00')
-            ->assertJsonPath('outlet.weekly_planner_start_on', null);
+        $planner->assertJsonPath('outlet.weekly_planner_start_on', null)
+            ->assertJsonPath('outlet.min_staff', null)
+            ->assertJsonMissingPath('planner_settings');
 
         $invitation = $this->browserRequest()->postJson('/api/v1/management/access/invitations', [
             'email' => 'employee.supervisor@example.test',

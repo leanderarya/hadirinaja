@@ -60,11 +60,54 @@ final class PlannerNotificationService
         foreach (Tenant::query()->orderBy('id')->cursor() as $tenant) {
             $count += DB::transaction(function () use ($tenant, $week): int {
                 Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+                $dueOutlets = Outlet::query()
+                    ->forTenant($tenant->id)
+                    ->whereNull('archived_at')
+                    ->whereNotNull('weekly_planner_start_on')
+                    ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('schedule_weeks as w')
+                        ->whereColumn('w.tenant_id', 'outlets.tenant_id')
+                        ->whereColumn('w.outlet_id', 'outlets.id')
+                        ->where('w.week_start', $week)
+                        ->whereNotNull('w.published_revision_id'))
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->all();
+
+                if ($dueOutlets === []) {
+                    return 0;
+                }
+
                 $added = 0;
-                $supervisors = TenantMembership::query()->forTenant($tenant->id)->where('is_active', true)->whereHas('roles', fn ($q) => $q->where('role', 'supervisor'))->get();
+                $notifiedMembershipIds = [];
+
+                $owners = TenantMembership::query()
+                    ->forTenant($tenant->id)
+                    ->where('is_active', true)
+                    ->whereNull('revoked_at')
+                    ->whereHas('roles', fn ($q) => $q->where('role', TenantRole::Owner->value))
+                    ->get();
+
+                foreach ($owners as $membership) {
+                    $notifiedMembershipIds[$membership->id] = true;
+                    $before = DB::table('planner_notifications')->where('tenant_id', $tenant->id)->where('membership_id', $membership->id)->where('event_key', 'reminder:'.$week)->exists();
+                    $this->enqueue($tenant->id, $membership->id, null, 'roster_reminder', 'reminder:'.$week, ['week_start' => $week, 'outlet_ids' => $dueOutlets]);
+                    $added += $before ? 0 : 1;
+                }
+
+                $supervisors = TenantMembership::query()
+                    ->forTenant($tenant->id)
+                    ->where('is_active', true)
+                    ->whereNull('revoked_at')
+                    ->whereHas('roles', fn ($q) => $q->where('role', TenantRole::Supervisor->value))
+                    ->get();
+
                 foreach ($supervisors as $membership) {
-                    $ids = $membership->supervisorScopes()->where('tenant_id', $tenant->id)->pluck('outlet_id');
-                    $missing = Outlet::query()->forTenant($tenant->id)->whereIn('id', $ids)->whereNotExists(fn ($q) => $q->selectRaw('1')->from('schedule_weeks as w')->whereColumn('w.tenant_id', 'outlets.tenant_id')->whereColumn('w.outlet_id', 'outlets.id')->where('w.week_start', $week)->whereNotNull('w.published_revision_id'))->orderBy('id')->pluck('id')->all();
+                    if (isset($notifiedMembershipIds[$membership->id])) {
+                        continue;
+                    }
+                    $scopedIds = $membership->supervisorScopes()->where('tenant_id', $tenant->id)->pluck('outlet_id')->map(fn ($id): int => (int) $id)->all();
+                    $missing = array_values(array_intersect($dueOutlets, $scopedIds));
                     if ($missing !== []) {
                         $before = DB::table('planner_notifications')->where('tenant_id', $tenant->id)->where('membership_id', $membership->id)->where('event_key', 'reminder:'.$week)->exists();
                         $this->enqueue($tenant->id, $membership->id, null, 'roster_reminder', 'reminder:'.$week, ['week_start' => $week, 'outlet_ids' => $missing]);
@@ -133,11 +176,16 @@ final class PlannerNotificationService
             default => '',
         };
         if ($row->kind === 'roster_reminder') {
-            if (! $this->authorization->hasRole($actor, TenantRole::Supervisor)) {
+            $isOwner = $this->authorization->isOwner($actor);
+            if (! $isOwner && ! $this->authorization->hasRole($actor, TenantRole::Supervisor)) {
                 return null;
             }
-            $ids = $actor->supervisorScopes()->where('tenant_id', $actor->tenant_id)->whereIn('outlet_id', $data['outlet_ids'])->pluck('outlet_id');
-            $outlets = Outlet::query()->forTenant($actor->tenant_id)->whereIn('id', $ids)->orderBy('id')->get();
+            if ($isOwner) {
+                $outlets = Outlet::query()->forTenant($actor->tenant_id)->whereNull('archived_at')->whereIn('id', $data['outlet_ids'])->orderBy('id')->get();
+            } else {
+                $ids = $actor->supervisorScopes()->where('tenant_id', $actor->tenant_id)->whereIn('outlet_id', $data['outlet_ids'])->pluck('outlet_id');
+                $outlets = Outlet::query()->forTenant($actor->tenant_id)->whereNull('archived_at')->whereIn('id', $ids)->orderBy('id')->get();
+            }
             if ($outlets->isEmpty()) {
                 return null;
             }

@@ -11,7 +11,6 @@ use App\Services\AttendancePolicyService;
 use App\Services\AttendanceService;
 use App\Services\EffectiveAttendanceProjectionService;
 use App\Services\EmployeeOutletAssignmentService;
-use App\Services\EmployeeScheduleService;
 use App\Services\OrganizationService;
 use App\Services\ShiftTemplateService;
 use App\Services\TenantMembershipService;
@@ -212,10 +211,12 @@ class ApprovalQueueStateTest extends TestCase
         $shift = app(ShiftTemplateService::class)->create(
             $owner, 'Shift S5 queue state', '08:00:00', '16:00:00', false, $today->toDateString(), 'Jadwal uji queue state.',
         )->versions->firstOrFail();
-        app(EmployeeScheduleService::class)->createWeeklyRule(
-            $owner, (int) $employee->getKey(), (int) $outlet->getKey(),
-            $today->isoWeekday(), (int) $shift->getKey(), $today->toDateString(), null, 'Jadwal uji queue state.',
-        );
+        $this->publishTestSchedule($owner, $outlet, [[
+            'employee_id' => (int) $employee->getKey(),
+            'work_date' => $today->toDateString(),
+            'status' => 'work',
+            'shift_template_version_id' => (int) $shift->getKey(),
+        ]]);
         $actor = AttendanceActor::personal($membership);
         $checkIn = app(AttendanceService::class)->checkIn(
             $actor, $employee, $outlet, (string) Str::uuid(),

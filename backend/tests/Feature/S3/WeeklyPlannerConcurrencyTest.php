@@ -34,10 +34,8 @@ class WeeklyPlannerConcurrencyTest extends TestCase
         app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($owner, $employee, $outlet, now()->subDay());
         $effectiveFrom = CarbonImmutable::today('Asia/Jakarta')->addWeek()->startOfWeek();
         $shift = app(ShiftTemplateService::class)->create($owner, 'Day', '08:00', '16:00', false, $effectiveFrom->toDateString(), 'Concurrent fixture')->versions->first();
-        $middle = app(ShiftTemplateService::class)->create($owner, 'Middle', '11:00', '19:00', false, $effectiveFrom->toDateString(), 'Fixture shift')->versions->first();
-        $evening = app(ShiftTemplateService::class)->create($owner, 'Evening', '16:00', '22:00', false, $effectiveFrom->toDateString(), 'Fixture shift')->versions->first();
         app(WeeklyPlannerService::class)->save($owner, $outlet->id, $effectiveFrom->toDateString(), [
-            'expected_version' => 0, 'reason' => 'Concurrent draft', 'staffing' => ['morning' => $shift->id, 'middle' => $middle->id, 'evening' => $evening->id], 'entries' => [
+            'expected_version' => 0, 'reason' => 'Concurrent draft', 'entries' => [
                 ['employee_id' => $employee->id, 'work_date' => $effectiveFrom->toDateString(), 'status' => 'work', 'shift_template_version_id' => $shift->id],
             ],
         ], 'initial-draft');
