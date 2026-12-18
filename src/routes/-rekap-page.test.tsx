@@ -24,9 +24,7 @@ vi.mock("@/components/management-sidebar", () => ({
   useLogout: () => ({ busy: false, error: "", logout }),
 }))
 vi.mock("@/routes/rekap/-data", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("@/routes/rekap/-data")
-  >()),
+  ...(await importOriginal<typeof import("@/routes/rekap/-data")>()),
   wibToday: () => "2026-11-30",
 }))
 
@@ -127,11 +125,37 @@ function reportPage(rows: unknown[]) {
 }
 
 /** Routes apiRequest by path; each test overrides what it needs. */
-function routeApi(rows: unknown[], sessionPayload: unknown) {
+function routeApi(
+  rows: unknown[],
+  sessionPayload: unknown,
+  healthOutlets: Array<{
+    outlet_id: number
+    name: string
+    active: boolean
+  }> = []
+) {
   apiRequest.mockImplementation(async (path: string) => {
     if (path === "/auth/me") return sessionPayload
     if (path.startsWith("/management/reports/attendance"))
       return reportPage(rows)
+    if (path === "/management/scheduling/health") {
+      return {
+        generated_at: "2026-11-24T02:00:00Z",
+        timezone: "Asia/Jakarta",
+        outlets: healthOutlets.map((outlet) => ({
+          ...outlet,
+          planner_start_on: outlet.active ? "2026-11-16" : null,
+          this_week: { week_start: "2026-11-23", status: "published" },
+          next_week: {
+            week_start: "2026-11-30",
+            status: "published",
+            deficits: [],
+          },
+          unscheduled_employees: [],
+          unscheduled_sessions_this_week: 0,
+        })),
+      }
+    }
     throw new Error(`unexpected request ${path}`)
   })
 }
@@ -920,5 +944,36 @@ describe("production Rekap page", () => {
     // Neither role is guessed, even though the classification was "routine".
     expect(screen.queryByText(/Diperbarui oleh Supervisor/)).toBeNull()
     expect(screen.queryByText(/Diperbarui oleh Owner/)).toBeNull()
+  })
+
+  it("renders Tanpa jadwal as a link to Jadwal when the outlet is active in health, and plain text when inactive", async () => {
+    const unscheduledRow = row({
+      work_date: "2026-11-25",
+      review: { status: "resolved", indicators: ["duration_unscheduled"] },
+    })
+
+    // Active outlet -> link
+    routeApi([unscheduledRow], OWNER, [
+      { outlet_id: 3, name: "Outlet Utama", active: true },
+    ])
+    const { unmount } = render(<RekapPage />)
+    const activeDetail = await openRow()
+    const link = await within(activeDetail).findByRole("link", {
+      name: "Tanpa jadwal",
+    })
+    expect(link.getAttribute("href")).toBe("/jadwal?outlet=3&week=2026-11-23")
+    unmount()
+
+    // Inactive outlet -> plain text, no link
+    resetSwrCache()
+    routeApi([unscheduledRow], OWNER, [
+      { outlet_id: 3, name: "Outlet Utama", active: false },
+    ])
+    render(<RekapPage />)
+    const inactiveDetail = await openRow()
+    expect(await within(inactiveDetail).findByText("Tanpa jadwal")).toBeTruthy()
+    expect(
+      within(inactiveDetail).queryByRole("link", { name: "Tanpa jadwal" })
+    ).toBeNull()
   })
 })

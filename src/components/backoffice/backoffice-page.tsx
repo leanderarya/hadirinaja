@@ -4,7 +4,11 @@ import { createContext, type ReactNode, useContext } from "react"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { deriveJadwalIssues } from "@/lib/backoffice/jadwal-health"
 import { prefetchRoute } from "@/lib/backoffice/prefetch"
+import { useSwr } from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
+import { fetchSchedulingHealth } from "@/routes/jadwal/-api"
 import {
   type BackofficeSession,
   useBackofficeSession,
@@ -60,6 +64,22 @@ export function BackofficePage({
     pendingDecisionCount,
   } = useBackofficeSession()
 
+  const canCheckJadwalHealth =
+    status === "ready" &&
+    Boolean(
+      session &&
+        (session.roles.includes("owner") ||
+          session.roles.includes("supervisor"))
+    )
+  const { data: jadwalHealth, error: jadwalHealthError } = useSwr(
+    canCheckJadwalHealth ? swrKeys.jadwalHealth() : null,
+    (signal) => fetchSchedulingHealth(signal)
+  )
+  const jadwalIssueCount =
+    jadwalHealthError || !jadwalHealth
+      ? 0
+      : deriveJadwalIssues(jadwalHealth, new Date()).length
+
   // Client-side navigation + prefetch. `useRouter` returns undefined outside a
   // RouterProvider (unit tests render pages bare), so the links stay plain there.
   const router = useRouter({ warn: false })
@@ -92,7 +112,10 @@ export function BackofficePage({
     <BackofficeSessionContext.Provider value={session}>
       <BackofficeShell
         activeRoute={activeRoute}
-        counts={{ "perlu-ditindak": pendingDecisionCount }}
+        counts={{
+          "perlu-ditindak": pendingDecisionCount,
+          jadwal: jadwalIssueCount > 0 ? jadwalIssueCount : undefined,
+        }}
         logoutBusy={logoutBusy}
         logoutError={logoutError}
         onLogout={() => void logout()}

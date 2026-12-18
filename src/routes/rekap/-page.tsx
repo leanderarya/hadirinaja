@@ -15,6 +15,11 @@ import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError } from "@/lib/api"
 import {
+  isOutletActiveInHealth,
+  jadwalHref,
+  mondayOfDate,
+} from "@/lib/backoffice/jadwal-health"
+import {
   type CorrectionOutcome,
   createRekapApiSource,
   type RekapRange,
@@ -27,6 +32,7 @@ import {
 } from "@/lib/backoffice/rekap-search"
 import { isError, isForbidden, useSwr } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
+import { fetchSchedulingHealth } from "@/routes/jadwal/-api"
 import type { CorrectionInput } from "@/routes/rekap/-correction-form"
 import {
   type CorrectionActor,
@@ -46,10 +52,7 @@ import {
   teamTotals,
   wibToday,
 } from "@/routes/rekap/-data"
-import {
-  type Editing,
-  RekapDetail,
-} from "@/routes/rekap/-detail"
+import { type Editing, RekapDetail } from "@/routes/rekap/-detail"
 import {
   EvidenceDialog,
   type EvidenceTarget,
@@ -62,10 +65,7 @@ import {
   StripLegend,
   sortEmployees,
 } from "@/routes/rekap/-table"
-import {
-  RekapFilters,
-  RekapHeader,
-} from "@/routes/rekap/-toolbar"
+import { RekapFilters, RekapHeader } from "@/routes/rekap/-toolbar"
 
 export const OWNER_UPDATED = "Catatan absen diperbarui oleh Owner"
 export const SUPERVISOR_UPDATED = "Catatan absen diperbarui oleh Supervisor"
@@ -198,6 +198,10 @@ export function RekapWorkspace({
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState(false)
   const { toast, show, dismiss, hold } = useBackofficeToast()
+  const { data: health } = useSwr(
+    actor === "owner" || actor === "supervisor" ? swrKeys.jadwalHealth() : null,
+    (signal) => fetchSchedulingHealth(signal)
+  )
 
   const range: RekapRange =
     period === "custom" ? customRange : presetRange(period, today)
@@ -602,6 +606,16 @@ export function RekapWorkspace({
                 days={days}
                 editing={editing}
                 employee={selected}
+                jadwalHrefFor={(date) => {
+                  const outletApiId = selected.outlet?.apiId
+                  if (
+                    !outletApiId ||
+                    !isOutletActiveInHealth(health, outletApiId)
+                  ) {
+                    return null
+                  }
+                  return jadwalHref(outletApiId, mondayOfDate(date))
+                }}
                 onCancelEdit={() => setEditing(null)}
                 onClose={() => {
                   setSelectedId("")

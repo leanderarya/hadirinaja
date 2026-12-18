@@ -23,7 +23,9 @@ vi.mock("@/components/management-sidebar", () => ({
 
 import { resetBackofficeCache } from "@/components/backoffice/backoffice-session-state"
 import type { AttendanceBoardResponse } from "@/lib/backoffice/hari-ini-api"
+import { resetSwrCache } from "@/lib/backoffice/swr-cache"
 import { HariIniPage } from "@/routes/hari-ini/-page"
+import type { SchedulingHealth } from "@/routes/jadwal/-types"
 
 const originalLocation = window.location
 
@@ -138,6 +140,7 @@ type ApiErrorCtor = typeof import("@/lib/api").ApiError
 function setUp(options: {
   roles?: Array<"owner" | "supervisor">
   board?: AttendanceBoardResponse | (() => Promise<AttendanceBoardResponse>)
+  health?: SchedulingHealth | (() => Promise<SchedulingHealth>)
 }) {
   const roles = options.roles ?? ["owner"]
   apiRequest.mockReset()
@@ -147,6 +150,16 @@ function setUp(options: {
       return typeof options.board === "function"
         ? options.board()
         : (options.board ?? BOARD)
+    }
+    if (path === "/management/scheduling/health") {
+      if (typeof options.health === "function") return options.health()
+      return (
+        options.health ?? {
+          generated_at: "2026-11-28T02:00:00Z",
+          timezone: "Asia/Jakarta",
+          outlets: [],
+        }
+      )
     }
     throw new Error(`unexpected path ${path}`)
   })
@@ -170,6 +183,8 @@ function boardRowName(name: string) {
 }
 
 beforeEach(() => {
+  resetBackofficeCache()
+  resetSwrCache()
   Object.defineProperty(window, "location", {
     configurable: true,
     value: { ...originalLocation, assign: vi.fn() },
@@ -435,5 +450,167 @@ describe("Hari ini production page", () => {
       within(sheet).getByText("Beda outlet · dari Outlet Utama")
     ).toBeTruthy()
     expect(within(sheet).getByText("Alasan: Bantu outlet")).toBeTruthy()
+  })
+
+  it("shows no schedule issues on Hari ini even when health has them, and omits LiveIndicator and Belum absen hint", async () => {
+    // 2026-11-28 is a Saturday in Jakarta -> health has issues that should only surface in nav/Jadwal
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-11-28T02:00:00Z"))
+    setUp({
+      health: {
+        generated_at: "2026-11-28T02:00:00Z",
+        timezone: "Asia/Jakarta",
+        outlets: [
+          {
+            outlet_id: 3,
+            name: "Outlet Utama",
+            active: true,
+            planner_start_on: "2026-11-16",
+            this_week: { week_start: "2026-11-23", status: "published" },
+            next_week: {
+              week_start: "2026-11-30",
+              status: "none",
+              deficits: [],
+            },
+            unscheduled_employees: [],
+            unscheduled_sessions_this_week: 2,
+          },
+          {
+            outlet_id: 4,
+            name: "Outlet Kedua",
+            active: true,
+            planner_start_on: "2026-11-16",
+            this_week: { week_start: "2026-11-23", status: "published" },
+            next_week: {
+              week_start: "2026-11-30",
+              status: "published",
+              deficits: [
+                {
+                  work_date: "2026-12-01",
+                  required: 2,
+                  assigned: 1,
+                  missing: 1,
+                },
+              ],
+            },
+            unscheduled_employees: [],
+            unscheduled_sessions_this_week: 0,
+          },
+        ],
+      },
+    })
+
+    render(<HariIniPage />)
+
+    await screen.findByRole("tab", { name: /^Belum absen 1$/ })
+    expect(
+      screen.queryByRole("region", { name: "Jadwal perlu dicek" })
+    ).toBeNull()
+    expect(screen.queryByText("Minggu depan belum terbit")).toBeNull()
+    expect(screen.queryByText("2 absen tanpa jadwal")).toBeNull()
+    expect(screen.queryByText("Staf kurang 1 hari")).toBeNull()
+    expect(screen.queryByText(/otomatis tiap 1 menit/i)).toBeNull()
+    expect(
+      within(screen.getByRole("tab", { name: /^Belum absen 1$/ })).queryByText(
+        "hari ini"
+      )
+    ).toBeNull()
+  })
+
+  it("links Tanpa jadwal in detail sheet to Jadwal only when outlet is active in health", async () => {
+    const firstSession = BOARD.employees[0].session
+    if (!firstSession) throw new Error("expected fixture session")
+    const unscheduledBoard: AttendanceBoardResponse = {
+      ...BOARD,
+      employees: [
+        {
+          ...BOARD.employees[0],
+          session: {
+            ...firstSession,
+            review_indicators: ["duration_unscheduled"],
+          },
+        },
+        {
+          ...BOARD.employees[2],
+          outlet_id: 4,
+          session: {
+            id: 251,
+            check_in_at: "2026-11-28T01:00:00+00:00",
+            check_out_at: "2026-11-28T09:00:00+00:00",
+            status: "closed",
+            review_indicators: ["duration_unscheduled"],
+            check_in: {
+              event_id: 902,
+              recorded_at: "2026-11-28T01:00:00+00:00",
+              photo_available: false,
+              expires_at: null,
+              accuracy_meters: 10,
+              distance_meters: 20,
+            },
+            check_out: null,
+          },
+        },
+      ],
+    }
+
+    setUp({
+      board: unscheduledBoard,
+      health: {
+        generated_at: "2026-11-28T02:00:00Z",
+        timezone: "Asia/Jakarta",
+        outlets: [
+          {
+            outlet_id: 3,
+            name: "Outlet Utama",
+            active: true,
+            planner_start_on: "2026-11-16",
+            this_week: { week_start: "2026-11-23", status: "published" },
+            next_week: {
+              week_start: "2026-11-30",
+              status: "published",
+              deficits: [],
+            },
+            unscheduled_employees: [],
+            unscheduled_sessions_this_week: 1,
+          },
+          {
+            outlet_id: 4,
+            name: "Outlet Kedua",
+            active: false,
+            planner_start_on: null,
+            this_week: { week_start: "2026-11-23", status: "none" },
+            next_week: {
+              week_start: "2026-11-30",
+              status: "none",
+              deficits: [],
+            },
+            unscheduled_employees: [],
+            unscheduled_sessions_this_week: 0,
+          },
+        ],
+      },
+    })
+
+    render(<HariIniPage />)
+    await screen.findByRole("tab", { name: /^Sudah pulang 1$/ })
+
+    // Active outlet -> link
+    fireEvent.click(
+      screen.getByRole("button", { name: /Karyawan Satu, Sedang bekerja/ })
+    )
+    const activeSheet = screen.getByRole("dialog")
+    const link = within(activeSheet).getByRole("link", { name: "Tanpa jadwal" })
+    expect(link.getAttribute("href")).toBe("/jadwal?outlet=3&week=2026-11-23")
+    fireEvent.click(within(activeSheet).getByRole("button", { name: "Tutup" }))
+
+    // Inactive outlet -> plain text, no link
+    fireEvent.click(
+      screen.getByRole("button", { name: /Karyawan Tiga, Sudah pulang/ })
+    )
+    const inactiveSheet = screen.getByRole("dialog")
+    expect(within(inactiveSheet).getByText("Tanpa jadwal")).toBeTruthy()
+    expect(
+      within(inactiveSheet).queryByRole("link", { name: "Tanpa jadwal" })
+    ).toBeNull()
   })
 })

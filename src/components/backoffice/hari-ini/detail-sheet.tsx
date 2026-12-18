@@ -95,7 +95,10 @@ export function AttendanceDetailSheet({
   /** The board's work date (`YYYY-MM-DD`, WIB). */
   date: string | undefined
   /** Rekap deep-link builder (production vs preview). */
-  links: { rekap: (params: { employee: string; date?: string }) => string }
+  links: {
+    rekap: (params: { employee: string; date?: string }) => string
+    jadwal?: (params: { outletId: string; date: string }) => string | null
+  }
   now: Date
   onClose: () => void
   photo: PhotoContext
@@ -174,9 +177,29 @@ export function AttendanceDetailSheet({
                   )}
                   {remainingIndicators.length > 0 && (
                     <ul className="flex flex-col gap-1 rounded-[8px] bg-warning-soft px-3 py-2 text-caption text-warning-strong">
-                      {remainingIndicators.map((item) => (
-                        <li key={item}>{formatHariIniIndicator(item)}</li>
-                      ))}
+                      {remainingIndicators.map((item) => {
+                        const unscheduledHref =
+                          item === "duration_unscheduled" && date
+                            ? links.jadwal?.({
+                                outletId: row.outlet.id,
+                                date,
+                              })
+                            : null
+                        return (
+                          <li key={item}>
+                            {unscheduledHref ? (
+                              <a
+                                className="underline underline-offset-2 hover:text-foreground"
+                                href={unscheduledHref}
+                              >
+                                {formatHariIniIndicator(item)}
+                              </a>
+                            ) : (
+                              formatHariIniIndicator(item)
+                            )}
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </div>

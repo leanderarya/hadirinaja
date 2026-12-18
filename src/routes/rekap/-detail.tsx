@@ -84,6 +84,7 @@ export function RekapDetail({
   onOpenEvidence,
   onOpenQueue,
   queueHref = `/perlu-ditindak?stage=${PERLU_DITINDAK_SEARCH.stage}`,
+  jadwalHrefFor,
   onClose,
 }: {
   employee: Employee
@@ -113,6 +114,8 @@ export function RekapDetail({
   onOpenQueue: () => void
   /** The production page points this at `/perlu-ditindak`. */
   queueHref?: string
+  /** Deep link into Jadwal for an unscheduled session's date when its outlet is active. */
+  jadwalHrefFor?: (date: string) => string | null
   onClose: () => void
 }) {
   const from = days[0]
@@ -286,6 +289,16 @@ export function RekapDetail({
               // The day brought into view (Perlu dicek, a deep link, a save) stays marked.
               const highlighted = date === targetDate && !active
               const noPhoto = hasMissingPhoto(session, now)
+              const isUnscheduled = Boolean(
+                session?.reviewIndicators?.some(
+                  (indicator) =>
+                    indicator === "duration_unscheduled" ||
+                    indicator === "unscheduled_work"
+                )
+              )
+              const unscheduledHref = isUnscheduled
+                ? (jadwalHrefFor?.(date) ?? null)
+                : null
               const canEdit = !readOnly && !active && !pending
               const day = formatDay(date)
               return (
@@ -297,74 +310,93 @@ export function RekapDetail({
                   key={date}
                 >
                   {session ? (
-                    <button
-                      aria-controls={`evidence-${date}`}
-                      aria-expanded={expandedDate === date}
-                      aria-label={`${expandedDate === date ? "Tutup" : "Buka"} bukti ${day}`}
-                      className="grid min-h-11 w-full grid-cols-[88px_minmax(0,1fr)_48px_64px_28px] items-center gap-2 text-left md:grid-cols-[88px_minmax(0,1fr)_64px_104px_28px]"
-                      onClick={() => toggleDay(date)}
-                      type="button"
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5 truncate text-label tabular-nums">
-                        {flaggedOrMissing && (
-                          <span
-                            aria-hidden="true"
-                            className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
-                          />
-                        )}
-                        {day}
-                      </span>
-                      <span className="truncate text-[12px] tabular-nums">
-                        {session.checkIn}–{session.checkOut ?? "—"}
-                      </span>
-                      <span className="text-caption tabular-nums">
-                        {status === "complete"
-                          ? formatDuration(
-                              sessionMinutes(session, outlet.timezone)
-                            )
-                          : "—"}
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                        {status === "missing-checkout" && (
-                          <StatusBadge tone="warning">
-                            Belum absen keluar
-                          </StatusBadge>
-                        )}
-                        {status === "working" && (
-                          <StatusBadge tone="info">Sedang bekerja</StatusBadge>
-                        )}
-                        {session.flagged && (
-                          <StatusBadge tone="warning">
-                            Ditandai perlu dicek
-                          </StatusBadge>
-                        )}
-                        {session.checkOutNextDay && (
-                          <StatusBadge tone="info">Besok</StatusBadge>
-                        )}
-                        {noPhoto && outletPhotoRequired && (
-                          <StatusBadge tone="warning">Tanpa foto</StatusBadge>
-                        )}
-                        {session.pendingRequest && (
-                          <StatusBadge tone="warning">
-                            Menunggu persetujuan Owner
-                          </StatusBadge>
-                        )}
-                        {session.administrativeCorrection && (
-                          <StatusBadge
-                            title={correctionRoleLabel(
-                              session.administrativeCorrection
-                            )}
-                            tone="info"
+                    <div className="flex min-h-11 items-center gap-2">
+                      <button
+                        aria-controls={`evidence-${date}`}
+                        aria-expanded={expandedDate === date}
+                        aria-label={`${expandedDate === date ? "Tutup" : "Buka"} bukti ${day}`}
+                        className="grid min-h-11 min-w-0 flex-1 grid-cols-[88px_minmax(0,1fr)_48px_64px_28px] items-center gap-2 text-left md:grid-cols-[88px_minmax(0,1fr)_64px_104px_28px]"
+                        onClick={() => toggleDay(date)}
+                        type="button"
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5 truncate text-label tabular-nums">
+                          {flaggedOrMissing && (
+                            <span
+                              aria-hidden="true"
+                              className={`size-2.5 shrink-0 rounded-[2px] ${HATCH}`}
+                            />
+                          )}
+                          {day}
+                        </span>
+                        <span className="truncate text-[12px] tabular-nums">
+                          {session.checkIn}–{session.checkOut ?? "—"}
+                        </span>
+                        <span className="text-caption tabular-nums">
+                          {status === "complete"
+                            ? formatDuration(
+                                sessionMinutes(session, outlet.timezone)
+                              )
+                            : "—"}
+                        </span>
+                        <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+                          {status === "missing-checkout" && (
+                            <StatusBadge tone="warning">
+                              Belum absen keluar
+                            </StatusBadge>
+                          )}
+                          {status === "working" && (
+                            <StatusBadge tone="info">
+                              Sedang bekerja
+                            </StatusBadge>
+                          )}
+                          {session.flagged && (
+                            <StatusBadge tone="warning">
+                              Ditandai perlu dicek
+                            </StatusBadge>
+                          )}
+                          {session.checkOutNextDay && (
+                            <StatusBadge tone="info">Besok</StatusBadge>
+                          )}
+                          {noPhoto && outletPhotoRequired && (
+                            <StatusBadge tone="warning">Tanpa foto</StatusBadge>
+                          )}
+                          {session.pendingRequest && (
+                            <StatusBadge tone="warning">
+                              Menunggu persetujuan Owner
+                            </StatusBadge>
+                          )}
+                          {session.administrativeCorrection && (
+                            <StatusBadge
+                              title={correctionRoleLabel(
+                                session.administrativeCorrection
+                              )}
+                              tone="info"
+                            >
+                              {correctionLabel(
+                                session.administrativeCorrection
+                              )}
+                            </StatusBadge>
+                          )}
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`size-4 transition-transform ${expandedDate === date ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      {isUnscheduled &&
+                        (unscheduledHref ? (
+                          <a
+                            className="inline-flex min-h-11 shrink-0 items-center text-caption text-warning-strong underline underline-offset-2 hover:text-foreground"
+                            href={unscheduledHref}
                           >
-                            {correctionLabel(session.administrativeCorrection)}
-                          </StatusBadge>
-                        )}
-                      </span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={`size-4 transition-transform ${expandedDate === date ? "rotate-180" : ""}`}
-                      />
-                    </button>
+                            Tanpa jadwal
+                          </a>
+                        ) : (
+                          <span className="shrink-0 text-caption text-warning-strong">
+                            Tanpa jadwal
+                          </span>
+                        ))}
+                    </div>
                   ) : (
                     <div className="grid min-h-11 grid-cols-[88px_minmax(0,1fr)_48px_64px_28px] items-center gap-2 md:grid-cols-[88px_minmax(0,1fr)_64px_104px_28px]">
                       <span className="text-label tabular-nums">{day}</span>

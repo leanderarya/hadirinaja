@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/backoffice/empty-state"
 import { HariIniPanel } from "@/components/backoffice/hari-ini/panel"
 import { ScheduleCell } from "@/components/backoffice/jadwal/schedule-cell"
 import { WeekStatusChip } from "@/components/backoffice/jadwal/week-status-chip"
+import { JadwalCheckLine } from "@/components/backoffice/jadwal-check-line"
 import { KpiTabs } from "@/components/backoffice/kpi-tabs"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { BACKOFFICE_REDUCED_MOTION_CSS } from "@/components/backoffice/reduced-motion"
@@ -172,11 +173,7 @@ export function BackofficeSection() {
         title="Page header"
       >
         <PageHeader
-          actions={
-            <Button>
-              Tambah karyawan
-            </Button>
-          }
+          actions={<Button>Tambah karyawan</Button>}
           count={128}
           description="Profil, penempatan, dan akses karyawan."
           title="Tim"
@@ -234,6 +231,42 @@ export function BackofficeSection() {
           <WeekStatusChip status="draf" />
           <WeekStatusChip status="terbit" />
           <WeekStatusChip status="ada_perubahan" />
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        description="Compact inline scheduling check line for the selected outlet on Jadwal."
+        id="backoffice-jadwal-check-line"
+        importPath="@/components/backoffice/jadwal-check-line"
+        title="Jadwal check line"
+      >
+        <div className="max-w-2xl">
+          <JadwalCheckLine
+            currentHref="/jadwal?outlet=1&week=2026-12-14"
+            issues={[
+              {
+                outletId: 1,
+                outletName: "Cepat Kopi Kemang",
+                kind: "unscheduled_sessions",
+                message: "2 absen tanpa jadwal",
+                href: "/jadwal?outlet=1&week=2026-12-14",
+              },
+              {
+                outletId: 1,
+                outletName: "Cepat Kopi Kemang",
+                kind: "next_unpublished",
+                message: "Minggu depan belum terbit",
+                href: "/jadwal?outlet=1&week=2026-12-21",
+              },
+              {
+                outletId: 1,
+                outletName: "Cepat Kopi Kemang",
+                kind: "staff_deficit",
+                message: "Staf kurang 2 hari",
+                href: "/jadwal?outlet=1&week=2026-12-21",
+              },
+            ]}
+          />
         </div>
       </UiKitSection>
 

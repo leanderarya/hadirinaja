@@ -1,6 +1,9 @@
 export type WeekdayNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
-export type MinStaffMap = Record<"1" | "2" | "3" | "4" | "5" | "6" | "7", number | null>
+export type MinStaffMap = Record<
+  "1" | "2" | "3" | "4" | "5" | "6" | "7",
+  number | null
+>
 
 export type PlannerEntry = {
   employee_id: number
@@ -148,3 +151,37 @@ export type CellChoice =
   | { kind: "work"; shiftTemplateVersionId: number }
   | { kind: "rest" }
   | { kind: "clear" }
+
+export type SchedulingWeekStatus =
+  | "none"
+  | "draft"
+  | "published"
+  | "published_with_draft"
+
+export type SchedulingHealthOutlet = {
+  outlet_id: number
+  name: string
+  active: boolean
+  planner_start_on: string | null
+  this_week: {
+    week_start: string
+    status: SchedulingWeekStatus
+  }
+  next_week: {
+    week_start: string
+    status: SchedulingWeekStatus
+    deficits: StaffingDeficit[]
+  }
+  unscheduled_employees: Array<{
+    employee_id: number
+    name: string
+    dates: string[]
+  }>
+  unscheduled_sessions_this_week: number
+}
+
+export type SchedulingHealth = {
+  generated_at: string
+  timezone: string
+  outlets: SchedulingHealthOutlet[]
+}

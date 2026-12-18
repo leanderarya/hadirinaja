@@ -25,9 +25,15 @@ vi.mock("@/components/management-sidebar", () => ({
 import { BackofficePage } from "@/components/backoffice/backoffice-page"
 import { clearBackofficeSessionStore } from "@/components/backoffice/backoffice-session"
 import { ApiError } from "@/lib/api"
+import { resetSwrCache } from "@/lib/backoffice/swr-cache"
 import { JADWAL_OUTLET_STORAGE_KEY, weekDates } from "./-adapter"
 import { JadwalPage, JadwalPageBody } from "./-page"
-import type { PlannerWeek, SchedulingContext, ShiftTemplate } from "./-types"
+import type {
+  PlannerWeek,
+  SchedulingContext,
+  SchedulingHealth,
+  ShiftTemplate,
+} from "./-types"
 
 const WEEK = "2026-12-21"
 const NEXT_WEEK = "2026-12-28"
@@ -214,13 +220,18 @@ type MockControl = {
     init?: { method?: string; body?: unknown; headers?: Record<string, string> }
   ) => PlannerWeek | Promise<PlannerWeek>
   copyHandler?: () => PlannerWeek | Promise<PlannerWeek>
+  healthHandler?: () => SchedulingHealth
 }
 
 function installApiMock(ctrl: MockControl) {
   apiRequest.mockImplementation(
     async (
       path: string,
-      init?: { method?: string; body?: unknown; headers?: Record<string, string> }
+      init?: {
+        method?: string
+        body?: unknown
+        headers?: Record<string, string>
+      }
     ) => {
       if (path === "/auth/me") {
         return {
@@ -249,6 +260,14 @@ function installApiMock(ctrl: MockControl) {
           },
           shift_templates: ctrl.shifts ?? SHIFTS,
         })
+      }
+      if (path === "/management/scheduling/health") {
+        if (ctrl.healthHandler) return ctrl.healthHandler()
+        return {
+          generated_at: "2026-12-21T02:00:00Z",
+          timezone: "Asia/Jakarta",
+          outlets: [],
+        }
       }
       if (path.startsWith("/management/scheduling/shifts")) {
         return { shift_templates: ctrl.shifts ?? SHIFTS }
@@ -282,7 +301,11 @@ function installApiMock(ctrl: MockControl) {
           version: 2,
           draft: {
             revision_id: 77,
-            entries: (body as unknown as { entries: NonNullable<PlannerWeek["draft"]>["entries"] }).entries,
+            entries: (
+              body as unknown as {
+                entries: NonNullable<PlannerWeek["draft"]>["entries"]
+              }
+            ).entries,
             publication_warnings: [],
           },
         })
@@ -307,7 +330,16 @@ function installApiMock(ctrl: MockControl) {
       if (weekMatch) {
         const oid = Number(weekMatch[1])
         const ws = weekMatch[2]
-        return ctrl.weekHandler ? ctrl.weekHandler(oid, ws) : makeWeek({ outlet: { ...makeWeek().outlet, id: oid, name: oid === 2 ? "Cepat Kopi Kemang" : "Cepat Kopi Sudirman" }, week_start: ws })
+        return ctrl.weekHandler
+          ? ctrl.weekHandler(oid, ws)
+          : makeWeek({
+              outlet: {
+                ...makeWeek().outlet,
+                id: oid,
+                name: oid === 2 ? "Cepat Kopi Kemang" : "Cepat Kopi Sudirman",
+              },
+              week_start: ws,
+            })
       }
       throw new Error(`Unexpected API call: ${path}`)
     }
@@ -346,6 +378,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(new Date("2026-12-21T02:00:00Z")) // 09:00 WIB Monday 2026-12-21
   clearBackofficeSessionStore()
+  resetSwrCache()
   apiRequest.mockReset()
   window.localStorage.clear()
   setViewportWidth(1280)
@@ -382,10 +415,12 @@ describe("Jadwal page integration", () => {
       "Rekap",
     ])
 
-    await screen.findByRole("table", { name: "Jadwal mingguan Cepat Kopi Kemang" })
-    expect(
-      (screen.getByLabelText("Outlet") as HTMLSelectElement).value
-    ).toBe("2")
+    await screen.findByRole("table", {
+      name: "Jadwal mingguan Cepat Kopi Kemang",
+    })
+    expect(screen.getByLabelText("Outlet").textContent).toContain(
+      "Cepat Kopi Kemang"
+    )
     expect(window.localStorage.getItem(JADWAL_OUTLET_STORAGE_KEY)).toBe("2")
     expect(screen.getByText("21–27 Des")).toBeTruthy()
   })
@@ -404,10 +439,15 @@ describe("Jadwal page integration", () => {
           body: init?.body as Record<string, unknown>,
           key: init?.headers?.["Idempotency-Key"],
         })
-        const entries = (init?.body as { entries: PlannerWeek["employees"] }).entries as unknown as NonNullable<PlannerWeek["draft"]>["entries"]
+        const entries = (init?.body as { entries: PlannerWeek["employees"] })
+          .entries as unknown as NonNullable<PlannerWeek["draft"]>["entries"]
         return makeWeek({
           version,
-          draft: { revision_id: 100 + version, entries, publication_warnings: [] },
+          draft: {
+            revision_id: 100 + version,
+            entries,
+            publication_warnings: [],
+          },
         })
       },
     })
@@ -479,7 +519,11 @@ describe("Jadwal page integration", () => {
           version: 2,
           draft: {
             revision_id: 88,
-            entries: (init?.body as { entries: NonNullable<PlannerWeek["draft"]>["entries"] }).entries,
+            entries: (
+              init?.body as {
+                entries: NonNullable<PlannerWeek["draft"]>["entries"]
+              }
+            ).entries,
             publication_warnings: [],
           },
         })
@@ -498,7 +542,9 @@ describe("Jadwal page integration", () => {
     fireEvent.click(rinaTue)
     await pickFromPopover(/Pagi/)
 
-    await waitFor(() => expect(screen.getByText("Belum tersimpan")).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByText("Belum tersimpan")).toBeTruthy()
+    )
     expect(draftCalls).toHaveLength(0)
 
     const publishBtn = screen.getByRole("button", {
@@ -548,7 +594,9 @@ describe("Jadwal page integration", () => {
       ).toBeTruthy()
     )
     expect(weekLoads).toBe(2)
-    const reloadedTue = screen.getByRole("button", { name: /Rina, Sel, 22 Des/ })
+    const reloadedTue = screen.getByRole("button", {
+      name: /Rina, Sel, 22 Des/,
+    })
     expect(reloadedTue.getAttribute("data-unsaved")).toBe("true")
   })
 
@@ -563,7 +611,15 @@ describe("Jadwal page integration", () => {
             id: 1,
             name: "Cepat Kopi Sudirman",
             weekly_planner_start_on: null,
-            min_staff: { "1": 2, "2": null, "3": null, "4": null, "5": null, "6": null, "7": null },
+            min_staff: {
+              "1": 2,
+              "2": null,
+              "3": null,
+              "4": null,
+              "5": null,
+              "6": null,
+              "7": null,
+            },
           },
           published: null,
           draft: {
@@ -690,7 +746,9 @@ describe("Jadwal page integration", () => {
     fireEvent.click(within(tablist).getByRole("tab", { name: /Sel 22/ }))
     fireEvent.click(await screen.findByRole("button", { name: /Rina/ }))
     await waitFor(() => {
-      expect(document.querySelector('[data-slot="drawer-content"]')).toBeTruthy()
+      expect(
+        document.querySelector('[data-slot="drawer-content"]')
+      ).toBeTruthy()
     })
     const drawer = document.querySelector(
       '[data-slot="drawer-content"]'
@@ -724,5 +782,121 @@ describe("Jadwal page integration", () => {
     expect(
       screen.getByRole("link", { name: "Buka Karyawan" }).getAttribute("href")
     ).toBe("/karyawan")
+  })
+
+  it("shows filtered health check card, dot indicator on other outlets with issues, and revalidates health on publish", async () => {
+    let healthCalls = 0
+    installApiMock({
+      role: "owner",
+      healthHandler: () => {
+        healthCalls += 1
+        return {
+          generated_at: "2026-12-21T02:00:00Z",
+          timezone: "Asia/Jakarta",
+          outlets: [
+            {
+              outlet_id: 1,
+              name: "Cepat Kopi Sudirman",
+              active: true,
+              planner_start_on: "2026-12-14",
+              this_week: { week_start: WEEK, status: "published" },
+              next_week: {
+                week_start: NEXT_WEEK,
+                status: "published",
+                deficits: [
+                  {
+                    work_date: "2026-12-28",
+                    required: 2,
+                    assigned: 1,
+                    missing: 1,
+                  },
+                ],
+              },
+              unscheduled_employees: [],
+              unscheduled_sessions_this_week: 2,
+            },
+            {
+              outlet_id: 2,
+              name: "Cepat Kopi Kemang",
+              active: true,
+              planner_start_on: "2026-12-14",
+              this_week: { week_start: WEEK, status: "published" },
+              next_week: {
+                week_start: NEXT_WEEK,
+                status: "published",
+                deficits: [
+                  {
+                    work_date: "2026-12-28",
+                    required: 2,
+                    assigned: 1,
+                    missing: 1,
+                  },
+                ],
+              },
+              unscheduled_employees: [],
+              unscheduled_sessions_this_week: 5,
+            },
+          ],
+        }
+      },
+      weekHandler: () =>
+        makeWeek({
+          draft: {
+            revision_id: 80,
+            entries: [
+              {
+                employee_id: 11,
+                work_date: "2026-12-22",
+                status: "work",
+                shift_template_version_id: 101,
+              },
+            ],
+            publication_warnings: [],
+          },
+        }),
+    })
+
+    const onSearchChange = vi.fn()
+    render(<TestBodyWrapper onSearchChange={onSearchChange} />)
+
+    expect(await screen.findByText("2 absen tanpa jadwal")).toBeTruthy()
+    expect(
+      screen.queryByRole("link", { name: "2 absen tanpa jadwal" })
+    ).toBeNull()
+
+    const deficitLink = screen.getByRole("link", {
+      name: "Staf kurang 1 hari",
+    })
+    expect(deficitLink.getAttribute("href")).toBe(
+      `/jadwal?outlet=1&week=${NEXT_WEEK}`
+    )
+    expect(screen.queryByText("5 absen tanpa jadwal")).toBeNull()
+
+    // Clicking an issue for another week navigates client-side without full reload
+    fireEvent.click(deficitLink)
+    expect(onSearchChange).toHaveBeenCalledWith({
+      outlet: 1,
+      week: NEXT_WEEK,
+    })
+
+    // Open outlet selector to verify dot indicator on the other outlet (Kemang)
+    fireEvent.click(screen.getByLabelText("Outlet"))
+    const kemangOption = await screen.findByRole("option", {
+      name: /Cepat Kopi Kemang/,
+    })
+    expect(within(kemangOption).getByText("perlu dicek")).toBeTruthy()
+
+    const sudirmanOption = screen.getByRole("option", {
+      name: /Cepat Kopi Sudirman/,
+    })
+    expect(within(sudirmanOption).queryByText("perlu dicek")).toBeNull()
+
+    // Close selector by clicking Sudirman, then publish and confirm health revalidates
+    fireEvent.click(sudirmanOption)
+    const callsBeforePublish = healthCalls
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terbitkan" }))
+    await waitFor(() => expect(healthCalls).toBeGreaterThan(callsBeforePublish))
   })
 })
