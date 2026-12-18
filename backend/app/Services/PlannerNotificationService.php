@@ -127,9 +127,25 @@ final class PlannerNotificationService
         DB::table('shift_change_requests')->where('status', 'pending')->where('expires_at', '<=', now('UTC'))->orderBy('id')->chunkById(100, function ($requests): void {
             foreach ($requests as $request) {
                 DB::transaction(function () use ($request): void {
+                    $now = now('UTC');
+                    // Lock tenant before the request row to match ShiftChangeService::respond() lock order.
                     Tenant::query()->whereKey($request->tenant_id)->lockForUpdate()->firstOrFail();
-                    $current = DB::table('shift_change_requests')->where('id', $request->id)->where('status', 'pending')->where('expires_at', '<=', now('UTC'))->first();
+                    $current = DB::table('shift_change_requests')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->where('id', $request->id)
+                        ->where('status', 'pending')
+                        ->where('expires_at', '<=', $now)
+                        ->lockForUpdate()
+                        ->first();
                     if ($current) {
+                        DB::table('shift_change_requests')
+                            ->where('tenant_id', $current->tenant_id)
+                            ->where('id', $current->id)
+                            ->update([
+                                'status' => 'expired',
+                                'responded_at' => $now,
+                                'updated_at' => $now,
+                            ]);
                         $this->shiftRequest($current, 'expired');
                     }
                 }, attempts: 3);

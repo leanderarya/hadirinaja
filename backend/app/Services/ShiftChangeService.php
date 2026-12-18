@@ -10,6 +10,7 @@ use App\Models\Outlet;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -206,12 +207,17 @@ final class ShiftChangeService
 
     public function listing(TenantMembership $actor): array
     {
-        return DB::transaction(function () use ($actor): array {
-            $employee = $this->lock($actor);
-            $rows = DB::table('shift_change_requests')->where('tenant_id', $actor->tenant_id)->where(fn ($q) => $q->where('requester_id', $employee)->orWhere('recipient_id', $employee))->orderByDesc('id')->limit(100)->get();
+        Tenant::query()->whereKey($actor->tenant_id)->firstOrFail();
+        $employee = $this->employee($actor);
+        $now = CarbonImmutable::now('UTC');
+        $rows = DB::table('shift_change_requests')
+            ->where('tenant_id', $actor->tenant_id)
+            ->where(fn ($q) => $q->where('requester_id', $employee)->orWhere('recipient_id', $employee))
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
 
-            return ['requests' => $rows->map(fn ($row) => $this->present($this->expire($actor, $row)))->all(), 'server_now' => CarbonImmutable::now('UTC')->toIso8601String()];
-        });
+        return ['requests' => $this->presentMany((int) $actor->tenant_id, $rows, $now), 'server_now' => $now->toIso8601String()];
     }
 
     private function expire(TenantMembership $actor, object $row): object
@@ -227,19 +233,77 @@ final class ShiftChangeService
 
     private function present(object $row): array
     {
-        return [
-            'id' => $row->id, 'kind' => $row->kind, 'status' => $row->status, 'outlet_id' => $row->outlet_id,
-            'requester_id' => $row->requester_id, 'recipient_id' => $row->recipient_id,
-            'requester_name' => Employee::query()->forTenant($row->tenant_id)->whereKey($row->requester_id)->value('name'),
-            'recipient_name' => Employee::query()->forTenant($row->tenant_id)->whereKey($row->recipient_id)->value('name'),
-            'source_date' => DB::table('schedule_entries')->where('id', $row->source_entry_id)->value('work_date'),
-            'target_date' => $row->target_entry_id ? DB::table('schedule_entries')->where('id', $row->target_entry_id)->value('work_date') : null,
-            'outlet_name' => Outlet::query()->forTenant($row->tenant_id)->whereKey($row->outlet_id)->value('name'),
-            'source_shift' => json_decode(DB::table('schedule_entries')->where('id', $row->source_entry_id)->value('schedule_snapshot'), true)['shift'],
-            'target_shift' => $row->target_entry_id ? json_decode(DB::table('schedule_entries')->where('id', $row->target_entry_id)->value('schedule_snapshot'), true)['shift'] : null,
-            'reason' => $row->reason, 'expires_at' => CarbonImmutable::parse($row->expires_at, 'UTC')->toIso8601String(),
-            'result' => $row->result ? json_decode($row->result, true, flags: JSON_THROW_ON_ERROR) : null,
-        ];
+        return $this->presentMany((int) $row->tenant_id, [$row])[0];
+    }
+
+    /**
+     * Bulk-load related employees, outlets, and schedule entries so listing query count stays constant regardless of row count.
+     *
+     * @param  Collection<int, object>|list<object>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function presentMany(int $tenantId, Collection|array $rows, ?CarbonImmutable $now = null): array
+    {
+        $collection = $rows instanceof Collection ? $rows : collect($rows);
+        if ($collection->isEmpty()) {
+            return [];
+        }
+
+        $employeeIds = $collection
+            ->flatMap(fn (object $row): array => [(int) $row->requester_id, (int) $row->recipient_id])
+            ->unique()
+            ->values()
+            ->all();
+        $outletIds = $collection
+            ->map(fn (object $row): int => (int) $row->outlet_id)
+            ->unique()
+            ->values()
+            ->all();
+        $entryIds = $collection
+            ->flatMap(fn (object $row): array => $row->target_entry_id !== null ? [(int) $row->source_entry_id, (int) $row->target_entry_id] : [(int) $row->source_entry_id])
+            ->unique()
+            ->values()
+            ->all();
+
+        $employeeNames = Employee::query()->forTenant($tenantId)->whereIn('id', $employeeIds)->pluck('name', 'id');
+        $outletNames = Outlet::query()->forTenant($tenantId)->whereIn('id', $outletIds)->pluck('name', 'id');
+        $entries = DB::table('schedule_entries')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $entryIds)
+            ->get(['id', 'work_date', 'schedule_snapshot'])
+            ->keyBy('id');
+
+        return $collection->map(function (object $row) use ($employeeNames, $outletNames, $entries, $now): array {
+            $status = $row->status;
+            // Compute overdue expiry from server time on read without mutating rows or acquiring locks.
+            if ($now !== null && $status === 'pending' && CarbonImmutable::parse($row->expires_at, 'UTC')->lessThanOrEqualTo($now)) {
+                $status = 'expired';
+            }
+
+            $sourceEntry = $entries->get((int) $row->source_entry_id);
+            $targetEntry = $row->target_entry_id !== null ? $entries->get((int) $row->target_entry_id) : null;
+            $sourceSnapshot = $sourceEntry ? json_decode($sourceEntry->schedule_snapshot, true, flags: JSON_THROW_ON_ERROR) : null;
+            $targetSnapshot = $targetEntry ? json_decode($targetEntry->schedule_snapshot, true, flags: JSON_THROW_ON_ERROR) : null;
+
+            return [
+                'id' => $row->id,
+                'kind' => $row->kind,
+                'status' => $status,
+                'outlet_id' => $row->outlet_id,
+                'requester_id' => $row->requester_id,
+                'recipient_id' => $row->recipient_id,
+                'requester_name' => $employeeNames->get((int) $row->requester_id),
+                'recipient_name' => $employeeNames->get((int) $row->recipient_id),
+                'source_date' => $sourceEntry?->work_date,
+                'target_date' => $targetEntry?->work_date,
+                'outlet_name' => $outletNames->get((int) $row->outlet_id),
+                'source_shift' => $sourceSnapshot['shift'] ?? null,
+                'target_shift' => $targetSnapshot['shift'] ?? null,
+                'reason' => $row->reason,
+                'expires_at' => CarbonImmutable::parse($row->expires_at, 'UTC')->toIso8601String(),
+                'result' => $row->result ? json_decode($row->result, true, flags: JSON_THROW_ON_ERROR) : null,
+            ];
+        })->values()->all();
     }
 
     private function record(TenantMembership $actor, int $id, string $action, string $reason, array $values): void

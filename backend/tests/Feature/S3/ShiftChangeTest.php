@@ -4,6 +4,7 @@ namespace Tests\Feature\S3;
 
 use App\Enums\TenantRole;
 use App\Services\EffectiveScheduleResolver;
+use App\Services\EmployeeOutletAssignmentService;
 use App\Services\OrganizationService;
 use App\Services\ShiftChangeService;
 use App\Services\ShiftTemplateService;
@@ -246,5 +247,133 @@ class ShiftChangeTest extends TestCase
         $this->assertEqualsCanonicalizing([$f['people'][1]->id, $f['people'][2]->id], array_column($options['recipients'], 'id'));
         $this->assertSame($f['rows'][1]->id, $options['recipients'][0]['shifts'][0]['entry_id']);
         $this->failsWith(403, fn () => $service->options($f['members'][2], $f['rows'][0]->id));
+    }
+
+    public function test_listing_takes_no_locks_performs_no_writes_and_computes_overdue_expiry_on_read(): void
+    {
+        $f = $this->shiftFixture();
+        $request = $this->request($f);
+        $this->travelTo(CarbonImmutable::parse($request['expires_at'])->addSecond());
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $result = app(ShiftChangeService::class)->listing($f['members'][0]);
+
+        $this->assertCount(1, $result['requests']);
+        $this->assertSame('expired', $result['requests'][0]['status']);
+        $this->assertSame($request['id'], $result['requests'][0]['id']);
+        $this->assertSame($request['expires_at'], $result['requests'][0]['expires_at']);
+        $this->assertNotEmpty($result['server_now']);
+
+        $this->assertDatabaseHas('shift_change_requests', ['id' => $request['id'], 'status' => 'pending', 'responded_at' => null]);
+        $this->assertSame(0, DB::table('scheduling_change_events')->where('resource_type', 'shift_change_request')->where('action', 'expired')->count());
+        $this->assertSame(0, DB::table('planner_notifications')->where('kind', 'shift_outcome')->count());
+
+        foreach ($queries as $sql) {
+            $normalized = strtolower($sql);
+            $this->assertDoesNotMatchRegularExpression('/\bfor\s+(?:update|share)\b/', $normalized, "Unexpected row lock in listing(): {$sql}");
+            $this->assertStringNotContainsString('lock in share mode', $normalized, "Unexpected share lock in listing(): {$sql}");
+            $this->assertDoesNotMatchRegularExpression('/^\s*(?:insert|update|delete)\b/', $normalized, "Unexpected write in listing(): {$sql}");
+        }
+    }
+
+    public function test_listing_query_count_is_constant_between_one_and_fifty_rows(): void
+    {
+        $f = $this->shiftFixture();
+        $first = $this->request($f, 'swap', 'bulk-1');
+        $service = app(ShiftChangeService::class);
+
+        $oneRowQueries = [];
+        DB::listen(function ($query) use (&$oneRowQueries): void {
+            $oneRowQueries[] = $query->sql;
+        });
+        $oneRowResult = $service->listing($f['members'][0]);
+        $oneRowCount = count($oneRowQueries);
+        $this->assertCount(1, $oneRowResult['requests']);
+
+        $template = (array) DB::table('shift_change_requests')->where('id', $first['id'])->first();
+        unset($template['id']);
+        $extra = [];
+        for ($i = 2; $i <= 50; $i++) {
+            $row = $template;
+            $row['idempotency_key'] = 'bulk-'.$i;
+            $row['kind'] = $i % 2 === 0 ? 'replacement' : 'swap';
+            $row['target_entry_id'] = $row['kind'] === 'replacement' ? null : $template['target_entry_id'];
+            $extra[] = $row;
+        }
+        DB::table('shift_change_requests')->insert($extra);
+
+        $fiftyRowQueries = [];
+        DB::listen(function ($query) use (&$fiftyRowQueries): void {
+            $fiftyRowQueries[] = $query->sql;
+        });
+        $fiftyRowResult = $service->listing($f['members'][0]);
+        $fiftyRowCount = count($fiftyRowQueries);
+
+        $this->assertCount(50, $fiftyRowResult['requests']);
+        $this->assertSame($oneRowCount, $fiftyRowCount);
+    }
+
+    public function test_listing_isolates_unrelated_employees_and_other_tenants(): void
+    {
+        $f = $this->shiftFixture();
+        $this->request($f, 'swap', 'tenant-a-1');
+
+        [, , $foreignOwner] = $this->tenantWithOwner('Foreign Listing');
+        [, $foreignOutlet] = $this->unitWithOutlet($foreignOwner);
+        $foreignA = app(OrganizationService::class)->registerEmployee($foreignOwner, 'Foreign A');
+        $foreignB = app(OrganizationService::class)->registerEmployee($foreignOwner, 'Foreign B');
+        app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($foreignOwner, $foreignA, $foreignOutlet, now()->subDay());
+        app(EmployeeOutletAssignmentService::class)->assignPrimaryOutlet($foreignOwner, $foreignB, $foreignOutlet, now()->subDay());
+        [, $foreignMemberA] = $this->membershipFor($foreignOwner, TenantRole::Employee);
+        [, $foreignMemberB] = $this->membershipFor($foreignOwner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($foreignOwner, $foreignMemberA, $foreignA);
+        app(TenantMembershipService::class)->linkEmployee($foreignOwner, $foreignMemberB, $foreignB);
+        $foreignShift = app(ShiftTemplateService::class)->create($foreignOwner, 'Foreign Shift', '08:00', '16:00', false, $f['date'], 'Foreign shift')->versions->first()->id;
+        $this->publishFixture($foreignOwner, $foreignOutlet, $f['date'], [
+            ['employee_id' => $foreignA->id, 'work_date' => $f['date'], 'status' => 'work', 'shift_template_version_id' => $foreignShift],
+        ], [], true);
+        $foreignEntry = DB::table('schedule_entries')->where('tenant_id', $foreignOwner->tenant_id)->where('employee_id', $foreignA->id)->value('id');
+        $foreignRequest = app(ShiftChangeService::class)->create($foreignMemberA, [
+            'kind' => 'replacement',
+            'source_entry_id' => $foreignEntry,
+            'recipient_id' => $foreignB->id,
+            'reason' => 'Foreign request',
+        ], 'foreign-req');
+
+        $service = app(ShiftChangeService::class);
+        $listA = $service->listing($f['members'][0])['requests'];
+        $listB = $service->listing($f['members'][1])['requests'];
+        $listC = $service->listing($f['members'][2])['requests'];
+        $listForeign = $service->listing($foreignMemberA)['requests'];
+
+        $this->assertCount(1, $listA);
+        $this->assertCount(1, $listB);
+        $this->assertCount(0, $listC);
+        $this->assertCount(1, $listForeign);
+        $this->assertSame($foreignRequest['id'], $listForeign[0]['id']);
+        $this->assertNotSame($foreignRequest['id'], $listA[0]['id']);
+
+        $this->assertSame([
+            'id', 'kind', 'status', 'outlet_id', 'requester_id', 'recipient_id',
+            'requester_name', 'recipient_name', 'source_date', 'target_date',
+            'outlet_name', 'source_shift', 'target_shift', 'reason', 'expires_at', 'result',
+        ], array_keys($listA[0]));
+        $this->assertSame($f['people'][0]->name, $listA[0]['requester_name']);
+        $this->assertSame($f['people'][1]->name, $listA[0]['recipient_name']);
+        $this->assertSame($f['outlet']->name, $listA[0]['outlet_name']);
+        $this->assertSame($f['date'], $listA[0]['source_date']);
+        $this->assertSame($f['date'], $listA[0]['target_date']);
+        $this->assertIsArray($listA[0]['source_shift']);
+        $this->assertIsArray($listA[0]['target_shift']);
+
+        $this->failsWith(403, fn () => $service->listing($f['owner']));
+        $f['members'][2]->update(['is_active' => false]);
+        $this->failsWith(403, fn () => $service->listing($f['members'][2]));
+        DB::table('employee_user_links')->where('tenant_membership_id', $f['members'][1]->id)->delete();
+        $this->failsWith(403, fn () => $service->listing($f['members'][1]));
     }
 }
