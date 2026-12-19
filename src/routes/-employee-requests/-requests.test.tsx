@@ -1741,4 +1741,159 @@ describe("Employee Permintaan redesign", () => {
       history.destroy()
     }
   })
+
+  it("excludes legacy and already-started shifts from swap and sends Idempotency-Key for replacement and swap", async () => {
+    state.request.mockImplementation(async (path: string) => {
+      if (path === "/auth/me") return defaultSession()
+      if (path === "/attendance/me/requests") return { requests: [] }
+      if (path === "/management/scheduling/me/changes") {
+        return { requests: [], server_now: "2026-12-18T10:00:00Z" }
+      }
+      if (path.startsWith("/management/scheduling/me/week?")) {
+        return {
+          week_start: "2026-12-14",
+          server_time: "2026-12-18T10:00:00Z",
+          days: [
+            {
+              work_date: "2026-12-19",
+              scheduled_start: "2026-12-19T08:00:00+07:00",
+              status: "scheduled",
+              outlet: { id: 3, name: "Karangawen" },
+              shift: MORNING_SHIFT,
+              provenance: { source: "legacy", entry_id: 10 },
+            },
+            {
+              work_date: "2026-12-18",
+              scheduled_start: "2026-12-18T08:00:00+07:00",
+              status: "scheduled",
+              outlet: { id: 3, name: "Karangawen" },
+              shift: MORNING_SHIFT,
+              provenance: { source: "published_roster", entry_id: 11 },
+            },
+          ],
+        }
+      }
+      throw new Error(`Unexpected ${path}`)
+    })
+
+    const first = mountRequestsRouter("/requests?buat=tukar")
+    await screen.findByText(
+      "Belum ada shift terjadwal yang bisa ditukar pada minggu ini atau minggu depan."
+    )
+    first.unmount()
+    first.history.destroy()
+
+    resetEmployeeCache()
+    const posts: Array<{ path: string; options: unknown }> = []
+    state.request.mockImplementation(
+      async (path: string, options?: unknown) => {
+        const method = (options as { method?: string } | undefined)?.method
+        if (method === "POST") {
+          posts.push({ path, options })
+          return { id: 101, kind: "replacement", status: "pending" }
+        }
+        if (path === "/auth/me") return defaultSession()
+        if (path === "/attendance/me/requests") return { requests: [] }
+        if (path === "/management/scheduling/me/changes") {
+          return { requests: [], server_now: "2026-12-18T10:00:00Z" }
+        }
+        if (path.includes("/options?")) {
+          return {
+            recipients: [
+              {
+                id: 2,
+                name: "Rekan B",
+                shifts: [
+                  { entry_id: 20, date: "2026-12-20", shift: MORNING_SHIFT },
+                ],
+              },
+            ],
+          }
+        }
+        if (path.startsWith("/management/scheduling/me/week?")) {
+          return {
+            week_start: "2026-12-14",
+            server_time: "2026-12-18T10:00:00Z",
+            days: [
+              {
+                work_date: "2026-12-19",
+                scheduled_start: "2026-12-19T08:00:00+07:00",
+                status: "scheduled",
+                outlet: { id: 3, name: "Karangawen" },
+                shift: MORNING_SHIFT,
+                provenance: { source: "published_roster", entry_id: 10 },
+              },
+            ],
+          }
+        }
+        throw new Error(`Unexpected ${path}`)
+      }
+    )
+
+    const second = mountRequestsRouter("/requests?buat=tukar")
+    await screen.findByRole("option", { name: "Rekan B" })
+    fireEvent.change(screen.getByLabelText("Rekan"), {
+      target: { value: "2" },
+    })
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Urusan keluarga" },
+    })
+    // Swap mode requires target shift first
+    fireEvent.click(screen.getByRole("button", { name: "Kirim permintaan" }))
+    await screen.findByText("Pilih shift rekan.")
+    expect(posts).toHaveLength(0)
+
+    // Switch to replacement -> submits without target_entry_id and with Idempotency-Key
+    fireEvent.click(screen.getByRole("radio", { name: "Minta pengganti" }))
+    fireEvent.click(screen.getByRole("button", { name: "Kirim permintaan" }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]).toEqual({
+      path: "/management/scheduling/me/changes",
+      options: expect.objectContaining({
+        method: "POST",
+        body: {
+          kind: "replacement",
+          source_entry_id: 10,
+          recipient_id: 2,
+          reason: "Urusan keluarga",
+        },
+        headers: { "Idempotency-Key": expect.any(String) },
+      }),
+    })
+    second.unmount()
+    second.history.destroy()
+
+    // Swap mode with target_entry_id selected sends kind: "swap" + target_entry_id
+    resetEmployeeCache()
+    posts.length = 0
+    const third = mountRequestsRouter("/requests?buat=tukar")
+    await screen.findByRole("option", { name: "Rekan B" })
+    fireEvent.change(screen.getByLabelText("Rekan"), {
+      target: { value: "2" },
+    })
+    fireEvent.change(screen.getByLabelText("Shift rekan"), {
+      target: { value: "20" },
+    })
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Tukar jadwal" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Kirim permintaan" }))
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]).toEqual({
+      path: "/management/scheduling/me/changes",
+      options: expect.objectContaining({
+        method: "POST",
+        body: {
+          kind: "swap",
+          source_entry_id: 10,
+          recipient_id: 2,
+          target_entry_id: 20,
+          reason: "Tukar jadwal",
+        },
+        headers: { "Idempotency-Key": expect.any(String) },
+      }),
+    })
+    third.unmount()
+    third.history.destroy()
+  })
 })

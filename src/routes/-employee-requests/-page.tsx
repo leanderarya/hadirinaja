@@ -132,12 +132,7 @@ export function RequestsPageView({
 
   const employeeId = changesSwr.data?.employee_id ?? null
 
-  const serverOffsetMs = useMemo(() => {
-    const raw = changesSwr.data?.server_now
-    if (!raw) return 0
-    const parsed = Date.parse(raw)
-    return Number.isFinite(parsed) ? parsed - Date.now() : 0
-  }, [changesSwr.data?.server_now])
+  const serverOffsetMs = changesSwr.data?.clock_offset_ms ?? 0
 
   const [clockMs, setClockMs] = useState(Date.now)
   useEffect(() => {

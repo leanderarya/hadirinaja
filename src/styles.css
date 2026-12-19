@@ -1817,20 +1817,11 @@ agentation-toolbar.dev-backoffice-review-feedback {
   .employee-heading-kicker {
     display: none;
   }
-  .employee-schedule-heading {
-    gap: 0.125rem;
-  }
-  .employee-schedule-heading h1 {
-    font-size: 1.5rem;
-    line-height: 1.2;
-  }
-  .employee-week-picker-card,
-  .employee-schedule-day-card {
+  .employee-week-picker-card {
     gap: 0;
     padding: 0;
   }
-  .employee-week-picker-card [data-slot="card-content"],
-  .employee-schedule-day-card [data-slot="card-content"] {
+  .employee-week-picker-card [data-slot="card-content"] {
     gap: 0.75rem;
     padding: 0.875rem;
   }

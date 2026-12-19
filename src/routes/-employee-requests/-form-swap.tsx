@@ -103,14 +103,12 @@ export function SwapRequestForm({
       orderedBuckets.push(thisWeekSwr.data?.days, nextWeekSwr.data?.days)
     }
 
-    const serverTimeRaw =
-      preferredSwr.data?.server_time ??
-      thisWeekSwr.data?.server_time ??
-      nextWeekSwr.data?.server_time
     const nowMs =
-      serverTimeRaw && Number.isFinite(Date.parse(serverTimeRaw))
-        ? Date.parse(serverTimeRaw)
-        : Date.now() + serverOffsetMs
+      Date.now() +
+      (preferredSwr.data?.clock_offset_ms ??
+        thisWeekSwr.data?.clock_offset_ms ??
+        nextWeekSwr.data?.clock_offset_ms ??
+        serverOffsetMs)
 
     const seen = new Set<number>()
     const list: PublishedShiftDay[] = []

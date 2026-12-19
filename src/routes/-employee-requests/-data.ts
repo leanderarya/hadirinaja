@@ -89,12 +89,22 @@ export type EffectiveDay = {
 
 export type PublishedShiftDay = {
   employee_id?: number
+  tenant_id?: number
   work_date: string
   scheduled_start: string | null
+  scheduled_end?: string | null
+  timezone?: string | null
   status: string
   outlet: { id?: number; name: string } | null
   shift: ShiftSummary | null
   provenance: { source: string; entry_id?: number | null }
+  holiday_references?: Array<{
+    id?: number
+    name: string
+    region?: string | null
+  }>
+  outlet_operating?: boolean | null
+  conflicts?: string[]
 }
 
 export type RecipientOption = {
@@ -113,6 +123,8 @@ export type AttendanceRequestsPayload = {
 export type ShiftChangesPayload = {
   requests: ShiftChangeRecord[]
   server_now?: string
+  /** Server minus device clock, measured on arrival: cached data must not age it. */
+  clock_offset_ms?: number
   employee_id?: number | null
   unavailable?: boolean
 }
@@ -126,8 +138,10 @@ export type EffectiveAttendancePayload = {
 export type PersonalWeekPayload = {
   week_start: string
   server_time?: string
+  clock_offset_ms?: number
   days: PublishedShiftDay[]
   unavailable?: boolean
+  forbidden_message?: string
 }
 
 export type UnifiedRequestItem =
@@ -198,6 +212,11 @@ export function invalidateEffectiveAndWeeks(scope: string) {
   invalidatePrefix(`employee:requests:week:${scope}:`)
 }
 
+function clockOffset(serverTime: string | undefined): number | undefined {
+  const parsed = serverTime ? Date.parse(serverTime) : Number.NaN
+  return Number.isFinite(parsed) ? parsed - Date.now() : undefined
+}
+
 function redirectIfAuthRecovery(caught: unknown) {
   const recoveryPath = getAuthRecoveryPath(caught)
   if (recoveryPath && typeof window !== "undefined") {
@@ -223,10 +242,11 @@ export async function fetchShiftChanges(
   signal: AbortSignal
 ): Promise<ShiftChangesPayload> {
   try {
-    return await apiRequest<ShiftChangesPayload>(
+    const payload = await apiRequest<ShiftChangesPayload>(
       "/management/scheduling/me/changes",
       { signal }
     )
+    return { ...payload, clock_offset_ms: clockOffset(payload.server_now) }
   } catch (caught) {
     redirectIfAuthRecovery(caught)
     // An organization without scheduling or an employee without scheduling access returns 403.
@@ -271,14 +291,21 @@ export async function fetchPersonalWeek(
   signal: AbortSignal
 ): Promise<PersonalWeekPayload> {
   try {
-    return await apiRequest<PersonalWeekPayload>(
+    const payload = await apiRequest<PersonalWeekPayload>(
       `/management/scheduling/me/week?week_start=${weekStart}`,
       { signal }
     )
+    return { ...payload, clock_offset_ms: clockOffset(payload.server_time) }
   } catch (caught) {
     redirectIfAuthRecovery(caught)
     if (isForbidden(caught)) {
-      return { week_start: weekStart, days: [], unavailable: true }
+      return {
+        week_start: weekStart,
+        days: [],
+        unavailable: true,
+        forbidden_message:
+          caught instanceof ApiError ? caught.message : undefined,
+      }
     }
     throw caught
   }
