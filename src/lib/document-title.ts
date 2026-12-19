@@ -17,7 +17,7 @@ const pageTitles: Record<string, string> = {
   "/reports": "Ringkasan kehadiran",
   "/reports/attendance": "Laporan kehadiran",
   "/reports/audit": "Riwayat audit",
-  "/requests": "Permintaan saya",
+  "/requests": "Permintaan",
   "/reset-password": "Atur ulang kata sandi",
   "/scheduling": "Jadwal",
   "/select-tenant": "Pilih organisasi",

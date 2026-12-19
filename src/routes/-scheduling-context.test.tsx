@@ -9,7 +9,6 @@ import {
   RouterProvider,
 } from "@tanstack/react-router"
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -18,39 +17,31 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { resetEmployeeCache } from "@/components/employee/employee-session-store"
+import { resetSwrCache } from "@/lib/backoffice/swr-cache"
 import { schedulingSearch } from "@/lib/scheduling-search"
 
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }))
-vi.mock("@/lib/api", () => ({ apiRequest, ApiError: class extends Error {} }))
-
-import { SchedulingPage } from "./-scheduling-page"
-
-const context = {
-  tenant: { id: 1, name: "QA" },
-  user: { id: 1, name: "Supervisor QA" },
-  roles: ["supervisor"],
-  employee_id: null,
-  capabilities: {
-    manage_schedules: true,
-    manage_templates: false,
-    manage_policies: false,
-    manage_calendars: false,
-    read_personal_schedule: false,
+vi.mock("@/lib/api", () => ({
+  apiRequest,
+  ApiError: class ApiError extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+      readonly code?: string
+    ) {
+      super(message)
+    }
   },
-  outlets: [1, 2].map((id) => ({
-    id,
-    name: `Outlet QA ${id}`,
-    business_unit_id: id,
-  })),
-  business_units: [1, 2].map((id) => ({ id, name: `Unit ${id}` })),
-  employees: [],
-  shift_templates: [],
-}
+}))
+
+import { SchedulingPage } from "./-employee-schedule/-page"
+
 let employee = false
 let serverTime = "2026-11-11T12:00:00Z"
 let duplicateToday = false
 let noScheduleWeek = false
 let scheduledWeek = false
+
 function personalWeek(week: string) {
   const start = new Date(`${week}T12:00:00Z`)
   const days = Array.from({ length: 7 }, (_, index) => {
@@ -103,15 +94,23 @@ function personalWeek(week: string) {
       }
     }
     if (weekday === 1) return { ...day, status: "rest" as const }
-    if (weekday === 2)
+    if (weekday === 2) {
       return {
         ...day,
         conflicts: ["attendance_policy_missing"],
       }
+    }
+    if (weekday === 4) {
+      return {
+        ...day,
+        conflicts: ["outlet_closed"],
+      }
+    }
     return day
   })
-  return { week_start: week, days }
+  return { week_start: week, server_time: serverTime, days }
 }
+
 function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
   const root = createRootRoute({ component: Outlet })
   const route = createRoute({
@@ -130,50 +129,50 @@ function mount(url = "/scheduling?outletId=2&week=2026-11-09") {
     path: "/jadwal",
     component: () => <p>Halaman Jadwal</p>,
   })
+  const requestsRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/requests",
+    component: () => <p>Halaman Permintaan</p>,
+  })
   const history = createMemoryHistory({ initialEntries: [url] })
   const router = createRouter({
-    routeTree: root.addChildren([route, outletRoute, jadwalRoute]),
+    routeTree: root.addChildren([
+      route,
+      outletRoute,
+      jadwalRoute,
+      requestsRoute,
+    ]),
     history,
     defaultPendingMinMs: 0,
   })
   const view = render(<RouterProvider router={router} />)
   return { router, history, ...view }
 }
+
 beforeEach(() => {
   vi.clearAllMocks()
   resetEmployeeCache()
+  resetSwrCache()
   employee = false
   serverTime = "2026-11-11T12:00:00Z"
   duplicateToday = false
   noScheduleWeek = false
   scheduledWeek = false
   apiRequest.mockImplementation(async (path: string) => {
-    if (path === "/auth/me")
+    if (path === "/auth/me") {
       return {
+        user: { id: 1, name: employee ? "Employee QA" : "Supervisor QA" },
         features: { kiosk_enabled: false },
         active_membership: {
+          id: 10,
           roles: [employee ? "employee" : "supervisor"],
-          tenant: { name: "Organisasi QA" },
+          tenant: { id: 1, name: "Organisasi QA" },
         },
       }
-    if (path.endsWith("/context"))
-      return employee
-        ? {
-            ...context,
-            employee_id: 1,
-            capabilities: {
-              ...context.capabilities,
-              manage_schedules: false,
-              read_personal_schedule: true,
-            },
-          }
-        : context
-    if (path === "/attendance/me")
-      return {
-        server_time: serverTime,
-        employee: { id: 1, name: "Employee QA" },
-        schedule: { work_date: "2026-11-07", timezone: "Asia/Jakarta" },
-      }
+    }
+    if (path === "/management/scheduling/me/changes") {
+      return { requests: [], server_now: serverTime, employee_id: 1 }
+    }
     if (path.includes("/me/week")) {
       const week = new URLSearchParams(path.split("?")[1]).get("week_start")
       if (!week) throw new Error("Missing personal week start")
@@ -186,21 +185,17 @@ beforeEach(() => {
       }
       return response
     }
-    const query = new URLSearchParams(path.split("?")[1])
-    const id = Number(query.get("outlet_id"))
-    if (path.includes("/calendar?"))
-      return { outlet: { id }, days: [], versions: [] }
-    if (path.includes("/week?"))
-      return { outlet: { id }, days: [], employees: [] }
     throw new Error(`Unexpected API ${path}`)
   })
 })
+
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   vi.unstubAllGlobals()
 })
 
-it("redirects managers on /scheduling to /jadwal with replace and preserves query params", async () => {
+it("redirects managers on /scheduling to /jadwal with replace and preserves query params without schedule requests", async () => {
   employee = false
   const { history, router } = mount("/scheduling?outletId=2&week=2026-11-09")
   await screen.findByText("Halaman Jadwal")
@@ -210,222 +205,155 @@ it("redirects managers on /scheduling to /jadwal with replace and preserves quer
     week: "2026-11-09",
   })
   expect(history.length).toBe(1)
+  expect(
+    apiRequest.mock.calls.some(([path]) =>
+      path.includes("/management/scheduling")
+    )
+  ).toBe(false)
 })
-it("opens the notified week for Employee without granting manager outlet access", async () => {
+
+it("opens the notified week for Employee without calling context or attendance/me", async () => {
   employee = true
   mount()
   await waitFor(() =>
     expect(
-      apiRequest.mock.calls.some(([path]) => path.includes("/me/week"))
+      apiRequest.mock.calls.some(([path]) =>
+        path.includes("/me/week?week_start=2026-11-09")
+      )
     ).toBe(true)
   )
   expect(
-    apiRequest.mock.calls.some(([path]) => path.includes("/planner/"))
+    apiRequest.mock.calls.some(([path]) => path.includes("/context"))
   ).toBe(false)
-  expect(apiRequest).toHaveBeenCalledWith(
-    "/management/scheduling/me/week?week_start=2026-11-09"
-  )
-  expect(apiRequest).toHaveBeenCalledWith("/attendance/me")
-  expect(screen.getByText("Rabu, 11 November 2026")).toBeTruthy()
   expect(
-    screen.getByRole("region", { name: "Hari ini" }).textContent
-  ).toContain("Belum dijadwalkan")
+    apiRequest.mock.calls.some(([path]) => path.includes("/attendance/me"))
+  ).toBe(false)
+  const today = await screen.findByRole("region", { name: "Hari ini" })
+  expect(today.textContent).toContain("Hari ini, Rab 11 Nov")
+  expect(today.textContent).toContain("Belum ada jadwal")
 })
-it("shows a calm organization message when all seven days have no schedule source", async () => {
+
+it("hides today block, rows, and swap button when all seven days are unscheduled", async () => {
   employee = true
   noScheduleWeek = true
-  mount()
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z"))
+  mount("/scheduling")
 
-  expect(
-    await screen.findByText(
-      "Organisasi QA belum memakai jadwal di aplikasi. Absen tetap bisa dilakukan kapan saja."
-    )
-  ).toBeTruthy()
-  expect(
-    screen.getByRole("link", { name: "Buka halaman absen" }).getAttribute("href")
-  ).toBe("/attendance")
-  expect(
-    screen.getByRole("region", { name: "Jadwal mingguan" }).textContent
-  ).toContain("Belum dijadwalkan")
+  expect(await screen.findByText("Belum ada jadwal minggu ini.")).toBeTruthy()
+  expect(screen.getByText("Absen tetap bisa dicatat.")).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Hari ini" })).toBeNull()
+  expect(screen.queryByRole("list")).toBeNull()
+  expect(screen.queryByRole("link", { name: "Tukar shift" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Minggu sebelumnya" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Minggu berikutnya" })).toBeTruthy()
 })
-it("renders the normal personal schedule with today's shift and weekly rows", async () => {
+
+it("renders the normal personal schedule with today's shift and non-button semantic weekly rows", async () => {
   employee = true
   scheduledWeek = true
-  mount()
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z"))
+  mount("/scheduling")
 
   const today = await screen.findByRole("region", { name: "Hari ini" })
   await waitFor(() => expect(today.textContent).toContain("Shift pagi"))
-  expect(today.textContent).toContain("09.00–17.00")
+  expect(today.textContent).toContain("09.00\u201317.00")
   expect(today.textContent).toContain("Outlet QA 1")
-  const week = screen.getByRole("region", { name: "Jadwal mingguan" })
-  expect(
-    week
-      .querySelector('[data-personal-week-list="true"]')
-      ?.querySelectorAll("button")
-  ).toHaveLength(7)
-  expect(week.textContent).toContain("Shift pagi")
+
+  const list = screen.getByRole("list")
+  const items = list.querySelectorAll("li")
+  expect(items).toHaveLength(7)
+  expect(list.querySelectorAll("button")).toHaveLength(0)
+  const todayItem = Array.from(items).find(
+    (li) => li.getAttribute("aria-current") === "date"
+  )
+  expect(todayItem?.textContent).toContain("Hari ini")
+  expect(todayItem?.textContent).toContain("Shift pagi")
+  expect(todayItem?.textContent).not.toContain("Outlet QA 1")
 })
-it("keeps server Today visible while browsing another week and distinguishes rest from uncertainty", async () => {
+
+it("keeps server Today visible while browsing another week and distinguishes rest from conflicts", async () => {
   employee = true
-  const { router } = mount()
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z"))
+  const { router } = mount("/scheduling")
+
   const previous = await screen.findByRole("button", {
     name: "Minggu sebelumnya",
   })
-  await waitFor(() => expect(previous.matches(":disabled")).toBe(false))
   fireEvent.click(previous)
 
   await waitFor(() =>
     expect(apiRequest).toHaveBeenCalledWith(
-      "/management/scheduling/me/week?week_start=2026-11-02"
+      "/management/scheduling/me/week?week_start=2026-11-02",
+      expect.any(Object)
     )
   )
   expect(router.state.location.pathname).toBe("/scheduling")
   const today = screen.getByRole("region", { name: "Hari ini" })
-  expect(today.textContent).toContain("Rabu, 11 November 2026")
-  const rows = screen.getByRole("region", { name: "Jadwal mingguan" })
-  expect(rows.textContent).toContain("Libur")
-  expect(rows.textContent).toContain("Perlu dipastikan")
-  expect(rows.textContent).toContain("Belum dijadwalkan")
+  expect(today.textContent).toContain("Hari ini, Rab 11 Nov")
 
+  const weekRegion = screen.getByRole("region", { name: "2\u20138 Nov" })
+  expect(weekRegion.textContent).toContain("Libur")
+  expect(weekRegion.textContent).toContain("Belum ada jadwal")
+  expect(weekRegion.textContent).toContain("Outlet tutup. Tanya pengelola.")
+  expect(screen.getByRole("button", { name: "Minggu ini" })).toBeTruthy()
+
+  // Advance >30s so focus triggers a stale refresh and updates Today.
   serverTime = "2026-11-16T00:01:00Z"
+  vi.setSystemTime(new Date(Date.now() + 31_000))
   fireEvent.focus(window)
   await waitFor(() =>
-    expect(today.textContent).toContain("Senin, 16 November 2026")
+    expect(today.textContent).toContain("Hari ini, Sen 16 Nov")
   )
-  expect(
-    screen
-      .getByRole("button", { name: /Pilih tanggal untuk minggu/ })
-      .getAttribute("aria-label")
-  ).toContain("Senin, 2 November 2026")
 })
+
 it("does not choose the first of duplicate Today schedule rows", async () => {
   employee = true
   duplicateToday = true
-  mount()
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z"))
+  mount("/scheduling")
 
   const today = await screen.findByRole("region", { name: "Hari ini" })
   await waitFor(() =>
-    expect(today.textContent).toContain(
-      "Data jadwal hari ini berulang dan belum dapat dipastikan."
-    )
+    expect(today.textContent).toContain("Jadwal bermasalah. Tanya pengelola.")
   )
-  expect(today.textContent).not.toContain("Belum dijadwalkan")
-  expect(
-    screen.getByRole("button", { name: /Rab, 11 Nov/ }).textContent
-  ).toContain("Perlu dipastikan")
+  expect(today.textContent).not.toContain("Belum ada jadwal")
+  const todayRow = screen
+    .getAllByRole("listitem")
+    .find((li) => li.getAttribute("aria-current") === "date")
+  expect(todayRow?.textContent).toContain("Jadwal bermasalah. Tanya pengelola.")
 })
+
 it("uses a newly verified server date after returning to the page", async () => {
   employee = true
   serverTime = "2026-11-08T13:37:31Z"
-  mount()
+  vi.setSystemTime(new Date("2026-11-08T13:37:31Z"))
+  mount("/scheduling")
+
   const today = await screen.findByRole("region", { name: "Hari ini" })
   await waitFor(() =>
-    expect(today.textContent).toContain("Minggu, 8 November 2026")
+    expect(today.textContent).toContain("Hari ini, Min 8 Nov")
   )
   expect(apiRequest).toHaveBeenCalledWith(
-    "/management/scheduling/me/week?week_start=2026-11-02"
+    "/management/scheduling/me/week?week_start=2026-11-02",
+    expect.any(Object)
   )
 
   serverTime = "2026-11-09T00:01:00Z"
+  vi.setSystemTime(new Date(Date.now() + 31_000))
   fireEvent.focus(window)
 
   await waitFor(() =>
-    expect(today.textContent).toContain("Senin, 9 November 2026")
+    expect(today.textContent).toContain("Hari ini, Sen 9 Nov")
   )
   await waitFor(() =>
     expect(
-      screen
-        .getByRole("button", { name: /Pilih tanggal untuk minggu/ })
-        .getAttribute("aria-label")
-    ).toContain("Senin, 9 November 2026")
-  )
-  expect(apiRequest).toHaveBeenCalledWith(
-    "/management/scheduling/me/week?week_start=2026-11-09"
+      apiRequest.mock.calls.some(([path]) =>
+        path.includes("/me/week?week_start=2026-11-09")
+      )
+    ).toBe(true)
   )
 })
-it("keeps the date picker keyboard-focusable, selects a date's Monday, and restores trigger focus", async () => {
-  employee = true
-  mount()
-  const picker = await screen.findByRole("button", {
-    name: /Pilih tanggal untuk minggu/,
-  })
-  await waitFor(() => expect(picker.matches(":disabled")).toBe(false))
-  picker.focus()
-  expect(document.activeElement).toBe(picker)
-  fireEvent.click(picker)
-  await screen.findByText("Pilih tanggal")
-  fireEvent.keyDown(document, { key: "Escape" })
-  await waitFor(() => expect(document.activeElement).toBe(picker))
 
-  fireEvent.click(picker)
-  const selectedDate = await screen.findByRole("button", {
-    name: /Senin, 9 November 2026, dipilih/,
-  })
-  act(() => selectedDate.focus())
-  fireEvent.keyDown(selectedDate, { key: "ArrowRight" })
-  const nextDate = await screen.findByRole("button", {
-    name: /Selasa, 10 November 2026/,
-  })
-  await waitFor(() => expect(document.activeElement).toBe(nextDate))
-
-  const chosenDate = screen.getByRole("button", {
-    name: /Selasa, 17 November 2026/,
-  })
-  fireEvent.click(chosenDate)
-  await waitFor(() =>
-    expect(apiRequest).toHaveBeenCalledWith(
-      "/management/scheduling/me/week?week_start=2026-11-16"
-    )
-  )
-})
-it("opens an accessible date detail and restores focus after Escape", async () => {
-  employee = true
-  mount()
-  const restRow = await screen.findByRole("button", { name: /Sen, 9 Nov/ })
-  const outside = screen.getByRole("button", {
-    name: /Pilih tanggal untuk minggu/,
-  })
-  fireEvent.click(restRow)
-  const dialog = await screen.findByRole("dialog")
-  expect(dialog.getAttribute("aria-modal")).toBe("true")
-  expect(dialog.contains(document.activeElement)).toBe(true)
-  expect(screen.getAllByText("Libur").length).toBeGreaterThan(1)
-  outside.focus()
-  await waitFor(() =>
-    expect(dialog.contains(document.activeElement)).toBe(true)
-  )
-  fireEvent.keyDown(document, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  await waitFor(() => expect(document.activeElement).toBe(restRow))
-})
-it("uses a nonmodal side panel for date details at wider viewports", async () => {
-  employee = true
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === "(min-width: 768px)",
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }))
-  mount()
-
-  const restRow = await screen.findByRole("button", { name: /Sen, 9 Nov/ })
-  fireEvent.click(restRow)
-  const dialog = await screen.findByRole("dialog")
-  expect(document.querySelector('[data-slot="sheet-content"]')).toBeTruthy()
-  expect(dialog.hasAttribute("aria-modal")).toBe(false)
-  // The page behind the nonmodal panel stays visible to assistive tech.
-  const pageHeading = screen.getByRole("heading", { name: "Jadwal" })
-  expect(pageHeading.closest("[aria-hidden='true']")).toBeNull()
-
-  const outside = screen.getByRole("button", {
-    name: /Pilih tanggal untuk minggu/,
-  })
-  outside.focus()
-  await waitFor(() => expect(document.activeElement).toBe(outside))
-  fireEvent.keyDown(dialog, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  await waitFor(() => expect(document.activeElement).toBe(restRow))
-})
 it.each([
   "2026-11-10",
   "2026-02-30",
@@ -434,7 +362,9 @@ it.each([
 ])("rejects invalid/non-Monday week %s", (week) => {
   expect(schedulingSearch({ week }).week).toBeUndefined()
 })
-it("redirects /scheduling#kebijakan to /outlet with replace", async () => {
+
+it("redirects /scheduling#kebijakan to /outlet with replace even for manager role", async () => {
+  employee = false
   const { history } = mount("/scheduling#kebijakan")
   await screen.findByText("Halaman Outlet")
   expect(history.location.pathname).toBe("/outlet")

@@ -6,8 +6,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import type { ComponentType } from "react"
+import type { ComponentType, ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { resetEmployeeCache } from "@/components/employee/employee-session-store"
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -25,6 +26,14 @@ vi.mock("@/lib/notifications", () => ({
   },
 }))
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, ...props }: { to: string; children?: ReactNode }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+  useBlocker: () => ({ status: "idle" }),
+  useCanGoBack: () => false,
+  useRouter: () => ({ history: { back: vi.fn() } }),
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
     useSearch: () => state.search,
@@ -87,6 +96,9 @@ function stubRequestsApi() {
           : state.requestRecords,
       }
     }
+    if (path === "/management/scheduling/me/changes") {
+      return { requests: [], server_now: "2026-11-06T01:00:00Z" }
+    }
     if (path.startsWith("/attendance/me/effective?")) {
       return { attendance: [], correction_options: undefined }
     }
@@ -112,6 +124,7 @@ import { Route } from "./_employee.requests"
 const RequestsPage = Route.options.component as ComponentType
 
 beforeEach(() => {
+  resetEmployeeCache()
   state.request.mockReset()
   state.search = {}
   state.cancelled = false
@@ -147,32 +160,33 @@ function requestCalls() {
 describe("employee page data cache", () => {
   it("renders a revisited page from cache without the loading skeleton", async () => {
     const first = render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Permintaan saya" })
-    await screen.findByText("Permintaan izin")
+    await screen.findByRole("heading", { name: "Permintaan" })
+    await screen.findByText("Izin")
     expect(requestCalls()).toHaveLength(1)
     first.unmount()
 
     // Second visit: cached data renders at once, no "Memuat permintaan…".
     render(<RequestsPage />)
     expect(screen.queryByText("Memuat permintaan…")).toBeNull()
-    expect(screen.getByText("Permintaan izin")).toBeTruthy()
+    expect(screen.getByText("Izin")).toBeTruthy()
     // The cached view still revalidates in the background.
     await waitFor(() => expect(requestCalls()).toHaveLength(2))
   })
 
   it("drops the pre-mutation payload: a cancelled request shows as cancelled on revisit", async () => {
     render(<RequestsPage />)
-    await screen.findByText("Permintaan izin")
+    await screen.findByText("Izin")
     expect(requestCalls()).toHaveLength(1)
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Permintaan izin/,
+        name: /Izin/,
       })
     )
     fireEvent.click(
       await screen.findByRole("button", { name: "Batalkan permintaan" })
     )
+    fireEvent.click(await screen.findByRole("button", { name: "Batalkan" }))
     await waitFor(() =>
       expect(
         state.request.mock.calls.some(

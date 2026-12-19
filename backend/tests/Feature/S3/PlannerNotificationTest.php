@@ -147,8 +147,30 @@ class PlannerNotificationTest extends TestCase
         $this->travelTo(CarbonImmutable::parse($request['expires_at']));
         $s->queueExpired();
         $s->queueExpired();
+        $persisted = DB::table('shift_change_requests')->where('id', $request['id'])->first();
+        $this->assertSame('expired', $persisted->status);
+        $this->assertNotNull($persisted->responded_at);
         $this->assertSame(2, DB::table('planner_notifications')->where('kind', 'shift_outcome')->count());
+        $this->assertSame(0, DB::table('scheduling_change_events')->where('resource_type', 'shift_change_request')->where('action', 'expired')->count());
         $this->assertSame('expired', $changes->respond($f['members'][1], $request['id'], 'accept')['status']);
+        $this->assertSame(2, DB::table('planner_notifications')->where('kind', 'shift_outcome')->count());
+        $this->assertSame(0, DB::table('scheduling_change_events')->where('resource_type', 'shift_change_request')->where('action', 'expired')->count());
+        $this->assertDatabaseCount('schedule_revisions', 1);
+    }
+
+    public function test_respond_expiry_before_queue_expired_writes_single_audit_and_notification_set(): void
+    {
+        $f = $this->shiftFixture();
+        $s = app(PlannerNotificationService::class);
+        $changes = app(ShiftChangeService::class);
+        $request = $changes->create($f['members'][0], ['kind' => 'swap', 'source_entry_id' => $f['rows'][0]->id, 'recipient_id' => $f['people'][1]->id, 'target_entry_id' => $f['rows'][1]->id, 'reason' => 'Respond before cron QA'], 'notify-respond-first');
+        $this->travelTo(CarbonImmutable::parse($request['expires_at']));
+
+        $this->assertSame('expired', $changes->respond($f['members'][1], $request['id'], 'accept')['status']);
+        $s->queueExpired();
+
+        $this->assertDatabaseHas('shift_change_requests', ['id' => $request['id'], 'status' => 'expired']);
+        $this->assertSame(1, DB::table('scheduling_change_events')->where('resource_type', 'shift_change_request')->where('resource_id', $request['id'])->where('action', 'expired')->count());
         $this->assertSame(2, DB::table('planner_notifications')->where('kind', 'shift_outcome')->count());
         $this->assertDatabaseCount('schedule_revisions', 1);
     }

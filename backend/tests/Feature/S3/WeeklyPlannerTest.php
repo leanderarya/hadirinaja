@@ -227,6 +227,25 @@ class WeeklyPlannerTest extends TestCase
         $this->browserRequest()->getJson($url)->assertNotFound();
     }
 
+    public function test_personal_week_returns_parseable_utc_server_time_without_altering_existing_fields(): void
+    {
+        [, $owner, , $employee] = $this->setupRoster();
+        [$employeeUser, $membership] = $this->membershipFor($owner, TenantRole::Employee);
+        app(TenantMembershipService::class)->linkEmployee($owner, $membership, $employee);
+        $this->loginAs($employeeUser, $membership->id);
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-11T15:30:45+07:00'));
+        $response = $this->browserRequest()->getJson('/api/v1/management/scheduling/me/week?week_start=2026-11-09')->assertOk();
+
+        $serverTime = $response->json('server_time');
+        $this->assertIsString($serverTime);
+        $parsed = CarbonImmutable::parse($serverTime);
+        $this->assertSame(0, $parsed->utcOffset());
+        $this->assertSame('2026-11-11T08:30:45+00:00', $parsed->toIso8601String());
+        $this->assertSame($serverTime, $parsed->toIso8601String());
+        $response->assertJsonPath('week_start', '2026-11-09')->assertJsonCount(7, 'days');
+    }
+
     public function test_published_roster_drives_attendance_and_existing_session_snapshot_survives_republication(): void
     {
         [, $owner, $outlet, $employee, $shift] = $this->setupRoster();

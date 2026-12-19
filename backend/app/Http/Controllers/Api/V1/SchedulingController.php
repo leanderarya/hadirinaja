@@ -367,7 +367,11 @@ final class SchedulingController extends Controller
 
         $resolved = $this->resolver->resolveWeek((int) $membership->tenant_id, [$employeeId], $date->toDateString());
 
-        return response()->json(['week_start' => $date->toDateString(), 'days' => array_map(fn ($item): array => $item->toArray(), $resolved)]);
+        return response()->json([
+            'week_start' => $date->toDateString(),
+            'server_time' => CarbonImmutable::now('UTC')->toIso8601String(),
+            'days' => array_map(fn ($item): array => $item->toArray(), $resolved),
+        ]);
     }
 
     public function policy(Request $request): JsonResponse
