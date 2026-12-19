@@ -7,8 +7,9 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import type { ComponentType } from "react"
+import type { ComponentType, ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { resetEmployeeCache } from "@/components/employee/employee-session-store"
 import {
   correctionHref,
   correctionSearch,
@@ -18,7 +19,9 @@ import {
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   request: vi.fn(),
-  navigate: vi.fn(async () => undefined),
+  navigate: vi.fn(async (next: { search?: Record<string, unknown> }) => {
+    state.search = next.search ?? {}
+  }),
   requestRecords: [] as Array<Record<string, unknown>>,
   wide: false,
   postError: null as Error | null,
@@ -34,6 +37,14 @@ vi.mock("@/lib/notifications", () => ({
   },
 }))
 vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, ...props }: { to: string; children?: ReactNode }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+  useBlocker: () => ({ status: "idle" }),
+  useCanGoBack: () => false,
+  useRouter: () => ({ history: { back: vi.fn() } }),
   createFileRoute: () => (options: { component: ComponentType }) => ({
     options,
     useSearch: () => state.search,
@@ -41,7 +52,7 @@ vi.mock("@tanstack/react-router", () => ({
   }),
 }))
 vi.mock("@/components/employee-shell", () => ({
-  EmployeeShell: ({ children }: { children: React.ReactNode }) => (
+  EmployeeShell: ({ children }: { children: ReactNode }) => (
     <main>{children}</main>
   ),
 }))
@@ -56,6 +67,7 @@ const RequestsPage = Route.options.component as ComponentType
 
 let options: PersonalCorrectionOptions
 beforeEach(() => {
+  resetEmployeeCache()
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: state.wide,
     media: query,
@@ -122,6 +134,11 @@ beforeEach(() => {
           },
           reconstruction_outlets: [{ id: 3, name: "Outlet asal" }],
         }
+      if (path === "/management/scheduling/me/changes")
+        return {
+          requests: [],
+          server_now: "2026-11-06T01:00:00Z",
+        }
       if (path.startsWith("/attendance/me/effective?"))
         return {
           correction_options: options,
@@ -179,28 +196,21 @@ function openContext() {
 describe("Requests correction context", () => {
   it("opens a reviewable owned draft and submits only the user-entered checkout correction", async () => {
     openContext()
-    await screen.findByRole("heading", { name: "Formulir permintaan" })
-    expect(screen.getByText("Tanggal kerja tercatat")).toBeTruthy()
+    await screen.findByRole("heading", { name: "Ajukan koreksi absen" })
+    expect(await screen.findByText("Kam 5 Nov")).toBeTruthy()
     expect(
-      screen
-        .getAllByText("Outlet asal", { exact: true })
-        .find((element) => element.tagName === "DD")
+      screen.getByText(
+        "Tercatat masuk 08.00, keluar belum tercatat. Outlet asal"
+      )
     ).toBeTruthy()
-    expect(screen.getByText("Tanggal kerja koreksi")).toBeTruthy()
-    expect(screen.getByText("Sesi absen")).toBeTruthy()
-    expect(screen.getByText("Jenis koreksi")).toBeTruthy()
-    expect(screen.getByText("Batas pengajuan")).toBeTruthy()
-    const deadlineSummary =
-      screen.getByText("Batas pengajuan").parentElement?.textContent ?? ""
-    expect(deadlineSummary.match(/Asia\/Jakarta/g)).toHaveLength(1)
-    expect(
-      screen.getByText("Absen keluar terlewat", { exact: true })
-    ).toBeTruthy()
-    const checkout = screen.getByLabelText<HTMLInputElement>(
-      "Waktu keluar efektif"
-    )
+    expect(screen.queryByText("Sesi absen")).toBeNull()
+    expect(screen.queryByText(/#55/)).toBeNull()
+    expect(screen.queryByText("Jenis koreksi")).toBeNull()
+    const deadlineLine = screen.getByText(/^Batas pengajuan /)
+    expect(deadlineLine.textContent?.match(/Asia\/Jakarta/g)).toHaveLength(1)
+    const checkout = screen.getByLabelText<HTMLInputElement>("Jam keluar")
     expect(checkout.value).toBe("")
-    expect(screen.queryByLabelText("Waktu masuk efektif")).toBeNull()
+    expect(screen.queryByLabelText("Jam masuk")).toBeNull()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
@@ -229,6 +239,7 @@ describe("Requests correction context", () => {
       reason: "Absen keluar terlewat.",
     })
   })
+
   it.each([
     "foreign",
     "expired",
@@ -250,12 +261,13 @@ describe("Requests correction context", () => {
       await screen.findByText(/Konteks koreksi tidak tersedia/)
     ).toBeTruthy()
     expect(
-      screen.queryByRole("heading", { name: "Formulir permintaan" })
+      screen.queryByRole("heading", { name: "Ajukan koreksi absen" })
     ).toBeNull()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
   })
+
   it("prefills reconstruction Work Date and Outlet without creating an attendance session", async () => {
     const reconstruction = {
       ...options.sessions[0],
@@ -270,25 +282,17 @@ describe("Requests correction context", () => {
       )
     )
     render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Formulir permintaan" })
-    expect(screen.getByText("Tanggal kerja", { exact: true })).toBeTruthy()
-    expect(screen.getByText("2026-11-05", { exact: true })).toBeTruthy()
-    expect(screen.getByText("Outlet", { exact: true })).toBeTruthy()
+    await screen.findByRole("heading", { name: "Ajukan koreksi absen" })
+    expect(await screen.findByText("Kam 5 Nov", { exact: true })).toBeTruthy()
     expect(
-      within(screen.getByText("Outlet").parentElement as HTMLElement).getByText(
-        "Outlet asal",
-        { exact: true }
-      )
-    ).toBeTruthy()
-    expect(
-      screen.getByText("Tidak ada sesi tercatat · rekonstruksi")
+      screen.getByText("Belum ada absen tercatat. Outlet asal", { exact: true })
     ).toBeTruthy()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
   })
 
-  it("filters flat request rows by backend status and restores focus after detail dismissal", async () => {
+  it("groups request rows by status and restores focus after detail dismissal", async () => {
     state.requestRecords = [
       {
         id: 81,
@@ -356,56 +360,31 @@ describe("Requests correction context", () => {
       },
     ]
     render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Riwayat permintaan" })
-
-    const list = screen.getByRole("list", { name: "Daftar permintaan" })
-    expect(within(list).getAllByRole("button")).toHaveLength(4)
-    const leaveRow = within(list).getByRole("button", {
-      name: /Permintaan cuti\. Menunggu persetujuan/,
+    await screen.findByRole("heading", { name: "Permintaan" })
+    const pendingHeading = await screen.findByRole("heading", {
+      name: "Menunggu",
     })
-    const leaveTitle = within(leaveRow).getByText("Permintaan cuti")
-    const leaveStatus = within(leaveRow).getByText("Menunggu persetujuan")
-    expect(leaveTitle.parentElement?.className).toContain("flex-wrap")
-    expect(leaveTitle.className).toContain("whitespace-normal")
-    expect(leaveTitle.className).toContain("break-words")
-    expect(leaveTitle.className).toContain("flex-[1_1_8rem]")
-    expect(leaveTitle.className).not.toContain("truncate")
-    expect(
-      leaveTitle.compareDocumentPosition(leaveStatus) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    const allFilter = screen.getByRole("button", { name: "Semua" })
-    allFilter.focus()
-    fireEvent.keyDown(allFilter, { key: "ArrowRight", code: "ArrowRight" })
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Diproses" })
-      )
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Diproses" }))
-    expect(
-      within(
-        screen.getByRole("list", { name: "Daftar permintaan" })
-      ).getAllByRole("button")
-    ).toHaveLength(2)
-    fireEvent.click(screen.getByRole("button", { name: "Selesai" }))
-    expect(
-      within(
-        screen.getByRole("list", { name: "Daftar permintaan" })
-      ).getAllByRole("button")
-    ).toHaveLength(2)
-    fireEvent.click(screen.getByRole("button", { name: "Semua" }))
+    const completedHeading = screen.getByRole("heading", { name: "Selesai" })
+    const pendingList = pendingHeading.parentElement?.querySelector("ol")
+    const completedList = completedHeading.parentElement?.querySelector("ol")
+    if (!pendingList || !completedList) throw new Error("Grouped lists missing")
 
-    const row = screen.getByRole("button", {
-      name: /Koreksi absen\. Menunggu persetujuan/,
+    expect(within(pendingList).getAllByRole("button")).toHaveLength(2)
+    expect(within(completedList).getAllByRole("button")).toHaveLength(2)
+    expect(within(pendingList).getByText("Cuti")).toBeTruthy()
+    expect(within(completedList).getByText("Disetujui")).toBeTruthy()
+    expect(within(completedList).getByText("Ditolak")).toBeTruthy()
+
+    const row = within(pendingList).getByRole("button", {
+      name: /Koreksi absen\. Kam 5 Nov\. Menunggu persetujuan/,
     })
-    const outside = screen.getByRole("button", { name: "Ajukan permintaan" })
+    const outside = screen.getByRole("button", { name: "Ajukan" })
     fireEvent.click(row)
     const detail = await screen.findByRole("dialog")
     expect(detail.getAttribute("aria-modal")).toBe("true")
     expect(detail.contains(document.activeElement)).toBe(true)
     expect(within(detail).getByText("Outlet asal")).toBeTruthy()
-    expect(within(detail).getByText("#55")).toBeTruthy()
+    expect(within(detail).queryByText("#55")).toBeNull()
     expect(
       within(detail).getByRole("table", { name: "Nilai asli dan usulan" })
     ).toBeTruthy()
@@ -443,63 +422,71 @@ describe("Requests correction context", () => {
       },
     ]
     render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Riwayat permintaan" })
+    await screen.findByRole("heading", { name: "Menunggu" })
     const row = screen.getByRole("button", {
-      name: /Permintaan izin\. Menunggu persetujuan/,
+      name: /Izin\. Sel 10 Nov\. Menunggu persetujuan/,
     })
     fireEvent.click(row)
     const detail = await screen.findByRole("dialog")
     const panel = document.querySelector('[data-slot="sheet-content"]')
     expect(panel?.getAttribute("data-side")).toBe("right")
     expect(detail.hasAttribute("aria-modal")).toBe(false)
-    // The page behind the nonmodal panel stays visible to assistive tech.
-    const pageHeading = screen.getByRole("heading", { name: "Permintaan saya" })
+    const pageHeading = screen.getByRole("heading", { name: "Permintaan" })
     expect(pageHeading.closest("[aria-hidden='true']")).toBeNull()
     fireEvent.keyDown(detail, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(row))
   })
 
-  it("selects the backend-evaluated session before showing its correction type", async () => {
-    render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Riwayat permintaan" })
-    fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(screen.getByRole("button", { name: "Koreksi absen" }))
+  it("picks the backend-evaluated correction type when choosing a date without showing session ids", async () => {
+    const view = render(<RequestsPage />)
+    await screen.findByRole("heading", { name: "Permintaan" })
+    fireEvent.click(await screen.findByRole("button", { name: "Ajukan" }))
+    view.rerender(<RequestsPage />)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Koreksi absen" })
+    )
+    view.rerender(<RequestsPage />)
     expect(
-      await screen.findByRole("heading", { name: "Pilih sesi koreksi" })
+      await screen.findByRole("heading", { name: "Ajukan koreksi absen" })
     ).toBeTruthy()
-    const option = screen.getByRole("button", {
-      name: /2026-11-05, Outlet asal, sesi 55, Absen keluar terlewat, dapat dipilih/,
-    })
-    expect(screen.queryByText("Jenis koreksi yang tersedia:")).toBeNull()
-    fireEvent.click(option)
-    expect(screen.getByText("Outlet tercatat: Outlet asal")).toBeTruthy()
-    expect(screen.getByText(/Jenis koreksi yang tersedia:/)).toBeTruthy()
-    expect(screen.getByText(/Batas pengajuan/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Lanjutkan" }))
+
+    const dateSelect = await screen.findByLabelText("Tanggal")
+    fireEvent.change(dateSelect, { target: { value: "2026-11-05" } })
+
     expect(
-      await screen.findByRole("heading", { name: "Formulir permintaan" })
+      await screen.findByText(
+        "Tercatat masuk 08.00, keluar belum tercatat. Outlet asal"
+      )
     ).toBeTruthy()
-    expect(screen.getByText("Tanggal kerja tercatat")).toBeTruthy()
-    expect(screen.getByText("Sesi absen")).toBeTruthy()
+    expect(screen.getByText(/^Batas pengajuan /)).toBeTruthy()
+    expect(screen.getByLabelText("Jam keluar")).toBeTruthy()
+    expect(screen.queryByText(/sesi #/i)).toBeNull()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
   })
 
-  it("shows an expired option as unavailable and blocks proceeding", async () => {
+  it("shows an expired date as unselectable with reason and validates on submit", async () => {
     options.evaluated_at = "2026-11-10T17:00:00Z"
     options.sessions[0].deadline.exclusive_at = "2026-11-10T17:00:00Z"
     options.sessions[0].can_start = false
-    render(<RequestsPage />)
-    await screen.findByRole("heading", { name: "Riwayat permintaan" })
-    fireEvent.click(screen.getByRole("button", { name: "Ajukan permintaan" }))
-    fireEvent.click(screen.getByRole("button", { name: "Koreksi absen" }))
-    const unavailable = await screen.findByRole("button", {
-      name: /Batas waktu terlewati/,
+    const view = render(<RequestsPage />)
+    await screen.findByRole("heading", { name: "Permintaan" })
+    fireEvent.click(await screen.findByRole("button", { name: "Ajukan" }))
+    view.rerender(<RequestsPage />)
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Koreksi absen" })
+    )
+    view.rerender(<RequestsPage />)
+
+    const expiredOption = await screen.findByRole<HTMLOptionElement>("option", {
+      name: /Kam 5 Nov \(Batas waktu terlewati\)/,
     })
-    expect((unavailable as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByRole("button", { name: "Lanjutkan" })).toBeNull()
+    expect(expiredOption.disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim permintaan" }))
+    expect(await screen.findByText("Pilih tanggal koreksi.")).toBeTruthy()
     expect(
       state.request.mock.calls.some(([, request]) => request?.method === "POST")
     ).toBe(false)
@@ -523,8 +510,8 @@ describe("Requests correction context", () => {
     }
     state.postResponse = { request: existingRequest }
     openContext()
-    await screen.findByRole("heading", { name: "Formulir permintaan" })
-    fireEvent.change(screen.getByLabelText("Waktu keluar efektif"), {
+    await screen.findByRole("heading", { name: "Ajukan koreksi absen" })
+    fireEvent.change(await screen.findByLabelText("Jam keluar"), {
       target: { value: "2026-11-05T17:00" },
     })
     fireEvent.change(screen.getByLabelText("Alasan"), {
@@ -533,16 +520,12 @@ describe("Requests correction context", () => {
     const form = document.getElementById("employee-request-form")
     if (!form) throw new Error("Correction form is missing")
     fireEvent.submit(form)
-    const recoveryTitle = await screen.findByText(
-      "Status pengajuan belum pasti"
-    )
+    const recoveryTitle = await screen.findByText("Pengajuan belum dipastikan")
     const recovery = recoveryTitle.closest('[role="alert"]') as HTMLElement
     expect(
-      within(recovery).getByText("Status pengajuan belum pasti")
+      within(recovery).getByText("Pengajuan belum dipastikan")
     ).toBeTruthy()
-    expect(
-      within(recovery).getByText(/tidak diulang otomatis/i)
-    ).toBeTruthy()
+    expect(within(recovery).getByText(/tidak diulang otomatis/i)).toBeTruthy()
     expect(
       state.request.mock.calls.filter(
         ([, request]) => request?.method === "POST"
@@ -552,7 +535,7 @@ describe("Requests correction context", () => {
     state.postError = null
     fireEvent.click(
       within(recovery).getByRole("button", {
-        name: "Periksa status pengajuan",
+        name: "Periksa status",
       })
     )
     await waitFor(() => expect(state.success).toHaveBeenCalledOnce())

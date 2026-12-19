@@ -176,7 +176,8 @@ Satu layar pilihan, lalu satu formulir. Setiap langkah punya URL, jadi tombol Ke
    - Syarat: cron scheduler di live `[BELUM PASTI]`, sama seperti catatan spec 17 Desember. Kalau cron mati, tampilan tetap benar, tetapi status di database dan notifikasi kedaluwarsa tertunda. Periksa sebelum deploy.
 2. `present()` mengambil nama karyawan, outlet, dan entri jadwal secara massal. Jumlah kueri tetap, tidak bertambah per baris.
 3. `GET /management/scheduling/me/week` menambah `server_time` (ISO 8601 UTC). Field lama tidak berubah.
-4. Tanpa migrasi. `lock()` di `create()` dan `respond()` tidak diubah.
+4. `GET me/changes` menambah `employee_id` milik karyawan yang login, supaya Permintaan bisa membedakan pengaju dan penerima tanpa endpoint ketiga. Ditambahkan saat slice 2.
+5. Tanpa migrasi. `lock()` di `create()` dan `respond()` tidak diubah.
 
 ### Slice 2: Permintaan (worker High)
 

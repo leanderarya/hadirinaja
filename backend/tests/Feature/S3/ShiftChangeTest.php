@@ -262,6 +262,7 @@ class ShiftChangeTest extends TestCase
 
         $result = app(ShiftChangeService::class)->listing($f['members'][0]);
 
+        $this->assertSame($f['people'][0]->id, $result['employee_id']);
         $this->assertCount(1, $result['requests']);
         $this->assertSame('expired', $result['requests'][0]['status']);
         $this->assertSame($request['id'], $result['requests'][0]['id']);
@@ -345,10 +346,19 @@ class ShiftChangeTest extends TestCase
         ], 'foreign-req');
 
         $service = app(ShiftChangeService::class);
-        $listA = $service->listing($f['members'][0])['requests'];
-        $listB = $service->listing($f['members'][1])['requests'];
-        $listC = $service->listing($f['members'][2])['requests'];
-        $listForeign = $service->listing($foreignMemberA)['requests'];
+        $listingA = $service->listing($f['members'][0]);
+        $listingB = $service->listing($f['members'][1]);
+        $listingC = $service->listing($f['members'][2]);
+        $listingForeign = $service->listing($foreignMemberA);
+        $listA = $listingA['requests'];
+        $listB = $listingB['requests'];
+        $listC = $listingC['requests'];
+        $listForeign = $listingForeign['requests'];
+
+        $this->assertSame($f['people'][0]->id, $listingA['employee_id']);
+        $this->assertSame($f['people'][1]->id, $listingB['employee_id']);
+        $this->assertSame($f['people'][2]->id, $listingC['employee_id']);
+        $this->assertSame($foreignA->id, $listingForeign['employee_id']);
 
         $this->assertCount(1, $listA);
         $this->assertCount(1, $listB);

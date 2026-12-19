@@ -217,7 +217,7 @@ final class ShiftChangeService
             ->limit(100)
             ->get();
 
-        return ['requests' => $this->presentMany((int) $actor->tenant_id, $rows, $now), 'server_now' => $now->toIso8601String()];
+        return ['employee_id' => $employee, 'requests' => $this->presentMany((int) $actor->tenant_id, $rows, $now), 'server_now' => $now->toIso8601String()];
     }
 
     private function expire(TenantMembership $actor, object $row): object
