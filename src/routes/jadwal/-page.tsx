@@ -16,19 +16,22 @@ import {
 } from "@/components/backoffice/backoffice-page"
 import { EmptyState } from "@/components/backoffice/empty-state"
 import { WeekStatusChip } from "@/components/backoffice/jadwal/week-status-chip"
+import { JadwalCheckLine } from "@/components/backoffice/jadwal-check-line"
 import {
   BackofficeToast,
   useBackofficeToast,
 } from "@/components/backoffice/toast"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Tooltip,
@@ -39,6 +42,9 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile"
 import { ApiError } from "@/lib/api"
 import { todayInWib } from "@/lib/backoffice/hari-ini"
+import { deriveJadwalIssues, jadwalHref } from "@/lib/backoffice/jadwal-health"
+import { useSwr } from "@/lib/backoffice/swr-cache"
+import { swrKeys } from "@/lib/backoffice/swr-keys"
 import {
   activeShiftTemplates,
   addDays,
@@ -67,6 +73,7 @@ import {
   fetchHolidays,
   fetchPlannerWeek,
   fetchSchedulingContext,
+  fetchSchedulingHealth,
   fetchShifts,
   publishPlannerWeek,
   savePlannerDraft,
@@ -172,11 +179,7 @@ export function JadwalPage({
   )
 
   return (
-    <BackofficePage
-      actions={headerActions}
-      activeRoute="jadwal"
-      title="Jadwal"
-    >
+    <BackofficePage actions={headerActions} activeRoute="jadwal" title="Jadwal">
       <JadwalPageBody
         onOpenPanel={(nextPanel, options) => {
           setShiftCreateMode(Boolean(options?.createShift))
@@ -246,6 +249,11 @@ export function JadwalPageBody({
     () => search.week ?? mondayOf(todayInWib())
   )
 
+  const { data: health, refresh: refreshHealth } = useSwr(
+    context ? swrKeys.jadwalHealth() : null,
+    (signal) => fetchSchedulingHealth(signal)
+  )
+
   const [week, setWeek] = useState<PlannerWeek | null>(null)
   const [calendar, setCalendar] = useState<CalendarData | null>(null)
   const [holidays, setHolidays] = useState<HolidayListItem[]>([])
@@ -254,9 +262,7 @@ export function JadwalPageBody({
 
   const [entries, setEntries] = useState<PlannerEntry[]>([])
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(() => new Set())
-  const [conflictKeys, setConflictKeys] = useState<Set<string>>(
-    () => new Set()
-  )
+  const [conflictKeys, setConflictKeys] = useState<Set<string>>(() => new Set())
   const [conflictAlert, setConflictAlert] = useState("")
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle")
   const [saveError, setSaveError] = useState("")
@@ -324,9 +330,7 @@ export function JadwalPageBody({
       if (caught instanceof ApiError && caught.status === 403) {
         setForbidden(true)
       } else {
-        setContextError(
-          errorText(caught, "Data jadwal belum dapat dimuat.")
-        )
+        setContextError(errorText(caught, "Data jadwal belum dapat dimuat."))
       }
     } finally {
       setContextLoading(false)
@@ -350,7 +354,11 @@ export function JadwalPageBody({
   }, [context, search.outlet, selectedOutletId])
 
   const loadWeek = useCallback(
-    async (outletId: number, targetWeekStart: string, options?: { preserveHighlights?: Set<string> }) => {
+    async (
+      outletId: number,
+      targetWeekStart: string,
+      options?: { preserveHighlights?: Set<string> }
+    ) => {
       const gen = ++loadGenRef.current
       setWeekLoading(true)
       setWeekError("")
@@ -380,7 +388,9 @@ export function JadwalPageBody({
         if (caught instanceof ApiError && caught.status === 403) {
           setForbidden(true)
         } else {
-          setWeekError(errorText(caught, "Jadwal minggu ini belum dapat dimuat."))
+          setWeekError(
+            errorText(caught, "Jadwal minggu ini belum dapat dimuat.")
+          )
         }
       } finally {
         if (gen === loadGenRef.current) {
@@ -412,8 +422,12 @@ export function JadwalPageBody({
 
   const executeSave = useCallback(
     async (reusePendingKey = false) => {
-      const { outletId, weekStart: targetWeek, version, entries: latestEntries } =
-        latestRef.current
+      const {
+        outletId,
+        weekStart: targetWeek,
+        version,
+        entries: latestEntries,
+      } = latestRef.current
       if (!outletId) return
 
       if (inFlightSaveRef.current) {
@@ -436,7 +450,9 @@ export function JadwalPageBody({
 
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setSaveStatus("unsaved")
-        setSaveError("Koneksi terputus. Perubahan akan disimpan otomatis saat online.")
+        setSaveError(
+          "Koneksi terputus. Perubahan akan disimpan otomatis saat online."
+        )
         return
       }
 
@@ -448,7 +464,10 @@ export function JadwalPageBody({
         const updated = await savePlannerDraft(
           outletId,
           targetWeek,
-          buildDraftPayload({ expectedVersion: version, entries: latestEntries }),
+          buildDraftPayload({
+            expectedVersion: version,
+            entries: latestEntries,
+          }),
           idempotencyKey
         )
         if (
@@ -470,6 +489,7 @@ export function JadwalPageBody({
         setConflictKeys(new Set())
         setConflictAlert("")
         setSaveStatus("saved")
+        void refreshHealth()
       } catch (caught) {
         if (
           latestRef.current.outletId !== outletId ||
@@ -498,7 +518,7 @@ export function JadwalPageBody({
         inFlightSaveRef.current = false
       }
     },
-    [loadWeek]
+    [loadWeek, refreshHealth]
   )
 
   useEffect(() => {
@@ -517,6 +537,25 @@ export function JadwalPageBody({
   const thisMonday = mondayOf(today)
   const nextMonday = addDays(thisMonday, 7)
 
+  const allHealthIssues = useMemo(() => deriveJadwalIssues(health), [health])
+  const currentOutletId = selectedOutletId ?? context?.outlets[0]?.id ?? null
+  const currentOutletIssues = useMemo(
+    () =>
+      currentOutletId === null
+        ? []
+        : allHealthIssues.filter((issue) => issue.outletId === currentOutletId),
+    [allHealthIssues, currentOutletId]
+  )
+  const otherOutletsWithIssues = useMemo(() => {
+    const ids = new Set<number>()
+    for (const issue of allHealthIssues) {
+      if (issue.outletId !== currentOutletId) {
+        ids.add(issue.outletId)
+      }
+    }
+    return ids
+  }, [allHealthIssues, currentOutletId])
+
   const dates = useMemo(() => weekDates(weekStart), [weekStart])
   const activeTemplates = useMemo(
     () => activeShiftTemplates(templates),
@@ -528,12 +567,19 @@ export function JadwalPageBody({
     if (debounceTimerRef.current !== null && latestRef.current.outletId) {
       window.clearTimeout(debounceTimerRef.current)
       debounceTimerRef.current = null
-      const { outletId, weekStart: currentWeek, version, entries: currentEntries } =
-        latestRef.current
+      const {
+        outletId,
+        weekStart: currentWeek,
+        version,
+        entries: currentEntries,
+      } = latestRef.current
       void savePlannerDraft(
         outletId,
         currentWeek,
-        buildDraftPayload({ expectedVersion: version, entries: currentEntries }),
+        buildDraftPayload({
+          expectedVersion: version,
+          entries: currentEntries,
+        }),
         crypto.randomUUID()
       ).catch(() => undefined)
     }
@@ -654,6 +700,7 @@ export function JadwalPageBody({
       setSaveStatus("idle")
       setPublishDialogOpen(false)
       showToast("Jadwal minggu ini terbit.")
+      void refreshHealth()
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
         const reloaded = await fetchPlannerWeek(
@@ -682,7 +729,9 @@ export function JadwalPageBody({
     showToast(toastMessage)
     const [shiftsResponse] = await Promise.all([
       fetchShifts(true).catch(() => null),
-      selectedOutletId ? loadWeek(selectedOutletId, weekStart) : Promise.resolve(),
+      selectedOutletId
+        ? loadWeek(selectedOutletId, weekStart)
+        : Promise.resolve(),
     ])
     if (shiftsResponse) {
       setTemplates(shiftsResponse.shift_templates)
@@ -787,9 +836,7 @@ export function JadwalPageBody({
   )
 
   const hasUnsavedChanges =
-    saveStatus === "saving" ||
-    saveStatus === "unsaved" ||
-    dirtyKeys.size > 0
+    saveStatus === "saving" || saveStatus === "unsaved" || dirtyKeys.size > 0
 
   const canCopy = Boolean(editable && week?.published_weeks.length)
   const copyDisabledReason = !editable
@@ -828,20 +875,44 @@ export function JadwalPageBody({
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-border bg-card px-4 py-3 shadow-(--shadow-surface)">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <NativeSelect
-              aria-label="Outlet"
-              className="max-md:min-h-11"
-              id="jadwal-outlet-select"
-              onChange={(event) => selectOutlet(Number(event.target.value))}
-              size="sm"
-              value={currentOutlet.id}
+            <Select
+              onValueChange={(value) => {
+                if (value) selectOutlet(Number(value))
+              }}
+              value={String(currentOutlet.id)}
             >
-              {context.outlets.map((outlet) => (
-                <NativeSelectOption key={outlet.id} value={outlet.id}>
-                  {outlet.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              <SelectTrigger
+                aria-label="Outlet"
+                className="max-md:min-h-11"
+                id="jadwal-outlet-select"
+                size="sm"
+              >
+                <SelectValue>{currentOutlet.name}</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start">
+                <SelectGroup>
+                  {context.outlets.map((outlet) => {
+                    const hasIssue = otherOutletsWithIssues.has(outlet.id)
+                    return (
+                      <SelectItem key={outlet.id} value={String(outlet.id)}>
+                        <span className="flex items-center gap-2">
+                          <span>{outlet.name}</span>
+                          {hasIssue ? (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="size-2 shrink-0 rounded-full bg-warning"
+                              />
+                              <span className="sr-only">perlu dicek</span>
+                            </>
+                          ) : null}
+                        </span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
 
             <div className="flex items-center gap-1">
               <Button
@@ -891,7 +962,10 @@ export function JadwalPageBody({
             />
           </div>
 
-          {!isMobile && week && week.employees.length > 0 && activeTemplates.length > 0 ? (
+          {!isMobile &&
+          week &&
+          week.employees.length > 0 &&
+          activeTemplates.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               {editable ? (
                 <Tooltip>
@@ -984,7 +1058,9 @@ export function JadwalPageBody({
               </Card>
             ) : isBeforeActivation ? (
               <Alert>
-                <AlertTitle>Jadwal belum aktif di {week.outlet.name}</AlertTitle>
+                <AlertTitle>
+                  Jadwal belum aktif di {week.outlet.name}
+                </AlertTitle>
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {isInactiveOutlet
@@ -1005,6 +1081,12 @@ export function JadwalPageBody({
                 </AlertDescription>
               </Alert>
             ) : null}
+
+            <JadwalCheckLine
+              currentHref={jadwalHref(currentOutlet.id, weekStart)}
+              issues={currentOutletIssues}
+              onSelectWeek={selectWeek}
+            />
 
             {week.employees.length === 0 ? (
               <Card>

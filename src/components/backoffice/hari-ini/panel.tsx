@@ -32,6 +32,8 @@ export type HariIniLinks = {
   perluDitindak: string
   /** Deep link into Rekap for one employee (and optionally a work date). */
   rekap: (params: { employee: string; date?: string }) => string
+  /** Deep link into Jadwal for an unscheduled session's outlet & date. */
+  jadwal?: (params: { outletId: string; date: string }) => string | null
 }
 
 const NO_ACCESS = "Anda tidak punya akses ke bagian ini."
@@ -133,7 +135,6 @@ export function HariIniPanel({
             id: "belum",
             label: "Belum absen",
             value: loading ? null : counts.belum,
-            hint: loading ? undefined : "hari ini",
           },
           {
             id: "dicek",

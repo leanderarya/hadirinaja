@@ -11,6 +11,7 @@ export const swrKeys = {
   karyawan: () => "karyawan:roster",
   outlet: () => "outlet:data",
   lainnya: (filters?: string) => `lainnya:activity:${filters ?? ""}`,
+  jadwalHealth: () => "jadwal:health",
 }
 
 export type BackofficeRouteKey =

@@ -6,6 +6,7 @@ import type {
   PlannerEntry,
   PlannerWeek,
   SchedulingContext,
+  SchedulingHealth,
   ShiftTemplate,
   ShiftVersion,
 } from "./-types"
@@ -14,6 +15,10 @@ const BASE = "/management/scheduling"
 
 export function fetchSchedulingContext(signal?: AbortSignal) {
   return apiRequest<SchedulingContext>(`${BASE}/context`, { signal })
+}
+
+export function fetchSchedulingHealth(signal?: AbortSignal) {
+  return apiRequest<SchedulingHealth>(`${BASE}/health`, { signal })
 }
 
 export function fetchPlannerWeek(
@@ -179,11 +184,7 @@ export function fetchCalendar(
   })
 }
 
-export function fetchHolidays(
-  from: string,
-  to: string,
-  signal?: AbortSignal
-) {
+export function fetchHolidays(from: string, to: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ from, to })
   return apiRequest<{ holidays: HolidayListItem[] }>(
     `${BASE}/holidays?${params.toString()}`,
@@ -233,11 +234,14 @@ export function createHoliday(
   },
   idempotencyKey: string
 ) {
-  return apiRequest<{ holiday_reference: HolidayListItem }>(`${BASE}/holidays`, {
-    method: "POST",
-    body,
-    headers: { "Idempotency-Key": idempotencyKey },
-  })
+  return apiRequest<{ holiday_reference: HolidayListItem }>(
+    `${BASE}/holidays`,
+    {
+      method: "POST",
+      body,
+      headers: { "Idempotency-Key": idempotencyKey },
+    }
+  )
 }
 
 export function updateMinStaff(

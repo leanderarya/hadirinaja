@@ -20,7 +20,6 @@ import { ApiError, type AuthSession, apiRequest } from "@/lib/api"
 import {
   type BoardFilter,
   formatDay,
-  formatTime,
   todayInWib,
 } from "@/lib/backoffice/hari-ini"
 import {
@@ -28,9 +27,15 @@ import {
   fetchAttendanceBoard,
   type HariIniBoard,
 } from "@/lib/backoffice/hari-ini-api"
+import {
+  isOutletActiveInHealth,
+  jadwalHref,
+  mondayOfDate,
+} from "@/lib/backoffice/jadwal-health"
 import { PERLU_DITINDAK_HREF, rekapHref } from "@/lib/backoffice/rekap-links"
 import { useSwr } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
+import { fetchSchedulingHealth } from "@/routes/jadwal/-api"
 import { OrganizationPickerDialog } from "./-organization-picker-dialog"
 
 /** Refresh cadence while the tab is visible; matches the preview's copy. */
@@ -79,6 +84,10 @@ export function HariIniPageBody() {
     swrKeys.hariIniBoard(date),
     (signal) => fetchAttendanceBoard(date, signal)
   )
+  const { data: health } = useSwr(
+    canCorrect ? swrKeys.jadwalHealth() : null,
+    (signal) => fetchSchedulingHealth(signal)
+  )
 
   useEffect(() => {
     const tick = window.setInterval(() => {
@@ -116,7 +125,6 @@ export function HariIniPageBody() {
     <>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          {state.status === "ready" && <LiveIndicator now={now} />}
           <span className="text-body text-muted-foreground">
             {formatDay(now)}
           </span>
@@ -167,7 +175,15 @@ export function HariIniPageBody() {
         date={board?.date ?? todayInWib()}
         emptyFor={FILTER_EMPTY}
         filter={filter}
-        links={LINKS}
+        links={{
+          ...LINKS,
+          jadwal: ({ outletId: targetOutletId, date: workDate }) => {
+            const id = Number(targetOutletId)
+            return isOutletActiveInHealth(health, id)
+              ? jadwalHref(id, mondayOfDate(workDate))
+              : null
+          },
+        }}
         now={now}
         onClearFilter={() => setFilter(null)}
         onRetry={() => void load()}
@@ -180,18 +196,6 @@ export function HariIniPageBody() {
         status={state.status satisfies HariIniStatus}
       />
     </>
-  )
-}
-
-function LiveIndicator({ now }: { now: Date }) {
-  return (
-    <span
-      aria-live="polite"
-      className="flex items-center gap-2 text-caption text-muted-foreground tabular-nums"
-    >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
-      Diperbarui {formatTime(now)} · otomatis tiap 1 menit
-    </span>
   )
 }
 
