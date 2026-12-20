@@ -176,7 +176,14 @@ class HealthApiTest extends TestCase
             'api/v1/management/scheduling/week',
             'api/v1/password-resets/complete',
             'api/v1/password-resets/inspect',
+            'api/v1/public/attendance-summary',
         ], $apiRoutes->keys()->sort()->values()->all());
+
+        // Public by Owner decision (counts only), so it must stay read-only, throttled and uncached by browsers.
+        $summary = $apiRoutes->get('api/v1/public/attendance-summary');
+        $this->assertSame(['GET', 'HEAD'], $summary->methods());
+        $this->assertContains('throttle:30,1', $summary->middleware());
+        $this->assertContains('no-store', $summary->middleware());
 
         foreach ($apiRoutes->filter(fn ($route, $uri) => str_starts_with($uri, 'api/v1/management/') || str_starts_with($uri, 'api/v1/correction-evidence/')) as $route) {
             $this->assertContains('auth:sanctum', $route->middleware());

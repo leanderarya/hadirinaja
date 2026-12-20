@@ -13,13 +13,21 @@ use App\Http\Controllers\Api\V1\ManagementController;
 use App\Http\Controllers\Api\V1\MemberAdministrationController;
 use App\Http\Controllers\Api\V1\OwnerPasswordResetController;
 use App\Http\Controllers\Api\V1\PlannerNotificationController;
+use App\Http\Controllers\Api\V1\PublicAttendanceSummaryController;
 use App\Http\Controllers\Api\V1\ReportingController;
 use App\Http\Controllers\Api\V1\SchedulingController;
 use App\Http\Controllers\Api\V1\ShiftChangeController;
 use App\Http\Controllers\Api\V1\WeeklyPlannerController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::get('/v1/health', HealthController::class)->name('api.v1.health');
+
+// Public read-only widget endpoint: exclude statefulApi() so matching Origin/Referer never sets session cookies.
+Route::get('/v1/public/attendance-summary', PublicAttendanceSummaryController::class)
+    ->withoutMiddleware([EnsureFrontendRequestsAreStateful::class])
+    ->middleware(['throttle:30,1', 'no-store'])
+    ->name('api.v1.public.attendance-summary');
 
 Route::prefix('/v1/invitations')->middleware('no-store')->name('api.v1.invitations.')->group(function (): void {
     Route::post('/inspect', [AccessManagementController::class, 'inspectInvitation'])
