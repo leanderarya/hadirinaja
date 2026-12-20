@@ -12,6 +12,7 @@ import {
   type HariIniStatus,
 } from "@/components/backoffice/hari-ini/panel"
 import { BackofficeReducedMotion } from "@/components/backoffice/reduced-motion"
+import { Logo } from "@/components/logo"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
@@ -378,7 +379,8 @@ function RequiredOrganizationShell({
           aria-label="Navigasi utama"
           className="hidden w-[240px] shrink-0 flex-col border-r border-border bg-card p-4 lg:flex"
         >
-          <p className="px-2 pt-1 pb-6 text-[19px] font-bold tracking-tight">
+          <p className="flex items-center gap-2 px-2 pt-1 pb-6 text-[19px] font-bold tracking-tight">
+            <Logo className="h-6 w-auto shrink-0" />
             HadirinAja
           </p>
           <nav aria-label="Navigasi Backoffice" className="flex flex-col gap-2">

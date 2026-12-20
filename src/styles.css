@@ -213,15 +213,9 @@
   --shadow-surface: 0 1px 2px 0 rgb(32 29 50 / 0.06);
   --shadow-overlay: 0 8px 24px var(--shadow-soft-color);
 
-  /* Logo (light mode) */
-  --logo-surface: var(--primary);
-  --logo-surface-gradient-start: oklch(0.22 0 0);
-  --logo-surface-gradient-end: var(--primary);
-  --logo-border: var(--foreground);
-  --logo-mark-primary: var(--primary-foreground);
-  --logo-mark-secondary: oklch(0.82 0 0);
-  --logo-mark-tertiary: oklch(0.72 0 0);
-  --logo-stroke-opacity: 0.25;
+  /* Fixed brand colors so the mark reads consistently across themes. */
+  --logo-mark: #5347ce;
+  --logo-cutout: #ffffff;
 
   /* Typography */
   --type-display-size: 2rem;

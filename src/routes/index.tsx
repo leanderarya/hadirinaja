@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
-import { LogoIcon } from "@/components/logo"
+import { BrandLockup } from "@/components/logo"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Card,
@@ -54,10 +54,7 @@ function AppEntry() {
     <main className="flex min-h-svh items-center justify-center bg-muted/20 px-4 py-10">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <div className="flex items-center gap-3">
-            <LogoIcon className="size-10" />
-            <p className="text-label text-muted-foreground">HadirinAja</p>
-          </div>
+          <BrandLockup />
           <CardTitle className="text-title">
             {error ? "Belum dapat membuka aplikasi" : "Menyiapkan aplikasi"}
           </CardTitle>

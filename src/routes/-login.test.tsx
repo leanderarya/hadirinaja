@@ -95,4 +95,11 @@ describe("Login page", () => {
     fill("identifier", "sari@example.test")
     expect(screen.queryByText("Email atau nomor wajib diisi.")).toBeNull()
   })
+
+  it("shows the HadirinAja brand text with a decorative logo mark", async () => {
+    await renderReady()
+    const label = screen.getByText("HadirinAja")
+    const mark = label.parentElement?.querySelector("svg")
+    expect(mark?.getAttribute("aria-hidden")).toBe("true")
+  })
 })

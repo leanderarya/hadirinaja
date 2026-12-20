@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 
+import { BrandLockup } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -90,7 +91,7 @@ function LoginPage() {
     <main className="flex min-h-svh items-center justify-center bg-muted/20 px-4 py-10">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <p className="text-label text-muted-foreground">HadirinAja</p>
+          <BrandLockup />
           <CardTitle className="text-title">Masuk ke akun</CardTitle>
           <CardDescription>
             Gunakan email atau nomor telepon yang terdaftar.

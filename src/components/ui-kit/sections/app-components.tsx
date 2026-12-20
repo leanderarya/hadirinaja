@@ -8,7 +8,7 @@ import { EmployeeAttendanceHistory } from "@/components/employee-attendance-hist
 import { EmployeeAttendanceHomeCard } from "@/components/employee-attendance-home-card"
 import { EmployeeAttendanceVerificationHeader } from "@/components/employee-attendance-verification-header"
 import { EmployeeNavigation, EmployeeTopbar } from "@/components/employee-shell"
-import { Logo, LogoIcon } from "@/components/logo"
+import { BrandLockup, Logo } from "@/components/logo"
 import {
   ManagementSidebar,
   ManagementTopbar,
@@ -246,14 +246,24 @@ export function AppComponentsSection() {
         />
       </UiKitSection>
       <UiKitSection id="logo" importPath="@/components/logo" title="Logo">
-        <div className="flex flex-wrap items-end gap-8">
-          <div className="flex flex-col gap-2">
-            <Logo className="size-6" />
-            <p className="text-muted-foreground text-xs">Logo</p>
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-muted-foreground text-xs">Terang</p>
+            </div>
+            <div className="flex flex-col items-center gap-2 rounded-lg bg-[#202124] px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-white/80 text-xs">Gelap</p>
+            </div>
+            <div className="flex flex-col items-center gap-2 rounded-lg bg-(--logo-mark) px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-white/90 text-xs">Violet brand</p>
+            </div>
           </div>
           <div className="flex flex-col gap-2">
-            <LogoIcon className="size-8" />
-            <p className="text-muted-foreground text-xs">LogoIcon</p>
+            <BrandLockup />
+            <p className="text-muted-foreground text-xs">BrandLockup</p>
           </div>
         </div>
       </UiKitSection>

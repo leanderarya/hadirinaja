@@ -263,7 +263,11 @@ export const catalogCategories: CatalogCategory[] = [
         label: "Organization Switcher · R2C",
         importPath: "@/components/management-sidebar",
       },
-      { id: "logo", label: "Logo", importPath: "@/components/logo" },
+      {
+        id: "logo",
+        label: "Logo & BrandLockup",
+        importPath: "@/components/logo",
+      },
       {
         id: "employee-navigation",
         label: "Employee Navigation",
