@@ -8,6 +8,7 @@ const OFFLINE_URL = "/offline.html"
 const SW_URL = "/sw.js"
 const VERSION_URL = "/version.json"
 const BYPASS_PREFIXES = ["/api", "/sanctum", "/_serverFn"]
+const BUILD_ASSETS = "__HADIRINAJA_BUILD_ASSETS__"
 
 function hasSegmentPrefix(pathname, prefix) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -154,6 +155,45 @@ async function handleAsset(request) {
   return response
 }
 
+// Evict only entries neither in the active build nor referenced by the cached
+// shell so offline startup stays intact and unchanged chunks avoid re-downloads.
+async function evictUnusedAssets() {
+  if (!Array.isArray(BUILD_ASSETS)) {
+    return
+  }
+
+  try {
+    const keep = new Set()
+    for (const assetPath of BUILD_ASSETS) {
+      const parsed = new URL(assetPath, self.location.origin)
+      keep.add(`${parsed.pathname}${parsed.search}`)
+    }
+
+    const shellCache = await caches.open(SHELL_CACHE)
+    const cachedShell = await shellCache.match(SHELL_URL)
+    if (cachedShell) {
+      const html = await cachedShell.text()
+      for (const assetUrl of extractAssetUrls(html)) {
+        keep.add(assetUrl)
+      }
+    }
+
+    const assetsCache = await caches.open(ASSETS_CACHE)
+    const entries = await assetsCache.keys()
+    await Promise.all(
+      entries
+        .filter((entry) => {
+          const rawUrl = typeof entry === "string" ? entry : entry.url
+          const parsed = new URL(rawUrl, self.location.origin)
+          return !keep.has(`${parsed.pathname}${parsed.search}`)
+        })
+        .map((entry) => assetsCache.delete(entry))
+    )
+  } catch {
+    // Eviction failures must not block activation or claiming clients.
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     cacheOfflinePage()
@@ -175,6 +215,7 @@ self.addEventListener("activate", (event) => {
             .map((key) => caches.delete(key))
         )
       )
+      .then(() => evictUnusedAssets())
       .then(() => self.clients.claim())
   )
 })

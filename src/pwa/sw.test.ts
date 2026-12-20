@@ -100,10 +100,16 @@ type Listener = (event: Record<string, unknown>) => void
 function loadServiceWorker(options: {
   fetchImpl: typeof fetch
   caches: ReturnType<typeof createFakeCaches>
+  buildAssets?: string[]
 }) {
   const listeners = new Map<string, Listener[]>()
   const skipWaiting = vi.fn(() => Promise.resolve())
   const claim = vi.fn(() => Promise.resolve())
+  const source = options.buildAssets
+    ? swSource.replace('"__HADIRINAJA_BUILD_ASSETS__"', () =>
+        JSON.stringify(options.buildAssets)
+      )
+    : swSource
 
   const selfMock = {
     location: { origin: ORIGIN },
@@ -129,7 +135,7 @@ function loadServiceWorker(options: {
     Error,
   })
 
-  vm.runInContext(swSource, context, { filename: "sw.js" })
+  vm.runInContext(source, context, { filename: "sw.js" })
 
   function dispatchLifecycle(type: "install" | "activate") {
     const waited: Promise<unknown>[] = []
@@ -542,6 +548,99 @@ describe("src/pwa/sw.js", () => {
       "hadirinaja-shell-v1",
       "other-app-cache-v1",
     ])
+    expect(sw.claim).toHaveBeenCalledTimes(1)
+  })
+
+  it("evicts stale assets while keeping listed and cached-shell assets", async () => {
+    const assetsCache = createFakeCache({
+      "/assets/keep-current.js": makeResponse("current"),
+      "/assets/keep-shell-only.css": makeResponse("shell-css"),
+      "/assets/stale-old.js": makeResponse("stale"),
+    })
+    const shellCache = createFakeCache({
+      "/_shell.html": makeResponse(
+        '<html><link rel="stylesheet" href="/assets/keep-shell-only.css"></html>'
+      ),
+    })
+    const caches = createFakeCaches({
+      "hadirinaja-assets-v1": assetsCache,
+      "hadirinaja-shell-v1": shellCache,
+    })
+    const sw = loadServiceWorker({
+      fetchImpl: vi.fn<typeof fetch>(),
+      caches,
+      buildAssets: ["/assets/keep-current.js", "/assets/not-cached-yet.js"],
+    })
+
+    await sw.dispatchLifecycle("activate").done
+    expect((await assetsCache.keys()).sort()).toEqual([
+      `${ORIGIN}/assets/keep-current.js`,
+      `${ORIGIN}/assets/keep-shell-only.css`,
+    ])
+    expect(sw.claim).toHaveBeenCalledTimes(1)
+  })
+
+  it("evicts assets using Request entries returned by cache.keys()", async () => {
+    const assetsCache = createFakeCache({
+      "/assets/keep.js": makeResponse("keep"),
+      "/assets/drop.js": makeResponse("drop"),
+    })
+    const baseKeys = assetsCache.keys.bind(assetsCache)
+    assetsCache.keys = async () =>
+      (await baseKeys()).map((url) => ({ url }) as unknown as string)
+
+    const caches = createFakeCaches({
+      "hadirinaja-assets-v1": assetsCache,
+    })
+    const sw = loadServiceWorker({
+      fetchImpl: vi.fn<typeof fetch>(),
+      caches,
+      buildAssets: ["/assets/keep.js"],
+    })
+
+    await sw.dispatchLifecycle("activate").done
+    expect(await baseKeys()).toEqual([`${ORIGIN}/assets/keep.js`])
+    expect(sw.claim).toHaveBeenCalledTimes(1)
+  })
+
+  it("evicts nothing when the build assets placeholder is unsubstituted", async () => {
+    const assetsCache = createFakeCache({
+      "/assets/old-1.js": makeResponse("1"),
+      "/assets/old-2.js": makeResponse("2"),
+    })
+    const caches = createFakeCaches({
+      "hadirinaja-assets-v1": assetsCache,
+    })
+    const sw = loadServiceWorker({
+      fetchImpl: vi.fn<typeof fetch>(),
+      caches,
+    })
+
+    await sw.dispatchLifecycle("activate").done
+    expect((await assetsCache.keys()).sort()).toEqual([
+      `${ORIGIN}/assets/old-1.js`,
+      `${ORIGIN}/assets/old-2.js`,
+    ])
+    expect(sw.claim).toHaveBeenCalledTimes(1)
+  })
+
+  it("still claims clients when eviction throws", async () => {
+    const failingAssetsCache = createFakeCache({
+      "/assets/old.js": makeResponse("old"),
+    })
+    failingAssetsCache.keys = async () => {
+      throw new Error("IndexedDB unavailable")
+    }
+    const caches = createFakeCaches({
+      "hadirinaja-assets-v1": failingAssetsCache,
+    })
+    const sw = loadServiceWorker({
+      fetchImpl: vi.fn<typeof fetch>(),
+      caches,
+      buildAssets: ["/assets/new.js"],
+    })
+
+    await sw.dispatchLifecycle("activate").done
     expect(sw.claim).toHaveBeenCalledTimes(1)
   })
 })

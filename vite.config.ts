@@ -4,7 +4,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import { nitro } from "nitro/vite"
 import { defineConfig } from "vite"
-import { pwaBuildPlugin } from "./build/pwa-build-plugin"
+import { pwaBuildPlugin } from "./build/pwa-build-plugin.ts"
 
 const apiProxyTarget =
   process.env.VITE_DEV_API_PROXY_TARGET ?? "http://127.0.0.1:8001"
