@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router"
 import { createContext, type ReactNode, useContext } from "react"
 
+import { AppUpdateBar } from "@/components/app-update-bar"
 import { PageHeader } from "@/components/backoffice/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -134,6 +135,7 @@ export function BackofficePage({
         session={shellSession}
       >
         <main className="flex w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-5 p-5">
+          <AppUpdateBar />
           <PageHeader
             actions={actions}
             className="shrink-0 md:min-h-8 md:items-center"

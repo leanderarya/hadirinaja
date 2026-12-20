@@ -83,6 +83,7 @@ import {
   type AttendanceEligibilityStatus,
   attendanceEligibilityCopy,
 } from "@/lib/personal-eligibility"
+import { useAppUpdateHold } from "@/lib/pwa/update-store"
 
 const OutletGeofenceMap = lazy(() =>
   import("@/components/outlet-geofence-map").then((module) => ({
@@ -542,6 +543,7 @@ function AttendancePage() {
   const [loading, setLoading] = useState(true)
   const [photoStorageReady, setPhotoStorageReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  useAppUpdateHold(busy)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [attendanceReceipt, setAttendanceReceipt] =

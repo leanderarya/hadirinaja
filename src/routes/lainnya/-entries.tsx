@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { AppInstallOption } from "@/components/app-install-option"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
@@ -181,6 +182,7 @@ export function EntryCards({
           <KioskCard kiosk={kiosk} />
         </li>
       ) : null}
+      <AppInstallOption variant="lainnya" />
     </ul>
   )
 }

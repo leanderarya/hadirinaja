@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { useAppUpdateHold } from "@/lib/pwa/update-store"
 import { cn } from "@/lib/utils"
 
 /**
@@ -32,6 +33,8 @@ export function DirtySaveBar({
   pending?: boolean
   primaryLabel: string
 }) {
+  useAppUpdateHold(true)
+
   return (
     <div
       aria-label="Perubahan belum disimpan"

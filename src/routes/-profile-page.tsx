@@ -2,6 +2,7 @@ import { Building01Icon, Logout03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ChevronRight } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { AppInstallOption } from "@/components/app-install-option"
 import {
   revalidateEmployeeSession,
   useEmployeeSession,
@@ -399,6 +400,7 @@ export function EmployeeProfilePage() {
                 className="text-muted-foreground"
               />
             </Button>
+            <AppInstallOption variant="profile" />
             <Button
               className="min-h-12 w-full justify-start rounded-none px-4"
               disabled={logoutBusy}

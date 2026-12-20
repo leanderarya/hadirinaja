@@ -304,6 +304,16 @@ export const catalogCategories: CatalogCategory[] = [
         label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
       },
+      {
+        id: "app-update-bar",
+        label: "App Update Bar · 44px action",
+        importPath: "@/components/app-update-bar",
+      },
+      {
+        id: "app-install-option",
+        label: "App Install Option · 44px action",
+        importPath: "@/components/app-install-option",
+      },
     ],
   },
   {

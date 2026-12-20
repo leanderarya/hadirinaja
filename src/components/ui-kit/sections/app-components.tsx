@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import { AppInstallOptionView } from "@/components/app-install-option"
+import { AppUpdateBarView } from "@/components/app-update-bar"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { EmployeeAttendanceHistory } from "@/components/employee-attendance-history"
 import { EmployeeAttendanceHomeCard } from "@/components/employee-attendance-home-card"
@@ -268,6 +270,48 @@ export function AppComponentsSection() {
             />
           </div>
         </SidebarProvider>
+      </UiKitSection>
+
+      <UiKitSection
+        id="app-update-bar"
+        importPath="@/components/app-update-bar"
+        title="App Update Bar"
+        description="Satu baris ringkas tanpa kartu atau tombol tutup; tombol Perbarui minimal 44 px pada tema default dan nexus."
+      >
+        <div className="flex flex-col gap-4">
+          <AppUpdateBarView onApply={() => undefined} />
+          <AppUpdateBarView applying onApply={() => undefined} />
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        id="app-install-option"
+        importPath="@/components/app-install-option"
+        title="App Install Option"
+        description="Tombol pasang aplikasi untuk Profil (baris Akun) dan Lainnya (kartu Aplikasi); disembunyikan saat sudah terpasang atau tidak tersedia."
+      >
+        <div className="flex flex-col gap-6">
+          <div className="flex max-w-md flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+            <AppInstallOptionView
+              installState="promptable"
+              onInstall={() => undefined}
+              variant="profile"
+            />
+            <AppInstallOptionView
+              defaultIosHintOpen
+              installState="ios"
+              onInstall={() => undefined}
+              variant="profile"
+            />
+          </div>
+          <ul className="grid max-w-sm grid-cols-1 gap-3">
+            <AppInstallOptionView
+              installState="promptable"
+              onInstall={() => undefined}
+              variant="lainnya"
+            />
+          </ul>
+        </div>
       </UiKitSection>
 
       <UiKitSection

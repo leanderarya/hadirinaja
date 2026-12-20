@@ -24,6 +24,7 @@ import {
   useDefaultThemeClaimed,
 } from "@/lib/backoffice-theme"
 import { documentTitle } from "@/lib/document-title"
+import "@/lib/pwa/install-prompt"
 import { registerServiceWorker } from "@/lib/pwa/register"
 import appCss from "../styles.css?url"
 

@@ -12,6 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Link } from "@tanstack/react-router"
 import { Calendar, ClipboardList, House, UserRound } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { AppUpdateBar } from "@/components/app-update-bar"
 import { resetEmployeeCache } from "@/components/employee/employee-session-store"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -467,6 +468,7 @@ export function EmployeeShell({
         <EmployeeNavigation active={active} />
       </div>
       <main id="employee-content" tabIndex={-1} className="employee-content">
+        <AppUpdateBar className="mb-3" />
         {error && (
           <Alert variant="destructive">
             <AlertTitle>Belum berhasil keluar dari akun</AlertTitle>
