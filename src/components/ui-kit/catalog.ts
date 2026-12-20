@@ -314,6 +314,11 @@ export const catalogCategories: CatalogCategory[] = [
         label: "App Install Option · 44px action",
         importPath: "@/components/app-install-option",
       },
+      {
+        id: "route-error",
+        label: "Route Error · 44px reload action",
+        importPath: "@/components/route-error",
+      },
     ],
   },
   {

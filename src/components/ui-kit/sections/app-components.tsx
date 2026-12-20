@@ -15,6 +15,7 @@ import {
   OrganizationSwitcher,
 } from "@/components/management-sidebar"
 import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
+import { RouteErrorView } from "@/components/route-error"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 
@@ -311,6 +312,26 @@ export function AppComponentsSection() {
               variant="lainnya"
             />
           </ul>
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        id="route-error"
+        importPath="@/components/route-error"
+        title="Route Error"
+        description="Layar error route default untuk koneksi/chunk gagal dan kendala umum; tanpa detail teknis, tombol Coba lagi minimal 44 px pada tema default dan nexus."
+      >
+        <div className="flex flex-col gap-6 divide-y divide-border">
+          <RouteErrorView
+            className="min-h-0 py-6"
+            kind="connection"
+            onRetry={() => undefined}
+          />
+          <RouteErrorView
+            className="min-h-0 py-6"
+            kind="generic"
+            onRetry={() => undefined}
+          />
         </div>
       </UiKitSection>
 
