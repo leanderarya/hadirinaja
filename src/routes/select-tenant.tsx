@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 
+import { BrandLockup } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -78,7 +79,7 @@ function SelectTenantPage() {
     <main className="flex min-h-svh items-center justify-center bg-muted/20 px-4 py-10">
       <Card className="w-full max-w-2xl">
         <CardHeader>
-          <p className="text-label text-muted-foreground">HadirinAja</p>
+          <BrandLockup />
           <CardTitle className="text-title">Pilih organisasi</CardTitle>
           <CardDescription>
             Akses hanya tersedia untuk organisasi yang terhubung dengan akun

@@ -1,39 +1,7 @@
-<svg fill="none" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-  <style>
-    .surface { stop-color: oklch(0.205 0 0); }
-    .surface-top { stop-color: oklch(0.22 0 0); }
-    .border { stop-color: oklch(0.145 0 0); }
-    .stroke { stroke-opacity: 0.25; }
-    .mark-primary { fill: oklch(0.985 0 0); }
-    .mark-secondary { fill: oklch(0.82 0 0); }
-    .mark-tertiary { fill: oklch(0.72 0 0); }
-    @media (prefers-color-scheme: dark) {
-      .surface { stop-color: oklch(0.205 0 0); }
-      .surface-top { stop-color: oklch(0.16 0 0); }
-      .border { stop-color: oklch(0.985 0 0); }
-      .stroke { stroke-opacity: 0.2; }
-      .mark-primary { fill: oklch(0.985 0 0); }
-      .mark-secondary { fill: oklch(0.75 0 0); }
-      .mark-tertiary { fill: oklch(0.55 0 0); }
-    }
-  </style>
-  <rect fill="oklch(0.205 0 0)" height="512" rx="100" width="512" />
-  <rect fill="url(#fav-paint0)" height="512" rx="100" width="512" />
-  <rect class="stroke" height="508.5" rx="98.25" stroke="url(#fav-paint1)" stroke-width="3.5" width="508.5" x="1.75" y="1.75" />
-  <path class="mark-primary" d="M301.972 119H118V301.11H301.972V119Z" />
-  <path class="mark-secondary" d="M393.585 119.186H301.972V209.31H393.585V119.186Z" />
-  <path class="mark-tertiary" d="M301.972 209.869H210.358V301.296H301.972V209.869Z" />
-  <path class="mark-tertiary" d="M210.359 301.669H118V393.841H210.359V301.669Z" opacity="0.85" />
-  <defs>
-    <linearGradient gradientUnits="userSpaceOnUse" id="fav-paint0" x1="256" x2="256" y1="0" y2="512">
-      <stop class="surface-top" />
-      <stop class="surface" offset="1" />
-    </linearGradient>
-    <linearGradient gradientUnits="userSpaceOnUse" id="fav-paint1" x1="0" x2="512" y1="0" y2="512">
-      <stop class="border" />
-      <stop class="border" offset="0.302885" stop-opacity="0.2" />
-      <stop class="border" offset="0.697115" stop-opacity="0.2" />
-      <stop class="border" offset="1" />
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 751 751" fill="none">
+  <g transform="translate(68.5 0)">
+    <path d="M307 0A307 307 0 0 1 614 307C603.6 481 469.3 619.4 347.7 733.5A58 58 0 0 1 266.3 733.5C144.7 619.4 10.4 481 0 307A307 307 0 0 1 307 0Z" fill="#5347CE" />
+    <path d="M151.1 161.7H240V295.1H317.4C379.9 220 455.2 151.9 545.4 113.5A307 307 0 0 1 569.9 148.5C479.5 210.7 411.1 293.2 356.5 383.8H240V517H217.1A66 66 0 0 1 151.1 451Z" fill="#FFFFFF" />
+    <path d="M462.9 293V451A66 66 0 0 1 396.9 517H374.5V421.1C400 376 428.7 332.2 462.9 293Z" fill="#FFFFFF" />
+  </g>
 </svg>

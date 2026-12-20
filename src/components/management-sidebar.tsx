@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react"
 import { useState } from "react"
-import { LogoIcon } from "@/components/logo"
+import { Logo } from "@/components/logo"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useSidebar } from "@/components/ui/sidebar"
@@ -80,7 +80,7 @@ function roleLabel(roles: readonly string[]) {
 function NavigationBrand() {
   return (
     <div className="flex items-center gap-2.5 px-2 pt-1 pb-2">
-      <LogoIcon className="size-[26px] shrink-0 rounded-[7px]" />
+      <Logo className="h-[26px] w-auto shrink-0" />
       <p className="text-[19px] font-bold leading-none tracking-tight text-foreground">
         HadirinAja
       </p>
@@ -433,7 +433,7 @@ export function ManagementSidebar({
         aria-label="Navigasi manajemen ringkas"
         className="fixed inset-y-0 start-0 z-40 hidden w-[100px] flex-col items-center gap-1 overflow-y-auto border-e border-border bg-surface px-2 py-4 lg:flex xl:hidden"
       >
-        <LogoIcon className="mb-3 size-[26px] shrink-0 rounded-[7px]" />
+        <Logo className="mb-3 h-[26px] w-auto shrink-0" />
         {getManagementNavigation(context.roles, context.kioskEnabled).map(
           (item) => {
             const Icon = item.icon

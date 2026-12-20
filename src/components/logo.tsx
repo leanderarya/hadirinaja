@@ -1,88 +1,38 @@
-import * as React from "react"
+import type * as React from "react"
 
-function LogoSvg(props: React.ComponentProps<"svg">) {
-  const uid = React.useId().replace(/:/g, "")
-  const paint0 = `logo-paint0-${uid}`
-  const paint1 = `logo-paint1-${uid}`
-
+// Hand-traced from public/brand/logo-icon.png (664x800, pin bbox 614x750).
+export function Logo(props: React.ComponentProps<"svg">) {
   return (
     <svg
+      aria-hidden="true"
       fill="none"
-      viewBox="0 0 512 512"
+      // Auto width lands on fractional pixels; clipping would shave the pin edge.
+      overflow="visible"
+      viewBox="0 0 614 751"
       xmlns="http://www.w3.org/2000/svg"
       {...props}
     >
-      <rect fill="var(--logo-surface)" height="512" rx="100" width="512" />
-      <rect fill={`url(#${paint0})`} height="512" rx="100" width="512" />
-      <rect
-        height="508.5"
-        rx="98.25"
-        stroke={`url(#${paint1})`}
-        strokeOpacity="var(--logo-stroke-opacity)"
-        strokeWidth="3.5"
-        width="508.5"
-        x="1.75"
-        y="1.75"
+      <path
+        d="M307 0A307 307 0 0 1 614 307C603.6 481 469.3 619.4 347.7 733.5A58 58 0 0 1 266.3 733.5C144.7 619.4 10.4 481 0 307A307 307 0 0 1 307 0Z"
+        fill="var(--logo-mark)"
       />
       <path
-        d="M301.972 119H118V301.11H301.972V119Z"
-        fill="var(--logo-mark-primary)"
+        d="M151.1 161.7H240V295.1H317.4C379.9 220 455.2 151.9 545.4 113.5A307 307 0 0 1 569.9 148.5C479.5 210.7 411.1 293.2 356.5 383.8H240V517H217.1A66 66 0 0 1 151.1 451Z"
+        fill="var(--logo-cutout)"
       />
       <path
-        d="M393.585 119.186H301.972V209.31H393.585V119.186Z"
-        fill="var(--logo-mark-secondary)"
+        d="M462.9 293V451A66 66 0 0 1 396.9 517H374.5V421.1C400 376 428.7 332.2 462.9 293Z"
+        fill="var(--logo-cutout)"
       />
-      <path
-        d="M301.972 209.869H210.358V301.296H301.972V209.869Z"
-        fill="var(--logo-mark-tertiary)"
-      />
-      <path
-        d="M210.359 301.669H118V393.841H210.359V301.669Z"
-        fill="var(--logo-mark-tertiary)"
-        opacity="0.85"
-      />
-      <defs>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id={paint0}
-          x1="256"
-          x2="256"
-          y1="0"
-          y2="512"
-        >
-          <stop stopColor="var(--logo-surface-gradient-start)" />
-          <stop offset="1" stopColor="var(--logo-surface-gradient-end)" />
-        </linearGradient>
-        <linearGradient
-          gradientUnits="userSpaceOnUse"
-          id={paint1}
-          x1="0"
-          x2="512"
-          y1="0"
-          y2="512"
-        >
-          <stop stopColor="var(--logo-border)" />
-          <stop
-            offset="0.302885"
-            stopColor="var(--logo-border)"
-            stopOpacity="0.2"
-          />
-          <stop
-            offset="0.697115"
-            stopColor="var(--logo-border)"
-            stopOpacity="0.2"
-          />
-          <stop offset="1" stopColor="var(--logo-border)" />
-        </linearGradient>
-      </defs>
     </svg>
   )
 }
 
-export const LogoIcon = (props: React.ComponentProps<"svg">) => (
-  <LogoSvg aria-hidden {...props} />
-)
-
-export const Logo = (props: React.ComponentProps<"svg">) => (
-  <LogoSvg aria-hidden {...props} />
-)
+export function BrandLockup() {
+  return (
+    <div className="flex items-center gap-3">
+      <Logo className="h-10 w-auto shrink-0" />
+      <p className="text-label text-muted-foreground">HadirinAja</p>
+    </div>
+  )
+}

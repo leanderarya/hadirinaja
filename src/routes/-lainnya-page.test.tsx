@@ -195,6 +195,7 @@ describe("production Lainnya page", () => {
       })
     ).toBeTruthy()
     expect(screen.getByText("Kiosk belum tersedia di versi ini.")).toBeTruthy()
+    expect(screen.queryByText("Aplikasi")).toBeNull()
     // V1.0 disables kiosk: no kiosk API call at all.
     expect(kioskCalls()).toHaveLength(0)
   })
@@ -403,6 +404,7 @@ describe("production Lainnya page", () => {
         "Outlet yang dapat Anda akses: Outlet Utara, Outlet Selatan · hanya baca"
       )
     ).toBeTruthy()
+    expect(screen.queryByText("Aplikasi")).toBeNull()
   })
 
   it("opens the detail and shows the before/after changes", async () => {

@@ -1,18 +1,21 @@
 "use client"
 
 import { useState } from "react"
+import { AppInstallOptionView } from "@/components/app-install-option"
+import { AppUpdateBarView } from "@/components/app-update-bar"
 import { CorrectionEvidencePanel } from "@/components/correction-evidence-panel"
 import { EmployeeAttendanceHistory } from "@/components/employee-attendance-history"
 import { EmployeeAttendanceHomeCard } from "@/components/employee-attendance-home-card"
 import { EmployeeAttendanceVerificationHeader } from "@/components/employee-attendance-verification-header"
 import { EmployeeNavigation, EmployeeTopbar } from "@/components/employee-shell"
-import { Logo, LogoIcon } from "@/components/logo"
+import { BrandLockup, Logo } from "@/components/logo"
 import {
   ManagementSidebar,
   ManagementTopbar,
   OrganizationSwitcher,
 } from "@/components/management-sidebar"
 import { OutletGeofenceMap } from "@/components/outlet-geofence-map"
+import { RouteErrorView } from "@/components/route-error"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { UiKitSection } from "@/components/ui-kit/ui-kit-section"
 
@@ -243,14 +246,24 @@ export function AppComponentsSection() {
         />
       </UiKitSection>
       <UiKitSection id="logo" importPath="@/components/logo" title="Logo">
-        <div className="flex flex-wrap items-end gap-8">
-          <div className="flex flex-col gap-2">
-            <Logo className="size-6" />
-            <p className="text-muted-foreground text-xs">Logo</p>
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-muted-foreground text-xs">Terang</p>
+            </div>
+            <div className="flex flex-col items-center gap-2 rounded-lg bg-[#202124] px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-white/80 text-xs">Gelap</p>
+            </div>
+            <div className="flex flex-col items-center gap-2 rounded-lg bg-(--logo-mark) px-6 py-4">
+              <Logo className="h-10 w-auto" />
+              <p className="text-white/90 text-xs">Violet brand</p>
+            </div>
           </div>
           <div className="flex flex-col gap-2">
-            <LogoIcon className="size-8" />
-            <p className="text-muted-foreground text-xs">LogoIcon</p>
+            <BrandLockup />
+            <p className="text-muted-foreground text-xs">BrandLockup</p>
           </div>
         </div>
       </UiKitSection>
@@ -268,6 +281,68 @@ export function AppComponentsSection() {
             />
           </div>
         </SidebarProvider>
+      </UiKitSection>
+
+      <UiKitSection
+        id="app-update-bar"
+        importPath="@/components/app-update-bar"
+        title="App Update Bar"
+        description="Satu baris ringkas tanpa kartu atau tombol tutup; tombol Perbarui minimal 44 px pada tema default dan nexus."
+      >
+        <div className="flex flex-col gap-4">
+          <AppUpdateBarView onApply={() => undefined} />
+          <AppUpdateBarView applying onApply={() => undefined} />
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        id="app-install-option"
+        importPath="@/components/app-install-option"
+        title="App Install Option"
+        description="Tombol pasang aplikasi untuk Profil (baris Akun) dan Lainnya (kartu Aplikasi); disembunyikan saat sudah terpasang atau tidak tersedia."
+      >
+        <div className="flex flex-col gap-6">
+          <div className="flex max-w-md flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+            <AppInstallOptionView
+              installState="promptable"
+              onInstall={() => undefined}
+              variant="profile"
+            />
+            <AppInstallOptionView
+              defaultIosHintOpen
+              installState="ios"
+              onInstall={() => undefined}
+              variant="profile"
+            />
+          </div>
+          <ul className="grid max-w-sm grid-cols-1 gap-3">
+            <AppInstallOptionView
+              installState="promptable"
+              onInstall={() => undefined}
+              variant="lainnya"
+            />
+          </ul>
+        </div>
+      </UiKitSection>
+
+      <UiKitSection
+        id="route-error"
+        importPath="@/components/route-error"
+        title="Route Error"
+        description="Layar error route default untuk koneksi/chunk gagal dan kendala umum; tanpa detail teknis, tombol Coba lagi minimal 44 px pada tema default dan nexus."
+      >
+        <div className="flex flex-col gap-6 divide-y divide-border">
+          <RouteErrorView
+            className="min-h-0 py-6"
+            kind="connection"
+            onRetry={() => undefined}
+          />
+          <RouteErrorView
+            className="min-h-0 py-6"
+            kind="generic"
+            onRetry={() => undefined}
+          />
+        </div>
       </UiKitSection>
 
       <UiKitSection

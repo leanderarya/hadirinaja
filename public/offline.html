@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#5347CE" />
+    <title>Tidak ada koneksi internet — HadirinAja</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: #f7f7fb;
+        color: #18181b;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 16px;
+      }
+
+      @supports (min-height: 100dvh) {
+        body {
+          min-height: 100dvh;
+        }
+      }
+
+      main {
+        width: 100%;
+        max-width: 420px;
+        background-color: #ffffff;
+        border: 1px solid #e4e4ec;
+        border-radius: 16px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 8px 24px rgba(24, 24, 27, 0.06);
+        overflow-wrap: break-word;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: 1.375rem;
+        line-height: 1.3;
+        font-weight: 700;
+        color: #18181b;
+      }
+
+      p {
+        margin: 0 0 24px;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+        color: #52525b;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 20px;
+        border: 0;
+        border-radius: 10px;
+        background-color: #5347ce;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.2;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+
+      button:hover {
+        background-color: #453ab5;
+      }
+
+      button:focus-visible {
+        outline: 3px solid #5347ce;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Tidak ada koneksi internet</h1>
+      <p>Periksa jaringan lalu coba lagi.</p>
+      <button id="retry-button" type="button">Coba lagi</button>
+    </main>
+    <script>
+      (() => {
+        const button = document.getElementById("retry-button")
+        if (!button) return
+        button.addEventListener("click", () => {
+          if (window.location.pathname === "/offline.html") {
+            window.location.assign("/")
+            return
+          }
+          window.location.reload()
+        })
+      })()
+    </script>
+  </body>
+</html>

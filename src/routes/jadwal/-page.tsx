@@ -45,6 +45,7 @@ import { todayInWib } from "@/lib/backoffice/hari-ini"
 import { deriveJadwalIssues, jadwalHref } from "@/lib/backoffice/jadwal-health"
 import { useSwr } from "@/lib/backoffice/swr-cache"
 import { swrKeys } from "@/lib/backoffice/swr-keys"
+import { useAppUpdateHold } from "@/lib/pwa/update-store"
 import {
   activeShiftTemplates,
   addDays,
@@ -266,6 +267,10 @@ export function JadwalPageBody({
   const [conflictAlert, setConflictAlert] = useState("")
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle")
   const [saveError, setSaveError] = useState("")
+  // Hold updates above early returns so hook order stays constant across states.
+  useAppUpdateHold(
+    saveStatus === "saving" || saveStatus === "unsaved" || dirtyKeys.size > 0
+  )
 
   const [copyBusy, setCopyBusy] = useState(false)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)

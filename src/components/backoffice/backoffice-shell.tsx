@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
+import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -322,9 +323,10 @@ export function BackofficeShell({
       >
         <div className="flex items-center justify-between px-2 pt-1 pb-6">
           <a
-            className={`text-[19px] font-bold tracking-tight text-foreground ${focusRing}`}
+            className={`inline-flex items-center gap-2 text-[19px] font-bold tracking-tight text-foreground ${focusRing}`}
             href={homeHref}
           >
+            <Logo className="h-6 w-auto shrink-0" />
             HadirinAja
           </a>
           <button

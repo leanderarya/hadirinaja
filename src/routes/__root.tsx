@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router"
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { Agentation } from "agentation"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useEffect } from "react"
 
 // The toast portal renders nothing until a toast fires; keeping it out of
 // the entry chunk removes sonner from the first-paint critical path.
@@ -18,12 +18,14 @@ const Toaster = lazy(() =>
   }))
 )
 
+import interLatinWoff2 from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url"
 import {
   themeForLocation,
   useDefaultThemeClaimed,
 } from "@/lib/backoffice-theme"
 import { documentTitle } from "@/lib/document-title"
-import interLatinWoff2 from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url"
+import "@/lib/pwa/install-prompt"
+import { registerServiceWorker } from "@/lib/pwa/register"
 import appCss from "../styles.css?url"
 
 export const Route = createRootRoute({
@@ -42,7 +44,7 @@ export const Route = createRootRoute({
       },
       {
         name: "theme-color",
-        content: "#F7F7FB",
+        content: "#5347CE",
       },
       {
         title: documentTitle(matches.at(-1)?.pathname ?? "/"),
@@ -62,7 +64,16 @@ export const Route = createRootRoute({
       {
         rel: "icon",
         href: "/favicon.ico",
-        sizes: "32x32",
+        sizes: "16x16 32x32 48x48",
+      },
+      {
+        rel: "manifest",
+        href: "/manifest.json",
+      },
+      {
+        rel: "apple-touch-icon",
+        sizes: "180x180",
+        href: "/icons/apple-touch-icon.png",
       },
       {
         rel: "stylesheet",
@@ -102,6 +113,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     select: (state) => state.location.pathname,
   })
   const theme = employeeShellMounted ? undefined : pathTheme
+  useEffect(() => {
+    registerServiceWorker()
+  }, [])
   return (
     <html
       className="light"

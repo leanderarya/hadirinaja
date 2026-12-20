@@ -125,9 +125,7 @@ describe("operational Employee Profile", () => {
     expect(dialog.contains(document.activeElement)).toBe(true)
     expect(within(dialog).getByText("Outlet Kuningan")).toBeTruthy()
     expect(within(dialog).getByText("Outlet Kemang")).toBeTruthy()
-    expect(
-      within(dialog).getByText(/Outlet tempat Anda bertugas/)
-    ).toBeTruthy()
+    expect(within(dialog).getByText(/Outlet tempat Anda bertugas/)).toBeTruthy()
     outside.focus()
     await waitFor(() =>
       expect(dialog.contains(document.activeElement)).toBe(true)
@@ -245,6 +243,7 @@ describe("operational Employee Profile", () => {
     expect(
       screen.getByRole("button", { name: "Keluar dari akun" })
     ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Pasang aplikasi" })).toBeNull()
     expect(requestMock.mock.calls.map(([path]) => path)).not.toContain(
       "/auth/logout"
     )

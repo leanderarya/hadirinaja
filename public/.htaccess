@@ -12,6 +12,10 @@ RewriteEngine On
   <FilesMatch "\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
+  # Update checks must never be answered by a browser or CDN cache.
+  <FilesMatch "^(?:version\.json|sw\.js)$">
+    Header set Cache-Control "no-store, no-cache, must-revalidate"
+  </FilesMatch>
 </IfModule>
 
 # These paths must never return the SPA shell.

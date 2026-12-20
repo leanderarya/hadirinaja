@@ -117,11 +117,8 @@ const shadowTokens = [
 ] as const
 
 const logoTokenSwatches = [
-  { name: "logo-surface", var: "--logo-surface" },
-  { name: "logo-mark-primary", var: "--logo-mark-primary" },
-  { name: "logo-mark-secondary", var: "--logo-mark-secondary" },
-  { name: "logo-mark-tertiary", var: "--logo-mark-tertiary" },
-  { name: "logo-border", var: "--logo-border" },
+  { name: "logo-mark", var: "--logo-mark", value: "#5347ce" },
+  { name: "logo-cutout", var: "--logo-cutout", value: "#ffffff" },
 ] as const
 
 const typographyScale = [
@@ -403,11 +400,11 @@ export function DesignTokensSection() {
       >
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-8">
-            <Logo className="size-16" />
-            <Logo className="size-10" />
-            <Logo className="size-6" />
+            <Logo className="h-16 w-auto" />
+            <Logo className="h-10 w-auto" />
+            <Logo className="h-6 w-auto" />
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
             {logoTokenSwatches.map((token) => (
               <div className="flex flex-col gap-2" key={token.name}>
                 <div
@@ -415,14 +412,16 @@ export function DesignTokensSection() {
                   style={{ background: `var(${token.var})` }}
                 />
                 <p className="font-mono text-muted-foreground text-xs">
-                  {token.name}
+                  {token.name} · {token.value}
                 </p>
               </div>
             ))}
           </div>
           <p className="text-muted-foreground text-xs">
-            Logo colors use the fixed light-mode semantic{" "}
-            <code className="text-xs">--logo-*</code> aliases.
+            Warna logo memakai token tetap{" "}
+            <code className="text-xs">--logo-mark</code> dan{" "}
+            <code className="text-xs">--logo-cutout</code> agar tidak berubah
+            mengikuti tema.
           </p>
         </div>
       </UiKitSection>

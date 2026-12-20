@@ -47,6 +47,7 @@ import {
   policyToday,
   policyTomorrow,
 } from "@/lib/policy-editor"
+import { useAppUpdateHold } from "@/lib/pwa/update-store"
 import {
   currentFullOrganizationRules,
   fullOrganizationSubmission,
@@ -257,6 +258,7 @@ export function OutletWorkspace({
   const [requested, setRequested] = useState(readSelected)
   const [editingSection, setEditingSection] = useState<SectionId | null>(null)
   const [sectionDirty, setSectionDirty] = useState(false)
+  useAppUpdateHold(sectionDirty)
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
   const [pending, setPending] = useState(false)
   const [saveError, setSaveError] = useState<SettingsDetailError>(null)

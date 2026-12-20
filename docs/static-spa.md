@@ -29,6 +29,59 @@ For an HTTPS app/API subdomain topology under the same trusted parent domain, ve
 
 Camera and geolocation require a secure context: localhost is a local exception, not proof of deployed HTTPS. Session expiry, login/logout, tenant switching, camera upload, protected evidence, reports/CSV and network recovery must be tested on the final hostname.
 
+## PWA release
+
+Publish `.output/public/` in this order so clients never observe a new build identifier before its files exist:
+
+1. `assets/` (keep older hashed assets on the server so already-open tabs and cached shells keep working)
+2. `icons/`, `manifest.json`, and `offline.html`
+3. `_shell.html`
+4. `sw.js`
+5. `version.json` last
+
+Publishing `version.json` or `sw.js` before their referenced assets or `_shell.html` breaks clients that check for updates or refresh their shell mid-deploy.
+
+### Server `.htaccess`
+
+The deployed server's `.htaccess` differs from `public/.htaccess` because it also routes `/api` and `/sanctum` to PHP. Never overwrite the server file with the repo copy. Take a verified backup first, obtain explicit Owner authorization, and merge only the `FilesMatch "^(?:version\.json|sw\.js)$"` header block by hand inside `<IfModule mod_headers.c>`.
+
+### Verifying cache headers
+
+After a release, inspect response headers on `version.json`, `sw.js`, and `_shell.html` (for example with `curl -sI https://<host>/version.json`). Confirm:
+
+- `version.json` and `sw.js` return `Cache-Control: no-store, no-cache, must-revalidate`.
+- `_shell.html` returns `Cache-Control: no-cache`.
+- No CDN or proxy is serving a cached copy (check `Age`, `CF-Cache-Status`, `X-Cache`, or equivalent proxy headers, and verify repeated requests reflect the current origin response).
+
+### Rollback
+
+To roll back, republish the previous release's files in the same order: `assets/` (leaving existing hashed files in place), then `icons/`, `manifest.json`, and `offline.html`, then `_shell.html`, then `sw.js`, and `version.json` last.
+
+### Kill switch
+
+Deleting `/sw.js` does not reliably unregister installed workers in every browser. If the service worker must be retired, publish a replacement `/sw.js` with the snippet below. It activates immediately, clears `hadirinaja-` caches, unregisters itself, and does not reload open pages:
+
+```js
+self.addEventListener("install", () => {
+  self.skipWaiting()
+})
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("hadirinaja-"))
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.registration.unregister())
+  )
+})
+```
+
 ## Hostinger Premium preflight
 
 Static SPA + Laravel can fit a PHP/HTML hosting topology without managed Node hosting. Actual account capability remains unverified. Before any separately authorized deployment, verify PHP >=8.3 (web and CLI), GD/fileinfo/PDO and other Composer requirements, document roots, private storage and upload limits, HTTPS, cron, database version/privileges/SQL mode, resource limits and backup/restore.

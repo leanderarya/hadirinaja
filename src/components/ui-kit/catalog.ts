@@ -263,7 +263,11 @@ export const catalogCategories: CatalogCategory[] = [
         label: "Organization Switcher · R2C",
         importPath: "@/components/management-sidebar",
       },
-      { id: "logo", label: "Logo", importPath: "@/components/logo" },
+      {
+        id: "logo",
+        label: "Logo & BrandLockup",
+        importPath: "@/components/logo",
+      },
       {
         id: "employee-navigation",
         label: "Employee Navigation",
@@ -303,6 +307,21 @@ export const catalogCategories: CatalogCategory[] = [
         id: "owner-mobile-navigation",
         label: "Owner Mobile Navigation · Six destinations",
         importPath: "@/components/management-sidebar",
+      },
+      {
+        id: "app-update-bar",
+        label: "App Update Bar · 44px action",
+        importPath: "@/components/app-update-bar",
+      },
+      {
+        id: "app-install-option",
+        label: "App Install Option · 44px action",
+        importPath: "@/components/app-install-option",
+      },
+      {
+        id: "route-error",
+        label: "Route Error · 44px reload action",
+        importPath: "@/components/route-error",
       },
     ],
   },

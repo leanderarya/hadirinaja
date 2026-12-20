@@ -294,4 +294,17 @@ describe("BackofficeShell mobile drawer", () => {
         .getAttribute("aria-controls")
     ).toBe("backoffice-navigation")
   })
+
+  it("keeps HadirinAja as the accessible name of the sidebar brand link", () => {
+    stubViewport(false)
+    renderShell()
+    const aside = screen.getByRole("complementary", {
+      name: "Navigasi utama",
+    })
+    const brandLink = within(aside).getByRole("link", { name: "HadirinAja" })
+    expect(brandLink.getAttribute("href")).toBe("/hari-ini")
+    expect(brandLink.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true"
+    )
+  })
 })
