@@ -1990,8 +1990,10 @@ describe("Employee attendance stuck pending discard", () => {
       await screen.findByRole("heading", { name: "Absen masuk" })
 
       // First sample: r=25, d=28, a=39 with target A=30 -> keeps sampling and shows progress.
+      await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(1))
+      if (!successCb) throw new Error("watchPosition callback was not set")
       const lat28 = ((28 / 6371000) * 180) / Math.PI
-      successCb?.({
+      successCb({
         coords: { latitude: lat28, longitude: 0, accuracy: 39 },
       } as GeolocationPosition)
 
@@ -2074,7 +2076,9 @@ describe("Employee attendance stuck pending discard", () => {
       clearWatch.mockClear()
       fireEvent.click(await enabledButton("Absen masuk"))
       await screen.findByRole("heading", { name: "Absen masuk" })
-      successCb?.({
+      await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(2))
+      if (!successCb) throw new Error("watchPosition callback was not set")
+      successCb({
         coords: { latitude: 0, longitude: 0, accuracy: 151 },
       } as GeolocationPosition)
       await vi.advanceTimersByTimeAsync(15000)
@@ -2521,5 +2525,134 @@ describe("Employee cross-outlet check-in", () => {
     expect(retriedBodies[0].get("cross_outlet_reason")).toBe("lainnya")
     expect(retriedBodies[0].get("cross_outlet_note")).toBe("Bantu stok opname")
     expect(storedMetadata.size).toBe(0)
+  })
+})
+
+describe("Employee attendance early tap", () => {
+  it("explains a denied camera when tapped in the same commit that enables Absen masuk", async () => {
+    installCamera()
+    const getUserMedia = vi.fn(async () => {
+      throw new DOMException("Permission denied", "NotAllowedError")
+    })
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia },
+    })
+
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const hadActEnv = "IS_REACT_ACT_ENVIRONMENT" in env
+    const prevActEnv = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = false
+
+    const { createRoot } = await import("react-dom/client")
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(host)
+    let observer: MutationObserver | undefined
+    const clicked = new Promise<void>((resolve) => {
+      observer = new MutationObserver(() => {
+        const button = Array.from(host.querySelectorAll("button")).find(
+          (item) => item.textContent === "Absen masuk" && !item.disabled
+        )
+        if (button) {
+          observer?.disconnect()
+          button.click()
+          resolve()
+        }
+      })
+      observer.observe(host, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      })
+    })
+
+    try {
+      root.render(<AttendancePage />)
+      await clicked
+      expect(await screen.findByText(/Izin kamera ditolak/)).toBeTruthy()
+    } finally {
+      observer?.disconnect()
+      root.unmount()
+      host.remove()
+      if (hadActEnv) env.IS_REACT_ACT_ENVIRONMENT = prevActEnv
+      else delete env.IS_REACT_ACT_ENVIRONMENT
+    }
+  })
+
+  it("shows a ±39 m GPS sample when tapped in the same commit that enables Absen masuk", async () => {
+    installCamera()
+    let successCb: PositionCallback | undefined
+    const watchPosition = vi.fn((success: PositionCallback) => {
+      successCb = success
+      return 1
+    })
+    const clearWatch = vi.fn()
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition, clearWatch },
+    })
+
+    const geofencedAttendance = {
+      ...readyAttendance,
+      personal_location: {
+        required: true,
+        radius_meters: 25,
+        geofence_configured: true,
+        latitude: 0,
+        longitude: 0,
+        max_accuracy_meters: 30,
+      },
+    }
+    const defaultRequest = apiRequest.getMockImplementation()
+    apiRequest.mockImplementation(async (path: string, options?: unknown) => {
+      if (path === "/attendance/me") return geofencedAttendance
+      return defaultRequest?.(path, options)
+    })
+
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const hadActEnv = "IS_REACT_ACT_ENVIRONMENT" in env
+    const prevActEnv = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = false
+
+    const { createRoot } = await import("react-dom/client")
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(host)
+    let observer: MutationObserver | undefined
+    const clicked = new Promise<void>((resolve) => {
+      observer = new MutationObserver(() => {
+        const button = Array.from(host.querySelectorAll("button")).find(
+          (item) => item.textContent === "Absen masuk" && !item.disabled
+        )
+        if (button) {
+          observer?.disconnect()
+          button.click()
+          resolve()
+        }
+      })
+      observer.observe(host, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      })
+    })
+
+    try {
+      root.render(<AttendancePage />)
+      await clicked
+      await waitFor(() => expect(watchPosition).toHaveBeenCalledTimes(1))
+      if (!successCb) throw new Error("watchPosition callback was not set")
+      successCb({
+        coords: { latitude: 0, longitude: 0, accuracy: 39 },
+      } as GeolocationPosition)
+      expect(
+        (await screen.findAllByText("Mencari lokasi terbaik… ±39 m")).length
+      ).toBeGreaterThan(0)
+    } finally {
+      observer?.disconnect()
+      root.unmount()
+      host.remove()
+      if (hadActEnv) env.IS_REACT_ACT_ENVIRONMENT = prevActEnv
+      else delete env.IS_REACT_ACT_ENVIRONMENT
+    }
   })
 })

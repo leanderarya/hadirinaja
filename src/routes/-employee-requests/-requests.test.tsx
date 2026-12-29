@@ -666,59 +666,67 @@ describe("Employee Permintaan redesign", () => {
   })
 
   it("handles leave validation on submit, shifts Sampai, and shows Sakit helper text", async () => {
-    state.request.mockImplementation(async (path: string) => {
-      if (path === "/auth/me") return defaultSession()
-      if (path === "/attendance/me/requests") {
-        return {
-          requests: [],
-          request_access: {
-            status: "available",
-            linked: true,
-            can_submit: true,
-          },
-          reconstruction_outlets: [],
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-18T10:00:00Z"))
+    try {
+      state.request.mockImplementation(async (path: string) => {
+        if (path === "/auth/me") return defaultSession()
+        if (path === "/attendance/me/requests") {
+          return {
+            requests: [],
+            request_access: {
+              status: "available",
+              linked: true,
+              can_submit: true,
+            },
+            reconstruction_outlets: [],
+          }
         }
-      }
-      if (path === "/management/scheduling/me/changes") {
-        return { requests: [], server_now: "2026-12-18T10:00:00Z" }
-      }
-      throw new Error(`Unexpected ${path}`)
-    })
+        if (path === "/management/scheduling/me/changes") {
+          return { requests: [], server_now: "2026-12-18T10:00:00Z" }
+        }
+        throw new Error(`Unexpected ${path}`)
+      })
 
-    mountRequestsRouter("/requests?buat=izin")
-    await screen.findByRole("heading", {
-      name: "Ajukan izin, sakit, atau cuti",
-    })
+      mountRequestsRouter("/requests?buat=izin")
+      await screen.findByRole("heading", {
+        name: "Ajukan izin, sakit, atau cuti",
+      })
 
-    const submitBtn = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Kirim permintaan",
-    })
-    expect(submitBtn.disabled).toBe(false)
+      const submitBtn = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Kirim permintaan",
+      })
+      expect(submitBtn.disabled).toBe(false)
 
-    // Switch to Sakit -> shows helper text
-    fireEvent.click(screen.getByRole("radio", { name: "Sakit" }))
-    expect(
-      await screen.findByText("Tidak perlu menulis diagnosis.")
-    ).toBeTruthy()
+      // Switch to Sakit -> shows helper text
+      fireEvent.click(screen.getByRole("radio", { name: "Sakit" }))
+      expect(
+        await screen.findByText("Tidak perlu menulis diagnosis.")
+      ).toBeTruthy()
 
-    // Shift Mulai past Sampai -> Sampai follows
-    fireEvent.change(screen.getByLabelText("Sampai"), {
-      target: { value: "2026-12-18" },
-    })
-    fireEvent.change(screen.getByLabelText("Mulai"), {
-      target: { value: "2026-12-25" },
-    })
-    expect(screen.getByLabelText<HTMLInputElement>("Sampai").value).toBe(
-      "2026-12-25"
-    )
+      // Shift Mulai past Sampai -> Sampai follows
+      fireEvent.change(screen.getByLabelText("Sampai"), {
+        target: { value: "2026-12-18" },
+      })
+      fireEvent.change(screen.getByLabelText("Mulai"), {
+        target: { value: "2026-12-25" },
+      })
+      expect(screen.getByLabelText<HTMLInputElement>("Sampai").value).toBe(
+        "2026-12-25"
+      )
 
-    // Submit with empty reason -> inline error under field + focus moves to reason
-    fireEvent.click(submitBtn)
-    const errorMsg = await screen.findByText("Isi alasan permintaan.")
-    const reasonInput = screen.getByLabelText("Alasan")
-    expect(reasonInput.getAttribute("aria-invalid")).toBe("true")
-    expect(reasonInput.getAttribute("aria-describedby")).toContain(errorMsg.id)
-    expect(document.activeElement).toBe(reasonInput)
+      // Submit with empty reason -> inline error under field + focus moves to reason
+      fireEvent.click(submitBtn)
+      const errorMsg = await screen.findByText("Isi alasan permintaan.")
+      const reasonInput = screen.getByLabelText("Alasan")
+      expect(reasonInput.getAttribute("aria-invalid")).toBe("true")
+      expect(reasonInput.getAttribute("aria-describedby")).toContain(
+        errorMsg.id
+      )
+      expect(document.activeElement).toBe(reasonInput)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("prioritizes &week shifts in ?buat=tukar, confirms swap acceptance with both shifts, and reloads on 409", async () => {
