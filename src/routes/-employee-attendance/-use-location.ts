@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { sampledPosition } from "@/lib/geolocation"
 import { resolveMaxAccuracyMeters } from "./-location"
 import type { LocationEvidence, PersonalLocationPolicy } from "./-types"
@@ -14,7 +14,9 @@ export function useLocation({
   const locationAbortRef = useRef<AbortController | null>(null)
   useEffect(() => () => locationAbortRef.current?.abort(), [])
   const locationContext = useRef(locationIdentity)
-  useEffect(() => {
+  // Sync before paint so a tap right as the button enables sees the current
+  // identity instead of discarding GPS/location results against a stale ref.
+  useLayoutEffect(() => {
     if (locationContext.current !== locationIdentity) {
       locationContext.current = locationIdentity
       setCurrentLocation(null)
